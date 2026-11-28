@@ -31,7 +31,7 @@ export function VerticalReelsPanel({root,sources}:{root:string;sources:Source[]}
   const eligible=sources.filter(s=>s.state==='LOCKED'&&s.sha256);
   const locked=eligible.filter(s=>rows.some(r=>r.reelId===s.id&&r.templateVersion===VERSION&&r.state==='LOCKED'&&r.sourceSha256===s.sha256)).length;
   return <section className="reels-section" aria-label="Vertical packaging">
-    <div className="reels-intro"><div><strong>{locked} / {eligible.length} vertical clips locked</strong><p>AT Vertical V1 · 1080 × 1920 · Full view by default · verified compact-stage focus · original narration · no new animation.</p></div>
+    <div className="reels-intro"><div><strong>{locked} / {eligible.length} vertical clips locked</strong><p>AT Vertical V2 · 1080 × 1920 · Full view by default · verified compact-stage focus · original narration · no new animation.</p></div>
       <button type="button" className="publishing-text-button" disabled={busy} onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh</button></div>
     {error&&<p role="alert" className="director-minimal-error">{error}</p>}
     <p className="reels-format">Start with one clip. Review actual mobile readability before packaging the others. Platform overlays vary; check in the native app before publishing.</p>

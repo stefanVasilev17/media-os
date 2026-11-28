@@ -45,7 +45,9 @@ class EpisodeReelPostgresTest {
             sql.update("insert into episode_director_shot_lock values(?,?,?),(?,?,?)",id,"SHOT01",a,id,"SHOT02",b);
             sql.update("insert into episode_package_shot values(?,?,?),(?,?,?)",id,"SHOT01","First",id,"SHOT02","Second");
             sql.update("insert into remotion_render(id,duration_in_frames,status,fps) values(?,?,?,?),(?,?,?,?)",a,90,"SUCCEEDED",30,b,120,"SUCCEEDED",30);
-            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V133__direct_episode_reels.sql"),new ClassPathResource("db/migration/V137__vertical_reel_packaging.sql"),new ClassPathResource("db/migration/V138__vertical_reel_v2.sql")).execute(ds);
+            new ResourceDatabasePopulator(new ClassPathResource("db/migration/V133__direct_episode_reels.sql"),new ClassPathResource("db/migration/V137__vertical_reel_packaging.sql"),new ClassPathResource("db/migration/V138__vertical_reel_v2.sql"),new ClassPathResource("db/migration/V139__shorts_publishing.sql")).execute(ds);
+            sql.execute("create table episode_publishing_revision(package_id uuid,field_key text,field_value text,master_sha256 text,revision int)");
+            sql.execute("create table episode_distribution_launch(package_id uuid,video_url text,launch_date date)");
             MediaObjectStore store=mock(MediaObjectStore.class);
             var service=new EpisodeReelService(JdbcClient.create(ds),store);
             var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
@@ -77,6 +79,26 @@ class EpisodeReelPostgresTest {
             assertEquals("LOCKED",service.get(id).reels().getFirst().state());
             assertThrows(ResponseStatusException.class,()->service.authorizedVerticalMedia(id,reel,"AT_VERTICAL_V2"));
             assertThrows(ResponseStatusException.class,()->tx.execute(s->service.lockVertical(id,reel,new EpisodeReelService.Lock(sha,true))));
+            assertTrue(service.shorts(id).items().isEmpty());
+            String verticalSha="d".repeat(64);
+            sql.update("update episode_reel_vertical set state='LOCKED',locked_at=now(),object_key=?,sha256=?,byte_count=5000 where reel_id=? and template_version='AT_VERTICAL_V2'",key,verticalSha,reel);
+            var shorts=service.shorts(id);
+            assertEquals(1,shorts.items().size());
+            assertEquals(0,shorts.items().getFirst().metadata().revision());
+            assertFalse(shorts.items().getFirst().metadata().approved());
+            assertNull(shorts.publicVideoUrl());
+            var draft=new EpisodeReelService.ShortChange(verticalSha,0,"A real title","A real description","#SystemDesign",1,0,true,true);
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->service.saveShort(id,reel,draft,null)));
+            var saved=tx.execute(s->service.saveShort(id,reel,draft,UUID.randomUUID()));
+            assertTrue(saved.items().getFirst().metadata().approved());
+            assertEquals(1,saved.items().getFirst().metadata().revision());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->service.saveShort(id,reel,draft,UUID.randomUUID())));
+            var wrongHash=new EpisodeReelService.ShortChange(sha,1,"Title","Description","#SystemDesign",1,0,false,true);
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->service.saveShort(id,reel,wrongHash,UUID.randomUUID())));
+            var edit=new EpisodeReelService.ShortChange(verticalSha,1,"Revised title","Description","#SystemDesign",2,3,false,true);
+            assertFalse(tx.execute(s->service.saveShort(id,reel,edit,UUID.randomUUID())).items().getFirst().metadata().approved());
+            assertEquals(2,sql.queryForObject("select count(*) from episode_short_publishing_revision",Integer.class));
+            assertEquals("LOCKED",service.vertical(id).stream().filter(v->v.templateVersion().equals("AT_VERTICAL_V2")).findFirst().orElseThrow().state());
             // Registered geometry must be bound to the exact locked shot and true clip offset.
             UUID shot07=UUID.fromString("c51cbbda-f832-4c46-8a37-cc3116f50e1f");
             sql.update("insert into remotion_render(id,duration_in_frames,status,fps,input_props) values(?,2606,'SUCCEEDED',30,cast(? as jsonb))",shot07,
@@ -92,7 +114,11 @@ class EpisodeReelPostgresTest {
             assertNull(service.verifiedFocusStart(wideOnly));
             sql.update("update remotion_render set input_props='{}'::jsonb where id=?",shot07);
             assertNull(service.verifiedFocusStart(shotClip));
+            sql.update("update episode_director_film set sha256=? where package_id=?","e".repeat(64),id);
+            assertTrue(service.shorts(id).items().isEmpty()); // Earlier source is not publishable after master change.
             auth("other");
+            assertThrows(ResponseStatusException.class,()->service.shorts(id));
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->service.saveShort(id,reel,edit,UUID.randomUUID())));
             assertThrows(ResponseStatusException.class,()->service.vertical(id));
             assertThrows(ResponseStatusException.class,()->service.get(id));
             SecurityContextHolder.clearContext();assertThrows(ResponseStatusException.class,()->service.get(id));

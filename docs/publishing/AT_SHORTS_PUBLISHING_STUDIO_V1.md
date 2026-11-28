@@ -1,0 +1,12 @@
+# Shorts Publishing Studio V1 — Phase 2.3
+2026-11-28. Director approved compact, noise-free Reels > Publishing. Implementation candidate; runtime verification and Director review remain separate.
+
+EP004: Railway backend runtime logs show eight distinct AT_VERTICAL_V2 READY events and eight successful POST /vertical/lock HTTP 200 requests, last 17:44:22 UTC. Director confirmed 8/8. Original and vertical files remain immutable. Phase 2.2 complete; no re-extraction or regeneration.
+
+## Scope
+Existing Reels Studio third mode, compact two-row responsive catalog (AT-UI-0001), one native focused reader with title, description/hashtags, copy actions, related Full Video, priority, relative launch day, actual locked MP4 download. Edit/approve inside reader; detailed platform checks collapsed. No preview autoplay, technical hashes, rendered diagnostics, secondary dashboard, new services or provider calls. Fix previously deferred AT Vertical V1 static header to V2. Existing tabs otherwise unchanged.
+
+V139 metadata-only append-only revisions (100 max per exact derivative), current master + original LOCK + matching source hash + V2 LOCK enforced on server; owner, audited mutation, exact vertical hash and optimistic revision required. Any saved edit is DRAFT unless expressly approved; metadata approval is not release or copyright QA. No YouTube API, upload, auto-posting or paid rendering. Actual public Full Video URL comes from the existing Director-recorded Distribution launch; private URL is not copied into descriptions. Future episodes can edit metadata on any eligible locked clip; no AI calls. Exact EP004 package/master/eight source IDs get eight editorial draft suggestions, by source title; relative days 0,1,3,5,7,9,11,13, not confirmed calendar. Generic clips receive an editable title only. 
+Policy checked 2026-11-28: https://support.google.com/youtube/answer/15424877 (vertical/square <=3 minutes; check native Content ID), https://support.google.com/youtube/answer/14075157 (advanced features, public/unlisted related video), https://support.google.com/youtube/answer/13748639 (ordinary Shorts description/comment URLs not clickable). Actual channel eligibility and rights checks remain pending. Schedule times/actual dates remain Phase 4. No guarantee of reach.
+
+Tests: existing Reels frontend regression suite extended; backend unit validation and PostgreSQL owner/lineage/revision/approval tests added. Build/promotion status not asserted here until verified.

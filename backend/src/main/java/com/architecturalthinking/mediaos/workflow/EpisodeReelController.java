@@ -27,6 +27,13 @@ public class EpisodeReelController {
     public EpisodeReelService.View lock(@PathVariable UUID packageId,@PathVariable UUID reelId,@RequestBody EpisodeReelService.Lock input,HttpServletRequest request){
         audit(request);return service.lock(packageId,reelId,input);
     }
+    @GetMapping("/publishing")
+    public EpisodeReelService.ShortsView shorts(@PathVariable UUID packageId){return service.shorts(packageId);}
+    @PostMapping("/{reelId}/publishing")
+    public EpisodeReelService.ShortsView saveShort(@PathVariable UUID packageId,@PathVariable UUID reelId,
+        @RequestBody EpisodeReelService.ShortChange input,HttpServletRequest request){
+        return service.saveShort(packageId,reelId,input,audit(request));
+    }
     @GetMapping("/vertical")
     public java.util.List<EpisodeReelService.Vertical> vertical(@PathVariable UUID packageId){return service.vertical(packageId);}
     @PostMapping("/{reelId}/vertical/package")
