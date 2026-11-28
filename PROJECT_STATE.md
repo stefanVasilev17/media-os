@@ -1,5 +1,9 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-11-28 — Shorts Publishing Studio V1 deployed; Director review pending
+
+2026-11-28 17:59:13 UTC — production backend deployment `8d67aa7e-4b68-46a2-b524-e7bb7af0dd4a` SUCCESS at exact commit `c4e6111ad782d884774dc3e3f47d52c410f6ba86`. 138/138 frontend tests, TypeScript/Vite PASS, isolated PostgreSQL Maven suite 640 total / 639 passed / 1 skipped / zero failures/errors; ShortsPublishingTest 2/2 and EpisodeReelPostgresTest PASS. V139 applied in production, all 139 migrations validated, AT_SHORTS_PUBLISHING_SOURCE_PIN_PASS, all three services online, no pending Railway work. First build compile issue corrected by final source commit; initial promotion skipped due explicit watch pattern; previous pre-deploy source pin rejected first tested image, redeploy retained stale snapshot. Fresh exact-pinned promotion with updated guard used the same tested image digest, restored explicit-promotion-only watch pattern. No new services, media, provider calls, or public publishing. Director authenticated UI readback and metadata review/approval remain pending. Eight suggested EP004 metadata drafts, not automatically approved.
+
 ## 2026-11-28 — EP004 8/8 Vertical V2 LOCKED; Shorts Publishing V1 candidate
 
 Director confirmed 8/8 vertical clips LOCKED. Railway HTTP logs independently show eight distinct successful POST /vertical/lock (last 17:44:22 UTC) and eight AT_VERTICAL_V2 READY entries. Phase 2.2 completed. Phase 2.3 compact Reels > Publishing candidate: V139 revisioned metadata only; eight EP004 drafts, title/description/hashtags/relative launch day/order, exact V2 lock/source hash, copy, manual edit and approval. No media or external posting. Director UI review, actual platform eligibility and release remain separate. See docs/publishing/AT_SHORTS_PUBLISHING_STUDIO_V1.md. Build/deployment not yet verified.
