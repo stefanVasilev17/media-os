@@ -28,7 +28,8 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
         String path=request.getRequestURI();
         boolean voice=path.matches("^/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])$");
         boolean publishing=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/publishing/(thumbnail|items/[A-Z_]+)$");
-        if (!"POST".equals(request.getMethod()) || (!voice && !publishing)) {
+        boolean shorts=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/reels/[0-9a-fA-F-]{36}/publishing$");
+        if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts)) {
             fallback.handle(request, response, denied);
             return;
         }
@@ -39,7 +40,7 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
                     : denied instanceof CsrfException
                         ? "CSRF_VALIDATION_REJECTED"
                         : "DIRECTOR_ACCESS_DENIED";
-        LOG.warn("{} reason={} route={}", voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
+        LOG.warn("{} reason={} route={}", voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":shorts?"SHORTS_PUBLISHING_DIRECTOR_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-MediaOS-Denial-Reason", reason);

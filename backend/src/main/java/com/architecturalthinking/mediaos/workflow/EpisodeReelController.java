@@ -30,9 +30,16 @@ public class EpisodeReelController {
     @GetMapping("/publishing")
     public EpisodeReelService.ShortsView shorts(@PathVariable UUID packageId){return service.shorts(packageId);}
     @PostMapping("/{reelId}/publishing")
-    public EpisodeReelService.ShortsView saveShort(@PathVariable UUID packageId,@PathVariable UUID reelId,
+    public ResponseEntity<?> saveShort(@PathVariable UUID packageId,@PathVariable UUID reelId,
         @RequestBody EpisodeReelService.ShortChange input,HttpServletRequest request){
-        return service.saveShort(packageId,reelId,input,audit(request));
+        try {
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(service.saveShort(packageId,reelId,input,audit(request)));
+        } catch (ResponseStatusException ex) {
+            String detail=ex.getReason()==null?"Shorts metadata request rejected.":ex.getReason();
+            return ResponseEntity.status(ex.getStatusCode()).cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Map.of("error","SHORTS_PUBLISHING_REQUEST_REJECTED","message",detail));
+        }
     }
     @GetMapping("/vertical")
     public java.util.List<EpisodeReelService.Vertical> vertical(@PathVariable UUID packageId){return service.vertical(packageId);}

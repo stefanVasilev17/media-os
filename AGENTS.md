@@ -1,5 +1,9 @@
 # MediaOS — Agent Startup and Handoff Rules
 
+### Publishing mutation route regression (2026-11-28)
+
+When adding any Director POST endpoint, register the exact URI pattern in shared `EpisodeFactoryDirectorRoutes.POST_PATHS` (local/Google/JWT Director chains), preserve CSRF for browser auth, ownership, audit, revision and source gates; add a route regression covering the actual concrete path and denying unrelated suffixes. Shorts publishing GET succeeded but POST failed because the new exact path was omitted. Do not solve 403 by broad wildcards, disabling CSRF, or bypassing Director gates. See `docs/publishing/AT_SHORTS_PUBLISHING_STUDIO_V1.md`.
+
 ## PERMANENT DIRECTOR–EXECUTOR OPERATING CONTRACT (2026-11-22)
 
 **Director = the human user. Executor = ChatGPT using the connected project tools.** This is a persistent, Director-required operational role split for all MediaOS and Architectural Thinking coding, Remotion, GitHub, Railway, testing and production configuration tasks. The Director provides intent, creative correction, approval and explicit paid-resource consent; the Executor owns investigation, source edits, regression tests, Git commits/push, existing-service deployment, source pinning, operational verification, documentation and honest status reporting. **Never give the Director a patch, a copy-paste prompt, manual GitHub steps or a to-do checklist in place of executing an available authorized operation.** If a connector really is unavailable, investigate tool discovery first; state the exact unmet capability and complete everything else possible. Do not falsely claim that GitHub, Railway or Remotion execution access is unavailable when connected tools exist.
