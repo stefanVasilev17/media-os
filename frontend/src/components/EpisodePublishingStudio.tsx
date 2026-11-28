@@ -47,6 +47,14 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
   const [draft,setDraft]=useState('');
   const [history,setHistory]=useState<Item[]|null>(null);
   const [file,setFile]=useState<File|null>(null);
+  const [filePreview,setFilePreview]=useState('');
+  const [previewReady,setPreviewReady]=useState(false);
+  useEffect(()=>{
+    setPreviewReady(false);
+    if(!file){setFilePreview('');return;}
+    const url=URL.createObjectURL(file);setFilePreview(url);
+    return()=>URL.revokeObjectURL(url);
+  },[file]);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -113,12 +121,15 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
   async function upload(){
     if(!item||!file||busy)return;
     if(file.size>2*1024*1024){setError('Thumbnail must be no larger than 2 MiB.');return;}
-    if(!window.confirm('Archive this exact PNG/JPEG/WebP in existing private storage? No image generation or video rendering.'))return;
+    const design=data?.items.find(x=>x.fieldKey==='THUMBNAIL_DESIGN');
+    if(!previewReady||!design||!data?.master?.complete)return;
+    if(!window.confirm('Approve and archive the exact previewed image for this Full Video? A new design revision is recorded automatically. Rights review remains separate.'))return;
     const form=new FormData();form.append('file',file);form.append('expectedRevision',String(item.revision));form.append('confirm','true');
+    form.append('expectedDesignRevision',String(design.revision));form.append('expectedMasterSha',data.master.sha256);
     setBusy(true);setError('');setNotice('');
     try{
       accept(await result<Studio>(await directorMutation(root+'/thumbnail',{method:'POST',body:form})),selected);
-      setNotice('Thumbnail archived. Preview and approve the saved image revision.');
+      setNotice('Thumbnail approved and archived. Previous revisions preserved. Review rights if required.');
     }catch(e){setError(errorText(e));}finally{setBusy(false);}
   }
   async function loadHistory(){
@@ -222,7 +233,7 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
           <p className="publishing-help">Confirm the actual video, captions and rights before release. No action here publishes externally.</p>
           <details className="publishing-more"><summary>Review checklist</summary>{reviewKeys.map(row)}{row('QA_RELEASE')}</details>
           <details className="publishing-more"><summary>All remaining requirements ({data.blockers.length})</summary>
-            {data.blockers.length===0?<p className="publishing-help">All requirements recorded for this master.</p>:<ul>{data.blockers.map((x,i)=><li key={i}>{x.replace(/^([A-Z_]+):/,(m,k)=>labels[k]?labels[k]+':':m)}</li>)}</ul>}
+            {data.blockers.length===0?<p className="publishing-help">All requirements recorded for this master.</p>:<ul>{data.blockers.map((x,i)=><li key={i}>{x.replace(/^([A-Z_]+):/,(m,k)=>labels[k]?labels[k]+':':m)} {labels[x.split(':')[0]]&&edit(x.split(':')[0],'Resolve')}</li>)}</ul>}
           </details>
           <div className="publishing-actions"><button type="button" className="director-minimal-primary" disabled={busy||!data.readyForDirectorRelease||data.releaseRecorded} onClick={()=>select('QA_RELEASE')}>Review release approval</button></div>
         </div>
@@ -240,8 +251,9 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
             {item.thumbnailUrl?<><img src={item.thumbnailUrl} alt="Archived publishing thumbnail"/><p className="publishing-lineage">SHA-256: {item.objectSha256}</p>
               <a className="director-minimal-subtle" href={item.thumbnailUrl} download={data.episodeKey+'-thumbnail.'+thumbnailExtension(item.objectType)}><Download size={15}/> Download image</a></>
               :<p className="director-minimal-muted">No thumbnail image uploaded yet. Upload the approved original PNG/JPEG/WebP. Image approval does not grant logo rights.</p>}
-            <label>Archive exact image <input type="file" accept="image/png,image/jpeg,image/webp,.webp" disabled={busy} onChange={e=>setFile(e.currentTarget.files?.[0]??null)}/></label>
-            <button type="button" className="director-minimal-subtle" disabled={!file||busy} onClick={()=>void upload()}><Upload size={15}/> Upload image</button>
+            <label>Archive exact image <input type="file" accept="image/png,image/jpeg,image/webp,.webp" disabled={busy} onChange={e=>{setPreviewReady(false);setFilePreview('');setFile(e.currentTarget.files?.[0]??null);}}/></label>
+            {filePreview&&<><img className="publishing-preview" src={filePreview} alt="Selected final thumbnail preview" onLoad={()=>setPreviewReady(true)} onError={()=>{setPreviewReady(false);setError('Image preview could not be decoded. Select a valid static image.');}}/><p className="publishing-help">Approve this preview once. The exact original bytes, design revision and hash are managed automatically. Rights remain a separate check.</p></>}
+            <button type="button" className="director-minimal-primary" disabled={!file||!previewReady||!data.master?.complete||busy} onClick={()=>void upload()}><Upload size={15}/> Approve &amp; archive image</button>
           </div>:<>
             {qa&&<p className="director-minimal-muted">Record the actual evidence, review method and conclusion. PASS is a Director attestation, not an automated technical test.</p>}
             {selected==='SUBTITLES_SRT'&&<label className="publishing-file">Import synchronized SRT <input type="file" accept=".srt,text/plain" disabled={busy} onChange={e=>void loadSrt(e.currentTarget.files?.[0]??null)}/></label>}

@@ -107,6 +107,27 @@ class EpisodePublishingStudioPostgresTest {
                 var mismatch=assertThrows(ResponseStatusException.class,()->tx.execute(t->studio.uploadThumbnail(EP004,0,true,webp)));
                 assertTrue(mismatch.getReason().contains("exact approved thumbnail design hash"));
                 assertEquals(0,item(studio.get(EP004),"THUMBNAIL_ASSET").revision());
+                // Combined approval must reject stale design/master before writing storage.
+                var staleDesign=assertThrows(ResponseStatusException.class,()->tx.execute(t->studio.uploadThumbnail(EP004,0,true,webp,0,"b".repeat(64))));
+                assertEquals(409,staleDesign.getStatusCode().value());
+                var staleMaster=assertThrows(ResponseStatusException.class,()->tx.execute(t->studio.uploadThumbnail(EP004,0,true,webp,1,SHA)));
+                assertTrue(staleMaster.getReason().contains("Full Video changed"));
+                assertEquals(1,item(studio.get(EP004),"THUMBNAIL_DESIGN").revision());
+                var mockStore=org.mockito.Mockito.mock(MediaObjectStore.class);
+                String newHash=MediaObjectStore.sha256(webp);
+                String newKey=MediaObjectStore.publishingThumbnailKey(EP004,newHash,"image/webp");
+                org.mockito.Mockito.when(mockStore.uploadPublishingThumbnail(EP004,webp,"image/webp"))
+                    .thenReturn(new MediaObjectStore.Stored(newKey,newHash,webp.length));
+                org.mockito.Mockito.when(mockStore.downloadPublishingThumbnail(EP004,newKey,newHash,webp.length,"image/webp")).thenReturn(webp);
+                var combined=new EpisodePublishingStudioService(jdbc,mockStore);
+                var imageApproved=tx.execute(t->combined.uploadThumbnail(EP004,0,true,webp,1,"b".repeat(64)));
+                assertEquals("APPROVED",item(imageApproved,"THUMBNAIL_DESIGN").state());
+                assertEquals("APPROVED",item(imageApproved,"THUMBNAIL_ASSET").state());
+                assertTrue(item(imageApproved,"THUMBNAIL_DESIGN").value().contains("SHA-256 "+newHash));
+                assertEquals(newHash,item(imageApproved,"THUMBNAIL_ASSET").objectSha256());
+                assertEquals(2,combined.history(EP004,"THUMBNAIL_DESIGN").size());
+                assertEquals("PENDING",item(imageApproved,"QA_RIGHTS").state());
+                assertFalse(imageApproved.readyForDirectorRelease());
                 // Exercise the new DB constraint without altering the approved seed or production data.
                 String hash=MediaObjectStore.sha256(webp);
                 String key=MediaObjectStore.publishingThumbnailKey(other,hash,"image/webp");

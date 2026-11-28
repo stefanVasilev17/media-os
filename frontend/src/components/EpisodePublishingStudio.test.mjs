@@ -77,3 +77,11 @@ it('archives original WebP without converting or renaming its extension',()=>{
   expect(studio).toContain('thumbnailExtension(thumbnail.objectType)');
   expect(studio).toContain('thumbnailExtension(item.objectType)');
 });
+
+it('approves exact previewed thumbnail with both revision and master guards and offers blocker shortcuts',()=>{
+  expect(studio).toContain('Selected final thumbnail preview');
+  expect(studio).toContain("form.append('expectedDesignRevision',String(design.revision))");
+  expect(studio).toContain("form.append('expectedMasterSha',data.master.sha256)");
+  expect(studio).toContain('Approve &amp; archive image');
+  expect(studio).toContain("edit(x.split(':')[0],'Resolve')");
+});

@@ -1,5 +1,9 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-11-28 — Post-production Workflow Optimization V3, phase 1 candidate
+
+Director requested reducing administrative friction. Combined preview + explicit approval archives exact original thumbnail bytes and appends design/asset approvals atomically with current master and both optimistic revisions, preserving prior history, rights QA and existing private-storage bounds. Legacy exact-hash path retained. Actionable blocker links and specific private-upload rejection reasons; Distribution reader Review shortcut. No auto-attested QA, no media changes, no paid calls or new services. Candidate pending build/runtime and authenticated Director verification. Unified multi-check review and reliable automatic SRT remain later phases.
+
 ## 2026-11-28 — Shorts Publishing 403 security correction candidate
 
 2026-11-28 authenticated Director UI readback confirmed: GET /reels/publishing 200 at 18:01:10 and 18:01:23 UTC; POST /reels/bc2e5257-d879-469d-9546-a9402daf4242/publishing 403 at 18:01:37 UTC. Source inspection established the exact metadata POST route was absent from the shared Director POST allowlist, although the frontend already obtains fresh CSRF. Add only the exact path to EpisodeFactoryDirectorRoutes; preserve Director role, session/CSRF, owner, preflight audit, locked source and revision checks. Scoped denial diagnostics and structured metadata errors, exact-route/denial regression tests. No media changes or publishing. Candidate pending build, deployment and real authenticated retry.

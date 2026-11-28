@@ -175,6 +175,7 @@ export function EpisodeDistributionStudio({packageId}:{packageId:string}){
           <span className="distribution-publication-platform">{platform(reader.platform)?.name??reader.platform}</span>
           <div className="distribution-actions">
             <button type="button" className="publishing-text-button" onClick={()=>void copy(exportText(reader))}><Copy size={15}/> Copy text</button>
+            <button type="button" className="publishing-text-button" onClick={()=>{readerDialog.current?.close();closeReader();open(reader);}}>Review</button>
             <button type="button" className="publishing-icon-button" onClick={closeReader} aria-label="Close publication"><X size={21}/></button>
           </div>
         </div>

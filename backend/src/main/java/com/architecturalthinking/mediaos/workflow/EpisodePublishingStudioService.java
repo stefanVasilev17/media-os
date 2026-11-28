@@ -241,7 +241,7 @@ public class EpisodePublishingStudioService {
                 if("QA_UPLOAD".equals(key)){
                     var s=snapshot(id,episode);
                     if(s.blockers().stream().anyMatch(b->!b.startsWith("QA_UPLOAD:")))
-                        throw conflict("Resolve all other metadata and QA blockers before recording private upload QA.");
+                        throw conflict("Resolve these requirements first: "+String.join("; ",s.blockers().stream().filter(b->!b.startsWith("QA_UPLOAD:")).toList()));
                 }
                 if("QA_RELEASE".equals(key)&&!snapshot(id,episode).readyForDirectorRelease())
                     throw conflict("Resolve all publishing blockers before recording Director release approval.");
@@ -285,24 +285,56 @@ public class EpisodePublishingStudioService {
 
     @Transactional
     public Studio uploadThumbnail(UUID id,Integer expected,boolean confirm,byte[] bytes){
+        return uploadThumbnail(id,expected,confirm,bytes,null,null);
+    }
+
+    @Transactional
+    public Studio uploadThumbnail(UUID id,Integer expected,boolean confirm,byte[] bytes,
+                                  Integer expectedDesignRevision,String expectedMasterSha){
         OwnedEpisode episode=owner(id,true);
         Item old=latest(id,"THUMBNAIL_ASSET");
         requireRevision(expected,old);
         if(!confirm)throw conflict("Explicit Director thumbnail upload confirmation required.");
         String type=MediaObjectStore.publishingImageType(bytes);
         String hash=MediaObjectStore.sha256(bytes);
-        requireMatchingDesign(latest(id,"THUMBNAIL_DESIGN"),hash);
-        requireMetadataCapacity(id,"Verified image: "+hash);
-        if(nonemptyAsset(old)&&hash.equals(old.objectSha256()))return snapshot(id,episode);
+        Item design=latest(id,"THUMBNAIL_DESIGN");
+        Master master=master(id,episode.shotCount());
+        boolean approveExact=expectedDesignRevision!=null;
+        String imageValue="Verified image: "+hash;
+        String designValue="Director selected and approved the exact final thumbnail image. SHA-256 "+hash+
+            ". Prior design revisions remain in history. Image approval does not grant rights.";
+        if(approveExact){
+            requireRevision(expectedDesignRevision,design);
+            if(master==null||!master.complete()||!master.sha256().equals(expectedMasterSha))
+                throw conflict("Current Full Video changed or is incomplete. Refresh and review the image again.");
+            validateText("THUMBNAIL_DESIGN",designValue,true,master);
+            requireMetadataCapacity(id,designValue+imageValue);
+            if(nonemptyAsset(old)&&hash.equals(old.objectSha256())&&approvedCurrent(old,master)&&
+                approvedCurrent(design,master)&&design.value().contains("SHA-256 "+hash))return snapshot(id,episode);
+        }else{
+            requireMatchingDesign(design,hash);
+            requireMetadataCapacity(id,imageValue);
+            if(nonemptyAsset(old)&&hash.equals(old.objectSha256()))return snapshot(id,episode);
+        }
         // 10 distinct bounded image uploads per episode; approval revisions reuse the same object.
         long count=jdbc.sql("""
             select count(distinct object_sha256) from episode_publishing_revision
             where package_id=:id and field_key='THUMBNAIL_ASSET'
             """).param("id",id).query(Long.class).single();
-        if(count>=10)throw conflict("Thumbnail image retention limit reached.");
-        Master master=master(id,episode.shotCount());
+        boolean previouslyArchived=jdbc.sql("""
+            select exists(select 1 from episode_publishing_revision where package_id=:id
+              and field_key='THUMBNAIL_ASSET' and object_sha256=:hash)
+            """).param("id",id).param("hash",hash).query(Boolean.class).single();
+        if(count>=10&&!previouslyArchived)throw conflict("Thumbnail image retention limit reached.");
         MediaObjectStore.Stored saved=store.uploadPublishingThumbnail(id,bytes,type);
-        insert(id,"THUMBNAIL_ASSET",old.revision()+1,"Verified image: "+saved.sha256(),"DRAFT",
+        if(!hash.equals(saved.sha256())||saved.byteCount()!=bytes.length)
+            throw conflict("Archived thumbnail verification failed.");
+        if(approveExact){
+            store.downloadPublishingThumbnail(id,saved.key(),saved.sha256(),saved.byteCount(),type);
+            insert(id,"THUMBNAIL_DESIGN",design.revision()+1,designValue,"APPROVED",
+                episode.actor().auditName(),master,null);
+        }
+        insert(id,"THUMBNAIL_ASSET",old.revision()+1,imageValue,approveExact?"APPROVED":"DRAFT",
             episode.actor().auditName(),master,new Thumbnail(saved.key(),saved.sha256(),(int)saved.byteCount(),type));
         return snapshot(id,episode);
     }

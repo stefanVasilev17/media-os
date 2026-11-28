@@ -37,11 +37,12 @@ public class EpisodePublishingStudioController {
     @PostMapping(value="/thumbnail",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public EpisodePublishingStudioService.Studio upload(@PathVariable UUID packageId,
         @RequestParam Integer expectedRevision,@RequestParam boolean confirm,@RequestParam MultipartFile file,
-        HttpServletRequest request) throws IOException{
+        @RequestParam(required=false) Integer expectedDesignRevision,
+        @RequestParam(required=false) String expectedMasterSha,HttpServletRequest request) throws IOException{
         requirePreflight(request);
         if(file.getSize()<1||file.getSize()>MediaObjectStore.MAX_THUMBNAIL_BYTES)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Thumbnail must be at most 2 MiB.");
-        return studio.uploadThumbnail(packageId,expectedRevision,confirm,file.getBytes());
+        return studio.uploadThumbnail(packageId,expectedRevision,confirm,file.getBytes(),expectedDesignRevision,expectedMasterSha);
     }
     @GetMapping("/thumbnail/{revision}")
     public ResponseEntity<byte[]> image(@PathVariable UUID packageId,@PathVariable int revision){
