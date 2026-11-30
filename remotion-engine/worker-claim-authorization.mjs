@@ -3,6 +3,7 @@ export function shouldClaimRenderWork(value) {
 }
 
 const supportedTargetCompositions=new Set([
+  'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL',
   'EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL',
   'EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL',
   'EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL',

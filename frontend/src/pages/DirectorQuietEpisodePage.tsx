@@ -83,7 +83,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
-  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:undefined;
+  const premiumShot=episode?.episodeKey==='EP005'&&activeShot==='SHOT01';
+  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL':undefined;
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
     &&readiness.episodeKey===episode?.episodeKey&&readiness.shotKey===activeShot
     &&readiness.selectedTakeId===voice.selectedTakeId
@@ -158,21 +159,21 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
 
   const refreshRender=useCallback(async()=>{
     const shot=activeShot;
-    if(episode?.episodeKey!=='EP004'||!compositions[shot]){
+    if(!target){
       setReadiness(null);setRender(null);return;
     }
-    const ready=await result<Readiness>(await fetch(root+'/shots/'+shot+'/render-readiness',
+    const ready=await result<Readiness>(await fetch(root+'/shots/'+shot+(premiumShot?'/premium-render-readiness':'/render-readiness'),
       {cache:'no-store'}));
-    if(ready.episodeKey!=='EP004'||ready.shotKey!==shot)
+    if(ready.episodeKey!==episode?.episodeKey||ready.shotKey!==shot)
       throw Error('Wrong SHOT returned by render readiness.');
-    const composition=compositions[shot];
+    const composition=target;
     const latest=/^[a-f0-9]{40}$/.test(ready.expectedSourceCommit)
       ?await result<Render>(await fetch('/api/v1/remotion/renders/compositions/'
         +encodeURIComponent(composition)+'/latest?profile=REVIEW&sourceCommit='
         +encodeURIComponent(ready.expectedSourceCommit),{cache:'no-store'})):null;
     setReadiness(ready);setCpuConsent(false);
     setRender(latest?.status==='EMPTY'?null:latest);
-  },[root,activeShot,episode?.episodeKey]);
+  },[root,activeShot,episode?.episodeKey,target,premiumShot]);
 
   useEffect(()=>{
     if(!episode)return;
@@ -218,7 +219,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   },[tab,episode?.episodeKey,film?.state,film?.locks.length,refreshFilm]);
 
   useEffect(()=>{
-    if(!voice?.approvedCurrentRevision||episode?.episodeKey!=='EP004')return;
+    if(!voice?.approvedCurrentRevision||!target)return;
     void refreshRender().catch(e=>setError(errorText(e)));
   },[voice?.approvedCurrentRevision,voice?.selectedTakeId,episode?.episodeKey,refreshRender]);
 
@@ -282,7 +283,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
     const id=cpuRequest.current??window.crypto.randomUUID();cpuRequest.current=id;
     setBusy('render');setError('');setNotice('');
     try{
-      const job=await result<Render>(await fetch(shotRoot+'/render',{
+      const job=await result<Render>(await fetch(shotRoot+(premiumShot?'/premium-render':'/render'),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:id,expectedNarrationSha256:readiness.narrationSha256,
           expectedVoiceTakeId:readiness.selectedTakeId,
@@ -554,7 +555,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                 {target&&<button type="button" className="director-minimal-subtle"
                   disabled={!!busy||checkingSaved}
                   onClick={()=>{
-                    void refreshSavedRenders().catch(e=>setError(errorText(e)));
+                    if(episode?.episodeKey==='EP004')void refreshSavedRenders().catch(e=>setError(errorText(e)));
                     void refreshRender().catch(e=>setError(errorText(e)));
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>

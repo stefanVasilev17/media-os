@@ -46,6 +46,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
                     || ("PUT".equals(method) && operation.equals("/complete"))
                     || ("GET".equals(method) && (operation.equals("/ep002-selected-voice")
                         || operation.equals("/factory-selected-voice")
+                        || operation.equals("/ep005-shot01-selected-voice")
                         || operation.equals("/ep004-shot01-selected-voice")
                         || operation.equals("/ep004-shot02-selected-voice")
                          || operation.equals("/ep004-shot03-selected-voice")
@@ -125,7 +126,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
         }
         String operation = remainder.substring(separator);
         if (!List.of("/progress", "/complete", "/fail", "/ep002-selected-voice",
-                "/factory-selected-voice", "/ep004-shot01-selected-voice",
+                "/factory-selected-voice", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
                 "/ep004-shot02-selected-voice", "/ep004-shot03-selected-voice",
                  "/ep004-shot03-previous-video",
                  "/ep004-shot04-selected-voice", "/ep004-shot04-previous-video",
