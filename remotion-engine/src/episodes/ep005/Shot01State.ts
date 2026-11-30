@@ -35,7 +35,7 @@ export function clientFieldCell(index:number,frame:number,field:number,firstMetr
 export function shot01State(frame:number,p:Shot01Props){
  const c=p.cueFrames;
  const f=Math.max(0,Math.min(p.durationInFrames-1,frame));
- const metric=interval(f,c.SHOT01_B02,p.termStartFrame,15);
+ const metric=interval(f,c.SHOT01_B02,c.SHOT01_B04,15);
  const term=interval(f,p.termStartFrame,c.SHOT01_B04,18);
  const storage=interval(f,c.SHOT01_B04,c.SHOT01_B05,30);
  const earlyField=interval(f,c.SHOT01_B02,c.SHOT01_B04,30)*.42;

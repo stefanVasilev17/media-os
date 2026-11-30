@@ -43,3 +43,18 @@ test('V2 removes five redundant labels, retains first metric source and schemati
  assert.ok(s.includes('RELEASE TIMELINE · SCHEMATIC'));assert.ok(s.includes('Required free space · Device-dependent'));assert.ok(s.includes('Not GTA VI only.'));
  assert.ok(s.includes("bottom:TERM_BOTTOM")&&s.includes("padding:'12px 26px'")&&s.includes("display:'flex'"));
 });
+
+import {atGlossaryCardOpacity} from './src/components/architectural-thinking/ATReadableTermCardPolicy.mjs';
+test('V3 initial 3.6x metric stays visible for entire actual term opacity window without overlapping storage',()=>{
+ const p=PREVIEW_PROPS,c=p.cueFrames;
+ for(const start of [p.termStartFrame,p.termStartFrame+12,c.SHOT01_B02+45]){
+  const props={...p,termStartFrame:start};validateShot01(props);
+  for(let f=0;f<props.durationInFrames;f++){
+   const s=shot01State(f,props),alpha=atGlossaryCardOpacity(f,start,c.SHOT01_B04);
+   if(alpha>0)assert.ok(s.metric>=alpha,'metric faded ahead of glossary at frame '+f);
+   if(f>=start&&f<=c.SHOT01_B04-15)assert.equal(s.metric,1);
+   if(f<c.SHOT01_B02||f>=c.SHOT01_B04)assert.equal(s.metric,0);
+   assert.equal(s.metric*s.storage,0);
+  }
+ }
+});
