@@ -31,7 +31,7 @@ export function shot05State(frame:number,p:Shot05Props){
  const c=p.cueFrames,f=Math.max(0,Math.min(p.durationInFrames-1,frame)),prior=shot04State(p.previousProps.durationInFrames-1,p.previousProps);
  const focus=rise(f,1,Math.max(1,Math.min(84,c.SHOT05_B02-1)));
  const rights=rise(f,c.SHOT05_B02,16),service=rise(f,c.SHOT05_B03,22),proof=rise(f,c.SHOT05_B04,16),gate=rise(f,c.SHOT05_B05-12,12);
- const third=rise(f,c.SHOT05_B07,18),identity=rise(f,c.SHOT05_B08,18);
+ const thirdLayout=rise(f,c.SHOT05_B07,18),third=rise(f,c.SHOT05_B07+18,18),identity=rise(f,c.SHOT05_B08,18);
  const query=span(f,c.SHOT05_B03+20,c.SHOT05_B04);
  const signReturn=span(f,c.SHOT05_B04,c.SHOT05_B04+Math.max(1,Math.round((c.SHOT05_B05-c.SHOT05_B04)*.35)));
  const approach=span(f,c.SHOT05_B05,c.SHOT05_B05+Math.max(1,Math.round((c.SHOT05_B06-c.SHOT05_B05)*.55)));
@@ -39,13 +39,15 @@ export function shot05State(frame:number,p:Shot05Props){
  const lookup=span(f,c.SHOT05_B05+Math.max(1,Math.round((c.SHOT05_B06-c.SHOT05_B05)*.55)),c.SHOT05_B06);
  const reject=span(f,c.SHOT05_B06,c.SHOT05_B06+Math.max(1,Math.round((c.SHOT05_B07-c.SHOT05_B06)*.35)));
  const delivery=span(f,c.SHOT05_B06,c.SHOT05_B07);
- const thirdT=span(f,c.SHOT05_B07,c.SHOT05_B08),thirdQuery=clamp(thirdT*5),thirdProof=clamp((thirdT-.20)*5),thirdApproach=clamp((thirdT-.40)*5),thirdAllowed=thirdApproach>=1;
+ const thirdT=span(f,c.SHOT05_B07+36,c.SHOT05_B08),thirdQuery=clamp(thirdT*5),thirdProof=clamp((thirdT-.20)*5),thirdApproach=clamp((thirdT-.40)*5),thirdAllowed=thirdApproach>=1;
  const thirdLookup=clamp((thirdT-.60)*7),thirdDelivery=clamp((thirdT-.75)*4);
  // No data bytes are emitted to player B; each response requires its own valid proof and shared slot.
  const aBytes=allowed&&lookup>=1?delivery:0,cBytes=thirdAllowed&&thirdLookup>=1?thirdDelivery:0;
  const aPos=mix([-12.6,0,2.4],A,focus),bPos=mix([-12.6,0,-1.7],B,focus);
  // Temporarily separate the two devices in x while their screen order changes.
  aPos[0]+=2.8*Math.sin(Math.PI*focus);bPos[0]-=2.8*Math.sin(Math.PI*focus);
- const camera={lookX:lerp(prior.lookX,lerp(-1.6,1.2,identity),focus),zoom:lerp(prior.zoom,lerp(64,68,identity),focus),wide:lerp(prior.wide,.68,focus),handoff:lerp(prior.handoff,.04,focus)};
- return {f,prior,focus,rights,service,proof,gate,third,identity,query,signReturn,approach,allowed,denied,lookup,reject,delivery,thirdT,thirdQuery,thirdProof,thirdApproach,thirdAllowed,thirdLookup,thirdDelivery,aBytes,bBytes:0,cBytes,aPos,bPos,camera,cacheFilled:true,contentId:'FILE A',cacheCopies:1};
+ aPos[2]=lerp(aPos[2],-5.5,thirdLayout);bPos[2]=lerp(bPos[2],5.5,thirdLayout);
+ const deviceScale=lerp(lerp(.52,.61,focus),.49,thirdLayout);
+ const camera={lookX:lerp(prior.lookX,lerp(-1.6,-.8,identity),focus),zoom:lerp(prior.zoom,lerp(lerp(64,60,thirdLayout),62,identity),focus),wide:lerp(prior.wide,lerp(.68,.85,thirdLayout),focus),handoff:lerp(prior.handoff,.04,focus)};
+ return {f,prior,focus,rights,service,proof,gate,thirdLayout,third,identity,deviceScale,query,signReturn,approach,allowed,denied,lookup,reject,delivery,thirdT,thirdQuery,thirdProof,thirdApproach,thirdAllowed,thirdLookup,thirdDelivery,aBytes,bBytes:0,cBytes,aPos,bPos,camera,cacheFilled:true,contentId:'FILE A',cacheCopies:1};
 }

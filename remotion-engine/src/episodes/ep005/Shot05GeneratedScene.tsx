@@ -62,11 +62,13 @@ export const Shot05GeneratedScene:React.FC<Shot05Props>=p=>{
  const local=s.focus,requestColor='#91CFE3',priorProgress=Math.min(.99,s.prior.prior.progress+.02*s.prior.response);
  const gateRead=1-s.identity*.55;
  const aArrival=s.aBytes>=1,cArrival=s.cBytes>=1;
+ const nameY=lerp(2.65,4.75*s.deviceScale,s.focus);
+ const status=(value:string,color:string,opacity:number)=><span style={{color,opacity,marginLeft:12}}>· {value}</span>;
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom:pose.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
  <Camera pose={pose}/><ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
- <Suspense fallback={null}><ATConsoleV2 position={s.aPos} progress={lerp(priorProgress,.38,s.focus)+.50*s.aBytes} storage={0} scale={lerp(.52,.61,s.focus)}/><ATConsoleV2 position={s.bPos} progress={lerp(.92,0,s.focus)} storage={0} scale={lerp(.52,.61,s.focus)}/>{s.third>.005&&<ATConsoleV2 position={C} progress={.30+.58*s.cBytes} storage={0} scale={.61*s.third}/>}</Suspense>
+ <Suspense fallback={null}><ATConsoleV2 position={s.aPos} progress={lerp(priorProgress,0,s.focus)+.88*s.aBytes} storage={0} scale={s.deviceScale}/><ATConsoleV2 position={s.bPos} progress={lerp(.92,0,s.focus)} storage={0} scale={s.deviceScale}/>{s.third>.005&&<ATConsoleV2 position={C} progress={.88*s.cBytes} storage={0} scale={.49*s.third}/>}</Suspense>
  <group position={[mainEdge[0]-4.8*cacheScale,mainEdge[1]-1.06*cacheScale,mainEdge[2]-1.2*cacheScale]} scale={cacheScale}><ATEdgeCacheV1 reveal={1} hit={true} miss={false} demand={false} prewarm={true} prewarmT={1}/></group>
  {oldWorld>.005&&<group position={[14*s.focus,0,0]}><ATOriginStorageV1 reveal={1}/><Shield filled scale={1}/><Rail from={shieldOut} to={ORIGIN_PORT} opacity={.9*oldWorld} color={GREEN}/>
  {regions.map((r,i)=><group key={i}><Rack at={[r[0],.76,r[2]]} scale={1.25} regional filled/><Rail from={regionPort(i,1)} to={shieldIn} opacity={.5*oldWorld} color={GREEN}/><Rail from={viewer(i)} to={[-8.3,.055,r[2]]} opacity={.38*oldWorld} color={GREEN}/></group>)}
@@ -82,25 +84,24 @@ export const Shot05GeneratedScene:React.FC<Shot05Props>=p=>{
  {s.approach>0&&s.approach<1&&<><Flow from={aPort} to={gateIn(0)} t={s.approach}/><Flow from={[aPort[0],.5,aPort[2]]} to={[gateIn(0)[0],.5,gateIn(0)[2]]} t={clamp(s.approach-.09)} proof/><Flow from={bPort} to={gateIn(1)} t={s.approach}/></>}
  {s.allowed&&<Proof at={[gateIn(0)[0]-.36,.68,gateIn(0)[2]]} scale={.6}/>}
  <Flow from={gateOut(0)} to={cachePort} t={s.lookup} color={CYAN}/>
- {s.denied&&<><Rail from={gateIn(1)} to={deniedPort} opacity={.8} color={RED}/><Flow from={gateIn(1)} to={deniedPort} t={s.reject} color={RED}/>{s.reject>=1&&<Stop at={deniedPort} show={1}/>}</>}
+ {s.denied&&<><Rail from={gateIn(1)} to={deniedPort} opacity={.8} color={RED}/>{s.reject>0&&s.reject<1&&<Stop at={mix(gateIn(1),deniedPort,s.reject)} show={.75}/>}{s.reject>=1&&<Stop at={deniedPort} show={1}/>}</>}
  {s.aBytes>0&&<><Flow from={cachePort} to={gateOut(0)} t={clamp(s.aBytes*2)} color={GREEN}/><Flow from={gateIn(0)} to={aPort} t={clamp((s.aBytes-.5)*2)} color={GREEN}/></>}
  {s.third>.01&&<><Rail from={cPort} to={gateIn(2)} opacity={s.third*.7} color={s.thirdAllowed?GREEN:CYAN}/><Rail from={gateOut(2)} to={cachePort} opacity={s.third*.64} color={s.thirdAllowed?GREEN:'#455867'}/><Link from={cPort} to={serviceIn} opacity={.32*s.third*gateRead}/><Flow from={cPort} to={serviceIn} t={s.thirdQuery}/><Flow from={serviceOut} to={cPort} t={s.thirdProof} proof/><Flow from={cPort} to={gateIn(2)} t={s.thirdApproach}/><Flow from={[cPort[0],.5,cPort[2]]} to={[gateIn(2)[0],.5,gateIn(2)[2]]} t={clamp(s.thirdApproach-.09)} proof/>{s.thirdAllowed&&<Proof at={[gateIn(2)[0]-.36,.68,gateIn(2)[2]]} scale={.6}/>}<Flow from={gateOut(2)} to={cachePort} t={s.thirdLookup}/><Flow from={cachePort} to={gateOut(2)} t={clamp(s.cBytes*2)} color={GREEN}/><Flow from={gateIn(2)} to={cPort} t={clamp((s.cBytes-.5)*2)} color={GREEN}/></>}
  </>}
  </ThreeCanvas>
  {local>.85&&<div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:local}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>}
- <Label at={[s.aPos[0],2.65,s.aPos[2]]} pose={pose} size={27} lift={34*s.focus}>PLAYER A</Label>
- <Label at={[s.bPos[0],2.65,s.bPos[2]]} pose={pose} size={27} lift={34*s.focus}>PLAYER B</Label>
- {s.rights>.02&&<><Label at={[s.aPos[0],0,s.aPos[2]+1.3]} pose={pose} size={27} color={GREEN} opacity={s.rights}>{aArrival?'FILE RECEIVED':'HAS ACCESS'}</Label><Label at={[s.bPos[0],0,s.bPos[2]+1.3]} pose={pose} size={27} color={RED} opacity={s.rights}>NO ACCESS</Label></>}
+ <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} size={27} lift={48*s.focus}>PLAYER A{s.rights>.02&&status(aArrival?'FILE RECEIVED':'HAS ACCESS',GREEN,s.rights)}</Label>
+ <Label at={[s.bPos[0],nameY,s.bPos[2]]} pose={pose} size={27} lift={48*s.focus}>PLAYER B{s.rights>.02&&status('NO ACCESS',RED,s.rights)}</Label>
  <Label at={[mainEdge[0],lerp(1.6,2.7,s.focus),mainEdge[2]]} pose={pose} color={GREEN} lift={lerp(145,82,s.focus)}>FILE A · CACHED</Label>
  {s.service>.01&&<Label at={[SERVICE[0],SERVICE[1]+1.2,SERVICE[2]]} pose={pose} lift={38} size={28} opacity={s.service*gateRead}>ENTITLEMENT CHECK</Label>}
- {s.proof>.01&&frame<c.SHOT05_B05&&<Label at={[aPort[0]+1.18,.7,aPort[2]]} pose={pose} lift={45} color={GREEN} opacity={s.proof} size={25}>SIGNED ACCESS · TIME LIMIT</Label>}
+ {s.proof>.01&&frame<c.SHOT05_B05&&<Label at={[aPort[0]+2.7,.7,aPort[2]]} pose={pose} lift={88} color={GREEN} opacity={s.proof} size={25}>SIGNED ACCESS · TIME LIMIT</Label>}
  {s.gate>.01&&<Label at={[GATE[0],2.05,GATE[2]]} pose={pose} lift={55} opacity={s.gate*gateRead} size={29}>EDGE AUTHORIZATION</Label>}
  {s.denied&&<Label at={[deniedPort[0],.7,deniedPort[2]]} pose={pose} lift={-40} color={RED} size={29}>ACCESS DENIED</Label>}
- {s.third>.01&&<><Label at={[C[0],2.65,C[2]]} pose={pose} lift={34} opacity={s.third} size={27}>PLAYER C</Label><Label at={[C[0],0,C[2]+1.3]} pose={pose} color={GREEN} opacity={s.third} size={25}>{cArrival?'FILE RECEIVED':'HAS ACCESS'}</Label></>}
+ {s.third>.01&&<Label at={[C[0],4.75*.49,C[2]]} pose={pose} lift={48} opacity={s.third} size={27}>PLAYER C{status(cArrival?'FILE RECEIVED':'HAS ACCESS',GREEN,s.third)}</Label>}
  {term>0&&<Term title={SIGNED_TITLE} body={SIGNED_BODY} opacity={term}/>}
- {s.identity>.005&&<div style={{position:'absolute',left:520,top:120,width:880,opacity:s.identity,display:'flex',gap:22,justifyContent:'center',fontSize:29}}>
- <div style={{flex:1,border:'1px solid #527d75',background:'#13232e',borderRadius:13,padding:'20px 24px'}}><div style={{fontSize:23,color:GREEN}}>PERMISSION</div><div style={{fontSize:37,marginTop:8}}>Signed proof</div></div>
- <div style={{flex:1,border:'1px solid #597b92',background:'#13232e',borderRadius:13,padding:'20px 24px'}}><div style={{fontSize:23,color:CYAN}}>CONTENT IDENTITY</div><div style={{fontSize:37,marginTop:8}}>FILE A</div></div>
+ {s.identity>.005&&<div style={{position:'absolute',left:1210,top:145,width:600,opacity:s.identity,display:'flex',gap:22,justifyContent:'center',fontSize:29}}>
+ <div style={{flex:1,border:'1px solid #527d75',background:'#13232e',borderRadius:13,padding:'18px 20px'}}><div style={{fontSize:23,color:GREEN}}>PERMISSION</div><div style={{fontSize:30,marginTop:8}}>Signed proof</div></div>
+ <div style={{flex:1,border:'1px solid #597b92',background:'#13232e',borderRadius:13,padding:'18px 20px'}}><div style={{fontSize:23,color:CYAN}}>CONTENT IDENTITY</div><div style={{fontSize:30,marginTop:8}}>FILE A</div></div>
  </div>}
  {frame===0&&p.previousLastFrameDataUri&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080}}/>}
  </AbsoluteFill></ATBackground>;
