@@ -103,3 +103,19 @@ describe('Full Video browser compatibility fallback',()=>{
     expect(page).toContain('Return to Full Video');
   });
 });
+
+
+describe('New episode voice intake is independent of EP004 film support',()=>{
+  it('does not couple successful voice loading to an optional film request',()=>{
+    expect(page).not.toContain('Promise.all([');
+    expect(page).toContain('.then(result<Voice>).then(v=>');
+    expect(page).toContain('setVoice(v);setScript(v.narration);setDirection(v.voiceDirection)');
+    expect(page).toContain('if(active)setFilmError(errorText(e))');
+  });
+  it('does not use EP004 film endpoints or render compositions for unconfigured episodes',()=>{
+    expect(page).toContain("if(episode?.episodeKey!=='EP004'){setFilm(null);return;}");
+    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004')return;");
+    expect(page).toContain("const target=episode?.episodeKey==='EP004'?compositions[activeShot]:undefined;");
+    expect(page).toContain('Full Video production is not configured for this episode yet.');
+  });
+});
