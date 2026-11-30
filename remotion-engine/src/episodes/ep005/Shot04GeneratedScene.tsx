@@ -43,7 +43,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  {(s.replay||s.failed)&&<><Coordinator failed={s.failed} show={riseLocal(frame,c.SHOT04_B03)}/><FileToken position={[leader[0],.31,leader[2]]} color={s.failed?RED:CYAN} scale={.67}/>{[-.35,.35].map((z,i)=>s.followerProgress[i]>0?<FileToken key={i} position={pointAlong([-.25,.31,1.7],[1.03,.31,1.7+z],s.followerProgress[i])} color={s.failed?AMBER:VIOLET} scale={.57}/>:null)}{s.failed&&<><mesh position={[2.05,.08,1.7]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.7,.76,48,1,0,Math.PI*2*span(frame,c.SHOT04_B05,c.SHOT04_B06)]}/><meshBasicMaterial color={AMBER}/></mesh></>}</>}
  </group>}
  {s.wide>.005&&<group>
- {regions.map((r,i)=><group key={i}><Rack at={[r[0],.76,r[2]]} scale={s.wide*1.25} regional filled={s.regionFill}/><Rail from={regionPort(i,1)} to={shieldIn} opacity={.5*s.wide} color={s.regionFill?GREEN:CYAN}/>{s.global&&!s.shieldFill&&<LivePacket from={regionPort(i,1)} to={shieldIn} t={s.regional[i]}/>}
+ {regions.map((r,i)=><group key={i}><Rack at={[r[0],.76,r[2]]} scale={s.wide*1.25} regional filled={s.regionFill}/><Rail from={regionPort(i,1)} to={shieldIn} opacity={.5*s.wide*s.shieldReveal} color={s.regionFill?GREEN:CYAN}/>{s.global&&!s.shieldFill&&<LivePacket from={regionPort(i,1)} to={shieldIn} t={s.regional[i]}/>}
  <Rail from={viewer(i)} to={[-8.3,.055,r[2]]} opacity={.38*s.wide} color={s.edgeFill?GREEN:CYAN}/>{s.handoff<.99&&i!==2&&<Suspense fallback={null}><ATConsoleV2 position={[-12.6,0,r[2]]} progress={.82+.14*s.response} storage={0} scale={.27*s.wide*(1-s.handoff)}/></Suspense>}
  {s.response>.23&&s.response<.46&&<LivePacket from={shieldIn} to={regionPort(i,1)} t={span(s.response,.23,.46)} color={GREEN}/>}
  </group>)}
@@ -51,7 +51,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  {s.response>.46&&s.response<.72&&<LivePacket from={regionPort(g,-1)} to={edgePort(i,1)} t={span(s.response,.46,.72)} color={GREEN}/>}
  {s.response>.72&&s.response<.82+g*.035&&<LivePacket from={edgePort(i,-1)} to={join} t={span(s.response,.72,.82+g*.035)} color={GREEN}/>}</group>;})}
  {regions.map((r,i)=><LivePacket key={i} from={[-8.3,.055,r[2]]} to={viewer(i)} t={span(s.response,.82+i*.035,.89+i*.035)} color={GREEN}/>)}
- <Shield filled={s.shieldFill} scale={s.wide}/><Rail from={shieldOut} to={ORIGIN_PORT} opacity={.9*s.wide} color={s.shieldFill?GREEN:CYAN}/>
+ {s.shieldReveal>.005&&<Shield filled={s.shieldFill} scale={s.shieldReveal}/>}<Rail from={shieldOut} to={ORIGIN_PORT} opacity={.9*s.wide*s.shieldReveal} color={s.shieldFill?GREEN:CYAN}/>
  {frame>=c.SHOT04_B07&&frame<c.SHOT04_B08&&<LivePacket from={shieldOut} to={ORIGIN_PORT} t={s.originT}/>}
  {s.response>0&&s.response<.23&&<LivePacket from={ORIGIN_PORT} to={shieldOut} t={span(s.response,0,.23)} color={GREEN}/>}
  {s.handoff>.01&&<><Rail from={[selectedA[0]+1.8,.055,selectedA[2]]} to={edgePort(selectedEdgeIndex,-1)} opacity={s.handoff*.55} color={GREEN}/><Rail from={[selectedB[0]+1.8,.055,selectedB[2]]} to={edgePort(selectedEdgeIndex,-1)} opacity={s.handoff*.55} color={GREEN}/></>}
@@ -67,7 +67,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  {s.failed&&<div style={{position:'absolute',left:112,top:238,fontSize:34,color:AMBER}}>CONTROLLED RETRY · BACKOFF</div>}
  {s.wide>.01&&<div style={{position:'absolute',left:112,right:112,top:135,display:'flex',justifyContent:'space-between',alignItems:'flex-start',opacity:s.wide*(1-s.handoff),fontSize:29,color:'#b9ccdc'}}>
  {[[s.response>0?s.served.toLocaleString('en-US'):'10,000',s.response>0?'VIEWER RESPONSES':'VIEWER REQUESTS'],[String(s.edgeCount),'EDGE FETCHES'],[String(s.regionalCount),'REGIONAL FETCHES'],[String(s.originCount),'ORIGIN FETCH']].map(([n,label])=><div key={label} style={{textAlign:'center'}}><div style={{fontSize:58,color:s.response>0?GREEN:WHITE,fontVariantNumeric:'tabular-nums'}}>{n}</div><div>{label}</div></div>)}</div>}
- {s.wide>.85&&<><Label at={[-5.4,1.7,-9.3]} pose={pose} opacity={1-s.handoff} size={28}>EDGE LOCATIONS</Label><Label at={[1.8,2.0,-7.2]} pose={pose} opacity={1-s.handoff} size={28}>REGIONAL CACHES</Label><Label at={[shield[0],2.35,shield[2]]} pose={pose} opacity={1-s.handoff} size={28}>ORIGIN SHIELD</Label><Label at={[10.7,3.55,1.2]} pose={pose} opacity={1-s.handoff}>ORIGIN</Label></>}
+ {s.wide>.85&&<><Label at={[-5.4,1.7,-9.3]} pose={pose} opacity={1-s.handoff} size={28}>EDGE LOCATIONS</Label><Label at={[1.8,2.0,-7.2]} pose={pose} opacity={1-s.handoff} size={28}>REGIONAL CACHES</Label><Label at={[shield[0],2.35,shield[2]]} pose={pose} opacity={(1-s.handoff)*s.shieldReveal} size={28}>ORIGIN SHIELD</Label><Label at={[10.7,3.55,1.2]} pose={pose} opacity={1-s.handoff}>ORIGIN</Label></>}
  {frame>=c.SHOT04_B07&&frame<c.SHOT04_B08&&<div style={{position:'absolute',top:257,left:'50%',transform:'translateX(-50%)',fontSize:29,color:CYAN}}>AS FEW AS 1 · CACHEABLE FILE · NO RETRIES</div>}
  {s.handoff>.15&&<><Label at={[-12.6,2.65,2.4]} pose={pose} opacity={s.handoff} size={27}>PLAYER A</Label><Label at={[-12.6,2.65,-1.7]} pose={pose} opacity={s.handoff} size={27}>PLAYER B</Label><Label at={[-5.0,1.6,edgeMove[2]]} pose={pose} opacity={s.handoff} color={GREEN}>FILE A · CACHED</Label></>}
  {a>0&&<Term title={COLLAPSE_TITLE} body={COLLAPSE_BODY} opacity={a}/>}

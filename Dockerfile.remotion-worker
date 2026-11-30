@@ -39,6 +39,7 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/system/EpisodeFacto
 COPY backend/src/main/java/com/architecturalthinking/mediaos/system/GlobalCreationPreflightFilter.java /app/backend/src/main/java/com/architecturalthinking/mediaos/system/GlobalCreationPreflightFilter.java
 COPY frontend/src/components/Ep002Shot03RenderPanel.tsx /app/frontend/src/components/Ep002Shot03RenderPanel.tsx
 COPY frontend/src/components/Ep002ProductionFactoryConsole.tsx /app/frontend/src/components/Ep002ProductionFactoryConsole.tsx
+COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot04DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot04DirectorRenderService.java
 RUN node --check cpu-worker.mjs
 RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs
 RUN node acquire-ep005-logo.mjs

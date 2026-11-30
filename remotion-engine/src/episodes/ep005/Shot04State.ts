@@ -8,7 +8,7 @@ export const BEATS=['SHOT04_B01','SHOT04_B02','SHOT04_B03','SHOT04_B04','SHOT04_
 export type Shot04Props={durationInFrames:number;cueFrames:Record<typeof BEATS[number],number>;termStartFrame:number;shieldStartFrame:number;previewOnly:boolean;previousProps:Shot03Props;previousRenderId?:string;previousSourceCommit?:string;previousVideoSha256?:string;previousLastFrameDataUri?:string;expectedSourceCommit?:string;sourceSha256?:string;assetSha256?:string;directorCpuApproved?:boolean;voiceTakeId?:string};
 export const COLLAPSE_TITLE='Request Collapsing',COLLAPSE_BODY='Matching requests share a fetch that is already in progress.';
 export const SHIELD_TITLE='Origin Shield',SHIELD_BODY='An extra shared cache layer that reduces repeated origin requests.';
-export const TERM_MIN=181;
+export const TERM_MIN=193;
 export const PREVIEW:Shot04Props={durationInFrames:2100,cueFrames:{SHOT04_B01:0,SHOT04_B02:180,SHOT04_B03:330,SHOT04_B04:480,SHOT04_B05:870,SHOT04_B06:1010,SHOT04_B07:1480,SHOT04_B08:1740,SHOT04_B09:1940},termStartFrame:620,shieldStartFrame:1240,previewOnly:true,previousProps:PRIOR_PREVIEW};
 export const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export const span=(f:number,a:number,b:number)=>clamp((f-a)/Math.max(1,b-a));
@@ -34,7 +34,9 @@ export function shot04State(frame:number,p:Shot04Props){
  const naiveProgress=Array.from({length:3},(_,i)=>clamp(localT*1.65-i*.24));
  const upstream=span(f,c.SHOT04_B06+36,c.SHOT04_B07);
  const edges=Array.from({length:40},(_,i)=>clamp(upstream*2.7-(i%10)*.055-Math.floor(i/10)*.09));
- const regional=Array.from({length:4},(_,i)=>clamp((upstream-.56)*3.2-i*.095));
+ const shieldReveal=rise(f,p.shieldStartFrame,24);
+ const regionalT=span(f,p.shieldStartFrame+24,c.SHOT04_B07);
+ const regional=Array.from({length:4},(_,i)=>clamp(regionalT*1.8-i*.11));
  const originT=span(f,c.SHOT04_B07,c.SHOT04_B07+Math.max(1,Math.floor((c.SHOT04_B08-c.SHOT04_B07)*.78)));
  const response=span(f,c.SHOT04_B08,c.SHOT04_B09);
  const shieldFill=response>=.23,regionFill=response>=.46,edgeFill=response>=.72;
@@ -45,7 +47,7 @@ export function shot04State(frame:number,p:Shot04Props){
  const waitingFollowers=followerProgress.filter(v=>v>=1).length;
  const lookX=lerp(lerp(prior.lookX,3.8,localBlend),0,wide);
  const zoom=lerp(lerp(prior.zoom,79,localBlend),42,wide);
- return {f,prior,naive,replay,failed,global,localBlend,wide,handoff,localT,naiveProgress,upstream,edges,regional,originT,response,shieldFill,regionFill,edgeFill,served,groupDelivered,priorPacket,followerProgress,waitingFollowers,lookX:lerp(lookX,-7.8,handoff),zoom:lerp(zoom,83,handoff),originCount:global?Number(originT>=1):naive?naiveProgress.filter(x=>x>=1).length:0,edgeCount:edges.filter(x=>x>=1).length,regionalCount:regional.filter(x=>x>=1).length};
+ return {f,prior,naive,replay,failed,global,localBlend,wide,handoff,localT,naiveProgress,upstream,edges,regional,shieldReveal,originT,response,shieldFill,regionFill,edgeFill,served,groupDelivered,priorPacket,followerProgress,waitingFollowers,lookX:lerp(lookX,-7.8,handoff),zoom:lerp(zoom,83,handoff),originCount:global?Number(originT>=1):naive?naiveProgress.filter(x=>x>=1).length:0,edgeCount:edges.filter(x=>x>=1).length,regionalCount:regional.filter(x=>x>=1).length};
 }
 export function edgeCenter(i:number):V3{return [edgeSlots[i][0],.47,edgeSlots[i][2]];}
 export function edgePort(i:number,side:-1|1):V3{return [edgeSlots[i][0]+side*.39,.055,edgeSlots[i][2]];}

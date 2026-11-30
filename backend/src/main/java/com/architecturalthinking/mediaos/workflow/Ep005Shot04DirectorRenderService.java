@@ -31,7 +31,7 @@ public class Ep005Shot04DirectorRenderService {
     public static final String PREVIOUS_COMPOSITION="EP005-SHOT03-COLD-CACHE-V1-VISUAL";
     public static final int PREVIOUS_FRAMES=1740;
     public static final String NARRATION_SHA="55beafd010fe7d7891eab427201295f8a88771430dc788717718b8893d5486fc";
-    private static final int COLLAPSE_MIN=181, SHIELD_MIN=181;
+    private static final int COLLAPSE_MIN=193, SHIELD_MIN=193;
     private static final Pattern SPOKEN_PAUSE_TAG=Pattern.compile("\\[(?:long\\s+)?pause\\]",Pattern.CASE_INSENSITIVE);
     public static final List<String> BEAT_IDS=List.of(
             "SHOT04_B01","SHOT04_B02","SHOT04_B03","SHOT04_B04",
