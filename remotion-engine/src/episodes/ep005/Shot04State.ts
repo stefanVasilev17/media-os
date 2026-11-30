@@ -14,7 +14,7 @@ export const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export const span=(f:number,a:number,b:number)=>clamp((f-a)/Math.max(1,b-a));
 export const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
 export const regions:V3[]=Array.from({length:4},(_,i)=>[1.8,.055,-7.2+i*4.8] as V3);
-export const edgeSlots:V3[]=Array.from({length:40},(_,i)=>[-6.3+(i%2)*1.75,.055,-9.25+Math.floor(i/10)*4.8+Math.floor((i%10)/2)*.82] as V3);
+export const edgeSlots:V3[]=Array.from({length:40},(_,i)=>[-5.0,.055,-9.135+Math.floor(i/10)*4.8+(i%10)*.43] as V3);
 export const shield:V3=[6.7,.055,0];
 export const viewer=(i:number):V3=>[-11.3,.055,regions[i][2]];
 export const selectedEdgeIndex=27;
@@ -38,14 +38,17 @@ export function shot04State(frame:number,p:Shot04Props){
  const originT=span(f,c.SHOT04_B07,c.SHOT04_B07+Math.max(1,Math.floor((c.SHOT04_B08-c.SHOT04_B07)*.78)));
  const response=span(f,c.SHOT04_B08,c.SHOT04_B09);
  const shieldFill=response>=.23,regionFill=response>=.46,edgeFill=response>=.72;
- const served=global?Math.floor(clamp((response-.72)/.28)*10000):0;
+ const groupDelivered=Array.from({length:4},(_,i)=>response>=.89+i*.035);
+ const served=global?groupDelivered.filter(Boolean).length*2500:0;
  const priorPacket=lerp(prior.pendingFetch,Math.min(.98,prior.pendingFetch+.10),localBlend);
+ const followerProgress=Array.from({length:2},(_,i)=>span(f,c.SHOT04_B04+i*7,c.SHOT04_B04+28+i*7));
+ const waitingFollowers=followerProgress.filter(v=>v>=1).length;
  const lookX=lerp(lerp(prior.lookX,3.8,localBlend),0,wide);
- const zoom=lerp(lerp(prior.zoom,79,localBlend),48,wide);
- return {f,prior,naive,replay,failed,global,localBlend,wide,handoff,localT,naiveProgress,upstream,edges,regional,originT,response,shieldFill,regionFill,edgeFill,served,priorPacket,lookX:lerp(lookX,-7.8,handoff),zoom:lerp(zoom,83,handoff),originCount:global?Number(originT>=1):naive?naiveProgress.filter(x=>x>=1).length:0,edgeCount:edges.filter(x=>x>=1).length,regionalCount:regional.filter(x=>x>=1).length};
+ const zoom=lerp(lerp(prior.zoom,79,localBlend),42,wide);
+ return {f,prior,naive,replay,failed,global,localBlend,wide,handoff,localT,naiveProgress,upstream,edges,regional,originT,response,shieldFill,regionFill,edgeFill,served,groupDelivered,priorPacket,followerProgress,waitingFollowers,lookX:lerp(lookX,-7.8,handoff),zoom:lerp(zoom,83,handoff),originCount:global?Number(originT>=1):naive?naiveProgress.filter(x=>x>=1).length:0,edgeCount:edges.filter(x=>x>=1).length,regionalCount:regional.filter(x=>x>=1).length};
 }
 export function edgeCenter(i:number):V3{return [edgeSlots[i][0],.47,edgeSlots[i][2]];}
-export function edgePort(i:number,side:-1|1):V3{return [edgeSlots[i][0]+side*.63,.055,edgeSlots[i][2]];}
+export function edgePort(i:number,side:-1|1):V3{return [edgeSlots[i][0]+side*.39,.055,edgeSlots[i][2]];}
 export function regionPort(i:number,side:-1|1):V3{return [regions[i][0]+side*.83,.055,regions[i][2]];}
 export const shieldIn:V3=[5.7,.055,0],shieldOut:V3=[7.7,.055,0];
 export {CLIENT_PORT,EDGE_IN,EDGE_OUT,ORIGIN_PORT,pointAlong};
