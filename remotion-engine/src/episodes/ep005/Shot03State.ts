@@ -41,6 +41,8 @@ export function shot03State(frame:number,p:Shot03Props){
  const progress=Math.min(.99,previous.progress+.035*rise(f,c.SHOT03_B06,45));
  const disk=rise(f,c.SHOT03_B06,18)*(1-rise(f,p.prewarmStartFrame,18));
  const waiting=demand?Math.min(5,1+Math.floor((f-c.SHOT03_B07)/18)):0;
- return {f,previous,scope,origin,edge,hit,miss,comparison,prewarm,preload,demand,hitT,hitReturn,missT,fetchT,prewarmT,zoom,lookX,progress,disk,waiting,phase:p.previousProps.durationInFrames-1+f};
+ const pendingFetch=demand?.15+.68*span(f,c.SHOT03_B07,p.durationInFrames):0;
+ const arrival=demand?span(f,c.SHOT03_B07+(waiting-1)*18,c.SHOT03_B07+waiting*18):0;
+ return {f,previous,scope,origin,edge,hit,miss,comparison,prewarm,preload,demand,hitT,hitReturn,missT,fetchT,prewarmT,zoom,lookX,progress,disk,waiting,pendingFetch,arrival,phase:p.previousProps.durationInFrames-1+f};
 }
-export function pointAlong(a:V3,b:V3,t:number):V3{return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}
+export function pointAlong(a:V3,b:V3,t:number):V3{if(t<=0)return [...a];if(t>=1)return [...b];return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}

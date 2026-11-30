@@ -6,7 +6,7 @@ import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVi
 import {atGlossaryCardOpacity} from '../../components/architectural-thinking/ATReadableTermCardPolicy.mjs';
 import {ATConsoleV2,ATCameraRigV2,ATTrafficPathV2,MachinedHousing} from './PremiumConsole';
 import {ATOriginStorageV1,ATEdgeCacheV1,Rail,Packet,FileToken} from './PremiumCache';
-import {shot03State,validateShot03,PREVIEW,CDN_TITLE,CDN_BODY,PREWARM_TITLE,PREWARM_BODY,CLIENT_PORT,EDGE_IN,EDGE_OUT,ORIGIN_PORT} from './Shot03State';
+import {shot03State,validateShot03,PREVIEW,pointAlong,CDN_TITLE,CDN_BODY,PREWARM_TITLE,PREWARM_BODY,CLIENT_PORT,EDGE_IN,EDGE_OUT,ORIGIN_PORT} from './Shot03State';
 import type {Shot03Props,V3} from './Shot03State';
 const WHITE='#E4EBF2',CYAN='#81D6E8',GREEN='#85D4A7',AMBER='#EDB65C',VIOLET='#BAA2F3',ORANGE='#F28C38';
 const base:React.CSSProperties={fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'};
@@ -27,7 +27,7 @@ export const Shot03GeneratedScene:React.FC<Shot03Props>=p=>{
  const cdnAlpha=atGlossaryCardOpacity(frame,p.termStartFrame,c.SHOT03_B05);
  const prewarmAlpha=atGlossaryCardOpacity(frame,p.prewarmStartFrame,p.durationInFrames);
  const inherited=1-s.edge,lookX=s.lookX,zoom=s.zoom;
- const focus=s.hit?'CACHE HIT · FILE B':s.miss||s.demand?'CACHE MISS · FILE A':s.preload?'PRE-LOADING':s.prewarm?'CACHE PRE-WARMING':'';
+ const focus=s.hit?'CACHE HIT · FILE B':s.miss||s.demand?'CACHE MISS · FILE A':s.preload?'PRE-LOADING · PLAYER DISK':s.prewarm?'PRE-WARMING · EDGE CACHE':'';
  return <ATBackground><AbsoluteFill style={base}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -42,9 +42,9 @@ export const Shot03GeneratedScene:React.FC<Shot03Props>=p=>{
  {s.hit&&s.hitT>=1&&s.hitReturn<1&&<Packet from={EDGE_IN} to={CLIENT_PORT} t={s.hitReturn} color={GREEN}/>}
  {s.miss&&s.missT<1&&<Packet from={CLIENT_PORT} to={EDGE_IN} t={s.missT} color={VIOLET}/>}
  {s.miss&&s.missT>=1&&<Packet from={EDGE_OUT} to={ORIGIN_PORT} t={s.fetchT} color={CYAN}/>}
- {s.preload&&<Packet from={EDGE_IN} to={CLIENT_PORT} t={Math.min(1,(frame-c.SHOT03_B06)/40)} color={GREEN}/>}
+ {s.preload&&frame<c.SHOT03_B06+40&&<Packet from={EDGE_IN} to={CLIENT_PORT} t={Math.min(1,(frame-c.SHOT03_B06)/40)} color={GREEN}/>}
  {s.prewarm&&s.prewarmT<1&&<Packet from={ORIGIN_PORT} to={EDGE_OUT} t={s.prewarmT} color={VIOLET}/>}
- {s.demand&&<><Packet from={EDGE_OUT} to={ORIGIN_PORT} t={.15+.65*Math.min(1,(frame-c.SHOT03_B07)/120)} color={CYAN}/>{Array.from({length:s.waiting},(_,i)=><FileToken key={i} position={[3.05-i*.56,.31,1.7]} scale={.64} color={VIOLET}/>)}</>}
+ {s.demand&&<><Packet from={EDGE_OUT} to={ORIGIN_PORT} t={s.pendingFetch} color={CYAN}/>{Array.from({length:s.waiting},(_,i)=><FileToken key={i} position={i===s.waiting-1?pointAlong([-.25,.31,1.7],[3.05-i*.56,.31,1.7],s.arrival):[3.05-i*.56,.31,1.7]} scale={.64} color={VIOLET}/>)}</>}
  </>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:27,color:'#a8bdcd',opacity:s.scope}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
