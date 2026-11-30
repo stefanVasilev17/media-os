@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PREVIEW,validateShot02,shot02State,AVERAGE_LONG,AVERAGE_SHORT,slotPositions,timeWindowWidth,BEATS} from './src/episodes/ep005/Shot02State.ts';
+test('exact volume and equal segment count, 24h to 2h is twelve times rate',()=>{assert.equal(AVERAGE_SHORT/AVERAGE_LONG,12);assert.equal(AVERAGE_LONG.toFixed(2),'18.52');assert.equal(AVERAGE_SHORT.toFixed(2),'222.22');assert.equal(timeWindowWidth(24)/timeWindowWidth(2),12);assert.equal(slotPositions(24).length,slotPositions(2).length);});
+test('all eight cues, production rejects missing decoded predecessor and Take',()=>{validateShot02(PREVIEW);assert.equal(BEATS.length,8);assert.throws(()=>validateShot02(PREVIEW,true));});
+test('deterministic continuation and events never precede cues',()=>{const p=PREVIEW,c=p.cueFrames;for(let f=0;f<p.durationInFrames;f++){const a=shot02State(f,p);assert.deepEqual(a,shot02State(f,p));if(f<c.SHOT02_B02)assert.equal(a.model,0);if(f<c.SHOT02_B04)assert.equal(a.long,0);if(f<c.SHOT02_B05)assert.equal(a.short,0);if(f<c.SHOT02_B06)assert.equal(a.payoff,0);if(f<c.SHOT02_B08)assert.equal(a.request,0);}assert.equal(shot02State(0,p).zoom,shot02State(0,p).previous.zoom);});
+test('term reading and cue ordering fail closed',()=>{assert.throws(()=>validateShot02({...PREVIEW,termStartFrame:PREVIEW.termStartFrame+1}));assert.throws(()=>validateShot02({...PREVIEW,cueFrames:{...PREVIEW.cueFrames,SHOT02_B08:1360}}));});
