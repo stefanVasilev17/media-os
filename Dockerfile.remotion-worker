@@ -40,7 +40,7 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/system/GlobalCreati
 COPY frontend/src/components/Ep002Shot03RenderPanel.tsx /app/frontend/src/components/Ep002Shot03RenderPanel.tsx
 COPY frontend/src/components/Ep002ProductionFactoryConsole.tsx /app/frontend/src/components/Ep002ProductionFactoryConsole.tsx
 RUN node --check cpu-worker.mjs
-RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs
+RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs
 RUN node acquire-ep005-logo.mjs
 RUN node --test ep004-shot01-world.test.mjs
 RUN node --test ep004-shot02-continuity.test.mjs
