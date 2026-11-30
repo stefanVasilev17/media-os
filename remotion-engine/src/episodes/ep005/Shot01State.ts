@@ -21,6 +21,17 @@ export function validateShot01(p:Shot01Props,production=false){
  if(!Number.isInteger(p.termStartFrame)||p.termStartFrame<p.cueFrames.SHOT01_B02+45||p.cueFrames.SHOT01_B04-p.termStartFrame<TERM_MIN_FRAMES)throw Error('EP005_TERM_READING_WINDOW_INSUFFICIENT');
  if(production&&(p.previewOnly!==false||p.directorCpuApproved!==true||p.sourceSha256!==SOURCE_SHA||!/^[a-f0-9]{40}$/.test(p.expectedSourceCommit??'')||!/^[a-f0-9]{64}$/.test(p.assetSha256??'')||!/^[a-f0-9-]{36}$/.test(p.voiceTakeId??'')))throw Error('EP005_EXACT_PRODUCTION_INPUT_REQUIRED');
 }
+export const CLIENT_FIELD_COUNT=12;
+export const CLIENT_SCALE=.17;
+export const TERM_BOTTOM=38;
+export const TERM_MAX_HEIGHT=102;
+export const TERM_TOP_MIN=1080-TERM_BOTTOM-TERM_MAX_HEIGHT;
+export function clientFieldCell(index:number,frame:number,field:number,firstMetricFrame:number){
+ const row=Math.floor(index/4),col=index%4;
+ const reveal=ease((field-(index+1)*.025)/.07)*rise(frame,firstMetricFrame+col*15,12);
+ const position:[number,number,number]=[4.1+2.08*col+.4*row,.22-1.03*row,-2.4+1.8*row];
+ return {row,col,position,reveal,scale:CLIENT_SCALE*(.88+.12*reveal),visible:reveal>.005};
+}
 export function shot01State(frame:number,p:Shot01Props){
  const c=p.cueFrames;
  const f=Math.max(0,Math.min(p.durationInFrames-1,frame));
@@ -36,5 +47,6 @@ export function shot01State(frame:number,p:Shot01Props){
  const progress=.25+.42*clamp(f/p.durationInFrames);
  const zoom=119-25*rise(f,c.SHOT01_B02,45)+12*storage-16*wideField+5*calendar;
  const lookX=1.65+1.25*rise(f,c.SHOT01_B02,45)-.7*storage+1.2*wideField-.85*calendar;
- return {metric,term,storage,field,scope,calendar,payoff,progress,zoom,lookX,frame:f};
+ const entrance=rise(f,0,Math.max(1,Math.min(24,c.SHOT01_B02)));
+ return {metric,term,storage,field,scope,calendar,payoff,progress,zoom,lookX,entrance,frame:f};
 }
