@@ -28,7 +28,7 @@ export function shot02State(frame:number,p:Shot02Props){
  const calendar=Math.max(initialCalendar,restored);
  const zoom=previous.zoom-10*model+8*term-5*exit;
  const lookX=previous.lookX+.8*model-.65*term+1.35*exit;
- const progress=Math.min(.99,previous.progress+.07*f/p.durationInFrames);
+ const progress=Math.min(.99,previous.progress+.02*rise(f,0,45)+.05*f/p.durationInFrames);
  return {previous,model,volume,long,short,payoff,term,exit,calendar,modelAlpha,zoom,lookX,progress,frame:f,request:exit,preloadFocus:rise(f,c.SHOT02_B01,18)};
 }
 export function timeWindowWidth(hours:number){return 660*hours/24;}

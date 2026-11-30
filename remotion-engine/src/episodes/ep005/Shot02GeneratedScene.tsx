@@ -45,7 +45,7 @@ export const Shot02GeneratedScene:React.FC<Shot02Props>=p=>{
  <ATCameraRigV2 lookX={s.lookX} zoom={s.zoom}/>
  <ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
  <Suspense fallback={null}><ATConsoleV2 progress={s.progress} storage={0} position={[-2.35,0,1.1]}/></Suspense>
- {s.modelAlpha>.005&&<group position={[4.5,-1.3,-.6]} scale={Math.max(.001,s.modelAlpha)}>
+ {s.modelAlpha>.005&&<group position={[1.8,-1.65,1.3]} scale={Math.max(.001,s.modelAlpha)}>
  {Array.from({length:12},(_,i)=>{const a=i%4,b=Math.floor(i/4);const x=(a-1.5)*.8*(1-.35*s.volume),z=(b-1)*.7*(1-.35*s.volume);return <group key={i} position={[x,.15+.2*s.volume*b,z]}><MachinedHousing size={[.66,.35,.58]} position={[0,0,0]} color="#395361"/><mesh position={[0,.2,0]}><boxGeometry args={[.45,.025,.35]}/><meshBasicMaterial color={CYAN}/></mesh></group>})}
  </group>}
  {s.exit>.005&&<group><MachinedHousing size={[.48,.18,2.1]} position={[10.2,.08,1.7]} color="#354450"/><ATTrafficPathV2 from={[-.6,.055,1.7]} to={[10.2,.055,1.7]} frame={frame} opacity={s.exit} /></group>}
