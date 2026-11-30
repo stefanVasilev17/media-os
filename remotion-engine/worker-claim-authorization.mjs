@@ -3,6 +3,7 @@ export function shouldClaimRenderWork(value) {
 }
 
 const supportedTargetCompositions=new Set([
+  'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL',
   'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL',
   'EP005-SHOT03-COLD-CACHE-V1-VISUAL',
   'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL',

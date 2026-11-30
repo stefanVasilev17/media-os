@@ -16,6 +16,7 @@ final class EpisodeFactoryDirectorRoutes {
             "/api/v1/episode-packages/{packageId}/reels/{reelId}/vertical/lock",
             "/api/v1/episode-packages/{packageId}/shots/{shotKey}/voice/generate",
             "/api/v1/episode-packages/{packageId}/shots/{shotKey}/voice/approve",
+            "/api/v1/episode-packages/{packageId}/shots/SHOT05/premium-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT04/premium-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT03/premium-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT02/premium-render",
