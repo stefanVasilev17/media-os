@@ -26,7 +26,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  const s=shot04State(frame,p),c=p.cueFrames,pose={lookX:s.lookX,zoom:s.zoom,wide:s.wide,handoff:s.handoff};
  const a=atGlossaryCardOpacity(frame,p.termStartFrame,c.SHOT04_B06),b=atGlossaryCardOpacity(frame,p.shieldStartFrame,c.SHOT04_B09);
  const local=1-s.wide,mainEdge=edgeCenter(selectedEdgeIndex),edgeMove=pointAlong([4.8,1.06,1.2],mainEdge,s.wide),consoleMove=pointAlong([-2.35,0,1.1],[-12.6,0,2.4],s.wide);
- const leader=pointAlong(EDGE_OUT,ORIGIN_PORT,s.replay?Math.min(.86,.12+.74*span(frame,c.SHOT04_B03,c.SHOT04_B05)):s.priorPacket);
+ const leader=pointAlong(EDGE_OUT,ORIGIN_PORT,s.failed?.86:s.replay?Math.min(.86,.12+.74*span(frame,c.SHOT04_B03,c.SHOT04_B05)):s.priorPacket);
  const headline=s.naive?'WITHOUT COLLAPSING':s.failed?'IF THE SHARED FETCH FAILS':s.replay?'WITH REQUEST COLLAPSING':s.global?'':'10,000 VIEWER REQUESTS';
  const selectedA:V3=[-12.6,0,2.4],selectedB:V3=[-12.6,0,-1.7];
  const scope=s.global?'REFERENCE MODEL · Matching cache keys · Overlapping requests':s.naive?'COUNTERFACTUAL · 3 SAMPLE REQUESTS · Not actual CloudFront behavior':s.replay||s.failed?'REFERENCE MODEL · 3 MATCHING REQUESTS':'REFERENCE ARCHITECTURE · Not Rockstar’s private configuration';

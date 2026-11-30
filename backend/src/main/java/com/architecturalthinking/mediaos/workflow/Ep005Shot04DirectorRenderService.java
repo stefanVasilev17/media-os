@@ -174,8 +174,8 @@ public class Ep005Shot04DirectorRenderService {
                 prior=frame;
             }
             if(cues.keySet().containsAll(BEAT_IDS)){
-                var collapse=verifier.firstSpokenTermStartSeconds(value.narration(),value.alignmentJson(),value.duration(),"Request Collapsing");
-                var shield=verifier.firstSpokenTermStartSeconds(value.narration(),value.alignmentJson(),value.duration(),"Origin Shield");
+                var collapse=verifier.firstSpokenTermStartSeconds(value.narration(),value.alignmentJson(),value.duration(),"Collapsing");
+                var shield=verifier.firstSpokenTermStartSeconds(value.narration(),value.alignmentJson(),value.duration(),"Shield");
                 if(collapse.isEmpty()||shield.isEmpty())blockers.add("GLOSSARY_PROVIDER_ALIGNMENT_REQUIRED");
                 else {
                     termStart=(int)Math.round(collapse.getAsDouble()*FPS);
