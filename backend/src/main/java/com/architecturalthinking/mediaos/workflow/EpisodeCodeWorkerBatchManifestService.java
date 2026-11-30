@@ -78,7 +78,7 @@ public class EpisodeCodeWorkerBatchManifestService {
     public BatchManifest prepareReadOnly(UUID packageId,UUID jobId) {
         var job=executions.get(packageId,jobId);
         var planned=preflight.plan(packageId,jobId);
-        var pinned=pins.verify();
+        var pinned=pins.verifyForEpisode(job.episodeKey());
 
         if(job.tasks().size()!=planned.shots().size()
                 || job.totalTasks()!=planned.totalShots())

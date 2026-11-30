@@ -139,6 +139,52 @@ class RemotionGitDependencyPinServiceTest {
     }
 
     @Test
+    void ep005UsesImmutableReviewedProductionBaseRatherThanMainAndStillBlocksDrift() {
+        var source=new RemotionGitDependencyPinService.GitHubEvidenceSource() {
+            @Override
+            public String branchHead(String repo,String branch) {
+                fail("An immutable EP005 baseline must not resolve a moving branch head.");
+                return null;
+            }
+            @Override
+            public String fileBlob(String repo,String path,String commit) {
+                assertEquals(RemotionGitDependencyPinService.REPOSITORY,repo);
+                assertEquals(RemotionGitDependencyPinService.EP005_BASE_COMMIT,commit);
+                return path.equals(REGISTRY)?BASE:"d".repeat(40);
+            }
+        };
+        var pinned=RemotionGitDependencyPinService.verifyEp005Base(
+                source,CATALOG,Map.of(REGISTRY,BASE,COMPONENTS,BASE));
+        assertEquals(RemotionGitDependencyPinService.EP005_BASE_BRANCH,pinned.branch());
+        assertEquals(RemotionGitDependencyPinService.EP005_BASE_COMMIT,pinned.pinnedCommit());
+        assertEquals("GIT_DEPENDENCIES_BLOCKED",pinned.status());
+        assertEquals(1,pinned.verifiedPaths());
+        assertTrue(pinned.blockers().contains("GIT_DEPENDENCY_INVALID_OR_DRIFTED"));
+        assertNull(pinned.productionDependencySha256());
+        assertFalse(pinned.canDispatchProvider());
+    }
+
+    @Test
+    void ep005MatchingEvidenceCanPinWithoutEnablingProvider() {
+        var source=new RemotionGitDependencyPinService.GitHubEvidenceSource() {
+            @Override
+            public String branchHead(String repo,String branch) {
+                fail("EP005 must use the fixed baseline.");return null;
+            }
+            @Override
+            public String fileBlob(String repo,String path,String commit) {
+                assertEquals(RemotionGitDependencyPinService.EP005_BASE_COMMIT,commit);
+                return BASE;
+            }
+        };
+        var pin=RemotionGitDependencyPinService.verifyEp005Base(
+                source,CATALOG,Map.of(REGISTRY,BASE));
+        assertEquals("GIT_DEPENDENCIES_PINNED_AND_VERIFIED",pin.status());
+        assertEquals(64,pin.productionDependencySha256().length());
+        assertFalse(pin.canDispatchProvider());
+    }
+
+    @Test
     void zeroPaidCallsAreRequiredForGitVerification() {
         var pin=RemotionGitDependencyPinService.verifyExactSources(
                 source(BASE,HEAD),CATALOG,Map.of(REGISTRY,BASE));

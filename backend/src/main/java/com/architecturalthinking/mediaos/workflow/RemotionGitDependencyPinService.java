@@ -22,6 +22,8 @@ import java.util.Set;
 public class RemotionGitDependencyPinService {
     public static final String REPOSITORY="stefanVasilev17/media-os";
     private static final String PATH_PREFIX="remotion-engine/";
+    static final String EP005_BASE_BRANCH="draft/ep004-shot06-server-fleet-previz-20261124";
+    static final String EP005_BASE_COMMIT="87ca5073700dbdbb71e8710d8eb5b68cff0a5989";
     private static final Set<String> SHARED_PATHS=Set.of(
             "remotion-engine/src/components/architectural-thinking/index.ts",
             "remotion-engine/src/design-system/tokens.ts",
@@ -55,6 +57,10 @@ public class RemotionGitDependencyPinService {
     }
 
     public Pin verify() {
+        return verifyForEpisode(null);
+    }
+
+    public Pin verifyForEpisode(String episodeKey) {
         Map<String,String> expected=new LinkedHashMap<>();
         var catalog=registry.catalog();
         expected.put(catalog.sourceRegistryPath(),catalog.sourceRegistryGitBlobSha());
@@ -64,11 +70,23 @@ public class RemotionGitDependencyPinService {
                 throw new IllegalStateException("Trusted registry contains conflicting source hashes.");
         }
         for(String path:SHARED_PATHS)expected.putIfAbsent(path,null);
+        if("EP005".equals(episodeKey))
+            return verifyEp005Base(github,registry.fingerprint(),expected);
         return verifyExactSources(github,registry.fingerprint(),expected);
     }
 
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                   Map<String,String> expected) {
+        return verifySources(github,catalogSha,expected,"main",null);
+    }
+
+    static Pin verifyEp005Base(GitHubEvidenceSource github,String catalogSha,
+                               Map<String,String> expected) {
+        return verifySources(github,catalogSha,expected,EP005_BASE_BRANCH,EP005_BASE_COMMIT);
+    }
+
+    private static Pin verifySources(GitHubEvidenceSource github,String catalogSha,
+                                     Map<String,String> expected,String branch,String fixedCommit) {
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
         if(expected.isEmpty() || expected.size()>20
@@ -76,7 +94,7 @@ public class RemotionGitDependencyPinService {
             throw new IllegalArgumentException("A bounded trusted registry fingerprint is required.");
         String head=null;
         try {
-            head=github.branchHead(REPOSITORY,"main");
+            head=fixedCommit!=null?fixedCommit:github.branchHead(REPOSITORY,branch);
             if(!isSha(head))throw new IOException("Untrusted GitHub branch commit.");
         } catch(InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -115,7 +133,7 @@ public class RemotionGitDependencyPinService {
         boolean valid=blockers.isEmpty() && files.size()==expected.size();
         String snapshot=valid?dependencyDigest(REPOSITORY,head,catalogSha,files):null;
         return new Pin(valid?"GIT_DEPENDENCIES_PINNED_AND_VERIFIED":"GIT_DEPENDENCIES_BLOCKED",
-                REPOSITORY,"main",head,catalogSha,snapshot,
+                REPOSITORY,branch,head,catalogSha,snapshot,
                 (int)files.stream().filter(f->f.status().startsWith("MATCH_")
                         || f.status().startsWith("PINNED_")).count(),
                 List.copyOf(files),List.copyOf(blockers),false);
