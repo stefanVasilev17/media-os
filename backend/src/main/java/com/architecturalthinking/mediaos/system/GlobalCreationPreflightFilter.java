@@ -92,7 +92,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        if (isVerifiedEp005Shot02WorkerContinuation(request) || isVerifiedEp005WorkerContinuation(request)) {
+        if (isVerifiedEp005Shot03WorkerContinuation(request) || isVerifiedEp005Shot02WorkerContinuation(request) || isVerifiedEp005WorkerContinuation(request)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP005_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
             chain.doFilter(request,response);return;
         }
@@ -301,6 +301,48 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 .param("project",RENDER_PROJECT_ID)
                 .param("worker",worker.trim()).param("sha",sourceSha)
                 .query(Boolean.class).single());
+    }
+
+    private boolean isVerifiedEp005Shot03WorkerContinuation(HttpServletRequest request) {
+        if(jdbc==null)return false;
+        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if(!callback.matches())return false;
+        String operation=callback.group(2);
+        if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
+              || ("fail".equals(operation) && "POST".equals(request.getMethod()))))
+            return false;
+        if(request.getHeader("X-MediaOS-Episode-Id")!=null)return false;
+        String worker=request.getHeader("X-Media-OS-Worker");
+        String sourceSha=request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if(worker==null||worker.isBlank()||sourceSha==null
+                ||!sourceSha.matches("[a-f0-9]{40}"))return false;
+        UUID renderId=UUID.fromString(callback.group(1));
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r
+                   where r.id=:render and r.project_id=:project and r.episode_id is null
+                     and r.composition_id='EP005-SHOT03-COLD-CACHE-V1-VISUAL'
+                     and r.profile='REVIEW' and r.width=1920 and r.height=1080 and r.fps=30
+                     and r.duration_in_frames between 600 and 9000
+                     and r.status='RUNNING' and r.worker_id=:worker
+                     and r.input_props->>'expectedSourceCommit'=:sourceSha
+                     and r.input_props->>'sourceSha256'='778074b573861dde75b79386a69d806963399a8a74263301057e331c54b5304f'
+                     and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
+                     and r.input_props->>'episodeKey'='EP005' and r.input_props->>'shotKey'='SHOT03'
+                     and r.input_props->>'assetSha256' ~ '^[a-f0-9]{64}$'
+                     and r.input_props->>'previousRenderId'='a0b1c5cc-9c52-42b5-bc35-ca58d7df5076'
+                     and r.input_props->>'previousSourceCommit'='989250d7e3bec7bdc35598b75ab77cdc92ea6e06'
+                     and exists(select 1 from remotion_render prior
+                         where prior.id='a0b1c5cc-9c52-42b5-bc35-ca58d7df5076'::uuid and prior.project_id=r.project_id
+                           and prior.composition_id='EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL' and prior.status='SUCCEEDED'
+                           and prior.duration_in_frames=1649
+                           and prior.input_props->>'packageId'=r.input_props->>'packageId'
+                           and prior.input_props->>'expectedSourceCommit'='989250d7e3bec7bdc35598b75ab77cdc92ea6e06'
+                           and prior.video_sha256=r.input_props->>'previousVideoSha256')
+                     and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
+                     and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
+                         and p.episode_key='EP005' and p.source_sha256='778074b573861dde75b79386a69d806963399a8a74263301057e331c54b5304f'))
+                """).param("render",renderId).param("project",RENDER_PROJECT_ID)
+                  .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
     }
 
     private boolean isVerifiedEp005Shot02WorkerContinuation(HttpServletRequest request) {

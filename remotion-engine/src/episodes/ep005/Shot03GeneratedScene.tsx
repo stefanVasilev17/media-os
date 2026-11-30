@@ -38,7 +38,7 @@ export const Shot03GeneratedScene:React.FC<Shot03Props>=p=>{
  {s.origin>.005&&<ATOriginStorageV1 reveal={s.origin}/>}
  {s.edge>.005&&<><ATEdgeCacheV1 reveal={s.edge} hit={s.hit} miss={s.miss} prewarm={s.prewarm} prewarmT={s.prewarmT} demand={s.demand}/>
  <Rail from={CLIENT_PORT} to={EDGE_IN} opacity={.55*s.edge}/><Rail from={EDGE_OUT} to={ORIGIN_PORT} opacity={(s.miss||s.demand||s.prewarm ? .9 : .16)*s.edge}/>
- {s.hit&&s.hitT<1&&<Packet from={CLIENT_PORT} to={EDGE_IN} t={s.hitT} color={GREEN}/>}
+ {s.hit&&s.hitT<1&&<Packet from={CLIENT_PORT} to={EDGE_IN} t={s.hitT} color={CYAN}/>}
  {s.hit&&s.hitT>=1&&s.hitReturn<1&&<Packet from={EDGE_IN} to={CLIENT_PORT} t={s.hitReturn} color={GREEN}/>}
  {s.miss&&s.missT<1&&<Packet from={CLIENT_PORT} to={EDGE_IN} t={s.missT} color={VIOLET}/>}
  {s.miss&&s.missT>=1&&<Packet from={EDGE_OUT} to={ORIGIN_PORT} t={s.fetchT} color={CYAN}/>}
@@ -50,7 +50,8 @@ export const Shot03GeneratedScene:React.FC<Shot03Props>=p=>{
  <div style={{position:'absolute',left:112,top:65,fontSize:27,color:'#a8bdcd',opacity:s.scope}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  <Label position={[10.7,3.55,1.2]} lookX={lookX} zoom={zoom} opacity={s.origin}>ORIGIN</Label>
  <Label position={[4.8,2.85,1.2]} lookX={lookX} zoom={zoom} opacity={s.edge}>EDGE CACHE</Label>
- <Label position={[4.18,-.42,2.35]} lookX={lookX} zoom={zoom} opacity={s.edge} color={s.prewarm&&s.prewarmT>=1?VIOLET:AMBER} size={27}>{s.prewarm&&s.prewarmT>=1?'FILE A · WARM':'FILE A · EMPTY'}</Label>
+ <Label position={[4.18,-.42,2.35]} lookX={lookX} zoom={zoom} opacity={s.edge} color={s.prewarm&&s.prewarmT>=1?VIOLET:AMBER} size={27}>FILE A</Label>
+ <Label position={[4.18,-.91,2.35]} lookX={lookX} zoom={zoom} opacity={s.edge} color={s.prewarm&&s.prewarmT>=1?VIOLET:AMBER} size={23}>{s.prewarm&&s.prewarmT>=1?'WARM':'EMPTY'}</Label>
  <Label position={[5.42,-.42,2.35]} lookX={lookX} zoom={zoom} opacity={s.edge} color={GREEN} size={27}>FILE B</Label>
  {focus&&<div style={{position:'absolute',left:'50%',top:150,transform:'translateX(-50%)',fontSize:57,color:s.hit?GREEN:s.miss||s.demand?AMBER:CYAN,fontWeight:750,whiteSpace:'nowrap'}}>{focus}</div>}
  {s.demand&&<div style={{position:'absolute',left:112,top:235,fontSize:34,color:AMBER}}>REQUESTS WAITING</div>}
