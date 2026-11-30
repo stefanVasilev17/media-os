@@ -13,3 +13,7 @@ Director supplied the authenticated imported-package detail response; reported p
 
 ## Director V2 correction — 2026-12-01
 V1 render `88d22c68-7e80-4eef-aa02-f2ee81118f23` completed with actual approved voice and seam QA (44.15 dB; 30 distinct opening frames). Remove four requested captions: counterfactual sample disclaimer, global matching keys/overlap caption, EDGE FETCHES metric tile including its number (keep EDGE LOCATIONS and all 40 animated edges), AS FEW AS 1 conditional caption. The initial reference architecture scope and other labels remain. No change to narration, approved Take, real cues, duration, state, camera, geometry, animation or preceding locked scenes. Remaining three metrics use existing flex layout. Source regression test rejects all four strings and retains 40-edge state. V2 is a review candidate, not LOCKED.
+
+
+## Director V3 placement correction — 2026-12-01
+V2 render `eb632b90-d8a3-4d71-a63c-c0c674c689ba` actual mux and predecessor QA PASS. Move only REGIONAL FETCHES metric to explicit x=1240 in 1920-wide canvas, between stable overview EDGE LOCATIONS and right ORIGIN FETCH metric. Keep top=135, existing text styles, all other metric positions, V2 removals, original voice/cue timings, camera and geometry. New regression verifies dedicated regional placement. Director intends final lock after corrected render; preserve existing media and require actual V3 review. No automatic CPU/TTS.
