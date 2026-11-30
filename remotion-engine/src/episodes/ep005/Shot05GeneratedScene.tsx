@@ -78,9 +78,9 @@ export const Shot05GeneratedScene:React.FC<Shot05Props>=p=>{
  <Rail from={aPort} to={gateIn(0)} opacity={local*.68} color={s.allowed?GREEN:requestColor}/>
  <Rail from={bPort} to={gateIn(1)} opacity={local*.68} color={s.denied?RED:requestColor}/>
  {s.gate>.01&&<><Gate show={s.gate} allowed={s.allowed} denied={s.denied} thirdAllowed={s.thirdAllowed}/><Rail from={gateOut(0)} to={cachePort} opacity={.65*s.gate} color={s.allowed?GREEN:'#455867'}/></>}
- {s.rights>.02&&frame<c.SHOT05_B05&&<><FileToken position={[aPort[0]+.43,.44,aPort[2]]} scale={.82} color={requestColor}/><FileToken position={[bPort[0]+.43,.44,bPort[2]]} scale={.82} color={requestColor}/></>}
+ {s.rights>.02&&frame<c.SHOT05_B05&&<><FileToken position={[aPort[0]+s.rights,.44,aPort[2]]} scale={.82*s.rights} color={requestColor}/><FileToken position={[bPort[0]+s.rights,.44,bPort[2]]} scale={.82*s.rights} color={requestColor}/></>}
  {s.service>.01&&<><ControlService scale={s.service} query={s.query}/><Link from={aPort} to={serviceIn} opacity={.48*s.service*gateRead}/><Link from={bPort} to={serviceIn} opacity={.36*s.service*gateRead} color={s.denied?RED:CYAN}/><Flow from={aPort} to={serviceIn} t={s.query}/><Flow from={bPort} to={serviceIn} t={clamp(s.query*1.1-.1)}/><Link from={serviceOut} to={aPort} opacity={.5*s.proof*gateRead} color={GREEN}/><Flow from={serviceOut} to={aPort} t={s.signReturn} proof color={GREEN}/></>}
- {s.signReturn>=1&&frame<c.SHOT05_B05&&<Proof at={[aPort[0]+1.18,.5,aPort[2]]} scale={.9}/>}
+ {s.signReturn>=1&&frame<c.SHOT05_B05&&<Proof at={[aPort[0]+1.95,.5,aPort[2]]} scale={.9}/>}
  {s.approach>0&&s.approach<1&&<><Flow from={aPort} to={gateIn(0)} t={s.approach}/><Flow from={[aPort[0],.5,aPort[2]]} to={[gateIn(0)[0],.5,gateIn(0)[2]]} t={clamp(s.approach-.09)} proof/><Flow from={bPort} to={gateIn(1)} t={s.approach}/></>}
  {s.allowed&&<Proof at={[gateIn(0)[0]-.36,.68,gateIn(0)[2]]} scale={.6}/>}
  <Flow from={gateOut(0)} to={cachePort} t={s.lookup} color={CYAN}/>
@@ -93,6 +93,7 @@ export const Shot05GeneratedScene:React.FC<Shot05Props>=p=>{
  <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} size={27} lift={48*s.focus}>PLAYER A{s.rights>.02&&status(aArrival?'FILE RECEIVED':'HAS ACCESS',GREEN,s.rights)}</Label>
  <Label at={[s.bPos[0],nameY,s.bPos[2]]} pose={pose} size={27} lift={48*s.focus}>PLAYER B{s.rights>.02&&status('NO ACCESS',RED,s.rights)}</Label>
  <Label at={[mainEdge[0],lerp(1.6,2.7,s.focus),mainEdge[2]]} pose={pose} color={GREEN} lift={lerp(145,82,s.focus)}>FILE A · CACHED</Label>
+ {s.rights>.02&&frame<c.SHOT05_B05&&<><Label at={[aPort[0]+1,.7,aPort[2]]} pose={pose} lift={34} color={requestColor} opacity={s.rights} size={24}>FILE A</Label><Label at={[bPort[0]+1,.7,bPort[2]]} pose={pose} lift={34} color={requestColor} opacity={s.rights} size={24}>FILE A</Label></>}
  {s.service>.01&&<Label at={[SERVICE[0],SERVICE[1]+1.2,SERVICE[2]]} pose={pose} lift={38} size={28} opacity={s.service*gateRead}>ENTITLEMENT CHECK</Label>}
  {s.proof>.01&&frame<c.SHOT05_B05&&<Label at={[aPort[0]+2.7,.7,aPort[2]]} pose={pose} lift={88} color={GREEN} opacity={s.proof} size={25}>SIGNED ACCESS · TIME LIMIT</Label>}
  {s.gate>.01&&<Label at={[GATE[0],2.05,GATE[2]]} pose={pose} lift={55} opacity={s.gate*gateRead} size={29}>EDGE AUTHORIZATION</Label>}
