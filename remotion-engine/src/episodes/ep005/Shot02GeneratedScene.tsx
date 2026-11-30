@@ -13,9 +13,9 @@ const fade=(opacity:number):React.CSSProperties=>({opacity,transform:'translateY
 function Calendar({opacity,payoff,focus,restored}:{opacity:number;payoff:number;focus:number;restored:number}){
  return <div style={{position:'absolute',right:88,top:160,width:700,...fade(opacity)}}>
   <div style={{...cap,color:CYAN,letterSpacing:2}}>RELEASE TIMELINE · SCHEMATIC</div>
-  <div style={{fontSize:50,lineHeight:1.1,marginTop:20}}>{focus>.98?'NOV 10 → NOV 19':'One launch. Multiple waves.'}</div>
+  <div style={{fontSize:50,lineHeight:1.1,marginTop:20}}>One launch. Multiple waves.</div>
   <div style={{position:'relative',marginTop:46,borderLeft:'3px solid #547f92',paddingLeft:30,display:'flex',flexDirection:'column',gap:26}}>
-   {[{date:'NOV 10',name:'Pre-load',note:'Early full downloads',color:CYAN},{date:'NOV 19',name:'Release',note:'New full downloads',color:GREEN},{date:'AT LAUNCH',name:'Update',note:'Earlier players receive a patch',color:'#BAA2F3'}].map((item,i)=><div key={item.name} style={{opacity:i===0?1:i===1?Math.max(.15,opacity):Math.max(.15,payoff*.65+.35),position:'relative',padding:'15px 20px 15px 24px',border:'1px solid '+(i===0&&restored>.5?CYAN:'#34516a'),background:'linear-gradient(110deg,#182637,#101b28)',borderRadius:13}}>
+   {[{date:'NOV 10',name:'Pre-load',note:'Early full downloads',color:CYAN},{date:'NOV 19',name:'Release',note:'New full downloads',color:GREEN},{date:'AT LAUNCH',name:'Update',note:'Earlier players receive a patch',color:'#BAA2F3'}].map((item,i)=><div key={item.name} style={{opacity:i===0?1:i===1?Math.max(.15,opacity):Math.max(.15,payoff*.65+.35),position:'relative',padding:'15px 20px 15px 24px',border:'1px solid '+(i===0&&(restored>.5||focus>.5)?CYAN:'#34516a'),background:'linear-gradient(110deg,#182637,#101b28)',borderRadius:13}}>
     <div style={{position:'absolute',left:-43,top:25,width:21,height:21,borderRadius:12,background:item.color,border:'3px solid #101b28'}}/>
     <div style={{fontSize:25,color:item.color,letterSpacing:1.2}}>{item.date}</div><div style={{fontSize:41,marginTop:2}}>{item.name}</div><div style={{...cap,fontSize:26,marginTop:4}}>{item.note}</div>
    </div>)}
@@ -38,6 +38,7 @@ export const Shot02GeneratedScene:React.FC<Shot02Props>=p=>{
  const s=shot02State(frame,p),c=p.cueFrames;
  const termAlpha=atGlossaryCardOpacity(frame,p.termStartFrame,c.SHOT02_B08);
  const oldTakeaway=(1-s.model)*(1-s.term)*s.previous.payoff;
+ const dateFocus=s.preloadFocus*(1-s.model);
  return <ATBackground><AbsoluteFill style={base}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom:s.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -49,7 +50,8 @@ export const Shot02GeneratedScene:React.FC<Shot02Props>=p=>{
  </group>}
  {s.exit>.005&&<group><MachinedHousing size={[.48,.18,2.1]} position={[10.2,.08,1.7]} color="#354450"/><ATTrafficPathV2 from={[-.6,.055,1.7]} to={[10.2,.055,1.7]} frame={frame} opacity={s.exit} /></group>}
  </ThreeCanvas>
- <Calendar opacity={s.calendar} payoff={s.previous.payoff} focus={s.preloadFocus} restored={s.term}/>
+ <Calendar opacity={s.calendar} payoff={s.previous.payoff} focus={s.preloadFocus*(1-s.model)} restored={s.term}/>
+ <div style={{position:'absolute',right:88,bottom:82,width:700,fontSize:32,color:CYAN,fontWeight:700,...fade(dateFocus)}}>NOV 10 → NOV 19 · 9 DAYS</div>
  <div style={{position:'absolute',left:112,bottom:88,width:960,fontSize:43,lineHeight:1.13,color:GREEN,fontWeight:700,...fade(oldTakeaway)}}>ONE RELEASE.<br/>SEVERAL DEMAND WAVES.</div>
  <div style={{position:'absolute',right:96,top:112,width:700,...fade(s.modelAlpha)}}>
  <div style={{...cap,color:CYAN,letterSpacing:1.4}}>ILLUSTRATIVE MODEL · DECIMAL UNITS</div>

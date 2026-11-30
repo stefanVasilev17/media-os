@@ -745,7 +745,7 @@ async function preflightEp005Shot02PreviousVideo(job,inputProps,directory){
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT02_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
   inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
-  console.log(''EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL'_SHOT02_FRAME1674_PRECPU_SHA_PASS renderId='+job.renderId+
+  console.log('EP005_SHOT02_REAL_SHOT01_FRAME1674_PRECPU_SHA_PASS renderId='+job.renderId+
     ' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
   return {last,source};
 }
