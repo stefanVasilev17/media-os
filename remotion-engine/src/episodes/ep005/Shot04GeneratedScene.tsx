@@ -29,7 +29,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  const leader=pointAlong(EDGE_OUT,ORIGIN_PORT,s.failed?.86:s.replay?Math.min(.86,.12+.74*span(frame,c.SHOT04_B03,c.SHOT04_B05)):s.priorPacket);
  const headline=s.naive?'WITHOUT COLLAPSING':s.failed?'IF THE SHARED FETCH FAILS':s.replay?'WITH REQUEST COLLAPSING':s.global?'':'10,000 VIEWER REQUESTS';
  const selectedA:V3=[-12.6,0,2.4],selectedB:V3=[-12.6,0,-1.7];
- const scope=s.global?'REFERENCE MODEL · Matching cache keys · Overlapping requests':s.naive?'COUNTERFACTUAL · 3 SAMPLE REQUESTS · Not actual CloudFront behavior':s.replay||s.failed?'REFERENCE MODEL · 3 MATCHING REQUESTS':'REFERENCE ARCHITECTURE · Not Rockstar’s private configuration';
+ const scope=s.global||s.naive?'':s.replay||s.failed?'REFERENCE MODEL · 3 MATCHING REQUESTS':'REFERENCE ARCHITECTURE · Not Rockstar’s private configuration';
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom:s.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -57,7 +57,7 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  {s.handoff>.01&&<><Rail from={[selectedA[0]+1.8,.055,selectedA[2]]} to={edgePort(selectedEdgeIndex,-1)} opacity={s.handoff*.55} color={GREEN}/><Rail from={[selectedB[0]+1.8,.055,selectedB[2]]} to={edgePort(selectedEdgeIndex,-1)} opacity={s.handoff*.55} color={GREEN}/></>}
  </group>}
  </ThreeCanvas>
- <div style={{position:'absolute',left:112,top:65,fontSize:27,color:'#a8bdcd'}}>{scope}</div>
+ {scope&&<div style={{position:'absolute',left:112,top:65,fontSize:27,color:'#a8bdcd'}}>{scope}</div>}
  {local>.01&&<><Label at={[10.7,3.55,1.2]} pose={pose} opacity={local}>ORIGIN</Label><Label at={[4.8,2.85,1.2]} pose={pose} opacity={local}>EDGE CACHE</Label><Label at={[4.18,-.42,2.35]} pose={pose} opacity={local} color={AMBER} size={27}>FILE A</Label><Label at={[4.18,-.91,2.35]} pose={pose} opacity={local} color={AMBER} size={23}>EMPTY</Label><Label at={[5.42,-.42,2.35]} pose={pose} opacity={local} color={GREEN} size={27}>FILE B</Label></>}
  {frame<c.SHOT04_B02&&s.localBlend<1&&<div style={{position:'absolute',left:'50%',top:150,transform:'translateX(-50%)',fontSize:57,color:AMBER,opacity:1-s.localBlend,fontWeight:750,whiteSpace:'nowrap'}}>CACHE MISS · FILE A</div>}
  {local>.01&&headline&&<div style={{position:'absolute',left:'50%',top:150,transform:'translateX(-50%)',fontSize:52,whiteSpace:'nowrap',color:s.failed?RED:s.naive?AMBER:CYAN,opacity:local*s.localBlend}}>{headline}</div>}
@@ -66,9 +66,8 @@ export const Shot04GeneratedScene:React.FC<Shot04Props>=p=>{
  {s.replay&&<><Label at={[2.05,1.8,1.7]} pose={pose} size={25} opacity={local}>IN-FLIGHT · FILE A</Label><div style={{position:'absolute',left:112,top:238,fontSize:34,color:VIOLET}}>1 FETCH IN PROGRESS · {s.waitingFollowers} WAITING</div></>}
  {s.failed&&<div style={{position:'absolute',left:112,top:238,fontSize:34,color:AMBER}}>CONTROLLED RETRY · BACKOFF</div>}
  {s.wide>.01&&<div style={{position:'absolute',left:112,right:112,top:135,display:'flex',justifyContent:'space-between',alignItems:'flex-start',opacity:s.wide*(1-s.handoff),fontSize:29,color:'#b9ccdc'}}>
- {[[s.response>0?s.served.toLocaleString('en-US'):'10,000',s.response>0?'VIEWER RESPONSES':'VIEWER REQUESTS'],[String(s.edgeCount),'EDGE FETCHES'],[String(s.regionalCount),'REGIONAL FETCHES'],[String(s.originCount),'ORIGIN FETCH']].map(([n,label])=><div key={label} style={{textAlign:'center'}}><div style={{fontSize:58,color:s.response>0?GREEN:WHITE,fontVariantNumeric:'tabular-nums'}}>{n}</div><div>{label}</div></div>)}</div>}
+ {[[s.response>0?s.served.toLocaleString('en-US'):'10,000',s.response>0?'VIEWER RESPONSES':'VIEWER REQUESTS'],[String(s.regionalCount),'REGIONAL FETCHES'],[String(s.originCount),'ORIGIN FETCH']].map(([n,label])=><div key={label} style={{textAlign:'center'}}><div style={{fontSize:58,color:s.response>0?GREEN:WHITE,fontVariantNumeric:'tabular-nums'}}>{n}</div><div>{label}</div></div>)}</div>}
  {s.wide>.85&&<><Label at={[-5.4,1.7,-9.3]} pose={pose} opacity={1-s.handoff} size={28}>EDGE LOCATIONS</Label><Label at={[1.8,2.0,-7.2]} pose={pose} opacity={1-s.handoff} size={28}>REGIONAL CACHES</Label><Label at={[shield[0],2.35,shield[2]]} pose={pose} opacity={(1-s.handoff)*s.shieldReveal} size={28}>ORIGIN SHIELD</Label><Label at={[10.7,3.55,1.2]} pose={pose} opacity={1-s.handoff}>ORIGIN</Label></>}
- {frame>=c.SHOT04_B07&&frame<c.SHOT04_B08&&<div style={{position:'absolute',top:257,left:'50%',transform:'translateX(-50%)',fontSize:29,color:CYAN}}>AS FEW AS 1 · CACHEABLE FILE · NO RETRIES</div>}
  {s.handoff>.15&&<><Label at={[-12.6,2.65,2.4]} pose={pose} opacity={s.handoff} size={27}>PLAYER A</Label><Label at={[-12.6,2.65,-1.7]} pose={pose} opacity={s.handoff} size={27}>PLAYER B</Label><Label at={[-5.0,1.6,edgeMove[2]]} pose={pose} opacity={s.handoff} color={GREEN}>FILE A · CACHED</Label></>}
  {a>0&&<Term title={COLLAPSE_TITLE} body={COLLAPSE_BODY} opacity={a}/>}
  {b>0&&<Term title={SHIELD_TITLE} body={SHIELD_BODY} opacity={b}/>}
