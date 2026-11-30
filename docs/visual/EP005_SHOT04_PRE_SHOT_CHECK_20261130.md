@@ -17,3 +17,7 @@ V1 render `88d22c68-7e80-4eef-aa02-f2ee81118f23` completed with actual approved 
 
 ## Director V3 placement correction — 2026-12-01
 V2 render `eb632b90-d8a3-4d71-a63c-c0c674c689ba` actual mux and predecessor QA PASS. Move only REGIONAL FETCHES metric to explicit x=1240 in 1920-wide canvas, between stable overview EDGE LOCATIONS and right ORIGIN FETCH metric. Keep top=135, existing text styles, all other metric positions, V2 removals, original voice/cue timings, camera and geometry. New regression verifies dedicated regional placement. Director intends final lock after corrected render; preserve existing media and require actual V3 review. No automatic CPU/TTS.
+
+
+## Director V4 final caption clearance — 2026-12-01
+V3 actual render `0f155161-db74-4d03-8d4c-ccd537d48bbf` mux/seam PASS. Director screenshot shows FILE A · CACHED overlapping final edge row and flow lines. Raise only this projected label 145 pixels in screen space, same x/color/size/opacity. Default lift zero keeps all other labels unchanged. V3 alignment, previous deletions, voice and all nine cues, camera and geometry unchanged. Regression checks exact isolated lift. V4 awaiting rendered review; no automatic CPU/TTS or DB lock.
