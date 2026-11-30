@@ -17,3 +17,14 @@ test('exact locked predecessor props and decoded frame required, frame zero only
  assert.ok(worker.includes('EP005_SHOT02_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED'));
  assert.ok(worker.includes('EP005_SHOT02_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED'));
 });
+
+test('V2 recognizable single download file replaces ambiguous memory squares and removes redundant copy',()=>{
+ const s=fs.readFileSync(new URL('./src/episodes/ep005/Shot02GeneratedScene.tsx',import.meta.url),'utf8');
+ assert.ok(s.includes('<DownloadPayload reveal={s.modelAlpha} volume={s.volume}/>'));
+ assert.ok(s.includes('const file=new Shape()')&&s.includes('const fold=new Shape()')&&s.includes('const arrow=new Shape()'));
+ assert.ok(!s.includes('Array.from({length:12}'));
+ for(const label of ['ILLUSTRATIVE MODEL · DECIMAL UNITS','Same data · Uniform delivery'])assert.ok(!s.includes(label));
+ for(const label of ['1,000,000 × 200 GB','200 PB','TOTAL VIEWER DATA','average','REQUIRED AVERAGE'])assert.ok(s.includes(label));
+ assert.ok(s.includes('frame===0&&p.previousLastFrameDataUri'));
+ assert.ok(s.includes('hours={24}')&&s.includes('hours={2}'));
+});

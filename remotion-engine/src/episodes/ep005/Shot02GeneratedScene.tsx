@@ -1,4 +1,5 @@
-import React,{Suspense} from 'react';
+import React,{Suspense,useMemo} from 'react';
+import {Shape} from 'three';
 import {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
@@ -21,6 +22,20 @@ function Calendar({opacity,payoff,focus,restored}:{opacity:number;payoff:number;
    </div>)}
   </div>
  </div>;
+}
+function DownloadPayload({reveal,volume}:{reveal:number;volume:number}){
+ const {file,fold,arrow}=useMemo(()=>{
+  const file=new Shape();file.moveTo(-.93,-1.07);file.lineTo(.93,-1.07);file.lineTo(.93,.52);file.lineTo(.37,1.07);file.lineTo(-.93,1.07);file.closePath();
+  const fold=new Shape();fold.moveTo(.37,1.07);fold.lineTo(.37,.52);fold.lineTo(.93,.52);fold.closePath();
+  const arrow=new Shape();arrow.moveTo(-.18,.43);arrow.lineTo(.18,.43);arrow.lineTo(.18,-.18);arrow.lineTo(.48,-.18);arrow.lineTo(0,-.69);arrow.lineTo(-.48,-.18);arrow.lineTo(-.18,-.18);arrow.closePath();
+  return {file,fold,arrow};
+ },[]);
+ return <group position={[2.45,-1.06+.16*reveal,1.3]} scale={Math.max(.001,reveal)*(.91+.09*volume)}>
+  <mesh position={[0,0,-.2]}><extrudeGeometry args={[file,{depth:.30,bevelEnabled:true,bevelThickness:.045,bevelSize:.045,bevelSegments:2,steps:1}]}/><meshStandardMaterial color="#354450" metalness={.67} roughness={.45}/></mesh>
+  <mesh position={[0,0,.151]}><shapeGeometry args={[file]}/><meshStandardMaterial color="#1e3341" metalness={.38} roughness={.54}/></mesh>
+  <mesh position={[0,0,.161]}><shapeGeometry args={[fold]}/><meshStandardMaterial color="#667683" metalness={.55} roughness={.47}/></mesh>
+  <mesh position={[0,-.02,.171]}><shapeGeometry args={[arrow]}/><meshBasicMaterial color={CYAN} toneMapped={false}/></mesh>
+ </group>;
 }
 function Timeline({hours,rate,alpha,frame,color}:{hours:number;rate:number;alpha:number;frame:number;color:string}){
  const w=timeWindowWidth(hours),slots=slotPositions(hours);
@@ -45,22 +60,19 @@ export const Shot02GeneratedScene:React.FC<Shot02Props>=p=>{
  <ATCameraRigV2 lookX={s.lookX} zoom={s.zoom}/>
  <ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
  <Suspense fallback={null}><ATConsoleV2 progress={s.progress} storage={0} position={[-2.35,0,1.1]}/></Suspense>
- {s.modelAlpha>.005&&<group position={[1.8,-1.65,1.3]} scale={Math.max(.001,s.modelAlpha)}>
- {Array.from({length:12},(_,i)=>{const a=i%4,b=Math.floor(i/4);const x=(a-1.5)*.8*(1-.35*s.volume),z=(b-1)*.7*(1-.35*s.volume);return <group key={i} position={[x,.15+.2*s.volume*b,z]}><MachinedHousing size={[.66,.35,.58]} position={[0,0,0]} color="#395361"/><mesh position={[0,.2,0]}><boxGeometry args={[.45,.025,.35]}/><meshBasicMaterial color={CYAN}/></mesh></group>})}
- </group>}
+ {s.modelAlpha>.005&&<DownloadPayload reveal={s.modelAlpha} volume={s.volume}/>}
+
  {s.exit>.005&&<group><MachinedHousing size={[.48,.18,2.1]} position={[10.2,.08,1.7]} color="#354450"/><ATTrafficPathV2 from={[-.6,.055,1.7]} to={[10.2,.055,1.7]} frame={frame} opacity={s.exit} /></group>}
  </ThreeCanvas>
  <Calendar opacity={s.calendar} payoff={s.previous.payoff} focus={s.preloadFocus*(1-s.model)} restored={s.term}/>
  <div style={{position:'absolute',right:88,bottom:82,width:700,fontSize:32,color:CYAN,fontWeight:700,...fade(dateFocus)}}>NOV 10 → NOV 19 · 9 DAYS</div>
  <div style={{position:'absolute',left:112,bottom:88,width:960,fontSize:43,lineHeight:1.13,color:GREEN,fontWeight:700,...fade(oldTakeaway)}}>ONE RELEASE.<br/>SEVERAL DEMAND WAVES.</div>
  <div style={{position:'absolute',right:96,top:112,width:700,...fade(s.modelAlpha)}}>
- <div style={{...cap,color:CYAN,letterSpacing:1.4}}>ILLUSTRATIVE MODEL · DECIMAL UNITS</div>
- <div style={{fontSize:43,marginTop:17}}>1,000,000 × 200 GB</div>
+ <div style={{fontSize:43}}>1,000,000 × 200 GB</div>
  <div style={{...fade(s.volume),marginTop:17}}><div style={{fontSize:112,lineHeight:1,color:CYAN,fontVariantNumeric:'tabular-nums'}}>200 PB</div><div style={{fontSize:30,marginTop:7}}>TOTAL VIEWER DATA</div></div>
  <Timeline hours={24} rate={AVERAGE_LONG} alpha={s.long} frame={frame} color={GREEN}/>
  <Timeline hours={2} rate={AVERAGE_SHORT} alpha={s.short} frame={frame} color={AMBER}/>
  <div style={{...fade(s.payoff),display:'flex',alignItems:'center',gap:25,marginTop:22}}><span style={{fontSize:94,color:AMBER,lineHeight:1}}>12×</span><span style={{fontSize:33,lineHeight:1.15}}>REQUIRED AVERAGE<br/>THROUGHPUT</span></div>
- <div style={{...cap,fontSize:24,marginTop:12,opacity:s.long}}>Same data · Uniform delivery</div>
  </div>
  <div style={{position:'absolute',left:'50%',bottom:38,transform:'translateX(-50%)',opacity:termAlpha,width:'max-content',maxWidth:1720,display:'flex',alignItems:'center',gap:28,border:'2px solid '+ORANGE,borderRadius:14,background:'#111c29',padding:'12px 26px',boxSizing:'border-box'}}>
  <div style={{flexShrink:0}}><div style={{fontSize:21,color:ORANGE,letterSpacing:2}}>TERM</div><div style={{fontSize:34,color:'#ffb76a',whiteSpace:'nowrap'}}>Pre-loading</div></div>
