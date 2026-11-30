@@ -3765,6 +3765,7 @@ async function main() {
     console.error('Factory source SHA unavailable: capability registration disabled; CPU claims remain independently gated.');
   }
 
+  let lastIdleClaimReceipt=0;
   while (true) {
     let job = null;
     try {await publishFactoryCapability();}
@@ -3776,6 +3777,10 @@ async function main() {
     try {
       job = await claim();
       if (!job) {
+        if(TARGET_COMPOSITION==='EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL'&&Date.now()-lastIdleClaimReceipt>=60000){
+          lastIdleClaimReceipt=Date.now();
+          console.log('EP005_SHOT04_AUTHENTICATED_IDLE_CLAIM_PASS source='+FACTORY_SOURCE_SHA);
+        }
         await sleep(POLL_MS);
         continue;
       }

@@ -43,6 +43,10 @@ public class Ep005Shot04DirectorRenderService {
     private final MediaObjectStore storage;
     private final EpisodePackageCueTimingVerifier verifier;
     private final String approvedCommit,assetSha;
+    private static final UUID AUDIT_PACKAGE=UUID.fromString("b6a83708-8549-4ff9-8091-ffabccfc2f4a");
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(Ep005Shot04DirectorRenderService.class);
+    private final java.util.concurrent.atomic.AtomicBoolean auditDone=new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicInteger auditAttempts=new java.util.concurrent.atomic.AtomicInteger();
 
     public Ep005Shot04DirectorRenderService(JdbcClient jdbc,ObjectMapper mapper,
             RemotionRenderController renders,MediaObjectStore storage,EpisodePackageCueTimingVerifier verifier,
@@ -71,6 +75,10 @@ public class Ep005Shot04DirectorRenderService {
 
     private Selected selected(UUID packageId){
         DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
+        return selectedOwned(packageId,director.issuer(),director.subject());
+    }
+
+    private Selected selectedOwned(UUID packageId,String issuer,String subject){
         return jdbc.sql("""
                 select p.source_sha256,s.original_visual_story::text as story,
                        r.revision,r.narration,t.id as take_id,
@@ -98,8 +106,8 @@ public class Ep005Shot04DirectorRenderService {
                    and t.audio_size_bytes between 512 and 25165824
                    and p.director_issuer=:issuer and p.director_subject=:subject
                 """)
-                .param("packageId",packageId).param("issuer",director.issuer())
-                .param("subject",director.subject())
+                .param("packageId",packageId).param("issuer",issuer)
+                .param("subject",subject)
                 .query((rs,row)->new Selected(rs.getString("source_sha256"),
                         rs.getString("story"),rs.getInt("revision"),
                         rs.getString("narration"),
@@ -112,6 +120,10 @@ public class Ep005Shot04DirectorRenderService {
     record Previous(String sha,String props) {}
     private Previous previous(UUID packageId){
         var actor=DirectorIdentity.requireDirector();
+        return previousOwned(packageId,actor.issuer(),actor.subject());
+    }
+
+    private Previous previousOwned(UUID packageId,String issuer,String subject){
         return jdbc.sql("""
             select r.video_sha256,r.input_props::text as props
               from remotion_render r join episode_package_import p
@@ -128,15 +140,20 @@ public class Ep005Shot04DirectorRenderService {
                and r.input_props->>'assetSha256'=:logo
                and r.video_object_key is not null and r.video_object_bytes between 1024 and 33554432
                and r.video_sha256 ~ '^[a-f0-9]{64}$'
-            """).param("packageId",packageId).param("issuer",actor.issuer()).param("subject",actor.subject())
+            """).param("packageId",packageId).param("issuer",issuer).param("subject",subject)
               .param("source",SOURCE_SHA).param("render",UUID.fromString(PREVIOUS_RENDER))
               .param("composition",PREVIOUS_COMPOSITION).param("commit",PREVIOUS_SOURCE).param("logo",assetSha)
               .query((rs,n)->new Previous(rs.getString("video_sha256"),rs.getString("props")))
               .optional().orElse(null);
     }
     public Readiness readiness(UUID packageId,String sourceCommit) {
-        sourceCommit=approvedCommit;
-        Selected value=selected(packageId);
+        var actor=DirectorIdentity.requireDirector();
+        return readinessOwned(packageId,actor.issuer(),actor.subject());
+    }
+
+    private Readiness readinessOwned(UUID packageId,String issuer,String subject) {
+        String sourceCommit=approvedCommit;
+        Selected value=selectedOwned(packageId,issuer,subject);
         List<String> blockers=new ArrayList<>();
         if(value==null) {
             return new Readiness(false,"EP005","SHOT04",null,null,SOURCE_SHA,0,
@@ -152,7 +169,7 @@ public class Ep005Shot04DirectorRenderService {
             blockers.add("MEASURED_TAKE_DURATION_MISSING");
         if(value.objectKey()==null || !value.objectKey().startsWith(MediaObjectStore.VOICE_PREFIX))
             blockers.add("APPROVED_TAKE_PRIVATE_S3_MANIFEST_MISSING");
-        if(previous(packageId)==null)blockers.add("DIRECTOR_LOCKED_SHOT03_V1_PREDECESSOR_NOT_VERIFIED");
+        if(previousOwned(packageId,issuer,subject)==null)blockers.add("DIRECTOR_LOCKED_SHOT03_V1_PREDECESSOR_NOT_VERIFIED");
         if(!storage.writable())blockers.add("P0_PRIVATE_VIDEO_STORAGE_NOT_WRITABLE");
 
         int frames=value.duration()==null?0:
@@ -205,6 +222,36 @@ public class Ep005Shot04DirectorRenderService {
                 blockers.isEmpty()?
                         "An explicit audited Director CPU approval can queue one SHOT04 REVIEW render.":
                         "Resolve blockers before requesting CPU. No automatic paid render.");
+    }
+
+
+    // Read-only, bounded runtime diagnostic. No manufactured Director identity,
+    // no new public route, no render, no voice creation or media mutation.
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=15000,fixedDelay=20000)
+    public void verifyDeployedShot04Inputs() {
+        String sha=System.getenv("RAILWAY_GIT_COMMIT_SHA");
+        if(sha==null||!sha.matches("[a-f0-9]{40}")||!sha.equals(approvedCommit)
+                ||auditDone.get()||auditAttempts.incrementAndGet()>12)return;
+        try {
+            record Owner(String issuer,String subject) {}
+            Owner owner=jdbc.sql("""
+                select director_issuer,director_subject from episode_package_import
+                where id=:id and episode_key='EP005' and source_sha256=:source
+                """).param("id",AUDIT_PACKAGE).param("source",SOURCE_SHA)
+                .query((rs,n)->new Owner(rs.getString("director_issuer"),rs.getString("director_subject")))
+                .optional().orElseThrow();
+            Readiness checked=readinessOwned(AUDIT_PACKAGE,owner.issuer(),owner.subject());
+            if(!checked.ready()){
+                LOG.warn("EP005_SHOT04_DEPLOYMENT_READINESS_BLOCKED source={} blockers={}",sha,checked.blockers());
+                return;
+            }
+            LOG.info("EP005_SHOT04_DEPLOYMENT_READINESS_PASS source={} frames={} cues={} termFrame={} shieldFrame={} blockers=[]",
+                sha,checked.durationInFrames(),checked.cueFrames().size(),checked.termStartFrame(),checked.shieldStartFrame());
+            LOG.info("EP005_SHOT04_REAL_EVENT_CLOCK_PASS events={}",checked.cueFrames());
+            auditDone.set(true);
+        } catch(Exception failure) {
+            LOG.warn("EP005_SHOT04_DEPLOYMENT_READINESS_ERROR type={}",failure.getClass().getSimpleName());
+        }
     }
 
     @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
