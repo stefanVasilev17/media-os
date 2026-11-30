@@ -46,7 +46,7 @@ public class Ep005Shot02DirectorRenderService {
 
     public Ep005Shot02DirectorRenderService(JdbcClient jdbc,ObjectMapper mapper,
             RemotionRenderController renders,MediaObjectStore storage,EpisodePackageCueTimingVerifier verifier,
-            @org.springframework.beans.factory.annotation.Value("${MEDIA_OS_EP005_APPROVED_WORKER_COMMIT:}") String approvedCommit,
+            @org.springframework.beans.factory.annotation.Value("${MEDIA_OS_EP005_SHOT02_APPROVED_WORKER_COMMIT:}") String approvedCommit,
             @org.springframework.beans.factory.annotation.Value("${MEDIA_OS_EP005_LOGO_SHA256:}") String assetSha){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;this.verifier=verifier;this.approvedCommit=approvedCommit;this.assetSha=assetSha;
     }

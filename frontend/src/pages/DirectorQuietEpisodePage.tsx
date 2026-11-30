@@ -83,8 +83,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
-  const premiumShot=episode?.episodeKey==='EP005'&&activeShot==='SHOT01';
-  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL':undefined;
+  const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02');
+  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
     &&readiness.episodeKey===episode?.episodeKey&&readiness.shotKey===activeShot
     &&readiness.selectedTakeId===voice.selectedTakeId
