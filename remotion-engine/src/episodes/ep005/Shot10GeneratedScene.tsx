@@ -194,9 +194,9 @@ const packetAt=(route:V3[],t:number):V3=>{const a=sampled(route,t);return [a[0],
 type Metric=ReturnType<typeof shot10State>;
 const PANEL='#101f2ded',BORDER='#344b5c';
 function MetricLab({m}:{m:Metric}){
- const left=112,top=555;
+ const left=112,top=520;
  const numberStyle={fontVariantNumeric:'tabular-nums',fontWeight:650,letterSpacing:'-.04em'} as const;
- return <div style={{position:'absolute',left,top,width:1696,height:410,opacity:m.transition,transform:'translateY('+((1-m.transition)*36)+'px)',fontFamily:AT_FONT,color:WHITE}}>
+ return <div style={{position:'absolute',left,top,width:1696,height:410,opacity:m.reveal,transform:'translateY('+((1-m.transition)*36)+'px)',fontFamily:AT_FONT,color:WHITE}}>
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',height:46,marginBottom:15}}><div style={{fontSize:28,color:'#b9c9d4',letterSpacing:'.045em'}}>Illustrative traffic sample</div><div style={{fontSize:23,color:'#a2b7c8'}}>100 requests · Same workload</div></div>
  <div style={{display:'flex',gap:24}}>
  <div style={{width:642,height:345,boxSizing:'border-box',border:'1px solid '+BORDER,borderRadius:12,background:'linear-gradient(130deg,#142837,#0d1826)',padding:'22px 24px',display:'flex',gap:24}}>
@@ -270,15 +270,17 @@ export const Shot10GeneratedScene:React.FC<Shot10Props>=p=>{
  {s.cResponding&&repeat>=70&&repeat<140&&m.transition<.999&&<FileToken position={packetAt(fullRoute(2),1-(repeat-70)/70)} color={AUTHORIZED} scale={.83}/>}
  {m.transition>.005&&m.counted>0&&[0,1,2].map(i=>{const t=((frame+i*28)%84)/84;return <KeyToken key={i} at={packetAt(cacheRoute,t<.5?t*2:2-2*t)} color={t<.5?REQUEST:AUTHORIZED} scale={.75}/>;})}
  {m.miss===1&&m.originTravel<1&&<KeyToken at={packetAt(fullRoute(2),m.originTravel)} color={CONTROL}/>}
- {m.largeReveal>0&&m.originPayload<1&&<FileToken position={packetAt(fullRoute(2),1-m.originPayload)} color={CONTROL} scale={2.2}/>}
+ {m.largeReveal>0&&m.originPayload<1&&<FileToken position={packetAt(fullRoute(2),1-m.originPayload)} color={CONTROL} scale={1.6}/>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd'}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  <AbsoluteFill style={{opacity:oldOpacity}}><RegionLegend s={old}/>{REGIONS.map((_,i)=><RegionStatus key={i} index={i} s={old}/>)}<ReleaseManifest s={old}/><div style={{position:'absolute',left:112,bottom:112,width:540,display:'flex',flexDirection:'column',gap:15}}><div style={{borderLeft:'3px solid '+REQUEST,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Routing · Where to send</div><div style={{borderLeft:'3px solid '+AUTHORIZED,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Release readiness · Right version</div></div></AbsoluteFill>
  <Label at={[ENDPOINT[0],1.45,ENDPOINT[2]]} pose={pose} lift={61} size={26}><DeviceName name="Global endpoint" state="S3 MRAP" color={REQUEST} opacity={1}/></Label>
- <AbsoluteFill style={{opacity:1-m.transition}}><FailureLegend s={s}/><FocusCard s={s}/></AbsoluteFill>{REGIONS.map((_,i)=><FailoverRegionStatus key={i} index={i} s={s}/>)}
+ <AbsoluteFill style={{opacity:1-m.transition}}><FailureLegend s={s}/><FocusCard s={s}/></AbsoluteFill><AbsoluteFill style={{opacity:1-m.transition}}>{REGIONS.map((_,i)=><FailoverRegionStatus key={i} index={i} s={s}/>)}</AbsoluteFill>
  
 
  </AbsoluteFill>
+ <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:m.transition}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
+ <div style={{position:'absolute',left:112,top:442,width:1696,opacity:m.transition,display:'flex',justifyContent:'center',gap:38,fontSize:25,color:'#b9c9d4'}}><span style={{color:AUTHORIZED,opacity:m.counted>0?1:0}}>Cache · {m.hits} hits</span><span style={{color:CONTROL,opacity:m.miss}}>Origin C · 1 miss</span></div>
  <MetricLab m={m}/>
  {term>0&&<Term title={BYTE_TITLE} body={BYTE_BODY} opacity={term}/>}
  {frame===0&&p.previousLastFrameDataUri&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080}}/>}

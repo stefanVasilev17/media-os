@@ -26,5 +26,5 @@ export function metricState(frame:number,c:Clock,duration:number){
  const cachedReveal=smooth(f,cached,cached+18);
  const byteReveal=smooth(f,half,half+24);
  const comparison=smooth(f,term,Math.min(term+36,final));
- return {f,transition,reveal,counted,hits,miss,payload,smallReveal,largeReveal,totalReveal,cachedReveal,byteReveal,comparison,final:smooth(f,final,final+24),originTravel:range(f,farther,Math.max(farther+1,size)),originPayload:range(f,large,Math.max(large+1,total)),termEnd:Math.min(duration,Math.max(final,term+BYTE_MIN)),...SAMPLE};
+ return {...SAMPLE,f,transition,reveal,counted,hits,miss,payload,smallReveal,largeReveal,totalReveal,cachedReveal,byteReveal,comparison,final:smooth(f,final,final+24),originTravel:range(f,farther,Math.max(farther+1,size)),originPayload:range(f,large,Math.max(large+1,total)),termEnd:Math.min(duration,Math.max(final,term+BYTE_MIN))};
 }
