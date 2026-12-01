@@ -34,9 +34,9 @@ export function shot07State(frame:number,p:Shot07Props){
  const progressBefore=lerp(.88,.99,rise(f,c.SHOT07_B01,Math.max(1,p.percentFrame-c.SHOT07_B01)));
  const grid=rise(f,c.SHOT07_B03,24),manifest=rise(f,c.SHOT07_B04,24),check=span(f,c.SHOT07_B05,Math.max(c.SHOT07_B05+1,p.verifiedStartFrame)),retainedShown=f>=p.verifiedStartFrame;
  const ghost=rise(f,c.SHOT07_B02,18)*(1-rise(f,c.SHOT07_B03-24,24));
- const resume=f>=c.SHOT07_B06,window=c.SHOT07_B07-c.SHOT07_B06;
- const reconnect=rise(f,c.SHOT07_B06,Math.max(1,Math.floor(window*.12)));
- const transfers=CHUNK_IDS.map((id,i)=>{const t=clamp((f-c.SHOT07_B06-window*(.12+i*.40))/(window*.39));const stage=t<=0?'missing':t<.67?'fetching':t<.88?'checking':'verified';return {id,t,stage,request:clamp(t/.25),response:clamp((t-.25)/.42),verification:clamp((t-.67)/.21)};});
+ const resume=f>=c.SHOT07_B06,resumeFrames=c.SHOT07_B07-c.SHOT07_B06;
+ const reconnect=rise(f,c.SHOT07_B06,Math.max(1,Math.floor(resumeFrames*.12)));
+ const transfers=CHUNK_IDS.map((id,i)=>{const t=clamp((f-c.SHOT07_B06-resumeFrames*(.12+i*.40))/(resumeFrames*.39));const stage=t<=0?'missing':t<.67?'fetching':t<.88?'checking':'verified';return {id,t,stage,request:clamp(t/.25),response:clamp((t-.25)/.42),verification:clamp((t-.67)/.21)};});
  const verified=RETAINED_CHUNKS+transfers.filter(t=>t.stage==='verified').length;
  const allVerified=verified===TOTAL_CHUNKS;
  const displayPercent=resume?(verified===199?'99.5':String(verified/TOTAL_CHUNKS*100)):String(Math.floor(progressBefore*100+1e-8));
