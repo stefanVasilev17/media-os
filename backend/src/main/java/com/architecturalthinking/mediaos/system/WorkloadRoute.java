@@ -46,6 +46,8 @@ public record WorkloadRoute(String scope, UUID jobId) {
                     || ("PUT".equals(method) && operation.equals("/complete"))
                     || ("GET".equals(method) && (operation.equals("/ep002-selected-voice")
                         || operation.equals("/factory-selected-voice")
+                        || operation.equals("/ep005-shot10-selected-voice")
+                         || operation.equals("/ep005-shot10-previous-video")
                         || operation.equals("/ep005-shot09-selected-voice")
                          || operation.equals("/ep005-shot09-previous-video")
                         || operation.equals("/ep005-shot08-selected-voice")
@@ -142,7 +144,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
         }
         String operation = remainder.substring(separator);
         if (!List.of("/progress", "/complete", "/fail", "/ep002-selected-voice",
-                "/factory-selected-voice", "/ep005-shot09-selected-voice", "/ep005-shot09-previous-video", "/ep005-shot08-selected-voice", "/ep005-shot08-previous-video", "/ep005-shot07-selected-voice", "/ep005-shot07-previous-video", "/ep005-shot06-selected-voice", "/ep005-shot06-previous-video", "/ep005-shot05-selected-voice", "/ep005-shot05-previous-video", "/ep005-shot04-selected-voice", "/ep005-shot04-previous-video", "/ep005-shot03-selected-voice", "/ep005-shot03-previous-video", "/ep005-shot02-selected-voice", "/ep005-shot02-previous-video", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
+                "/factory-selected-voice", "/ep005-shot10-selected-voice", "/ep005-shot10-previous-video", "/ep005-shot09-selected-voice", "/ep005-shot09-previous-video", "/ep005-shot08-selected-voice", "/ep005-shot08-previous-video", "/ep005-shot07-selected-voice", "/ep005-shot07-previous-video", "/ep005-shot06-selected-voice", "/ep005-shot06-previous-video", "/ep005-shot05-selected-voice", "/ep005-shot05-previous-video", "/ep005-shot04-selected-voice", "/ep005-shot04-previous-video", "/ep005-shot03-selected-voice", "/ep005-shot03-previous-video", "/ep005-shot02-selected-voice", "/ep005-shot02-previous-video", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
                 "/ep004-shot02-selected-voice", "/ep004-shot03-selected-voice",
                  "/ep004-shot03-previous-video",
                  "/ep004-shot04-selected-voice", "/ep004-shot04-previous-video",
