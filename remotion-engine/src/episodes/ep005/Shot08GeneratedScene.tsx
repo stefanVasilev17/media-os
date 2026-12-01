@@ -10,7 +10,7 @@ import {ATOriginStorageV1,ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
 import {lerp,clamp,ORIGIN_PORT} from './Shot04State';
 import {mix,C,SERVICE,CACHE,GATE,gateIn,gateOut,cachePort,clientPort,deniedPort} from './Shot05State';
 import {keySlot,keyIn,keyOut} from './Shot06State';
-import {shot08State,validateShot08,PREVIEW,REGION_A,REGION_B,REGION_C,ENDPOINT,MRAP_TITLE,MRAP_BODY,REPLICATION_TITLE,REPLICATION_BODY} from './Shot08State';
+import {shot08State,validateShot08,PREVIEW,REGION_A,REGION_B,REGION_C,ENDPOINT,MRAP_TITLE,MRAP_BODY,REPLICATION_TITLE,REPLICATION_BODY,REGION_LABEL_OFFSETS,REGION_LABEL_WIDTH,REQUEST_ROUTES as ROUTES,REPLICATION_ROUTES as COPY_ROUTES} from './Shot08State';
 import type {Shot08Props} from './Shot08State';
 import type {V3} from './Shot03State';
 const CYAN='#81D6E8',GREEN='#85D4A7',AMBER='#EDB65C',VIOLET='#BAA2F3',RED='#E57978',WHITE='#E4EBF2',ORANGE='#F28C38';
@@ -19,7 +19,7 @@ const FLOW_LEGEND=[['Request',REQUEST]] as const;
 type Pose={lookX:number;zoom:number;wide:number;handoff:number;offsetY?:number};
 function configure(cam:OrthographicCamera,p:Pose){const high=p.wide*(1-p.handoff);cam.position.set(p.lookX+lerp(4.9,1.8,high),lerp(5.1,28,high)+(p.offsetY??0),lerp(22,20,high));cam.zoom=p.zoom;cam.lookAt(p.lookX,1.65+(p.offsetY??0),0);cam.updateProjectionMatrix();cam.updateMatrixWorld();}
 function Camera({pose}:{pose:Pose}){const {camera}=useThree();useLayoutEffect(()=>configure(camera as OrthographicCamera,pose),[camera,pose.lookX,pose.zoom,pose.wide,pose.handoff,pose.offsetY]);return null;}
-function Label({at,pose,children,opacity=1,color=WHITE,size=29,lift=0}:{at:V3;pose:Pose;children:React.ReactNode;opacity?:number;color?:string;size?:number;lift?:number}){const cam=new OrthographicCamera(-960,960,540,-540,.1,100);configure(cam,pose);const v=new Vector3(...at).project(cam);return <div style={{position:'absolute',left:960*(1+v.x),top:540*(1-v.y)-lift,transform:'translate(-50%,-50%)',opacity,color,fontSize:size,fontWeight:700,whiteSpace:'nowrap',textShadow:'0 2px 6px #07101b'}}>{children}</div>;}
+function Label({at,pose,children,opacity=1,color=WHITE,size=29,lift=0,dx=0}:{at:V3;pose:Pose;children:React.ReactNode;opacity?:number;color?:string;size?:number;lift?:number;dx?:number}){const cam=new OrthographicCamera(-960,960,540,-540,.1,100);configure(cam,pose);const v=new Vector3(...at).project(cam);return <div style={{position:'absolute',left:960*(1+v.x)+dx,top:540*(1-v.y)-lift,transform:'translate(-50%,-50%)',opacity,color,fontSize:size,fontWeight:700,whiteSpace:'nowrap',textShadow:'0 2px 6px #07101b'}}>{children}</div>;}
 function ModuleTag({at,pose,children,accent=WHITE,opacity=1,dx=0,dy=0,width=220}:{at:V3;pose:Pose;children:React.ReactNode;accent?:string;opacity?:number;dx?:number;dy?:number;width?:number}){
  const cam=new OrthographicCamera(-960,960,540,-540,.1,100);configure(cam,pose);const v=new Vector3(...at).project(cam);
  return <div style={{position:'absolute',left:960*(1+v.x)+dx,top:540*(1-v.y)+dy,transform:'translateY(-50%)',opacity,width,height:44,boxSizing:'border-box',display:'flex',alignItems:'center',gap:12,padding:'0 13px',border:'1px solid #354858',borderLeft:'3px solid '+accent,borderRadius:6,background:'linear-gradient(100deg,#152532f5,#0d1926f0)',fontSize:23,fontWeight:550,letterSpacing:'.005em',color:WHITE,whiteSpace:'nowrap',boxShadow:'0 5px 16px #050c1640'}}>{children}</div>;
@@ -84,15 +84,6 @@ function KeyFlow({from,to,t,color=REQUEST}:{from:V3;to:V3;t:number;color?:string
 
 type State=ReturnType<typeof shot08State>;
 const REGIONS=[REGION_A,REGION_B,REGION_C];
-const ROUTES:V3[][]=[
- [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7], [8.35,.055,-5.7],[8.35,.055,1.7],ORIGIN_PORT],
- [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7], [8.35,.055,-5.7],[15.95,.055,-5.7],[15.95,.055,-4.8]],
- [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7], [8.35,.055,-5.7],[8.35,.055,5.9],[15.95,.055,5.9]]
-];
-const COPY_ROUTES:V3[][]=[
- [[12.12,.055,1.2],[20.15,.055,1.2],[20.15,.055,-4.8],[18.82,.055,-4.8]],
- [[12.12,.055,1.2],[20.15,.055,1.2],[20.15,.055,5.9],[18.82,.055,5.9]]
-];
 function sampled(points:V3[],t:number):V3{
  const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[2]-points[i][2]));
  let remaining=clamp(t)*lengths.reduce((sum,n)=>sum+n,0);
@@ -127,10 +118,11 @@ function RegionStatus({index,s}:{index:number;s:State}){
  const waiting=s.patch>.005&&!copied,copying=index>0&&waiting&&s.copies[index]>0;
  const status=ready?'Ready':checking?'Checking':copied?(index===0?'Uploaded':'Copied'):copying?'Copying':waiting?(index===0?'Uploading':'Not copied'):'Available';
  const color=ready?AUTHORIZED:checking||copying?CONTROL:copied?VIOLET:waiting?'#aabac7':AUTHORIZED;
- return <Label at={[at[0],3.2,at[2]]} pose={s.pose} opacity={s.overview} lift={76} size={26}>
-  <div style={{width:224,padding:'8px 13px',boxSizing:'border-box',border:'1px solid #354858',borderLeft:'3px solid '+color,background:'linear-gradient(110deg,#142532f7,#0d1926f2)',borderRadius:7,boxShadow:'0 4px 12px #050c1640'}}>
-   <div style={{fontWeight:650,marginBottom:s.patch>.005?6:0}}>Region {['A','B','C'][index]}</div>
-   {s.patch>.005?<><div style={{fontSize:20,color:'#8ec7a6',display:'flex',justifyContent:'space-between',gap:12}}><span>v1.0</span><span>Retained</span></div><div style={{fontSize:20,color,display:'flex',justifyContent:'space-between',gap:12,marginTop:4}}><span>v1.1</span><span>{status}</span></div></>:<div style={{fontSize:20,color:AUTHORIZED}}>v1.0 · Available</div>}
+ const [dx,dy]=REGION_LABEL_OFFSETS[index];
+ return <Label at={at} pose={s.pose} opacity={s.overview} lift={-dy} dx={dx} size={26}>
+  <div style={{width:REGION_LABEL_WIDTH,padding:'7px 12px',lineHeight:'28px',boxSizing:'border-box',border:'1px solid #354858',borderLeft:'3px solid '+color,background:'linear-gradient(110deg,#142532f7,#0d1926f2)',borderRadius:7,boxShadow:'0 4px 12px #050c1640'}}>
+   <div style={{fontWeight:650,lineHeight:'28px',marginBottom:s.patch>.005?4:0}}>Region {['A','B','C'][index]}</div>
+   {s.patch>.005?<><div style={{fontSize:20,lineHeight:'22px',color:'#8ec7a6',display:'flex',justifyContent:'space-between',gap:12}}><span>v1.0</span><span>Retained</span></div><div style={{fontSize:20,lineHeight:'22px',color,display:'flex',justifyContent:'space-between',gap:12,marginTop:2}}><span>v1.1</span><span>{status}</span></div></>:<div style={{fontSize:20,lineHeight:'22px',color:AUTHORIZED}}>v1.0 · Available</div>}
   </div>
  </Label>;
 }

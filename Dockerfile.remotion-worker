@@ -45,7 +45,7 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot0
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot07DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot07DirectorRenderService.java
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot08DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot08DirectorRenderService.java
 RUN node --check cpu-worker.mjs
-RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs
+RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs ep005-shot08-layout.test.mjs
 RUN node acquire-ep005-logo.mjs
 RUN node --test ep004-shot01-world.test.mjs
 RUN node --test ep004-shot02-continuity.test.mjs

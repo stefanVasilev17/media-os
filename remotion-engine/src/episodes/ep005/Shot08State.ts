@@ -1,5 +1,6 @@
 import {rise} from './Shot01State.ts';
-import {clamp,lerp,span} from './Shot04State.ts';
+import {clamp,lerp,span,ORIGIN_PORT} from './Shot04State.ts';
+import {cachePort} from './Shot05State.ts';
 import {shot07State,validateShot07,PREVIEW as PRIOR_PREVIEW} from './Shot07State.ts';
 import type {Shot07Props} from './Shot07State.ts';
 import {lockedShot07End,SHOT08_PREDECESSOR} from './Shot08Continuity.ts';
@@ -15,6 +16,17 @@ export const MRAP_TITLE='S3 Multi-Region Access Point',MRAP_BODY='One global end
 export const REPLICATION_TITLE='Replication',REPLICATION_BODY='Copying objects between storage regions as a separate process.';
 export const MRAP_MIN=204,REPLICATION_MIN=174;
 export const REGION_A:V3=[10.7,1.45,1.2],REGION_B:V3=[17.4,1.45,-4.8],REGION_C:V3=[17.4,1.45,5.9],ENDPOINT:V3=[7.2,.72,-5.7];
+export const REGION_LABEL_OFFSETS:readonly [number,number][]=[[200,-30],[0,-150],[280,0]];
+export const REGION_LABEL_WIDTH=224,REGION_LABEL_PATCH_MAX_HEIGHT=98,REGION_LABEL_BASE_MAX_HEIGHT=70;
+export const REQUEST_ROUTES:V3[][]=[
+ [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7],[8.35,.055,-5.7],[8.35,.055,1.7],ORIGIN_PORT],
+ [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7],[8.35,.055,-5.7],[15.95,.055,-5.7],[15.95,.055,-4.8]],
+ [cachePort,[5.15,.055,-5.7],[6.05,.055,-5.7],[8.35,.055,-5.7],[8.35,.055,5.9],[15.95,.055,5.9]]
+];
+export const REPLICATION_ROUTES:V3[][]=[
+ [[12.12,.055,1.2],[20.15,.055,1.2],[20.15,.055,-4.8],[18.82,.055,-4.8]],
+ [[12.12,.055,1.2],[20.15,.055,1.2],[20.15,.055,5.9],[18.82,.055,5.9]]
+];
 export const PREVIEW:Shot08Props={durationInFrames:2100,previewOnly:true,previousProps:PRIOR_PREVIEW,cueFrames:{SHOT08_E01:2,SHOT08_E02:170,SHOT08_E03:300,SHOT08_E04:470,SHOT08_E05:620,SHOT08_E06:720,SHOT08_E07:850,SHOT08_E08:1000,SHOT08_E09:1160,SHOT08_E10:1300,SHOT08_E11:1510,SHOT08_E12:1700,SHOT08_E13:1870}};
 export function validateShot08(p:Shot08Props,production=false){
  if(!Number.isInteger(p.durationInFrames)||p.durationInFrames<600||p.durationInFrames>9000||!p.cueFrames||Object.keys(p.cueFrames).length!==EVENTS.length)throw Error('SHOT08_DURATION_OR_EVENT_CLOCK');
