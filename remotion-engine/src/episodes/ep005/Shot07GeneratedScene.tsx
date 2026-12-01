@@ -15,7 +15,7 @@ import type {Shot07Props} from './Shot07State';
 import type {V3} from './Shot03State';
 const CYAN='#81D6E8',GREEN='#85D4A7',AMBER='#EDB65C',VIOLET='#BAA2F3',RED='#E57978',WHITE='#E4EBF2',ORANGE='#F28C38';
 const REQUEST='#91CFE3',CONTROL=AMBER,AUTHORIZED=GREEN,BLOCKED=RED;
-const FLOW_LEGEND=[['Request',REQUEST],['Verify',CONTROL],['Verified',AUTHORIZED],['Disconnected',BLOCKED]] as const;
+const FLOW_LEGEND=[['Request',REQUEST]] as const;
 type Pose={lookX:number;zoom:number;wide:number;handoff:number;offsetY?:number};
 function configure(cam:OrthographicCamera,p:Pose){const high=p.wide*(1-p.handoff);cam.position.set(p.lookX+lerp(4.9,1.8,high),lerp(5.1,28,high)+(p.offsetY??0),lerp(22,20,high));cam.zoom=p.zoom;cam.lookAt(p.lookX,1.65+(p.offsetY??0),0);cam.updateProjectionMatrix();cam.updateMatrixWorld();}
 function Camera({pose}:{pose:Pose}){const {camera}=useThree();useLayoutEffect(()=>configure(camera as OrthographicCamera,pose),[camera,pose.lookX,pose.zoom,pose.wide,pose.handoff,pose.offsetY]);return null;}
@@ -25,7 +25,7 @@ function ModuleTag({at,pose,children,accent=WHITE,opacity=1,dx=0,dy=0,width=220}
  return <div style={{position:'absolute',left:960*(1+v.x)+dx,top:540*(1-v.y)+dy,transform:'translateY(-50%)',opacity,width,height:44,boxSizing:'border-box',display:'flex',alignItems:'center',gap:12,padding:'0 13px',border:'1px solid #354858',borderLeft:'3px solid '+accent,borderRadius:6,background:'linear-gradient(100deg,#152532f5,#0d1926f0)',fontSize:23,fontWeight:550,letterSpacing:'.005em',color:WHITE,whiteSpace:'nowrap',boxShadow:'0 5px 16px #050c1640'}}>{children}</div>;
 }
 function FlowLegend({opacity}:{opacity:number}){
- return <div style={{position:'absolute',right:88,top:44,width:832,height:52,boxSizing:'border-box',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'0 16px',background:'#0d1926e8',border:'1px solid #263a4b',borderRadius:7,opacity}}>{FLOW_LEGEND.map(([label,color])=><div key={label} style={{display:'flex',alignItems:'center',gap:8,whiteSpace:'nowrap',fontSize:24,fontWeight:500,letterSpacing:'0',color:'#cbd8e2'}}><span style={{width:22,height:4,borderRadius:2,background:color,boxShadow:'0 0 7px '+color+'55'}}/>{label}</div>)}</div>;
+ return <div style={{position:'absolute',right:88,top:44,width:180,height:44,boxSizing:'border-box',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'0 16px',background:'#0d1926e8',border:'1px solid #263a4b',borderRadius:7,opacity}}>{FLOW_LEGEND.map(([label,color])=><div key={label} style={{display:'flex',alignItems:'center',gap:8,whiteSpace:'nowrap',fontSize:24,fontWeight:500,letterSpacing:'0',color:'#cbd8e2'}}><span style={{width:22,height:4,borderRadius:2,background:color,boxShadow:'0 0 7px '+color+'55'}}/>{label}</div>)}</div>;
 }
 function DeviceName({name,state,color,opacity}:{name:string;state:string;color:string;opacity:number}){
  return <span style={{display:'inline-flex',alignItems:'center',gap:12,padding:'7px 12px',background:'#0c1826e8',border:'1px solid #304353',borderRadius:7,fontSize:26,fontWeight:550,letterSpacing:0}}>{name}<span style={{display:'inline-flex',alignItems:'center',gap:7,color,opacity,fontSize:23,fontWeight:500}}><span style={{width:7,height:7,borderRadius:'50%',background:color}}/>{state}</span></span>;
@@ -111,7 +111,7 @@ function ChunkFlow({from,to,t,color=REQUEST}:{from:V3;to:V3;t:number;color?:stri
 export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  const frame=useCurrentFrame(),config=useVideoConfig();if(config.width!==1920||config.height!==1080||config.fps!==30||config.durationInFrames!==p.durationInFrames)throw Error('SHOT07_FORMAT');validateShot07(p,p.previewOnly===false);
  const s=shot07State(frame,p),pose=s.pose,a=s.prior.aPos,b=s.prior.bPos,c=s.prior.cPos,port=clientPort(a),cPort=clientPort(c),bPort=clientPort(b);
- const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]],manifestAt:V3=[a[0]+2.7,.95,a[2]+2.3];
+ const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]],manifestAt:V3=[a[0]-3.8,.95,a[2]+1.4];
  const focus=s.focus,opening=1-focus,secondary=lerp(1,.001,focus)*(1-s.trace),world=1-s.cutaway*.77-s.trade*(1-s.trace)*.65;
  const chunkTerm=atGlossaryCardOpacity(frame,p.termStartFrame,manifestCardStart(p)),manifestTerm=atGlossaryCardOpacity(frame,manifestCardStart(p),manifestEnd(p));
  const linkColor=s.outage?BLOCKED:s.resume?REQUEST:AUTHORIZED;
@@ -133,7 +133,7 @@ export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  <Rail from={gateOut(0)} to={keyIn(0)} opacity={.50*world} color={REQUEST}/><Rail from={keyOut(0)} to={cachePort} opacity={.35*world} color={REQUEST}/>
  {opening>.005&&<><Rail from={gateOut(2)} to={keyIn(2)} opacity={.5*opening} color={REQUEST}/><Rail from={keyOut(2)} to={cachePort} opacity={.35*opening} color={REQUEST}/></>}
  {s.outage&&<><Rail from={port} to={mix(port,gateIn(0),.24)} opacity={.88} color={BLOCKED}/><Stop at={mix(port,gateIn(0),.24)} show={1}/></>}
- {s.showManifest>.005&&<><ManifestObject at={manifestAt} show={s.showManifest}/><Link from={[a[0]+1.0,.6,a[2]+.8]} to={manifestAt} opacity={.45*s.showManifest} color={CONTROL}/></>}
+ {s.showManifest>.005&&<><ManifestObject at={manifestAt} show={s.showManifest}/><Link from={[a[0]-1.8,.6,a[2]+.8]} to={manifestAt} opacity={.45*s.showManifest} color={CONTROL}/></>}
  {s.transfers.map(t=><group key={t.id}>
  {s.resume&&t.t>0&&t.t<.67&&<><KeyFlow from={port} to={gateIn(0)} t={clamp(t.request*2)} color={REQUEST}/><KeyFlow from={gateOut(0)} to={cachePort} t={clamp(t.request*2-1)} color={REQUEST}/><ChunkFlow from={cachePort} to={gateOut(0)} t={clamp(t.response*2)} color={REQUEST}/><ChunkFlow from={gateIn(0)} to={port} t={clamp(t.response*2-1)} color={REQUEST}/></>}
  {t.stage==='checking'&&<ChunkFlow from={port} to={[a[0]-1.2,.6,a[2]+1.5]} t={t.verification} color={CONTROL}/>}
@@ -145,15 +145,15 @@ export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  {hudOpacity>.005&&<div style={{position:'absolute',left:112,top:113,opacity:hudOpacity,width:760}}>
  <div style={{fontSize:23,color:'#a9bfce'}}>200 GB example download</div><div style={{display:'flex',alignItems:'baseline',gap:18,marginTop:3}}><span style={{fontSize:68,fontWeight:650,fontVariantNumeric:'tabular-nums'}}>{s.displayPercent}%</span><span style={{fontSize:27,fontWeight:550,color:s.outage?BLOCKED:s.allVerified?AUTHORIZED:REQUEST}}>{s.outage?'Connection lost':s.allVerified?'Download verified':s.resume?'Connection restored':'Downloading'}</span></div>
  </div>}
- {s.ghost>.005&&<div style={{position:'absolute',left:936,top:304,width:450,padding:20,opacity:s.ghost,border:'1px dashed #a16565',borderRadius:10,background:'#1d2633'}}><div style={{fontSize:24,color:BLOCKED}}>Start again?</div><div style={{fontSize:45,color:'#dbe3eb',marginTop:6}}>0%</div><div style={{height:7,background:'#41505e',marginTop:10,borderRadius:4}}/></div>}
+ {s.ghost>.005&&<div style={{position:'absolute',right:88,top:120,width:390,height:126,boxSizing:'border-box',padding:'15px 20px',opacity:s.ghost,border:'1px solid #704b50',borderLeft:'3px solid '+BLOCKED,borderRadius:9,background:'linear-gradient(120deg,#26232d,#121d2a)',boxShadow:'0 10px 24px #060e1a50'}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}><div><div style={{fontSize:18,color:'#a6bbc9',letterSpacing:'.06em',fontWeight:500}}>FULL RESTART?</div><div style={{fontSize:27,color:BLOCKED,marginTop:4}}>Start again?</div></div><div style={{fontSize:43,color:'#dbe3eb',fontVariantNumeric:'tabular-nums'}}>0%</div></div><div style={{height:6,background:'#41505e',marginTop:14,borderRadius:3}}/></div>}
  {s.cutaway>.005&&<StorageCutaway s={s}/>}
  {s.showManifest>.005&&<ManifestStrip s={s}/>}
  {s.trade>.005&&s.trace<.999&&<Tradeoff s={s}/>}
- {s.cutaway>.005&&<FlowLegend opacity={s.cutaway}/>}
+ {s.trace>.005&&<FlowLegend opacity={s.trace}/>}
  {chunkTerm>0&&<Term title={CHUNK_TITLE} body={CHUNK_BODY} opacity={chunkTerm}/>}
  {manifestTerm>0&&<Term title={MANIFEST_TITLE} body={MANIFEST_BODY} opacity={manifestTerm}/>}
  {s.trace>.005&&<Label at={[10.7,3.2,1.2]} pose={pose} lift={76} opacity={s.trace}><DeviceName name="Origin" state="Last miss" color={REQUEST} opacity={1}/></Label>}
- {s.trace>.005&&<div style={{position:'absolute',left:112,top:134,opacity:s.trace,width:720}}><div style={{fontSize:24,color:REQUEST}}>Last miss · replay</div><div style={{fontSize:48,fontWeight:650,marginTop:8}}>Right chunk. Right version.</div><div style={{fontSize:24,color:AUTHORIZED,marginTop:10}}>200 / 200 verified</div></div>}
+ {s.trace>.005&&<div style={{position:'absolute',right:88,top:134,opacity:s.trace,width:680,textAlign:'right',boxSizing:'border-box',padding:'0 0 0 20px'}}><div style={{fontSize:24,color:REQUEST}}>Last miss · replay</div><div style={{fontSize:46,fontWeight:650,marginTop:8}}>Right chunk. Right version.</div><div style={{display:'inline-flex',alignItems:'center',gap:9,fontSize:24,color:AUTHORIZED,marginTop:10}}><span style={{width:8,height:8,borderRadius:'50%',background:AUTHORIZED}}/>200 / 200 verified</div></div>}
  {frame===0&&p.previousLastFrameDataUri&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080}}/>}
  </AbsoluteFill></ATBackground>;
 };
