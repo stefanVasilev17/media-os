@@ -39,10 +39,11 @@ export function shot07State(frame:number,p:Shot07Props){
  const transfers=CHUNK_IDS.map((id,i)=>{const t=clamp((f-c.SHOT07_B06-window*(.12+i*.40))/(window*.39));const stage=t<=0?'missing':t<.67?'fetching':t<.88?'checking':'verified';return {id,t,stage,request:clamp(t/.25),response:clamp((t-.25)/.42),verification:clamp((t-.67)/.21)};});
  const verified=RETAINED_CHUNKS+transfers.filter(t=>t.stage==='verified').length;
  const allVerified=verified===TOTAL_CHUNKS;
- const trade=rise(f,c.SHOT07_B07,22),trace=rise(f,c.SHOT07_B08,24),traceTravel=span(f,c.SHOT07_B08+24,Math.max(c.SHOT07_B08+25,p.durationInFrames-30));
- const cutaway=grid*(1-trade)*(1-trace),showManifest=manifest*(1-trade)*(1-trace);
- const localPose={lookX:-4.7,zoom:90,wide:.65,handoff:.11,offsetY:.7};
+ const displayPercent=resume?(verified===199?'99.5':String(verified/TOTAL_CHUNKS*100)):String(Math.floor(progressBefore*100+1e-8));
+ const gridDismiss=rise(f,c.SHOT07_B07,14),trade=rise(f,c.SHOT07_B07+14,22),trace=rise(f,c.SHOT07_B08,36),traceTravel=span(f,c.SHOT07_B08+36,Math.max(c.SHOT07_B08+37,p.durationInFrames-30));
+ const cutaway=grid*(1-gridDismiss)*(1-trace),showManifest=manifest*(1-gridDismiss)*(1-trace);
+ const localPose={lookX:-4.3,zoom:90,wide:.65,handoff:.11,offsetY:2.6};
  const focusPose={lookX:lerp(prior.pose.lookX,localPose.lookX,focus),zoom:lerp(prior.pose.zoom,localPose.zoom,focus),wide:lerp(prior.pose.wide,localPose.wide,focus),handoff:lerp(prior.pose.handoff,localPose.handoff,focus),offsetY:lerp(prior.pose.offsetY,localPose.offsetY,focus)};
  const pose={lookX:lerp(focusPose.lookX,5.1,trace),zoom:lerp(focusPose.zoom,57,trace),wide:lerp(focusPose.wide,.86,trace),handoff:lerp(focusPose.handoff,.04,trace),offsetY:lerp(focusPose.offsetY,1.1,trace)};
- return {f,prior,focus,outage,ghost,grid,manifest,check,retainedShown,resume,reconnect,transfers,verified,allVerified,cutaway,showManifest,trade,trace,traceTravel,pose,progress:resume?verified/TOTAL_CHUNKS:progressBefore,deniedBytes:0,requestedIds:transfers.filter(t=>t.t>0).map(t=>t.id),replayOnly:trace>0,manifestTrusted:true,remaining:TOTAL_CHUNKS-verified};
+ return {f,prior,focus,outage,ghost,grid,manifest,check,retainedShown,resume,reconnect,transfers,verified,allVerified,cutaway,showManifest,trade,trace,traceTravel,pose,progress:resume?verified/TOTAL_CHUNKS:progressBefore,deniedBytes:0,requestedIds:transfers.filter(t=>t.t>0).map(t=>t.id),replayOnly:trace>0,manifestTrusted:true,displayPercent,remaining:TOTAL_CHUNKS-verified};
 }

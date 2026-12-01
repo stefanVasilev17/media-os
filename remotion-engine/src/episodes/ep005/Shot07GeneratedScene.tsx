@@ -6,8 +6,8 @@ import {OrthographicCamera,Vector3,Quaternion} from 'three';
 import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
 import {atGlossaryCardOpacity} from '../../components/architectural-thinking/ATReadableTermCardPolicy.mjs';
 import {ATConsoleV2,MachinedHousing} from './PremiumConsole';
-import {ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
-import {lerp,clamp} from './Shot04State';
+import {ATOriginStorageV1,ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
+import {lerp,clamp,ORIGIN_PORT} from './Shot04State';
 import {mix,C,SERVICE,CACHE,GATE,gateIn,gateOut,cachePort,clientPort,deniedPort} from './Shot05State';
 import {keySlot,keyIn,keyOut} from './Shot06State';
 import {shot07State,validateShot07,PREVIEW,manifestEnd,CHUNK_TITLE,CHUNK_BODY,MANIFEST_TITLE,MANIFEST_BODY} from './Shot07State';
@@ -111,12 +111,13 @@ function ChunkFlow({from,to,t,color=REQUEST}:{from:V3;to:V3;t:number;color?:stri
 export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  const frame=useCurrentFrame(),config=useVideoConfig();if(config.width!==1920||config.height!==1080||config.fps!==30||config.durationInFrames!==p.durationInFrames)throw Error('SHOT07_FORMAT');validateShot07(p,p.previewOnly===false);
  const s=shot07State(frame,p),pose=s.pose,a=s.prior.aPos,b=s.prior.bPos,c=s.prior.cPos,port=clientPort(a),cPort=clientPort(c),bPort=clientPort(b);
- const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]],manifestAt:V3=[a[0]+2.9,1.65,a[2]-1.6];
+ const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]],manifestAt:V3=[a[0]+2.7,.95,a[2]+2.3];
  const focus=s.focus,opening=1-focus,secondary=lerp(1,.001,focus)*(1-s.trace),world=1-s.cutaway*.77-s.trade*(1-s.trace)*.65;
  const chunkTerm=atGlossaryCardOpacity(frame,p.termStartFrame,p.manifestStartFrame),manifestTerm=atGlossaryCardOpacity(frame,p.manifestStartFrame,manifestEnd(p));
  const linkColor=s.outage?BLOCKED:s.resume?REQUEST:AUTHORIZED;
  const pathAlpha=lerp(.68,.85,focus)*(1-s.cutaway*.38);
- const traceEnd:V3=[12,.055,0];
+ const traceEnd:V3=ORIGIN_PORT;
+ const hudOpacity=clamp((focus-.08)/.25)*(1-s.trace);
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom:pose.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -131,26 +132,27 @@ export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  <Rail from={port} to={gateIn(0)} opacity={pathAlpha} color={linkColor}/>
  <Rail from={gateOut(0)} to={keyIn(0)} opacity={.50*world} color={REQUEST}/><Rail from={keyOut(0)} to={cachePort} opacity={.35*world} color={REQUEST}/>
  {opening>.005&&<><Rail from={gateOut(2)} to={keyIn(2)} opacity={.5*opening} color={REQUEST}/><Rail from={keyOut(2)} to={cachePort} opacity={.35*opening} color={REQUEST}/></>}
- {s.outage&&<Stop at={mix(port,gateIn(0),.38)} show={1}/>}
+ {s.outage&&<><Rail from={port} to={mix(port,gateIn(0),.24)} opacity={.88} color={BLOCKED}/><Stop at={mix(port,gateIn(0),.24)} show={1}/></>}
  {s.showManifest>.005&&<><ManifestObject at={manifestAt} show={s.showManifest}/><Link from={[a[0]+1.0,.6,a[2]+.8]} to={manifestAt} opacity={.45*s.showManifest} color={CONTROL}/></>}
  {s.transfers.map(t=><group key={t.id}>
  {s.resume&&t.t>0&&t.t<.67&&<><KeyFlow from={port} to={gateIn(0)} t={clamp(t.request*2)} color={REQUEST}/><KeyFlow from={gateOut(0)} to={cachePort} t={clamp(t.request*2-1)} color={REQUEST}/><ChunkFlow from={cachePort} to={gateOut(0)} t={clamp(t.response*2)} color={REQUEST}/><ChunkFlow from={gateIn(0)} to={port} t={clamp(t.response*2-1)} color={REQUEST}/></>}
  {t.stage==='checking'&&<ChunkFlow from={port} to={[a[0]-1.2,.6,a[2]+1.5]} t={t.verification} color={CONTROL}/>}
  </group>)}
- {s.trace>.005&&<><Rail from={cachePort} to={traceEnd} opacity={s.trace*.85} color={REQUEST}/><KeyFlow from={cachePort} to={traceEnd} t={s.traceTravel} color={REQUEST}/></>}
+ {s.trace>.005&&<><ATOriginStorageV1 reveal={s.trace}/><Rail from={cachePort} to={traceEnd} opacity={s.trace*.85} color={REQUEST}/><KeyFlow from={cachePort} to={traceEnd} t={s.traceTravel} color={REQUEST}/>{s.traceTravel>=1&&<KeyToken at={[traceEnd[0],.48,traceEnd[2]]} color={REQUEST}/>}</>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:1-s.trace*.4}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  {opening>.005&&<><Label at={[a[0],4.75*.53,a[2]]} pose={pose} lift={58} opacity={opening*.76}><DeviceName name="Player A" state="PlayStation" color={AUTHORIZED} opacity={1}/></Label><Label at={[c[0],4.75*.53,c[2]]} pose={pose} lift={58} opacity={opening}><DeviceName name="Player C" state="Xbox" color={AUTHORIZED} opacity={1}/></Label><Label at={[CACHE[0],2.7,CACHE[2]]} pose={pose} lift={96} opacity={opening}><DeviceName name="File A" state="Cached" color={AUTHORIZED} opacity={1}/></Label></>}
- {focus>.005&&s.trace<.999&&<div style={{position:'absolute',left:112,top:132,opacity:focus*(1-s.trace),width:760}}>
- <div style={{fontSize:23,color:'#a9bfce'}}>200 GB example download</div><div style={{display:'flex',alignItems:'baseline',gap:18,marginTop:3}}><span style={{fontSize:68,fontWeight:650,fontVariantNumeric:'tabular-nums'}}>{Math.round(s.progress*100)}%</span><span style={{fontSize:27,fontWeight:550,color:s.outage?BLOCKED:s.allVerified?AUTHORIZED:REQUEST}}>{s.outage?'Connection lost':s.allVerified?'Download verified':s.resume?'Connection restored':'Downloading'}</span></div>
+ {hudOpacity>.005&&<div style={{position:'absolute',left:112,top:113,opacity:hudOpacity,width:760}}>
+ <div style={{fontSize:23,color:'#a9bfce'}}>200 GB example download</div><div style={{display:'flex',alignItems:'baseline',gap:18,marginTop:3}}><span style={{fontSize:68,fontWeight:650,fontVariantNumeric:'tabular-nums'}}>{s.displayPercent}%</span><span style={{fontSize:27,fontWeight:550,color:s.outage?BLOCKED:s.allVerified?AUTHORIZED:REQUEST}}>{s.outage?'Connection lost':s.allVerified?'Download verified':s.resume?'Connection restored':'Downloading'}</span></div>
  </div>}
- {s.ghost>.005&&<div style={{position:'absolute',left:112,top:304,width:450,padding:20,opacity:s.ghost,border:'1px dashed #a16565',borderRadius:10,background:'#1d2633'}}><div style={{fontSize:24,color:BLOCKED}}>Start again?</div><div style={{fontSize:45,color:'#dbe3eb',marginTop:6}}>0%</div><div style={{height:7,background:'#41505e',marginTop:10,borderRadius:4}}/></div>}
+ {s.ghost>.005&&<div style={{position:'absolute',left:936,top:304,width:450,padding:20,opacity:s.ghost,border:'1px dashed #a16565',borderRadius:10,background:'#1d2633'}}><div style={{fontSize:24,color:BLOCKED}}>Start again?</div><div style={{fontSize:45,color:'#dbe3eb',marginTop:6}}>0%</div><div style={{height:7,background:'#41505e',marginTop:10,borderRadius:4}}/></div>}
  {s.cutaway>.005&&<StorageCutaway s={s}/>}
  {s.showManifest>.005&&<ManifestStrip s={s}/>}
  {s.trade>.005&&s.trace<.999&&<Tradeoff s={s}/>}
- {s.grid>.005&&s.trade<.999&&<FlowLegend opacity={s.grid*(1-s.trade)*(1-s.trace)}/>}
+ {s.cutaway>.005&&<FlowLegend opacity={s.cutaway}/>}
  {chunkTerm>0&&<Term title={CHUNK_TITLE} body={CHUNK_BODY} opacity={chunkTerm}/>}
  {manifestTerm>0&&<Term title={MANIFEST_TITLE} body={MANIFEST_BODY} opacity={manifestTerm}/>}
+ {s.trace>.005&&<Label at={[10.7,3.2,1.2]} pose={pose} lift={76} opacity={s.trace}><DeviceName name="Origin" state="Last miss" color={REQUEST} opacity={1}/></Label>}
  {s.trace>.005&&<div style={{position:'absolute',left:112,top:134,opacity:s.trace,width:720}}><div style={{fontSize:24,color:REQUEST}}>Last miss · replay</div><div style={{fontSize:48,fontWeight:650,marginTop:8}}>Right chunk. Right version.</div><div style={{fontSize:24,color:AUTHORIZED,marginTop:10}}>200 / 200 verified</div></div>}
  {frame===0&&p.previousLastFrameDataUri&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080}}/>}
  </AbsoluteFill></ATBackground>;
