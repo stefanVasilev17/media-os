@@ -52,6 +52,8 @@ public class RemotionRenderController {
     private static final String ENGINE_VERSION_PREFIX = "AT_REMOTION_";
 
     private static final Map<String, CompositionProfile> COMPOSITIONS = Map.ofEntries(
+            Map.entry("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT08_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL",
                  new CompositionProfile("EP005_SHOT07_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL",
@@ -271,7 +273,8 @@ public class RemotionRenderController {
             @PathVariable String compositionId,
             @RequestBody(required = false) RenderRequest request
     ) {
-        if ("EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
+        if ("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(compositionId)
@@ -309,6 +312,20 @@ public class RemotionRenderController {
                     "EP002 render inputs must come from the verified selected-voice Director endpoint.");
         }
         return ensureVerifiedRender(compositionId,request);
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot08Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"c53ac399-d60b-4a1c-aa2e-429c06fd6688".equals(verifiedProps.get("previousRenderId"))
+                ||!"ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
     }
 
     public Map<String,Object> ensureVerifiedEp005Shot07Preview(Map<String,Object> verifiedProps) {
@@ -795,7 +812,8 @@ public class RemotionRenderController {
         int durationInFrames = resolveDurationInFrames(composition, inputProps);
         inputProps.put("durationInFrames", durationInFrames);
         Map<String,Object> semanticRenderProps=new LinkedHashMap<>(inputProps);
-        if("EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
+        if("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
                 ||"EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(compositionId)
                 ||"EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(compositionId)
                 ||"EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(compositionId)

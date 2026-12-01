@@ -83,8 +83,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
-  const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02'||activeShot==='SHOT03'||activeShot==='SHOT04'||activeShot==='SHOT05'||activeShot==='SHOT06'||activeShot==='SHOT07');
-  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
+  const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02'||activeShot==='SHOT03'||activeShot==='SHOT04'||activeShot==='SHOT05'||activeShot==='SHOT06'||activeShot==='SHOT07'||activeShot==='SHOT08');
+  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
     &&readiness.episodeKey===episode?.episodeKey&&readiness.shotKey===activeShot
     &&readiness.selectedTakeId===voice.selectedTakeId

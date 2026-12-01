@@ -119,7 +119,8 @@ public class RemotionCpuWorkerController {
         requireWorker(key, workerId);
         if(mediaObjects!=null)mediaObjects.requireWritable();
         String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !"EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(scope)
+        if (!scope.isEmpty() && !"EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(scope)
+                && !"EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(scope)
@@ -284,6 +285,28 @@ public class RemotionCpuWorkerController {
                          and input_props->>'masterMode' in ('EXACT_DIRECTOR_APPROVED_STREAM_COPY',
                                    'DIRECTOR_V2_60_FRAME_BREATHS','DIRECTOR_V3_EXACT_FRAME_MATCHED_SEAMS',
                                    'DIRECTOR_V4_CLEAN_CUT_NO_BRIDGE')))
+                  and (composition_id<>'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL'
+                    or (:targetComposition='EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL'
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->>'directorCpuApproved'='true'
+                      and input_props->>'previewOnly'='false'
+                      and input_props->>'episodeKey'='EP005' and input_props->>'shotKey'='SHOT08'
+                      and input_props->>'sourceSha256'='778074b573861dde75b79386a69d806963399a8a74263301057e331c54b5304f'
+                      and input_props->>'assetSha256' ~ '^[a-f0-9]{64}$'
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and input_props->>'previousRenderId'='c53ac399-d60b-4a1c-aa2e-429c06fd6688'
+                      and input_props->>'previousSourceCommit'='ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1'
+                      and exists(select 1 from remotion_render prev
+                         where prev.id='c53ac399-d60b-4a1c-aa2e-429c06fd6688'::uuid and prev.project_id=remotion_render.project_id
+                           and prev.composition_id='EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL' and prev.status='SUCCEEDED'
+                           and prev.duration_in_frames=1730 and prev.video_object_bytes=6405303 and prev.video_sha256=remotion_render.input_props->>'previousVideoSha256'
+                           and prev.input_props->>'packageId'=remotion_render.input_props->>'packageId'
+                           and prev.input_props->>'expectedSourceCommit'='ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1')
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP005-SHOT08"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL'
                     or (:targetComposition='EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL'
                       and input_props->>'expectedSourceCommit'=:sourceSha

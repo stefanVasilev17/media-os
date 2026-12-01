@@ -124,8 +124,8 @@ function RegionStorage({index,show,s}:{index:number;show:number;s:State}){
 }
 function RegionStatus({index,s}:{index:number;s:State}){
  const at=REGIONS[index],copied=s.copied[index],ready=s.ready[index],checking=copied&&s.checks[index]>0&&!ready;
- const waiting=s.patch>.005&&!copied,copying=waiting&&s.copies[index]>0;
- const status=ready?'Ready':checking?'Checking':copied?(index===0?'Uploaded':'Copied'):copying?'Copying':waiting?'Not copied':'Available';
+ const waiting=s.patch>.005&&!copied,copying=index>0&&waiting&&s.copies[index]>0;
+ const status=ready?'Ready':checking?'Checking':copied?(index===0?'Uploaded':'Copied'):copying?'Copying':waiting?(index===0?'Uploading':'Not copied'):'Available';
  const color=ready?AUTHORIZED:checking||copying?CONTROL:copied?VIOLET:waiting?'#aabac7':AUTHORIZED;
  return <Label at={[at[0],3.2,at[2]]} pose={s.pose} opacity={s.overview} lift={76} size={26}>
   <div style={{width:224,padding:'8px 13px',boxSizing:'border-box',border:'1px solid #354858',borderLeft:'3px solid '+color,background:'linear-gradient(110deg,#142532f7,#0d1926f2)',borderRadius:7,boxShadow:'0 4px 12px #050c1640'}}>
