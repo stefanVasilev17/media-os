@@ -13,3 +13,22 @@ test('actual storage phase remains legible: 99.5 is never rounded to complete, n
 test('projection: console screen remains outside header and storage cutaway at full focus',()=>{const p=PREVIEW,c=p.cueFrames;const proj=(cam,at)=>{const v=new Vector3(...at).project(cam);return [960*(1+v.x),540*(1-v.y)];};const bounds=(cam,center,half)=>{const pts=[];for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1])pts.push(proj(cam,[center[0]+x*half[0],center[1]+y*half[1],center[2]+z*half[2]]));return [Math.min(...pts.map(v=>v[0])),Math.min(...pts.map(v=>v[1])),Math.max(...pts.map(v=>v[0])),Math.max(...pts.map(v=>v[1]))];};const overlap=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];for(let f=c.SHOT07_B03+24;f<c.SHOT07_B08;f+=3){const s=shot07State(f,p),q=s.pose,h=q.wide*(1-q.handoff),cam=new OrthographicCamera(-960,960,540,-540,.1,100);cam.position.set(q.lookX+4.9+(1.8-4.9)*h,5.1+(28-5.1)*h+q.offsetY,22-2*h);cam.zoom=q.zoom;cam.lookAt(q.lookX,1.65+q.offsetY,0);cam.updateProjectionMatrix();cam.updateMatrixWorld();const a=s.prior.aPos,sc=.53+.2*s.focus,screen=bounds(cam,[a[0],2.85*sc,a[2]],[3.3*sc,1.9*sc,.27*sc]);assert.ok(!overlap(screen,[112,113,872,239]),'screen/header');assert.ok(!overlap(screen,[936,105,1816,820]),'screen/panel');assert.ok(screen[0]>24&&screen[2]<1896&&screen[1]>24&&screen[3]<1056);}});
 
 test('short spoken glossary separation does not move the manifest event or reduce reading duration',()=>{const p={...PREVIEW,cueFrames:{...PREVIEW.cueFrames,SHOT07_B04:485},manifestStartFrame:510};validateShot07(p);assert.equal(manifestCardStart(p),604);assert.ok(manifestCardStart(p)-p.termStartFrame>=CHUNK_MIN);assert.ok(manifestEnd(p)-manifestCardStart(p)>=MANIFEST_MIN);const s=fs.readFileSync(new URL('./src/episodes/ep005/Shot07GeneratedScene.tsx',import.meta.url),'utf8');assert.ok(s.includes('atGlossaryCardOpacity(frame,p.termStartFrame,manifestCardStart(p))'));assert.ok(s.includes('atGlossaryCardOpacity(frame,manifestCardStart(p),manifestEnd(p))'));const java=fs.readFileSync(new URL('../backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot07DirectorRenderService.java',import.meta.url),'utf8');assert.ok(java.includes('Math.max(manifestStart,termStart+CHUNK_MIN)'));assert.ok(java.includes('manifestEnd-manifestCardStart<MANIFEST_MIN'));});
+
+test('SHOT07 V2 preserves semantic continuity and reserves isolated overlay lanes',()=>{
+ const source=fs.readFileSync(new URL('./src/episodes/ep005/Shot07GeneratedScene.tsx',import.meta.url),'utf8');
+ assert.ok(source.includes("right:88,top:120,width:390,height:126"));
+ assert.ok(source.includes("manifestAt:V3=[a[0]-3.8,.95,a[2]+1.4]"));
+ assert.ok(source.includes("{s.trace>.005&&<FlowLegend opacity={s.trace}/>}"));
+ assert.ok(!source.includes("<FlowLegend opacity={s.cutaway}/>"));
+ assert.ok(source.includes("right:88,top:134,opacity:s.trace,width:680,textAlign:'right'"));
+ assert.ok(source.includes("frame===0&&p.previousLastFrameDataUri"));
+ const p=PREVIEW,c=p.cueFrames;
+ for(let f=c.SHOT07_B04+24;f<c.SHOT07_B06;f++){
+  const s=shot07State(f,p),q=s.pose,h=q.wide*(1-q.handoff),cam=new OrthographicCamera(-960,960,540,-540,.1,100);
+  cam.position.set(q.lookX+4.9+(1.8-4.9)*h,5.1+(28-5.1)*h+q.offsetY,22-2*h);
+  cam.zoom=q.zoom;cam.lookAt(q.lookX,1.65+q.offsetY,0);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  const a=s.prior.aPos,proj=at=>960*(1+new Vector3(...at).project(cam).x);
+  const manifestX=proj([a[0]-3.8,.95,a[2]+1.4]),stopX=proj([(a[0]+1.8)*.76-1.85*.24,.55,a[2]*.76-2.35*.24]);
+  assert.ok(manifestX>100&&stopX-manifestX>250,'manifest/disconnect marker clearance');
+ }
+});
