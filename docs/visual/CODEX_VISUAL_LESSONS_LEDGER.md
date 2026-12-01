@@ -329,3 +329,5 @@ Director explicitly accepted SHOT06 V2 after actual playback and requested SHOT0
 ## AT-VIS-0024 — EP005 SHOT10 V1 Director feedback: remove duplicate upper reference heading (2026-12-02)
 
 The Director observed the upper reference architecture caption overlapping the diagram. Remove both duplicate live captions in SHOT10 V2; keep the existing illustrative sample qualification, exact predecessor frame and all locked content. For future scenes, verify inherited and newly introduced overlay bounds throughout camera transitions; never duplicate an inherited heading in a fixed layer or position it across active architecture. Prefer one concise necessary qualification in reserved space. This correction is requested, not yet visually LOCKED.
+
+**Director acceptance (2026-12-02):** SHOT10 V2 explicitly LOCKED in chat. Both production deployments SUCCESS at source `3e7009e708193b0eb8fd50ba935b2dd44a8a18eb`. AT-VIS-0024 correction accepted and retained for future scenes. Actual MP4 receipt and DB film lock not independently verified.
