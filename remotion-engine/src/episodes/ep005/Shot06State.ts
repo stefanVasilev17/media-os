@@ -16,6 +16,7 @@ export const INDEX:V3=[2.6,.81,0];
 export const keySlot=(i:number):V3=>[INDEX[0],INDEX[1],[-3.15,0,3.15][i]];
 export const keyIn=(i:number):V3=>[1.52,.055,keySlot(i)[2]];
 export const keyOut=(i:number):V3=>[3.68,.055,keySlot(i)[2]];
+export const COLLISION_STOP:V3=[4.5,1.1,3.55];
 export function termEnd(p:Shot06Props){return Math.min(p.cueFrames.SHOT06_B05,Math.max(p.cueFrames.SHOT06_B04,p.termStartFrame+TERM_MIN));}
 export function validateShot06(p:Shot06Props,production=false){
  if(!Number.isInteger(p.durationInFrames)||p.durationInFrames<600||p.durationInFrames>9000||!p.cueFrames||Object.keys(p.cueFrames).length!==8)throw Error('SHOT06_DURATION_OR_EIGHT_CUES');
@@ -26,8 +27,10 @@ export function validateShot06(p:Shot06Props,production=false){
 }
 export function shot06State(frame:number,p:Shot06Props){
  const c=p.cueFrames,f=Math.max(0,Math.min(p.durationInFrames-1,frame)),prior=shot05State(p.previousProps.durationInFrames-1,p.previousProps);
- const focus=rise(f,1,Math.max(1,Math.min(96,c.SHOT06_B02-1)));
- const keyReveal=rise(f,c.SHOT06_B02,18),fields=rise(f,c.SHOT06_B03,22);
+ const settleEnd=Math.max(2,c.SHOT06_B02),focusEnd=Math.max(settleEnd+1,c.SHOT06_B03-24);
+ const focus=.12*rise(f,1,settleEnd-1)+.88*rise(f,settleEnd,focusEnd-settleEnd);
+ const opening=1-rise(f,c.SHOT06_B02,12);
+ const keyReveal=rise(f,c.SHOT06_B02+12,18),fields=rise(f,c.SHOT06_B03,22);
  const shared=rise(f,c.SHOT06_B04,18),split=rise(f,c.SHOT06_B05,22)*(1-rise(f,c.SHOT06_B07,20));
  const collision=rise(f,c.SHOT06_B07+82,20)*(1-rise(f,c.SHOT06_B08,18)),correct=rise(f,c.SHOT06_B08,20);
  const splitMode=f>=c.SHOT06_B05&&f<c.SHOT06_B07,collisionMode=f>=c.SHOT06_B07&&f<c.SHOT06_B08,correctMode=f>=c.SHOT06_B08;
@@ -41,5 +44,5 @@ export function shot06State(frame:number,p:Shot06Props){
  const showMetric=f>=Math.max(c.SHOT06_B04,termEnd(p))&&summaryDismiss<.999;
  const countRevealed=f>=c.SHOT06_B06;
  const potentialKeys=splitMode?10000:collisionMode?1:correctMode?2:1;
- return {f,prior,focus,keyReveal,fields,shared,split,collision,correct,handoff,summaryDismiss,countRevealed,mode,splitMode,collisionMode,correctMode,aPos,bPos,cPos,pose,samples,showMetric,potentialKeys,authorizedPlayers:10000,proofSeparate:true,wrongContentDelivered:false,deniedBytes:0,allowSharedDelivery:!splitMode&&!collisionMode&&!correctMode&&f>=c.SHOT06_B03+22,termEnd:termEnd(p)};
+ return {f,prior,focus,opening,keyReveal,fields,shared,split,collision,correct,handoff,summaryDismiss,countRevealed,mode,splitMode,collisionMode,correctMode,aPos,bPos,cPos,pose,samples,showMetric,potentialKeys,authorizedPlayers:10000,proofSeparate:true,wrongContentDelivered:false,deniedBytes:0,allowSharedDelivery:!splitMode&&!collisionMode&&!correctMode&&f>=c.SHOT06_B03+22,termEnd:termEnd(p)};
 }

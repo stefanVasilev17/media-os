@@ -9,7 +9,7 @@ import {ATConsoleV2,MachinedHousing} from './PremiumConsole';
 import {ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
 import {lerp,clamp} from './Shot04State';
 import {mix,C,SERVICE,CACHE,GATE,gateIn,gateOut,cachePort,clientPort,deniedPort} from './Shot05State';
-import {shot06State,validateShot06,PREVIEW,INDEX,keySlot,keyIn,keyOut,CACHE_KEY_TITLE,CACHE_KEY_BODY} from './Shot06State';
+import {shot06State,validateShot06,PREVIEW,INDEX,keySlot,keyIn,keyOut,COLLISION_STOP,CACHE_KEY_TITLE,CACHE_KEY_BODY} from './Shot06State';
 import type {Shot06Props} from './Shot06State';
 import type {V3} from './Shot03State';
 const CYAN='#81D6E8',GREEN='#85D4A7',AMBER='#EDB65C',VIOLET='#BAA2F3',RED='#E57978',WHITE='#E4EBF2',ORANGE='#F28C38';
@@ -63,6 +63,10 @@ function Stop({at,show}:{at:V3;show:number}){return <group position={[at[0],.55,
  <mesh><torusGeometry args={[.42,.065,8,32]}/><meshBasicMaterial color={RED}/></mesh>
  {[-1,1].map(r=><mesh key={r} rotation={[0,0,r*Math.PI/4]}><boxGeometry args={[.58,.075,.05]}/><meshBasicMaterial color={RED}/></mesh>)}
  </group>;}
+function CollisionStop({show}:{show:number}){return <group position={COLLISION_STOP} rotation={[-Math.PI/4,0,0]} scale={Math.max(.001,show)}>
+ <mesh><torusGeometry args={[.45,.065,12,48]}/><meshBasicMaterial color={BLOCKED}/></mesh>
+ <mesh rotation={[0,0,-Math.PI/4]}><boxGeometry args={[.79,.075,.05]}/><meshBasicMaterial color={BLOCKED}/></mesh>
+ </group>;}
 function IdentitySlot({at,show,accent=CYAN,active=false}:{at:V3;show:number;accent?:string;active?:boolean}){
  return <group position={at} scale={[Math.max(.001,show),Math.max(.001,show*.76),Math.max(.001,show*.60)]}>
   <MachinedHousing size={[2.06,1.52,1.85]} position={[0,0,0]} color="#405565"/>
@@ -99,7 +103,7 @@ function Insight({s}:{s:ReturnType<typeof shot06State>}){
 }
 export const Shot06GeneratedScene:React.FC<Shot06Props>=p=>{
  const frame=useCurrentFrame(),config=useVideoConfig();if(config.width!==1920||config.height!==1080||config.fps!==30||config.durationInFrames!==p.durationInFrames)throw Error('SHOT06_FORMAT');validateShot06(p,p.previewOnly===false);
- const s=shot06State(frame,p),pose=s.pose,local=s.focus,opening=1-local;
+ const s=shot06State(frame,p),pose=s.pose,local=s.focus,opening=s.opening;
  const aPort=clientPort(s.aPos),bPort=clientPort(s.bPos),cPort=clientPort(s.cPos),gateRead=lerp(.45,.38,local);
  const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]];
  const term=atGlossaryCardOpacity(frame,p.termStartFrame,s.termEnd),indexReveal=s.fields,extra=Math.max(s.split,s.correct),block=s.collision;
@@ -130,13 +134,13 @@ export const Shot06GeneratedScene:React.FC<Shot06Props>=p=>{
     {s.allowSharedDelivery&&<><Rail from={keyOut(1)} to={cachePort} opacity={active*.82} color={AUTHORIZED}/><KeyFlow from={keyOut(1)} to={cachePort} t={sent} color={REQUEST}/><Flow from={cachePort} to={keyOut(1)} t={returned} color={AUTHORIZED}/><Flow from={keyIn(1)} to={gateOut(path.gate)} t={toGate} color={AUTHORIZED}/><Flow from={gateIn(path.gate)} to={path.from} t={toPlayer} color={AUTHORIZED}/></>}
     {s.correctMode&&<Rail from={keyOut(slot)} to={cachePort} opacity={active*.35} color={REQUEST}/>}
   </group>})}
-  {block>.005&&<Stop at={keyOut(1)} show={block}/>}
+  {block>.005&&<><Rail from={keyOut(1)} to={[COLLISION_STOP[0],.055,COLLISION_STOP[2]]} opacity={block*.86} color={BLOCKED}/><CollisionStop show={block}/></>}
  </>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:1-s.handoff}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
- <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} lift={58} opacity={1-s.handoff*.24}><DeviceName name="Player A" state={local<.05?'Received':s.collisionMode||s.correctMode?'PlayStation':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
+ <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} lift={58} opacity={1-s.handoff*.24}><DeviceName name="Player A" state={opening>.5?'Received':s.collisionMode||s.correctMode?'PlayStation':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
  <Label at={[s.bPos[0],4.75*lerp(.49,.30,local),s.bPos[2]]} pose={pose} lift={58} opacity={opening}><DeviceName name="Player B" state="No access" color={BLOCKED} opacity={1}/></Label>
- <Label at={[s.cPos[0],nameY,s.cPos[2]]} pose={pose} lift={58} opacity={1-s.handoff}><DeviceName name="Player C" state={local<.05?'Received':s.collisionMode||s.correctMode?'Xbox':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
+ <Label at={[s.cPos[0],nameY,s.cPos[2]]} pose={pose} lift={58} opacity={1-s.handoff}><DeviceName name="Player C" state={opening>.5?'Received':s.collisionMode||s.correctMode?'Xbox':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
  <Label at={[CACHE[0],2.7,CACHE[2]]} pose={pose} lift={96} opacity={1-s.handoff}><DeviceName name="File A" state="Cached" color={AUTHORIZED} opacity={1}/></Label>
  <ModuleTag at={[SERVICE[0]+2.1,SERVICE[1],SERVICE[2]+.3]} pose={pose} dx={20} dy={35} width={244} accent={CONTROL} opacity={gateRead*(1-s.handoff)}>Entitlement check</ModuleTag>
  <ModuleTag at={[GATE[0]+1.18,1.36,GATE[2]-3.05]} pose={pose} dx={16} dy={-16} width={228} accent={CYAN} opacity={opening*.45}>Edge authorization</ModuleTag>
