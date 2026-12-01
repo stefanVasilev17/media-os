@@ -16,13 +16,14 @@ export const CHUNK_MIN=204,MANIFEST_MIN=174;
 export const PREVIEW:Shot07Props={durationInFrames:2100,cueFrames:{SHOT07_B01:2,SHOT07_B02:205,SHOT07_B03:400,SHOT07_B04:605,SHOT07_B05:940,SHOT07_B06:1250,SHOT07_B07:1580,SHOT07_B08:1840},termStartFrame:400,manifestStartFrame:648,percentFrame:103,dropFrame:175,verifiedStartFrame:1130,previousProps:PRIOR_PREVIEW,previewOnly:true};
 export const TOTAL_CHUNKS=200,RETAINED_CHUNKS=198;
 export const CHUNK_IDS=[199,200] as const;
-export const manifestEnd=(p:Shot07Props)=>Math.min(p.cueFrames.SHOT07_B06,Math.max(p.cueFrames.SHOT07_B05,p.manifestStartFrame+MANIFEST_MIN));
+export const manifestCardStart=(p:Shot07Props)=>Math.max(p.manifestStartFrame,p.termStartFrame+CHUNK_MIN);
+export const manifestEnd=(p:Shot07Props)=>Math.min(p.cueFrames.SHOT07_B06,Math.max(p.cueFrames.SHOT07_B05,manifestCardStart(p)+MANIFEST_MIN));
 export function validateShot07(p:Shot07Props,production=false){
  if(!Number.isInteger(p.durationInFrames)||p.durationInFrames<600||p.durationInFrames>9000||!p.cueFrames||Object.keys(p.cueFrames).length!==8)throw Error('SHOT07_DURATION_OR_EIGHT_CUES');
  let prev=-1;for(const id of BEATS){const f=p.cueFrames[id];if(!Number.isInteger(f)||f<=prev||f>=p.durationInFrames-15)throw Error('SHOT07_CUE_ORDER '+id);prev=f;}
  const c=p.cueFrames;
  for(const f of [p.termStartFrame,p.manifestStartFrame,p.percentFrame,p.dropFrame,p.verifiedStartFrame])if(!Number.isInteger(f))throw Error('SHOT07_REAL_EVENT_REQUIRED');
- if(p.percentFrame<c.SHOT07_B01||p.dropFrame<=p.percentFrame||p.dropFrame>=c.SHOT07_B02||p.termStartFrame!==c.SHOT07_B03||p.manifestStartFrame<c.SHOT07_B04||p.manifestStartFrame-p.termStartFrame<CHUNK_MIN||manifestEnd(p)-p.manifestStartFrame<MANIFEST_MIN||p.verifiedStartFrame<c.SHOT07_B05||p.verifiedStartFrame>=c.SHOT07_B06||c.SHOT07_B07-c.SHOT07_B06<96)throw Error('SHOT07_REAL_PACING_REQUIRED');
+ if(p.percentFrame<c.SHOT07_B01||p.dropFrame<=p.percentFrame||p.dropFrame>=c.SHOT07_B02||p.termStartFrame!==c.SHOT07_B03||p.manifestStartFrame<c.SHOT07_B04||manifestEnd(p)-manifestCardStart(p)<MANIFEST_MIN||p.verifiedStartFrame<c.SHOT07_B05||p.verifiedStartFrame>=c.SHOT07_B06||c.SHOT07_B07-c.SHOT07_B06<96)throw Error('SHOT07_REAL_PACING_REQUIRED');
  validateShot06(p.previousProps,false);
  if(production&&(!p.directorCpuApproved||p.previewOnly!==false||p.sourceSha256!==SOURCE_SHA||p.previousRenderId!==PREVIOUS_RENDER||p.previousSourceCommit!==PREVIOUS_SOURCE||p.previousProps.durationInFrames!==1728||p.previousProps.expectedSourceCommit!==PREVIOUS_SOURCE||p.previousProps.directorCpuApproved!==true||p.previousProps.previewOnly!==false||p.previousProps.sourceSha256!==SOURCE_SHA||!/^[a-f0-9]{64}$/.test(p.previousVideoSha256??'')||!p.previousLastFrameDataUri?.startsWith('data:image/png;base64,')||!p.voiceTakeId||!/^[a-f0-9]{40}$/.test(p.expectedSourceCommit??'')))throw Error('SHOT07_EXACT_PREDECESSOR_AND_TAKE_REQUIRED');
 }

@@ -202,12 +202,16 @@ public class Ep005Shot07DirectorRenderService {
                     percentFrame=(int)Math.round(percent.getAsDouble()*FPS);
                     dropFrame=(int)Math.round(drop.getAsDouble()*FPS);
                     verifiedStart=(int)Math.round(verified.getAsDouble()*FPS);
-                    int manifestEnd=Math.min(cues.get("SHOT07_B06"),Math.max(cues.get("SHOT07_B05"),manifestStart+MANIFEST_MIN));
-                    if(percentFrame<cues.get("SHOT07_B01")||dropFrame<=percentFrame||dropFrame>=cues.get("SHOT07_B02")
-                        ||manifestStart<cues.get("SHOT07_B04")||manifestStart-termStart<CHUNK_MIN||manifestEnd-manifestStart<MANIFEST_MIN
-                        ||verifiedStart<cues.get("SHOT07_B05")||verifiedStart>=cues.get("SHOT07_B06")
-                        ||cues.get("SHOT07_B07")-cues.get("SHOT07_B06")<96)
-                        blockers.add("SHOT07_REAL_PACING_REQUIRED");
+                    int manifestCardStart=Math.max(manifestStart,termStart+CHUNK_MIN);
+                    int manifestEnd=Math.min(cues.get("SHOT07_B06"),Math.max(cues.get("SHOT07_B05"),manifestCardStart+MANIFEST_MIN));
+                    if(percentFrame<cues.get("SHOT07_B01")||dropFrame<=percentFrame||dropFrame>=cues.get("SHOT07_B02"))
+                        blockers.add("SHOT07_REAL_CONNECTION_EVENT_ORDER_REQUIRED");
+                    if(manifestStart<cues.get("SHOT07_B04")||manifestEnd-manifestCardStart<MANIFEST_MIN)
+                        blockers.add("SHOT07_SEQUENTIAL_GLOSSARY_READING_WINDOWS_REQUIRED");
+                    if(verifiedStart<cues.get("SHOT07_B05")||verifiedStart>=cues.get("SHOT07_B06"))
+                        blockers.add("SHOT07_REAL_VERIFIED_EVENT_ORDER_REQUIRED");
+                    if(cues.get("SHOT07_B07")-cues.get("SHOT07_B06")<96)
+                        blockers.add("SHOT07_TWO_INDEPENDENT_RETRIES_PACING_REQUIRED");
                 }
             }
         }
@@ -249,12 +253,12 @@ public class Ep005Shot07DirectorRenderService {
                 .optional().orElseThrow();
             Readiness checked=readinessOwned(AUDIT_PACKAGE,owner.issuer(),owner.subject());
             if(!checked.ready()){
-                LOG.warn("EP005_SHOT07_DEPLOYMENT_READINESS_BLOCKED source={} blockers={}",sha,checked.blockers());
+                LOG.warn("EP005_SHOT07_DEPLOYMENT_READINESS_BLOCKED source={} blockers={} frames={} events={} chunkFrame={} manifestFrame={} manifestCardFrame={} percentFrame={} dropFrame={} verifiedFrame={}",sha,checked.blockers(),checked.durationInFrames(),checked.cueFrames(),checked.termStartFrame(),checked.manifestStartFrame(),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN),checked.percentFrame(),checked.dropFrame(),checked.verifiedStartFrame());
                 return;
             }
             LOG.info("EP005_SHOT07_DEPLOYMENT_READINESS_PASS source={} frames={} cues={} termFrame={} manifestFrame={} percentFrame={} dropFrame={} verifiedFrame={} blockers=[]",
                 sha,checked.durationInFrames(),checked.cueFrames().size(),checked.termStartFrame(),checked.manifestStartFrame(),checked.percentFrame(),checked.dropFrame(),checked.verifiedStartFrame());
-            LOG.info("EP005_SHOT07_REAL_EVENT_CLOCK_PASS events={}",checked.cueFrames());
+            LOG.info("EP005_SHOT07_REAL_EVENT_CLOCK_PASS events={} manifestCardFrame={} chunkReadFrames={} manifestReadFrames={}",checked.cueFrames(),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN)-checked.termStartFrame(),Math.min(checked.cueFrames().get("SHOT07_B06"),Math.max(checked.cueFrames().get("SHOT07_B05"),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN)+MANIFEST_MIN))-Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN));
             auditDone.set(true);
         } catch(Exception failure) {
             LOG.warn("EP005_SHOT07_DEPLOYMENT_READINESS_ERROR type={}",failure.getClass().getSimpleName());

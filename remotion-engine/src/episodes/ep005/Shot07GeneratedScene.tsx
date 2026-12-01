@@ -10,7 +10,7 @@ import {ATOriginStorageV1,ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
 import {lerp,clamp,ORIGIN_PORT} from './Shot04State';
 import {mix,C,SERVICE,CACHE,GATE,gateIn,gateOut,cachePort,clientPort,deniedPort} from './Shot05State';
 import {keySlot,keyIn,keyOut} from './Shot06State';
-import {shot07State,validateShot07,PREVIEW,manifestEnd,CHUNK_TITLE,CHUNK_BODY,MANIFEST_TITLE,MANIFEST_BODY} from './Shot07State';
+import {shot07State,validateShot07,PREVIEW,manifestCardStart,manifestEnd,CHUNK_TITLE,CHUNK_BODY,MANIFEST_TITLE,MANIFEST_BODY} from './Shot07State';
 import type {Shot07Props} from './Shot07State';
 import type {V3} from './Shot03State';
 const CYAN='#81D6E8',GREEN='#85D4A7',AMBER='#EDB65C',VIOLET='#BAA2F3',RED='#E57978',WHITE='#E4EBF2',ORANGE='#F28C38';
@@ -113,7 +113,7 @@ export const Shot07GeneratedScene:React.FC<Shot07Props>=p=>{
  const s=shot07State(frame,p),pose=s.pose,a=s.prior.aPos,b=s.prior.bPos,c=s.prior.cPos,port=clientPort(a),cPort=clientPort(c),bPort=clientPort(b);
  const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]],manifestAt:V3=[a[0]+2.7,.95,a[2]+2.3];
  const focus=s.focus,opening=1-focus,secondary=lerp(1,.001,focus)*(1-s.trace),world=1-s.cutaway*.77-s.trade*(1-s.trace)*.65;
- const chunkTerm=atGlossaryCardOpacity(frame,p.termStartFrame,p.manifestStartFrame),manifestTerm=atGlossaryCardOpacity(frame,p.manifestStartFrame,manifestEnd(p));
+ const chunkTerm=atGlossaryCardOpacity(frame,p.termStartFrame,manifestCardStart(p)),manifestTerm=atGlossaryCardOpacity(frame,manifestCardStart(p),manifestEnd(p));
  const linkColor=s.outage?BLOCKED:s.resume?REQUEST:AUTHORIZED;
  const pathAlpha=lerp(.68,.85,focus)*(1-s.cutaway*.38);
  const traceEnd:V3=ORIGIN_PORT;
