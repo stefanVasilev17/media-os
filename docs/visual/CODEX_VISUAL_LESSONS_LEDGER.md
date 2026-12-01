@@ -324,3 +324,8 @@ Director explicitly accepted SHOT06 V2 after actual playback and requested SHOT0
 - Evidence: SHOT07 V2 render `c53ac399-d60b-4a1c-aa2e-429c06fd6688`, source `ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1`, 1730 frames, selected original Take mux and MP4 QA PASS, actual seam PSNR 44.96 dB, 30 distinct opening frames. Director explicitly LOCKED in chat. Regression 51/51 EP005 passed at V2 build; actual database film lock not independently verified.
 - Affected assets: `remotion-engine/src/episodes/ep005/Shot07GeneratedScene.tsx` and `remotion-engine/ep005-shot07-state.test.mjs`; SHOT08 inherits the actual final decoded frame 1729 and living world state. Preserve all prior approved assets and MP4s.
 - Promotion: mandatory preventive lesson for subsequent SHOTs; complements AT-VIS-0021 and semantic palette/compact legend rules.
+
+
+## AT-VIS-0024 — EP005 SHOT10 V1 Director feedback: remove duplicate upper reference heading (2026-12-02)
+
+The Director observed the upper reference architecture caption overlapping the diagram. Remove both duplicate live captions in SHOT10 V2; keep the existing illustrative sample qualification, exact predecessor frame and all locked content. For future scenes, verify inherited and newly introduced overlay bounds throughout camera transitions; never duplicate an inherited heading in a fixed layer or position it across active architecture. Prefer one concise necessary qualification in reserved space. This correction is requested, not yet visually LOCKED.

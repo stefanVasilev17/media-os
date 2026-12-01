@@ -272,14 +272,12 @@ export const Shot10GeneratedScene:React.FC<Shot10Props>=p=>{
  {m.miss===1&&m.originTravel<1&&<KeyToken at={packetAt(fullRoute(2),m.originTravel)} color={CONTROL}/>}
  {m.largeReveal>0&&m.originPayload<1&&<FileToken position={packetAt(fullRoute(2),1-m.originPayload)} color={CONTROL} scale={1.6}/>}
  </ThreeCanvas>
- <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd'}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  <AbsoluteFill style={{opacity:oldOpacity}}><RegionLegend s={old}/>{REGIONS.map((_,i)=><RegionStatus key={i} index={i} s={old}/>)}<ReleaseManifest s={old}/><div style={{position:'absolute',left:112,bottom:112,width:540,display:'flex',flexDirection:'column',gap:15}}><div style={{borderLeft:'3px solid '+REQUEST,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Routing · Where to send</div><div style={{borderLeft:'3px solid '+AUTHORIZED,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Release readiness · Right version</div></div></AbsoluteFill>
  <Label at={[ENDPOINT[0],1.45,ENDPOINT[2]]} pose={pose} lift={61} size={26}><DeviceName name="Global endpoint" state="S3 MRAP" color={REQUEST} opacity={1}/></Label>
  <AbsoluteFill style={{opacity:1-m.transition}}><FailureLegend s={s}/><FocusCard s={s}/></AbsoluteFill><AbsoluteFill style={{opacity:1-m.transition}}>{REGIONS.map((_,i)=><FailoverRegionStatus key={i} index={i} s={s}/>)}</AbsoluteFill>
  
 
  </AbsoluteFill>
- <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:m.transition}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  <div style={{position:'absolute',left:112,top:442,width:1696,opacity:m.transition,display:'flex',justifyContent:'center',gap:38,fontSize:25,color:'#b9c9d4'}}><span style={{color:AUTHORIZED,opacity:m.counted>0?1:0}}>Cache · {m.hits} hits</span><span style={{color:CONTROL,opacity:m.miss}}>Origin C · 1 miss</span></div>
  <MetricLab m={m}/>
  {term>0&&<Term title={BYTE_TITLE} body={BYTE_BODY} opacity={term}/>}
