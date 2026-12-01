@@ -146,7 +146,11 @@ type FailoverState=ReturnType<typeof shot09State>;
 function RegionFailureStorage({index,s}:{index:number;s:FailoverState}){
  const at=REGIONS[index],hasFile=s.versionPresent[index],down=index===0&&s.aUnavailable;
  return <group position={[at[0]-REGION_A[0],at[1]-REGION_A[1],at[2]-REGION_A[2]]}>
-  <ATOriginStorageV1 reveal={1}/>
+  {down?<group position={REGION_A}>
+   <MachinedHousing size={[2.8,2.9,1.95]} position={[0,0,0]} color="#354450"/>
+   <MachinedHousing size={[2.58,2.65,.18]} position={[0,0,1.04]} color="#111D2A" metalness={.25}/>
+   {[.85,0,-.85].map((y,i)=><group key={i} position={[0,y,1.18]}><MachinedHousing size={[2.22,.66,.28]} position={[0,0,0]} color="#283440"/><FileToken position={[-.7,0,.2]} color="#53616D" scale={.65}/><Led at={[.82,0,.19]} color={BLOCKED}/><mesh position={[.19,0,.16]}><boxGeometry args={[.75,.05,.025]}/><meshBasicMaterial color="#53616D"/></mesh></group>)}
+   </group>:<ATOriginStorageV1 reveal={1}/>}
   {hasFile&&<group position={[REGION_A[0]+.72,REGION_A[1]+.5,REGION_A[2]+1.49]}>
    <FileToken position={[0,0,0]} color={down?'#52616d':AUTHORIZED} scale={.88}/>
    <Led at={[.42,-.33,0]} color={down?BLOCKED:AUTHORIZED}/>
@@ -162,7 +166,7 @@ function FailoverRegionStatus({index,s}:{index:number;s:FailoverState}){
  <div style={{width:REGION_LABEL_WIDTH,padding:'7px 12px',lineHeight:'28px',boxSizing:'border-box',border:'1px solid #354858',borderLeft:'3px solid '+color,background:'linear-gradient(110deg,#142532f7,#0d1926f2)',borderRadius:7,boxShadow:'0 4px 12px #050c1640'}}>
  <div style={{fontWeight:650,lineHeight:'28px',marginBottom:4}}>Region {['A','B','C'][index]}</div>
  <div style={{fontSize:20,lineHeight:'22px',color:down?BLOCKED:AUTHORIZED}}>{down?'Unavailable':'Online'}</div>
- <div style={{fontSize:20,lineHeight:'22px',color,marginTop:2}}>{down?'v1.1 · Unreachable':stale?'v1.0 only':index===2&&s.cVerified?'v1.1 · Spare capacity':'v1.1 · Present'}</div>
+ <div style={{fontSize:20,lineHeight:'22px',color,marginTop:2}}>{down?'v1.1 · Unreachable':stale?'v1.0 only':index===2&&s.cVerified?'v1.1 · Ready':'v1.1 · Present'}</div>
  </div></Label>;
 }
 function FailureLegend({s}:{s:FailoverState}){
@@ -190,6 +194,7 @@ export const Shot09GeneratedScene:React.FC<Shot09Props>=p=>{
  const s=shot09State(frame,p),old=s.prior,pose=s.pose,a=old.prior.prior.aPos,port=clientPort(a);
  const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]];
  const cacheRoute:V3[]=[port,gateIn(0),gateOut(0),keyIn(0),keyOut(0),cachePort];
+ const fullRoute=(i:number):V3[]=>[...cacheRoute,...ROUTES[i].slice(1)];
  const cue=p.cueFrames,term=atGlossaryCardOpacity(frame,cue.SHOT09_E09,s.termEnd);
  const repeatStart=cue.SHOT09_E09+84,repeat=s.f>=repeatStart?(s.f-repeatStart)%160:-1;
  const oldOpacity=1-s.later,oldRequest=s.routeActive&&s.later<.999;
@@ -206,18 +211,22 @@ export const Shot09GeneratedScene:React.FC<Shot09Props>=p=>{
  <IdentitySlot at={keySlot(0)} show={1} accent={AUTHORIZED} active/><IdentitySlot at={keySlot(2)} show={1} accent={VIOLET} active/>
  <Rail from={port} to={gateIn(0)} opacity={.85} color={REQUEST}/><Rail from={gateOut(0)} to={keyIn(0)} opacity={.50} color={REQUEST}/><Rail from={keyOut(0)} to={cachePort} opacity={.35} color={REQUEST}/>
  {REGIONS.map((_,i)=><RegionFailureStorage key={i} index={i} s={s}/>)}<Endpoint show={1}/>
- {ROUTES.map((points,i)=><Route key={i} points={points} alpha={oldOpacity*(s.routeRegion===i&&s.routeActive?.87:.22)+s.later*(i===0&&s.missActive||i===1&&s.bActive||i===2&&s.cActive?.83:.13)} color={i===0&&s.aUnavailable?BLOCKED:i===1&&s.bError?BLOCKED:REQUEST}/>)}
+ {ROUTES.map((points,i)=><Route key={i} points={points} alpha={oldOpacity*(s.routeRegion===i&&s.routeActive?.87:.22)+s.later*(i===0&&s.missActive||i===1&&s.bActive||i===2&&s.cActive?.83:.13)} color={REQUEST}/>)}
+ {s.aUnavailable&&<Route points={ROUTES[0].slice(-2)} alpha={s.later*.95} color={BLOCKED}/>}
+ {s.bError&&<Route points={ROUTES[1].slice(-2)} alpha={.95} color={BLOCKED}/>}
+ {s.cResponding&&<Route points={ROUTES[2].slice(-2)} alpha={.86} color={AUTHORIZED}/>}
+
  {COPY_ROUTES.map((points,i)=><Route key={i} points={points} alpha={.3*oldOpacity} color={CONTROL}/>)}
  {oldRequest&&<KeyToken at={packetAt(ROUTES[s.routeRegion],s.routeT)} scale={.65*oldOpacity} color={REQUEST}/>}
  {s.hitActive&&<Route points={cacheRoute} alpha={.78} color={s.cacheSuccess?AUTHORIZED:REQUEST}/>}
  {s.hitActive&&<KeyToken at={packetAt(cacheRoute,s.cacheSuccess?1-(s.hitCycle-42)/54:s.hitCycle/42)} color={s.cacheSuccess?AUTHORIZED:REQUEST}/>}
- {s.missActive&&<KeyToken at={packetAt(ROUTES[0],Math.min(.94,routeA))} color={routeA>=.94?BLOCKED:REQUEST}/>}
- {s.bActive&&!s.bError&&<KeyToken at={packetAt(ROUTES[1],routeB)} color={REQUEST}/>}
- {s.bError&&<KeyToken at={packetAt(ROUTES[1],1-clamp((s.f-cue.SHOT09_E06)/Math.max(1,cue.SHOT09_E07-cue.SHOT09_E06)))} color={BLOCKED}/>}
- {s.cActive&&!s.cArrived&&<KeyToken at={packetAt(ROUTES[2],routeC)} color={REQUEST}/>}
- {s.cResponding&&s.responseT<1&&<FileToken position={packetAt(ROUTES[2],1-s.responseT)} color={AUTHORIZED} scale={.83}/>}
- {s.cResponding&&repeat>=0&&repeat<70&&<KeyToken at={packetAt(ROUTES[2],repeat/70)} color={REQUEST}/>}
- {s.cResponding&&repeat>=70&&repeat<140&&<FileToken position={packetAt(ROUTES[2],1-(repeat-70)/70)} color={AUTHORIZED} scale={.83}/>}
+ {s.missActive&&<KeyToken at={packetAt(fullRoute(0),Math.min(.99,routeA))} color={routeA>=.99?BLOCKED:REQUEST}/>}
+ {s.bActive&&!s.bError&&<KeyToken at={packetAt(fullRoute(1),routeB)} color={REQUEST}/>}
+ {s.bError&&<KeyToken at={packetAt(fullRoute(1),1-clamp((s.f-cue.SHOT09_E06)/Math.max(1,cue.SHOT09_E07-cue.SHOT09_E06)))} color={BLOCKED}/>}
+ {s.cActive&&!s.cArrived&&<KeyToken at={packetAt(fullRoute(2),routeC)} color={REQUEST}/>}
+ {s.cResponding&&s.responseT<1&&<FileToken position={packetAt(fullRoute(2),1-s.responseT)} color={AUTHORIZED} scale={.83}/>}
+ {s.cResponding&&repeat>=0&&repeat<70&&<KeyToken at={packetAt(fullRoute(2),repeat/70)} color={REQUEST}/>}
+ {s.cResponding&&repeat>=70&&repeat<140&&<FileToken position={packetAt(fullRoute(2),1-(repeat-70)/70)} color={AUTHORIZED} scale={.83}/>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd'}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
  <AbsoluteFill style={{opacity:oldOpacity}}><RegionLegend s={old}/>{REGIONS.map((_,i)=><RegionStatus key={i} index={i} s={old}/>)}<ReleaseManifest s={old}/><div style={{position:'absolute',left:112,bottom:112,width:540,display:'flex',flexDirection:'column',gap:15}}><div style={{borderLeft:'3px solid '+REQUEST,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Routing · Where to send</div><div style={{borderLeft:'3px solid '+AUTHORIZED,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Release readiness · Right version</div></div></AbsoluteFill>
