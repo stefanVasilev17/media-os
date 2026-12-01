@@ -13,7 +13,7 @@ export const CACHE_KEY_TITLE='Cache Key',CACHE_KEY_BODY='The identity that deter
 export const TERM_MIN=210;
 export const PREVIEW:Shot06Props={durationInFrames:1920,cueFrames:{SHOT06_B01:0,SHOT06_B02:105,SHOT06_B03:300,SHOT06_B04:450,SHOT06_B05:630,SHOT06_B06:900,SHOT06_B07:1200,SHOT06_B08:1560},termStartFrame:125,previewOnly:true,previousProps:PRIOR_PREVIEW};
 export const INDEX:V3=[2.6,.81,0];
-export const keySlot=(i:number):V3=>[INDEX[0],INDEX[1],[-2.65,0,2.65][i]];
+export const keySlot=(i:number):V3=>[INDEX[0],INDEX[1],[-3.15,0,3.15][i]];
 export const keyIn=(i:number):V3=>[1.52,.055,keySlot(i)[2]];
 export const keyOut=(i:number):V3=>[3.68,.055,keySlot(i)[2]];
 export function termEnd(p:Shot06Props){return Math.min(p.cueFrames.SHOT06_B05,Math.max(p.cueFrames.SHOT06_B04,p.termStartFrame+TERM_MIN));}
@@ -29,16 +29,17 @@ export function shot06State(frame:number,p:Shot06Props){
  const focus=rise(f,1,Math.max(1,Math.min(96,c.SHOT06_B02-1)));
  const keyReveal=rise(f,c.SHOT06_B02,18),fields=rise(f,c.SHOT06_B03,22);
  const shared=rise(f,c.SHOT06_B04,18),split=rise(f,c.SHOT06_B05,22)*(1-rise(f,c.SHOT06_B07,20));
- const collision=rise(f,c.SHOT06_B07+20,20)*(1-rise(f,c.SHOT06_B08,18)),correct=rise(f,c.SHOT06_B08,20);
+ const collision=rise(f,c.SHOT06_B07+82,20)*(1-rise(f,c.SHOT06_B08,18)),correct=rise(f,c.SHOT06_B08,20);
  const splitMode=f>=c.SHOT06_B05&&f<c.SHOT06_B07,collisionMode=f>=c.SHOT06_B07&&f<c.SHOT06_B08,correctMode=f>=c.SHOT06_B08;
- const endStart=Math.max(c.SHOT06_B08+36,p.durationInFrames-102),handoff=rise(f,endStart,Math.max(1,p.durationInFrames-1-endStart));
+ const endStart=Math.min(p.durationInFrames-2,Math.max(c.SHOT06_B08+36,p.durationInFrames-102)),summaryDismiss=rise(f,endStart-24,24),handoff=rise(f,endStart,Math.max(1,p.durationInFrames-1-endStart));
  const mode=splitMode?'fragmented':collisionMode?'collision':correctMode?'corrected':'shared';
- const aPos=mix(prior.aPos,[-9,0,-4.8],focus),bPos=mix(prior.bPos,[-11.6,0,6.0],focus),cPos=mix(C,[-9,0,1.35],focus);
- const pose={lookX:lerp(prior.camera.lookX,lerp(-.6,-6.2,handoff),focus),zoom:lerp(prior.camera.zoom,lerp(lerp(57,60,collision+correct*(1-collision)),76,handoff),focus),wide:lerp(prior.camera.wide,lerp(.90,.32,handoff),focus),handoff:lerp(prior.camera.handoff,lerp(.02,.66,handoff),focus),offsetY:lerp(0,lerp(2.15,0,handoff),focus)};
- const lookupStart=c.SHOT06_B03+22,cycle=92;
+ const aPos=mix(prior.aPos,[-9,0,-4.8],focus),bPos=mix(prior.bPos,[-12.4,0,4.35],focus),cPos=mix(C,[-9,0,1.35],focus);
+ const pose={lookX:lerp(prior.camera.lookX,lerp(-.6,-5,handoff),focus),zoom:lerp(prior.camera.zoom,lerp(lerp(57,60,collision+correct*(1-collision)),68,handoff),focus),wide:lerp(prior.camera.wide,lerp(.90,.85,handoff),focus),handoff:lerp(prior.camera.handoff,lerp(.02,.05,handoff),focus),offsetY:lerp(0,lerp(2.15,1.2,handoff),focus)};
+ const lookupStart=splitMode?c.SHOT06_B05+22:collisionMode?c.SHOT06_B07+22:correctMode?c.SHOT06_B08+20:c.SHOT06_B03+22,cycle=126;
  const sample=(i:number)=>{const elapsed=f-lookupStart-i*18;if(elapsed<0||!fields)return -1;return (elapsed%cycle)/cycle;};
  const samples=[sample(0),sample(1),sample(2)];
- const showMetric=f>=Math.max(c.SHOT06_B04,termEnd(p))&&handoff<.99;
+ const showMetric=f>=Math.max(c.SHOT06_B04,termEnd(p))&&summaryDismiss<.999;
+ const countRevealed=f>=c.SHOT06_B06;
  const potentialKeys=splitMode?10000:collisionMode?1:correctMode?2:1;
- return {f,prior,focus,keyReveal,fields,shared,split,collision,correct,handoff,mode,splitMode,collisionMode,correctMode,aPos,bPos,cPos,pose,samples,showMetric,potentialKeys,authorizedPlayers:10000,proofSeparate:true,wrongContentDelivered:false,deniedBytes:0,allowSharedDelivery:!splitMode&&!collisionMode&&!correctMode&&f>=c.SHOT06_B03+22,termEnd:termEnd(p)};
+ return {f,prior,focus,keyReveal,fields,shared,split,collision,correct,handoff,summaryDismiss,countRevealed,mode,splitMode,collisionMode,correctMode,aPos,bPos,cPos,pose,samples,showMetric,potentialKeys,authorizedPlayers:10000,proofSeparate:true,wrongContentDelivered:false,deniedBytes:0,allowSharedDelivery:!splitMode&&!collisionMode&&!correctMode&&f>=c.SHOT06_B03+22,termEnd:termEnd(p)};
 }

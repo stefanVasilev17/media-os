@@ -6,8 +6,8 @@ import {OrthographicCamera,Vector3,Quaternion} from 'three';
 import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
 import {atGlossaryCardOpacity} from '../../components/architectural-thinking/ATReadableTermCardPolicy.mjs';
 import {ATConsoleV2,MachinedHousing} from './PremiumConsole';
-import {ATOriginStorageV1,ATEdgeCacheV1,Rail,Packet,FileToken} from './PremiumCache';
-import {regions,edgeSlots,edgeCenter,edgePort,regionPort,viewer,selectedEdgeIndex,shield,shieldIn,shieldOut,lerp,clamp,ORIGIN_PORT} from './Shot04State';
+import {ATEdgeCacheV1,Rail,FileToken} from './PremiumCache';
+import {lerp,clamp} from './Shot04State';
 import {mix,C,SERVICE,CACHE,GATE,gateIn,gateOut,cachePort,clientPort,deniedPort} from './Shot05State';
 import {shot06State,validateShot06,PREVIEW,INDEX,keySlot,keyIn,keyOut,CACHE_KEY_TITLE,CACHE_KEY_BODY} from './Shot06State';
 import type {Shot06Props} from './Shot06State';
@@ -31,8 +31,6 @@ function DeviceName({name,state,color,opacity}:{name:string;state:string;color:s
 }
 function Term({title,body,opacity}:{title:string;body:string;opacity:number}){return <div style={{position:'absolute',left:'50%',bottom:38,transform:'translateX(-50%)',opacity,maxWidth:1720,width:'max-content',display:'flex',alignItems:'center',gap:28,border:'2px solid '+ORANGE,borderRadius:14,background:'#111c29',padding:'12px 26px'}}><div style={{flexShrink:0}}><div style={{fontSize:21,color:ORANGE,letterSpacing:2}}>TERM</div><div style={{fontSize:34,color:'#ffb76a'}}>{title}</div></div><div style={{fontSize:30}}>{body}</div></div>;}
 function Led({at,color}:{at:V3;color:string}){return <mesh position={at}><boxGeometry args={[.13,.052,.045]}/><meshBasicMaterial color={color}/></mesh>;}
-function Rack({at,scale=1,filled=false,regional=false}:{at:V3;scale?:number;filled?:boolean;regional?:boolean}){return <group position={at} scale={scale}><MachinedHousing size={[1.18,regional?1.38:.72,.65]} position={[0,0,0]} color="#354450"/><MachinedHousing size={[1.04,regional?1.18:.57,.08]} position={[0,0,.37]} color="#101c27"/>{(regional?[.34,0,-.34]:[0]).map(y=><group key={y} position={[0,y,.44]}><MachinedHousing size={[.83,.24,.08]} position={[0,0,0]} color="#273744"/><Led at={[.31,0,.06]} color={filled?GREEN:AMBER}/><mesh position={[-.13,0,.06]}><boxGeometry args={[.38,.035,.025]}/><meshBasicMaterial color="#758594"/></mesh></group>)}{filled&&<FileToken position={[-.16,regional?.64:.3,.51]} color={GREEN} scale={.42}/>}</group>;}
-function Shield({filled,scale}:{filled:boolean;scale:number}){return <group position={[shield[0],.9,shield[2]]} scale={scale}><MachinedHousing size={[1.9,1.8,1.55]} position={[0,0,0]} color="#4d5967"/><MachinedHousing size={[1.7,1.55,.14]} position={[0,0,.82]} color="#132332"/><mesh position={[0,.05,.92]} rotation={[0,0,Math.PI/4]}><boxGeometry args={[.73,.73,.11]}/><meshStandardMaterial color={filled?GREEN:VIOLET} metalness={.5} roughness={.32}/></mesh><Led at={[-.62,-.54,.93]} color={CYAN}/><Led at={[.62,-.54,.93]} color={filled?GREEN:AMBER}/></group>;}
 function Link({from,to,color=CYAN,opacity=1}:{from:V3;to:V3;color?:string;opacity?:number}){
  const delta=new Vector3(...to).sub(new Vector3(...from));const center=mix(from,to,.5);
  const q=new Quaternion().setFromUnitVectors(new Vector3(1,0,0),delta.clone().normalize());
@@ -66,7 +64,7 @@ function Stop({at,show}:{at:V3;show:number}){return <group position={[at[0],.55,
  {[-1,1].map(r=><mesh key={r} rotation={[0,0,r*Math.PI/4]}><boxGeometry args={[.58,.075,.05]}/><meshBasicMaterial color={RED}/></mesh>)}
  </group>;}
 function IdentitySlot({at,show,accent=CYAN,active=false}:{at:V3;show:number;accent?:string;active?:boolean}){
- return <group position={at} scale={Math.max(.001,show)}>
+ return <group position={at} scale={[Math.max(.001,show),Math.max(.001,show*.76),Math.max(.001,show*.60)]}>
   <MachinedHousing size={[2.06,1.52,1.85]} position={[0,0,0]} color="#405565"/>
   <MachinedHousing size={[1.89,1.32,.11]} position={[0,0,.98]} color="#102330"/>
   <MachinedHousing size={[1.56,.84,.12]} position={[0,.11,1.06]} color="#1e3341"/>
@@ -83,20 +81,20 @@ function KeyFlow({from,to,t,color=REQUEST}:{from:V3;to:V3;t:number;color?:string
  if(t<=0||t>=1)return null;const p=mix(from,to,t);return <KeyToken at={[p[0],p[1]+.28,p[2]]} color={color}/>;
 }
 function KeyFields({s}:{s:ReturnType<typeof shot06State>}){
- const opacity=s.keyReveal*(1-s.handoff);if(opacity<=.005)return null;
- const field=(title:string,value:string,color:string)=><div key={title} style={{flex:1,minWidth:0,border:'1px solid #344858',borderTop:'3px solid '+color,background:'linear-gradient(145deg,#172b35,#101b28)',borderRadius:7,padding:'12px 13px',boxSizing:'border-box'}}><div style={{fontSize:21,fontWeight:500,color:'#aabecb'}}>{title}</div><div style={{marginTop:7,fontSize:26,fontWeight:550,color,whiteSpace:'nowrap'}}>{value}</div></div>;
+ const opacity=s.keyReveal*(1-s.summaryDismiss);if(opacity<=.005)return null;
+ const field=(title:string,value:string,color:string,reveal=1)=><div key={title} style={{flex:1,minWidth:0,opacity:reveal,transform:'translateY('+((1-reveal)*-12)+'px)',border:'1px solid #344858',borderTop:'3px solid '+color,background:'linear-gradient(145deg,#172b35,#101b28)',borderRadius:7,padding:'12px 13px',boxSizing:'border-box'}}><div style={{fontSize:21,fontWeight:500,color:'#aabecb'}}>{title}</div><div style={{marginTop:7,fontSize:26,fontWeight:550,color,whiteSpace:'nowrap'}}>{value}</div></div>;
  return <div style={{position:'absolute',left:1170,top:126,width:662,opacity}}>
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10,fontSize:24,color:WHITE,fontWeight:550}}><span>Cache key</span><span style={{fontSize:21,color:CONTROL}}>Proof stays separate</span></div>
   <div style={{display:'flex',gap:9}}>{s.fields<.01?field('Content identity','File A',REQUEST):<>
-  {field('Build','v1',REQUEST)}{field('Platform',s.collisionMode?'Omitted':s.correctMode?'PS / Xbox':'PS',s.collisionMode?BLOCKED:REQUEST)}{field('Chunk','A',REQUEST)}
-  {s.splitMode&&field('Player ID','Unique',CONTROL)}</>}</div>
+  {field('Build','v1',REQUEST,clamp(s.fields*2))}{field('Platform',s.collisionMode?'Omitted':s.correctMode?'PS / Xbox':'PS',s.collisionMode?BLOCKED:REQUEST,clamp(s.fields*2-.5))}{field('Chunk','A',REQUEST,clamp(s.fields*2-1))}
+  {s.splitMode&&field('Player ID','Unique',CONTROL,s.split)}</>}</div>
  </div>;
 }
 function Insight({s}:{s:ReturnType<typeof shot06State>}){
- if(!s.showMetric)return null;const opacity=1-s.handoff;
+ if(!s.showMetric)return null;const opacity=1-s.summaryDismiss;
  const accent=s.collisionMode?BLOCKED:s.splitMode?CONTROL:AUTHORIZED;
  return <div style={{position:'absolute',left:112,top:117,width:660,opacity,color:WHITE}}>
-  {s.mode==='shared'?<><div style={{fontSize:23,color:'#a9bfce'}}>Authorized players</div><div style={{display:'flex',alignItems:'baseline',gap:23,marginTop:3}}><span style={{fontSize:64,fontWeight:650,fontVariantNumeric:'tabular-nums'}}>10,000</span><span style={{fontSize:42,color:'#678493'}}>→</span><span style={{fontSize:64,fontWeight:650,color:AUTHORIZED}}>1</span></div><div style={{fontSize:26,color:AUTHORIZED}}>Shared cache identity</div></>:s.mode==='fragmented'?<><div style={{fontSize:23,color:'#a9bfce'}}>Same content · unnecessary player ID</div><div style={{display:'flex',alignItems:'baseline',gap:24,marginTop:3}}><span style={{fontSize:57,fontWeight:650,color:AUTHORIZED}}>1</span><span style={{fontSize:40,color:'#678493'}}>→</span><span style={{fontSize:64,fontWeight:650,color:CONTROL,fontVariantNumeric:'tabular-nums'}}>{s.potentialKeys===10000?'10,000':'…'}</span></div><div style={{fontSize:26,color:CONTROL}}>Potential cache keys</div></>:s.mode==='collision'?<><div style={{fontSize:23,color:'#a9bfce'}}>PlayStation / Xbox · different bytes</div><div style={{fontSize:49,fontWeight:650,color:BLOCKED,marginTop:8}}>Wrong content risk</div><div style={{fontSize:25,color:'#b9cad5'}}>Missing platform dimension</div></>:<><div style={{fontSize:23,color:'#a9bfce'}}>Different content · distinct identities</div><div style={{fontSize:49,fontWeight:650,color:accent,marginTop:8}}>Keep real differences</div><div style={{fontSize:25,color:'#b9cad5'}}>Share identical content safely</div></>}
+  {s.mode==='shared'?<><div style={{fontSize:23,color:'#a9bfce'}}>Authorized players</div><div style={{display:'flex',alignItems:'baseline',gap:23,marginTop:3}}><span style={{fontSize:64,fontWeight:650,fontVariantNumeric:'tabular-nums'}}>10,000</span><span style={{fontSize:42,color:'#678493'}}>→</span><span style={{fontSize:64,fontWeight:650,color:AUTHORIZED}}>1</span></div><div style={{fontSize:26,color:AUTHORIZED}}>Shared cache identity</div></>:s.mode==='fragmented'?<><div style={{fontSize:23,color:'#a9bfce'}}>Same content · unnecessary player ID</div><div style={{display:'flex',alignItems:'baseline',gap:24,marginTop:3}}><span style={{fontSize:57,fontWeight:650,color:AUTHORIZED}}>1</span><span style={{fontSize:40,color:'#678493'}}>→</span><span style={{fontSize:64,fontWeight:650,color:CONTROL,fontVariantNumeric:'tabular-nums'}}>{s.countRevealed?'10,000':'…'}</span></div><div style={{fontSize:26,color:CONTROL}}>Potential cache keys</div></>:s.mode==='collision'?<><div style={{fontSize:23,color:'#a9bfce'}}>PlayStation / Xbox · different bytes</div><div style={{fontSize:49,fontWeight:650,color:BLOCKED,marginTop:8}}>Wrong content risk</div><div style={{fontSize:25,color:'#b9cad5'}}>Missing platform dimension</div></>:<><div style={{fontSize:23,color:'#a9bfce'}}>Different content · distinct identities</div><div style={{fontSize:49,fontWeight:650,color:accent,marginTop:8}}>Keep real differences</div><div style={{fontSize:25,color:'#b9cad5'}}>Share identical content safely</div></>}
  </div>;
 }
 export const Shot06GeneratedScene:React.FC<Shot06Props>=p=>{
@@ -107,7 +105,7 @@ export const Shot06GeneratedScene:React.FC<Shot06Props>=p=>{
  const term=atGlossaryCardOpacity(frame,p.termStartFrame,s.termEnd),indexReveal=s.fields,extra=Math.max(s.split,s.correct),block=s.collision;
  const scale=lerp(.49,.53,local),nameY=4.75*scale;
  const active=Math.max(s.shared,s.fields*.65)*(1-s.handoff*.55);
- const legendOpacity=s.fields*(1-s.handoff)*(1-s.collision*.12);
+ const legendOpacity=s.fields*(1-s.summaryDismiss);
  const paths=[{from:aPort,gate:0},{from:cPort,gate:2},{from:aPort,gate:0}];
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
@@ -123,22 +121,22 @@ export const Shot06GeneratedScene:React.FC<Shot06Props>=p=>{
  <Rail from={gateIn(1)} to={deniedPort} opacity={lerp(.8,.17,local)} color={RED}/><Stop at={deniedPort} show={lerp(1,.55,local)}/>
  {indexReveal<.999&&<><Rail from={gateOut(0)} to={cachePort} opacity={.65*(1-indexReveal)} color={GREEN}/><Rail from={gateOut(2)} to={cachePort} opacity={.64*(1-indexReveal)} color={GREEN}/></>}
  {indexReveal>.005&&<>
-  <IdentitySlot at={keySlot(1)} show={indexReveal} accent={s.collisionMode?BLOCKED:s.splitMode?CONTROL:AUTHORIZED} active={!s.collisionMode}/>
+  {s.correct<.995&&<IdentitySlot at={keySlot(1)} show={indexReveal*(1-s.correct)} accent={s.collisionMode&&s.collision>.05?BLOCKED:s.splitMode?CONTROL:AUTHORIZED} active={!s.collisionMode}/>}
   {extra>.005&&<><IdentitySlot at={keySlot(0)} show={extra*indexReveal} accent={s.splitMode?CONTROL:AUTHORIZED} active={!s.splitMode}/><IdentitySlot at={keySlot(2)} show={extra*indexReveal} accent={s.splitMode?CONTROL:VIOLET} active={!s.splitMode}/></>}
-  {paths.map((path,i)=>{const slot=s.splitMode?i:s.correctMode?(i===1?2:0):1;const t=s.samples[i],lookup=clamp((t-.27)/.32),sent=clamp((t-.59)/.19),returned=clamp((t-.78)/.22);return <group key={i}>
-    <Rail from={gateOut(path.gate)} to={keyIn(slot)} opacity={active*.75} color={s.collisionMode?BLOCKED:REQUEST}/>
-    <KeyFlow from={path.from} to={gateIn(path.gate)} t={clamp(t/.27)} color={REQUEST}/>
-    <KeyFlow from={gateOut(path.gate)} to={keyIn(slot)} t={lookup} color={s.collisionMode?BLOCKED:REQUEST}/>
-    {s.allowSharedDelivery&&<><Rail from={keyOut(1)} to={cachePort} opacity={active*.82} color={AUTHORIZED}/><KeyFlow from={keyOut(1)} to={cachePort} t={sent} color={REQUEST}/><Flow from={cachePort} to={keyOut(1)} t={returned} color={AUTHORIZED}/></>}
+  {paths.map((path,i)=>{const slot=s.splitMode?i:s.correctMode?(i===1?2:0):1;const t=s.samples[i],lookup=clamp((t-.18)/.18),sent=clamp((t-.36)/.16),returned=clamp((t-.52)/.16),toGate=clamp((t-.68)/.16),toPlayer=clamp((t-.84)/.16);if(s.collisionMode&&i===2)return null;return <group key={i}>
+    <Rail from={gateOut(path.gate)} to={keyIn(slot)} opacity={active*.75} color={s.collisionMode&&s.collision>.05?BLOCKED:REQUEST}/>
+    <KeyFlow from={path.from} to={gateIn(path.gate)} t={clamp(t/.18)} color={REQUEST}/>
+    <KeyFlow from={gateOut(path.gate)} to={keyIn(slot)} t={lookup} color={s.collisionMode&&s.collision>.05?BLOCKED:REQUEST}/>
+    {s.allowSharedDelivery&&<><Rail from={keyOut(1)} to={cachePort} opacity={active*.82} color={AUTHORIZED}/><KeyFlow from={keyOut(1)} to={cachePort} t={sent} color={REQUEST}/><Flow from={cachePort} to={keyOut(1)} t={returned} color={AUTHORIZED}/><Flow from={keyIn(1)} to={gateOut(path.gate)} t={toGate} color={AUTHORIZED}/><Flow from={gateIn(path.gate)} to={path.from} t={toPlayer} color={AUTHORIZED}/></>}
     {s.correctMode&&<Rail from={keyOut(slot)} to={cachePort} opacity={active*.35} color={REQUEST}/>}
   </group>})}
   {block>.005&&<Stop at={keyOut(1)} show={block}/>}
  </>}
  </ThreeCanvas>
  <div style={{position:'absolute',left:112,top:65,fontSize:26,color:'#a8bdcd',opacity:1-s.handoff}}>REFERENCE ARCHITECTURE · Not Rockstar’s private configuration</div>
- <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} lift={58} opacity={1-s.handoff*.24}><DeviceName name="Player A" state="Received" color={AUTHORIZED} opacity={1}/></Label>
+ <Label at={[s.aPos[0],nameY,s.aPos[2]]} pose={pose} lift={58} opacity={1-s.handoff*.24}><DeviceName name="Player A" state={local<.05?'Received':s.collisionMode||s.correctMode?'PlayStation':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
  <Label at={[s.bPos[0],4.75*lerp(.49,.30,local),s.bPos[2]]} pose={pose} lift={58} opacity={opening}><DeviceName name="Player B" state="No access" color={BLOCKED} opacity={1}/></Label>
- <Label at={[s.cPos[0],nameY,s.cPos[2]]} pose={pose} lift={58} opacity={1-s.handoff}><DeviceName name="Player C" state="Received" color={AUTHORIZED} opacity={1}/></Label>
+ <Label at={[s.cPos[0],nameY,s.cPos[2]]} pose={pose} lift={58} opacity={1-s.handoff}><DeviceName name="Player C" state={local<.05?'Received':s.collisionMode||s.correctMode?'Xbox':'Authorized'} color={AUTHORIZED} opacity={1}/></Label>
  <Label at={[CACHE[0],2.7,CACHE[2]]} pose={pose} lift={96} opacity={1-s.handoff}><DeviceName name="File A" state="Cached" color={AUTHORIZED} opacity={1}/></Label>
  <ModuleTag at={[SERVICE[0]+2.1,SERVICE[1],SERVICE[2]+.3]} pose={pose} dx={20} dy={35} width={244} accent={CONTROL} opacity={gateRead*(1-s.handoff)}>Entitlement check</ModuleTag>
  <ModuleTag at={[GATE[0]+1.18,1.36,GATE[2]-3.05]} pose={pose} dx={16} dy={-16} width={228} accent={CYAN} opacity={opening*.45}>Edge authorization</ModuleTag>
