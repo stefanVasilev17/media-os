@@ -67,8 +67,24 @@ public class RemotionGitDependencyPinService {
         return verifyExactSources(github,registry.fingerprint(),expected);
     }
 
+    // Read-only candidate evidence at the immutable catalog commit, not a production pin.
+    public Pin verifyPremiumCandidate(String episode) {
+        if(!RemotionPremiumCandidateCatalog.eligible(episode))
+            throw new IllegalArgumentException("Premium candidates are restricted to EP006+.");
+        var catalog=registry.premium();
+        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit());
+    }
+
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                   Map<String,String> expected) {
+        return verifyExactSources(github,catalogSha,expected,null);
+    }
+
+    private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
+                                          Map<String,String> expected,String candidateCommit) {
+        boolean candidate=candidateCommit!=null;
+        if(candidate&&(!isSha(candidateCommit)||!expected.keySet().equals(RemotionPremiumCandidateCatalog.PATHS)))
+            throw new IllegalArgumentException("Invalid premium source dependency set.");
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
         if(expected.isEmpty() || expected.size()>20
@@ -76,7 +92,7 @@ public class RemotionGitDependencyPinService {
             throw new IllegalArgumentException("A bounded trusted registry fingerprint is required.");
         String head=null;
         try {
-            head=github.branchHead(REPOSITORY,"main");
+            head=candidate?candidateCommit:github.branchHead(REPOSITORY,"main");
             if(!isSha(head))throw new IOException("Untrusted GitHub branch commit.");
         } catch(InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -88,7 +104,7 @@ public class RemotionGitDependencyPinService {
             for(var entry:expected.entrySet().stream()
                     .sorted(Map.Entry.comparingByKey()).toList()) {
                 String path=entry.getKey();
-                if(!safeReadPath(path)) {
+                if(!safeReadPath(path)||(!candidate&&RemotionPremiumCandidateCatalog.PATHS.contains(path))) {
                     blockers.add("UNSAFE_DEPENDENCY_PATH");
                     continue;
                 }
@@ -114,8 +130,8 @@ public class RemotionGitDependencyPinService {
         }
         boolean valid=blockers.isEmpty() && files.size()==expected.size();
         String snapshot=valid?dependencyDigest(REPOSITORY,head,catalogSha,files):null;
-        return new Pin(valid?"GIT_DEPENDENCIES_PINNED_AND_VERIFIED":"GIT_DEPENDENCIES_BLOCKED",
-                REPOSITORY,"main",head,catalogSha,snapshot,
+        return new Pin(valid?(candidate?"PREMIUM_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
+                REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":"main",head,catalogSha,snapshot,
                 (int)files.stream().filter(f->f.status().startsWith("MATCH_")
                         || f.status().startsWith("PINNED_")).count(),
                 List.copyOf(files),List.copyOf(blockers),false);
@@ -134,7 +150,8 @@ public class RemotionGitDependencyPinService {
         return path!=null && path.startsWith(PATH_PREFIX)
                 && !path.contains("..") && !path.contains("//")
                 && path.matches("[a-zA-Z0-9/_\\.-]{5,240}")
-                && (path.endsWith(".tsx")||path.endsWith(".ts")||path.endsWith(".json"));
+                && (path.endsWith(".tsx")||path.endsWith(".ts")||path.endsWith(".json")
+                    ||RemotionPremiumCandidateCatalog.PATHS.contains(path));
     }
 
     private static boolean isSha(String sha) {
