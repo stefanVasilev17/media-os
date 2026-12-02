@@ -232,7 +232,7 @@ function MetricLab({m}:{m:Metric}){
 type Volume=ReturnType<typeof shot11State>;
 function VolumeLab({n}:{n:Volume}){
  const row=({title,amount,color}:{title:string;amount:string;color:string})=><div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12}}><span style={{fontSize:27,color:'#b9cad5'}}>{title}</span><span style={{fontSize:48,fontWeight:700,color,fontVariantNumeric:'tabular-nums'}}>{amount}</span></div>;
- return <div style={{position:'absolute',left:112,top:520,width:1696,height:410,opacity:n.handoff,fontFamily:AT_FONT,color:WHITE}}>
+ return <div style={{position:'absolute',left:112,top:520,width:1696,height:410,opacity:n.newLabOpacity,fontFamily:AT_FONT,color:WHITE}}>
  <div style={{position:'absolute',inset:0,opacity:n.trafficOpacity}}>
  <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',height:54}}><div style={{fontSize:30,color:'#b9c9d4'}}>Illustrative delivery volume</div><div style={{fontSize:27,color:REQUEST}}>Same user demand</div></div>
  <div style={{position:'absolute',left:0,top:65,width:1696,height:327,boxSizing:'border-box',border:'1px solid '+BORDER,borderRadius:12,background:'linear-gradient(130deg,#142837,#0d1826)',padding:'22px 30px'}}>
@@ -262,7 +262,7 @@ function VolumeLab({n}:{n:Volume}){
  </div>)}</div>
  <div style={{fontSize:27,color:CONTROL,marginTop:22,opacity:n.delayReveal}}>Additional layers can add cost and delay on misses.</div>
  </div>
- <div style={{position:'absolute',inset:0,opacity:n.outcomes}}>
+ <div style={{position:'absolute',inset:0,opacity:n.outcomeOpacity}}>
  <div style={{fontSize:30,color:'#b9c9d4',height:65}}>Measure the service, not just the hit ratio</div>
  <div style={{display:'flex',gap:24}}>
  {([['Download completion','Can users finish?',n.completion],['Download time','How long does it take?',n.time],['Origin load','Are origins overloaded?',n.load]] as const).map(([label,body,show],i)=><div key={label} style={{width:549,height:245,boxSizing:'border-box',padding:'28px',border:'1px solid '+BORDER,borderRadius:12,background:'linear-gradient(130deg,#142837,#0d1826)',opacity:show}}>
@@ -286,7 +286,7 @@ export const Shot11GeneratedScene:React.FC<Shot11Props>=p=>{
  const repeat=(s.f+p.previousProps.durationInFrames-1+frame-cue.SHOT09_E09-84)%160;
  const oldOpacity=1-s.later,oldRequest=s.routeActive&&s.later<.999;
  const routeA=s.missActive?s.aT:0,routeB=s.bActive?s.bT:0,routeC=s.cActive?s.cT:0;
- const term=atGlossaryCardOpacity(p.previousProps.durationInFrames-1,p.previousProps.cueFrames.SHOT10_E11,m.termEnd)*(1-n.handoff);
+ const term=atGlossaryCardOpacity(p.previousProps.durationInFrames-1,p.previousProps.cueFrames.SHOT10_E11,m.termEnd)*n.oldLabOpacity;
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
  <AbsoluteFill style={{transformOrigin:'center center',transform:'translateY('+(-330*m.transition)+'px) scale('+(1-.46*m.transition)+')'}}>
@@ -326,8 +326,8 @@ export const Shot11GeneratedScene:React.FC<Shot11Props>=p=>{
  
 
  </AbsoluteFill>
- <div style={{position:'absolute',left:112,top:442,width:1696,opacity:m.transition*(1-n.handoff),display:'flex',justifyContent:'center',gap:38,fontSize:25,color:'#b9c9d4'}}><span style={{color:AUTHORIZED,opacity:m.counted>0?1:0}}>Cache · {m.hits} hits</span><span style={{color:CONTROL,opacity:m.miss}}>Origin C · 1 miss</span></div>
- <AbsoluteFill style={{opacity:1-n.handoff}}><MetricLab m={m}/></AbsoluteFill>
+ <div style={{position:'absolute',left:112,top:442,width:1696,opacity:m.transition*n.oldLabOpacity,display:'flex',justifyContent:'center',gap:38,fontSize:25,color:'#b9c9d4'}}><span style={{color:AUTHORIZED,opacity:m.counted>0?1:0}}>Cache · {m.hits} hits</span><span style={{color:CONTROL,opacity:m.miss}}>Origin C · 1 miss</span></div>
+ <AbsoluteFill style={{opacity:n.oldLabOpacity}}><MetricLab m={m}/></AbsoluteFill>
  <VolumeLab n={n}/>
  {term>0&&<Term title={BYTE_TITLE} body={BYTE_BODY} opacity={term}/>}
  {frame===0&&p.previousLastFrameDataUri&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080}}/>}

@@ -16,5 +16,5 @@ export function volumeState(frame:number,c:Clock,duration:number){
  const handoff=ease(f,1,Math.max(2,Math.min(84,route)));
  const routeReveal=ease(f,route,route+24),ratioReveal=ease(f,ratio,ratio+24),upstreamReveal=ease(f,upstream,upstream+24),extraReveal=ease(f,extra,extra+24);
  const cost=ease(f,pay,pay+24),delayReveal=ease(f,delay,delay+24),outcomes=ease(f,measure,measure+24);
- return {...VOLUME,f,handoff,routeReveal,ratioReveal,upstreamReveal,extraReveal,cost,delayReveal,outcomes,completion:ease(f,completion,completion+18),time:ease(f,time,time+18),load:ease(f,load,load+18),final:ease(f,final,final+24),trafficOpacity:1-cost,costOpacity:cost*(1-outcomes)};
+ return {...VOLUME,f,handoff,routeReveal,ratioReveal,upstreamReveal,extraReveal,cost,delayReveal,outcomes,completion:ease(f,completion,completion+18),time:ease(f,time,time+18),load:ease(f,load,load+18),final:ease(f,final,final+24),trafficOpacity:clamp(1-2*cost),costOpacity:clamp(2*cost-1)*clamp(1-2*outcomes),outcomeOpacity:clamp(2*outcomes-1),oldLabOpacity:clamp(1-2*handoff),newLabOpacity:clamp(2*handoff-1)};
 }
