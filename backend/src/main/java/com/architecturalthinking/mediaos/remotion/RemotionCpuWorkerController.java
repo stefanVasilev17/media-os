@@ -119,7 +119,8 @@ public class RemotionCpuWorkerController {
         requireWorker(key, workerId);
         if(mediaObjects!=null)mediaObjects.requireWritable();
         String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !"EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(scope)
+        if (!scope.isEmpty() && !"EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(scope)
+                && !"EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(scope)
@@ -287,6 +288,34 @@ public class RemotionCpuWorkerController {
                          and input_props->>'masterMode' in ('EXACT_DIRECTOR_APPROVED_STREAM_COPY',
                                    'DIRECTOR_V2_60_FRAME_BREATHS','DIRECTOR_V3_EXACT_FRAME_MATCHED_SEAMS',
                                    'DIRECTOR_V4_CLEAN_CUT_NO_BRIDGE')))
+                  and (composition_id<>'EP005-SHOT11-DELIVERY-COST-V1-VISUAL'
+                    or (:targetComposition='EP005-SHOT11-DELIVERY-COST-V1-VISUAL'
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->>'directorCpuApproved'='true'
+                      and input_props->>'previewOnly'='false'
+                      and input_props->>'episodeKey'='EP005' and input_props->>'shotKey'='SHOT11'
+                      and input_props->>'sourceSha256'='778074b573861dde75b79386a69d806963399a8a74263301057e331c54b5304f'
+                      and input_props->>'assetSha256' ~ '^[a-f0-9]{64}$'
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and input_props->>'previousRenderId'=input_props->'previousReceipt'->>'renderId'
+                      and input_props->>'previousSourceCommit'='3e7009e708193b0eb8fd50ba935b2dd44a8a18eb'
+                      and exists(select 1 from remotion_render prev
+                         where prev.id::text=remotion_render.input_props->>'previousRenderId' and prev.project_id=remotion_render.project_id
+                           and prev.composition_id='EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL' and prev.status='SUCCEEDED'
+                           and prev.duration_in_frames between 600 and 9000
+                           and prev.duration_in_frames::text=remotion_render.input_props->>'previousFrameCount'
+                           and (prev.duration_in_frames-1)::text=remotion_render.input_props->>'previousLastEncodedFrame'
+                           and prev.video_object_bytes::text=remotion_render.input_props->'previousReceipt'->>'videoBytes'
+                           and prev.video_sha256=remotion_render.input_props->>'previousVideoSha256'
+                           and prev.input_props->>'directorCpuApproved'='true' and prev.input_props->>'previewOnly'='false'
+                           and prev.input_props->>'shotKey'='SHOT10'
+                           and prev.input_props->>'packageId'=remotion_render.input_props->>'packageId'
+                           and prev.input_props->>'expectedSourceCommit'='3e7009e708193b0eb8fd50ba935b2dd44a8a18eb')
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP005-SHOT11"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL'
                     or (:targetComposition='EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL'
                       and input_props->>'expectedSourceCommit'=:sourceSha
