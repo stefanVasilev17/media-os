@@ -3,6 +3,7 @@ export function shouldClaimRenderWork(value) {
 }
 
 const supportedTargetCompositions=new Set([
+  'EP005-SHOT11-DELIVERY-COST-V1-VISUAL',
   'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL',
   'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL',
   'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL',
