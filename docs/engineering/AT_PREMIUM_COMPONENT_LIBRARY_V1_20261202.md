@@ -66,3 +66,7 @@ EP006+ preflight now discovers the separate validated candidate catalog and repo
 Package SHA-256: `cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6`. 113 structural/cue checks against the inspected validator constraints passed in the connector JavaScript runtime. This is not a native Java EpisodePackageValidator execution.
 
 Native test attempt: local Node 22 and JDK 21 are available, but GitHub DNS and Maven/dependency resolution are unavailable in the local runner; exact source transfer failed integrity before execution. No new Railway fork or service was created. Native test status remains pending; do not infer a build PASS.
+
+## 2026-12-02 — Native Node verification completed on retry
+
+GitHub connector and Railway API accessible. Local terminal DNS still cannot resolve github.com, api.github.com, registry.npmjs.org or repo.maven.apache.org. Exact GitHub source was transferred successfully on retry and independently verified using `git hash-object` before execution. Behavior source blob `59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11`; test suite blob `140e3eacec8626d66e3e0da15c426ec6716f1cf0`; both from commit `2faf704be7ea70f33b6daf94e65efa23632c7da5`. Executed `node --test at-premium-behavior-v1.test.mjs` using Node v22.16.0: 24 tests, 24 pass, 0 fail, 0 skipped, exit 0. This supersedes the earlier native Node pending status. Maven executable and necessary Java/Remotion dependencies remain unavailable locally; full Java/TypeScript/Remotion build and visual QA remain pending. No new infrastructure or production deploy.
