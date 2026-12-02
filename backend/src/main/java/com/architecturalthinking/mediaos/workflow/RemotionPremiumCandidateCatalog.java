@@ -46,7 +46,7 @@ final class RemotionPremiumCandidateCatalog {
 
     static RemotionPremiumCandidateCatalog parse(ObjectMapper mapper,String raw,Set<String> legacyAliases) throws Exception {
         if(raw==null||raw.length()>100000)throw invalid();
-        JsonNode root=mapper.readTree(raw);
+        JsonNode root=mapper.reader().with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION).readTree(raw);
         if(root==null||!root.isObject()||!SCHEMA.equals(root.path("schemaVersion").asText())
                 ||!root.path("minimumEpisode").isIntegralNumber()||root.path("minimumEpisode").asInt()!=6
                 ||!"CANDIDATE_REQUIRES_BUILD_RENDER_AND_DIRECTOR_REVIEW".equals(root.path("status").asText())
