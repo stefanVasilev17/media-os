@@ -95,3 +95,25 @@ export function checkLabelClearance(labels,bodies){
  labels.forEach((a,i)=>{for(const b of bodies){if(a.ownerId!==b.id&&overlaps(a,b))collisions.push([a.id,b.id]);}for(const b of labels.slice(i+1)){if(overlaps(a,b))collisions.push([a.id,b.id]);}});
  return {clear:collisions.length===0,collisions};
 }
+
+export function sampleStateTimeline(initial,transitions,events,frame){
+ if(typeof initial!=="string"||!initial.trim()||!Array.isArray(transitions)||!Array.isArray(events)||!Number.isSafeInteger(frame)||frame<0)throw Error("INVALID_STATE_TIMELINE");
+ const graph=new Map();
+ for(const t of transitions){
+  if(!t||![t.from,t.event,t.to].every(v=>typeof v==="string"&&v.trim()))throw Error("INVALID_STATE_TRANSITION");
+  const key=JSON.stringify([t.from,t.event]);if(graph.has(key))throw Error("AMBIGUOUS_STATE_TRANSITION");
+  graph.set(key,t.to);
+ }
+ const ids=new Set(),positions=new Set();
+ for(const e of events){
+  if(!e||typeof e.id!=="string"||!e.id.trim()||ids.has(e.id)||typeof e.type!=="string"||!e.type.trim()||!Number.isSafeInteger(e.frame)||e.frame<0||!Number.isSafeInteger(e.order)||e.order<0)throw Error("INVALID_STATE_EVENT");
+  const position=JSON.stringify([e.frame,e.order]);if(positions.has(position))throw Error("AMBIGUOUS_STATE_EVENT_ORDER");
+  ids.add(e.id);positions.add(position);
+ }
+ let state=initial;const applied=[];
+ for(const e of events.filter(e=>e.frame<=frame).sort((a,b)=>a.frame-b.frame||a.order-b.order)){
+  const next=graph.get(JSON.stringify([state,e.type]));if(next===undefined)throw Error("ILLEGAL_STATE_TRANSITION");
+  state=next;applied.push(e.id);
+ }
+ return {state,applied};
+}
