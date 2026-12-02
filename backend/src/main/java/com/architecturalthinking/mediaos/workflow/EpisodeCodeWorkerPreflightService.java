@@ -91,6 +91,8 @@ public class EpisodeCodeWorkerPreflightService {
 
         List<ShotPlan> shotPlans=new ArrayList<>();
         int missing=0;
+        int premiumCandidates=0;
+        boolean premiumEpisode=RemotionPremiumCandidateCatalog.eligible(job.episodeKey());
         for(int i=0;i<sources.size();i++){
             Source source=sources.get(i);
             String expected=String.format(Locale.ROOT,"SHOT%02d",i+1);
@@ -112,13 +114,16 @@ public class EpisodeCodeWorkerPreflightService {
             for(JsonNode beat:story.path("visualBeats"))addAssetKeys(beat.path("assets"),requested);
             List<AssetMatch> resolved=new ArrayList<>();
             for(String key:requested){
-                var found=assets.resolve(key);
+                var found=premiumEpisode?assets.resolveForEpisode(job.episodeKey(),key):assets.resolve(key);
                 if(found==null){
                     resolved.add(new AssetMatch(key,"NEW_ASSET_PROPOSAL_REQUIRED",
                             null,null,null,null));
                     missing++;
                 }else{
+                    boolean candidate=RemotionPremiumCandidateCatalog.VISUAL.equals(found.sourcePath());
+                    if(candidate)premiumCandidates++;
                     resolved.add(new AssetMatch(key,
+                            candidate?"PREMIUM_CANDIDATE_REQUIRES_BUILD_RENDER_AND_DIRECTOR_REVIEW":
                             "DIRECTOR_LOCKED_REUSE_ONLY".equals(found.status())
                                 ?"REUSE_EXISTING_WITHOUT_MODIFICATION"
                                 :"REVIEW_EXISTING_BEFORE_REUSE",
@@ -156,20 +161,25 @@ public class EpisodeCodeWorkerPreflightService {
                     false));
         }
 
+        String catalogFingerprint=premiumEpisode?assets.fingerprintForEpisode(job.episodeKey()):assets.fingerprint();
+        String referenceCommit=premiumEpisode?assets.premium().commit():assets.catalog().sourceGitCommit();
+        String catalogVersion=premiumEpisode?assets.catalog().schemaVersion()+"+"+RemotionPremiumCandidateCatalog.SCHEMA:assets.catalog().schemaVersion();
         String snapshotHash=EpisodePackageValidator.sha256(
                 job.sourceSha256()+"|"+job.readinessFingerprint()+"|"+
-                assets.fingerprint()+"|"+assets.catalog().sourceGitCommit());
+                catalogFingerprint+"|"+referenceCommit);
         String dependencyStatus=!same?"STALE_VOICE_READINESS"
                 :missing>0?"MISSING_ASSET_DECISIONS_AND_GIT_REVALIDATION"
+                :premiumCandidates>0?"PREMIUM_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED"
                 :"PINNED_GIT_DEPENDENCIES_AND_DIRECTOR_START_REQUIRED";
         return new Preflight(packageId,jobId,job.episodeKey(),job.state(),
                 job.sourceSha256(),job.readinessFingerprint(),
                 current.readinessFingerprint(),same,
-                assets.catalog().schemaVersion(),assets.fingerprint(),
-                assets.catalog().sourceGitCommit(),snapshotHash,
+                catalogVersion,catalogFingerprint,
+                referenceCommit,snapshotHash,
                 dependencyStatus,job.repository(),prefix,
-                assets.catalog().assets().size(),sources.size(),missing,
+                premiumEpisode?assets.countForEpisode(job.episodeKey()):assets.catalog().assets().size(),sources.size(),missing,
                 false,false,
+                premiumCandidates>0?"Premium assets are discoverable candidates only. Revalidate exact candidate Git dependencies, complete native build and visual Director review. Provider dispatch remains disabled.":
                 "Review explicit asset matches and missing assets. Pin and revalidate actual Git blobs and shared dependencies; then implement a separately approved, budget-metered Agent Code Worker. This preview never calls OpenAI or changes GitHub.",
                 List.copyOf(shotPlans));
     }
