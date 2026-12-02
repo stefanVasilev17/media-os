@@ -119,11 +119,12 @@ public class RemotionGitDependencyPinService {
                 }
                 String state=!isSha(observed)?"MISSING_OR_UNVERIFIED"
                         :entry.getValue()!=null && !entry.getValue().equals(observed)
-                            ?"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE"
-                            :entry.getValue()!=null?"MATCH_DIRECTOR_REVIEWED_BASELINE"
+                            ?(candidate?"CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE":"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE")
+                            :entry.getValue()!=null?(candidate?"MATCH_PREMIUM_CANDIDATE_BASELINE":"MATCH_DIRECTOR_REVIEWED_BASELINE")
                             :"PINNED_CURRENT_GIT_DEPENDENCY";
                 if("MISSING_OR_UNVERIFIED".equals(state)
-                        || "CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE".equals(state))
+                        || "CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE".equals(state)
+                        || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state))
                     blockers.add("GIT_DEPENDENCY_INVALID_OR_DRIFTED");
                 files.add(new BlobEvidence(path,entry.getValue(),observed,state));
             }
