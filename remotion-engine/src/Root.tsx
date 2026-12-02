@@ -1,4 +1,6 @@
 import React from 'react';
+import {Shot12GeneratedScene as Ep005Shot12,Ep005Shot12PreviewProps} from './episodes/ep005/Shot12GeneratedScene';
+import {EP005_SHOT12_COMPOSITION} from './episodes/ep005/Shot12State';
 import {Shot11GeneratedScene as Ep005Shot11,Ep005Shot11PreviewProps} from './episodes/ep005/Shot11GeneratedScene';
 import {EP005_SHOT11_COMPOSITION} from './episodes/ep005/Shot11State';
 import {Shot10GeneratedScene as Ep005Shot10,Ep005Shot10PreviewProps} from './episodes/ep005/Shot10GeneratedScene';
@@ -152,6 +154,9 @@ export const Root: React.FC = () => {
 
   return (
     <>
+      <Composition id={EP005_SHOT12_COMPOSITION} component={Ep005Shot12}
+        durationInFrames={dynamicDuration??1980} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot12PreviewProps}/>
       <Composition id={EP005_SHOT11_COMPOSITION} component={Ep005Shot11}
         durationInFrames={dynamicDuration??1980} fps={30} width={1920} height={1080}
         defaultProps={Ep005Shot11PreviewProps}/>
