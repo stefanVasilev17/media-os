@@ -113,9 +113,15 @@ describe('New episode voice intake is independent of EP004 film support',()=>{
     expect(page).toContain('if(active)setFilmError(errorText(e))');
   });
   it('does not use EP004 film endpoints or render compositions for unconfigured episodes',()=>{
-    expect(page).toContain("if(episode?.episodeKey!=='EP004'){setFilm(null);return;}");
-    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004')return;");
-    expect(page).toContain("const target=episode?.episodeKey==='EP004'?compositions[activeShot]:undefined;");
+    expect(page).toContain("if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'){setFilm(null);return;}");
+    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')return;");
+    expect(page).toContain("const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;");
     expect(page).toContain('Full Video production is not configured for this episode yet.');
   });
 });
+
+ it('EP005 finale seals the exact predecessor chain with explicit confirmation',()=>{
+    expect(page).toContain('Lock all 12 SHOTs & assemble Full Video');
+    expect(page).toContain('LOCK the reviewed SHOT12 and its exact 11 predecessor MP4s');
+    expect(page).toContain('renderId,confirmLock:true');
+ });

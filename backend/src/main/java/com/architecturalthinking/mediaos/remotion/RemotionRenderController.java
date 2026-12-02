@@ -52,6 +52,30 @@ public class RemotionRenderController {
     private static final String ENGINE_VERSION_PREFIX = "AT_REMOTION_";
 
     private static final Map<String, CompositionProfile> COMPOSITIONS = Map.ofEntries(
+            Map.entry("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT12_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT11_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT10_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT09_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT08_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT07_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT06_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT05_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT04_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT03-COLD-CACHE-V1-VISUAL",
+                 new CompositionProfile("EP005_SHOT03_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL",
+                new CompositionProfile("EP005_SHOT02_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
+            Map.entry("EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL",
+                new CompositionProfile("EP005_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL",
                 new CompositionProfile("EP004_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1950,true)),
             Map.entry("EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL",
@@ -257,7 +281,19 @@ public class RemotionRenderController {
             @PathVariable String compositionId,
             @RequestBody(required = false) RenderRequest request
     ) {
-        if ("EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL".equals(compositionId)
+        if ("EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT03-COLD-CACHE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL".equals(compositionId)
+                || "EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL".equals(compositionId)
                 || "EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL".equals(compositionId)
                  || "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL".equals(compositionId)
                  || "EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL".equals(compositionId)
@@ -288,6 +324,183 @@ public class RemotionRenderController {
                     "EP002 render inputs must come from the verified selected-voice Director endpoint.");
         }
         return ensureVerifiedRender(compositionId,request);
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot12Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!String.valueOf(verifiedProps.get("previousRenderId")).matches("[a-f0-9-]{36}")
+                ||!verifiedProps.containsKey("previousReceipt")
+                ||!verifiedProps.containsKey("previousFrameCount")
+                ||!verifiedProps.containsKey("previousLastEncodedFrame")
+                ||!"428bee6dcab2f5995def651562e2726806a55810".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot11Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!String.valueOf(verifiedProps.get("previousRenderId")).matches("[a-f0-9-]{36}")
+                ||!verifiedProps.containsKey("previousReceipt")
+                ||!verifiedProps.containsKey("previousFrameCount")
+                ||!verifiedProps.containsKey("previousLastEncodedFrame")
+                ||!"3e7009e708193b0eb8fd50ba935b2dd44a8a18eb".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot10Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!String.valueOf(verifiedProps.get("previousRenderId")).matches("[a-f0-9-]{36}")
+                ||!verifiedProps.containsKey("previousReceipt")
+                ||!verifiedProps.containsKey("previousFrameCount")
+                ||!verifiedProps.containsKey("previousLastEncodedFrame")
+                ||!"b45162d77c6cad4781a664ae06202a044013ba8f".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot09Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!String.valueOf(verifiedProps.get("previousRenderId")).matches("[a-f0-9-]{36}")
+                ||!verifiedProps.containsKey("previousReceipt")
+                ||!verifiedProps.containsKey("previousFrameCount")
+                ||!verifiedProps.containsKey("previousLastEncodedFrame")
+                ||!"9948c3e1d228a1c9dc0cde62d81b477d9732fe55".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot08Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"c53ac399-d60b-4a1c-aa2e-429c06fd6688".equals(verifiedProps.get("previousRenderId"))
+                ||!"ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot07Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"0fe022bd-4142-4ddd-8069-4bba604b7d5f".equals(verifiedProps.get("previousRenderId"))
+                ||!"c321d8a97335b76d387a892413ccc8b32ff58539".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot06Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"70d0641e-df98-4c7a-933c-3d342ccdecfb".equals(verifiedProps.get("previousRenderId"))
+                ||!"0634a96bb1e57a99bbc043d2c8835e7585555701".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot05Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"b3962798-aee2-41f1-9dda-9ff10394424e".equals(verifiedProps.get("previousRenderId"))
+                ||!"ccdc01ac2558da2d288091d5441769df849e0136".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot04Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"91c7c539-3d98-4462-b1f3-8cbc2930e52e".equals(verifiedProps.get("previousRenderId"))
+                ||!"88ff029cfcf6d63f425e20c46aa5b08c914fa58e".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot03Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"a0b1c5cc-9c52-42b5-bc35-ca58d7df5076".equals(verifiedProps.get("previousRenderId"))
+                ||!"989250d7e3bec7bdc35598b75ab77cdc92ea6e06".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT03-COLD-CACHE-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot02Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames")
+                ||!"9e9acdd9-7250-4bfe-85b9-7dbd880de694".equals(verifiedProps.get("previousRenderId"))
+                ||!"ef7e1167b4ed00ad551c92fa502be79664ec0e6f".equals(verifiedProps.get("previousSourceCommit"))
+                ||!String.valueOf(verifiedProps.get("previousVideoSha256")).matches("[a-f0-9]{64}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp005Shot01Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")
+                ||!verifiedProps.containsKey("cueFrames"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP005 Director-selected real Take, exact cues and CPU approval required.");
+        return ensureVerifiedRender("EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL",
+                new RenderRequest("REVIEW",verifiedProps));
     }
 
     public Map<String,Object> ensureVerifiedEp004Shot01Preview(Map<String,Object> verifiedProps) {
@@ -679,7 +892,19 @@ public class RemotionRenderController {
         int durationInFrames = resolveDurationInFrames(composition, inputProps);
         inputProps.put("durationInFrames", durationInFrames);
         Map<String,Object> semanticRenderProps=new LinkedHashMap<>(inputProps);
-        if("EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL".equals(compositionId)
+        if("EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT03-COLD-CACHE-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL".equals(compositionId)
+                ||"EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL".equals(compositionId)
+                ||"EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL".equals(compositionId)
                 ||"EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL".equals(compositionId)
                  ||"EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL".equals(compositionId)
                  ||"EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL".equals(compositionId)

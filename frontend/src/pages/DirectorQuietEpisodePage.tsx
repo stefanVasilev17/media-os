@@ -83,7 +83,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
-  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:undefined;
+  const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02'||activeShot==='SHOT03'||activeShot==='SHOT04'||activeShot==='SHOT05'||activeShot==='SHOT06'||activeShot==='SHOT07'||activeShot==='SHOT08'||activeShot==='SHOT09'||activeShot==='SHOT10'||activeShot==='SHOT11'||activeShot==='SHOT12');
+  const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
     &&readiness.episodeKey===episode?.episodeKey&&readiness.shotKey===activeShot
     &&readiness.selectedTakeId===voice.selectedTakeId
@@ -101,7 +102,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
         durationInFrames:legacy.durationInFrames??0});
       return;
     }
-    if(episode?.episodeKey!=='EP004'){setFilm(null);return;}
+    if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'){setFilm(null);return;}
     const data=await result<FilmState>(await fetch(root+'/film',{cache:'no-store'}));
     setFilm(data);
   },[root,episode?.episodeKey]);
@@ -149,7 +150,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   },[root,activeShot]);
 
   useEffect(()=>{
-    if(episode?.episodeKey!=='EP004')return;
+    if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')return;
     setSavedRenders([]);
     void refreshSavedRenders().catch(reason=>setError(
       'Saved videos could not be loaded: '+errorText(reason)));
@@ -158,21 +159,21 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
 
   const refreshRender=useCallback(async()=>{
     const shot=activeShot;
-    if(episode?.episodeKey!=='EP004'||!compositions[shot]){
+    if(!target){
       setReadiness(null);setRender(null);return;
     }
-    const ready=await result<Readiness>(await fetch(root+'/shots/'+shot+'/render-readiness',
+    const ready=await result<Readiness>(await fetch(root+'/shots/'+shot+(premiumShot?'/premium-render-readiness':'/render-readiness'),
       {cache:'no-store'}));
-    if(ready.episodeKey!=='EP004'||ready.shotKey!==shot)
+    if(ready.episodeKey!==episode?.episodeKey||ready.shotKey!==shot)
       throw Error('Wrong SHOT returned by render readiness.');
-    const composition=compositions[shot];
+    const composition=target;
     const latest=/^[a-f0-9]{40}$/.test(ready.expectedSourceCommit)
       ?await result<Render>(await fetch('/api/v1/remotion/renders/compositions/'
         +encodeURIComponent(composition)+'/latest?profile=REVIEW&sourceCommit='
         +encodeURIComponent(ready.expectedSourceCommit),{cache:'no-store'})):null;
     setReadiness(ready);setCpuConsent(false);
     setRender(latest?.status==='EMPTY'?null:latest);
-  },[root,activeShot,episode?.episodeKey]);
+  },[root,activeShot,episode?.episodeKey,target,premiumShot]);
 
   useEffect(()=>{
     if(!episode)return;
@@ -193,7 +194,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   useEffect(()=>{
     let active=true;
     setFilm(null);setFilmError('');
-    if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004')return;
+    if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')return;
     const filmRequest=episode.episodeKey==='EP003'
       ?fetch('/api/v1/remotion/renders/ep003/cumulative/latest-successful',
         {cache:'no-store'}).then(result<{status:string;videoUrl?:string;durationInFrames?:number}>)
@@ -208,7 +209,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   },[root,episode?.episodeKey]);
 
   useEffect(()=>{
-    if(tab!=='FULL'||episode?.episodeKey!=='EP004'
+    if(tab!=='FULL'||(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')
         ||film?.state==='READY'||film?.state==='ASSEMBLY_FAILED'
         ||(film?.locks.length??0)<2)return;
     const timer=window.setInterval(()=>{
@@ -218,7 +219,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   },[tab,episode?.episodeKey,film?.state,film?.locks.length,refreshFilm]);
 
   useEffect(()=>{
-    if(!voice?.approvedCurrentRevision||episode?.episodeKey!=='EP004')return;
+    if(!voice?.approvedCurrentRevision||!target)return;
     void refreshRender().catch(e=>setError(errorText(e)));
   },[voice?.approvedCurrentRevision,voice?.selectedTakeId,episode?.episodeKey,refreshRender]);
 
@@ -282,7 +283,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
     const id=cpuRequest.current??window.crypto.randomUUID();cpuRequest.current=id;
     setBusy('render');setError('');setNotice('');
     try{
-      const job=await result<Render>(await fetch(shotRoot+'/render',{
+      const job=await result<Render>(await fetch(shotRoot+(premiumShot?'/premium-render':'/render'),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:id,expectedNarrationSha256:readiness.narrationSha256,
           expectedVoiceTakeId:readiness.selectedTakeId,
@@ -299,7 +300,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
 
   async function lockShot(renderId:string){
     if(!renderId||busy)return;
-    if(!window.confirm('Director LOCK '+activeShot+' using this exact rendered MP4? '
+    if(!window.confirm(episode?.episodeKey==='EP005'?'LOCK the reviewed SHOT12 and its exact 11 predecessor MP4s, then assemble the full EP005? No new Remotion render or voice generation.':'Director LOCK '+activeShot+' using this exact rendered MP4? '
       +'The consecutive locked SHOTs will be assembled into one full-video file.'))return;
     setBusy('lock');setError('');setNotice('');
     try{
@@ -340,7 +341,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const locked=film?.locks.find(s=>s.shotKey===activeShot);
   const fullUrl=film?.videoUrl??null;
   const fallbackClips=(film?.renderIds??[]).map(id=>film?.locks.find(lock=>lock.renderId===id));
-  const canPlayOriginals=episode?.episodeKey==='EP004'&&fallbackClips.length>0&&
+  const canPlayOriginals=(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005')&&fallbackClips.length>0&&
     fallbackClips.every(Boolean);
   const fallbackClip=fallbackIndex===null?undefined:fallbackClips[fallbackIndex];
   useEffect(()=>{
@@ -424,7 +425,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                 :(film?.locks.length??0)+' locked SHOTs. Only the combined MP4 of the currently locked sequence is shown.'}
             </p>
             {filmError&&<p role="alert" className="director-minimal-error">Full Video could not be loaded: {filmError}</p>}
-            {episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&
+            {episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&
               <p className="director-minimal-muted">Full Video production is not configured for this episode yet. Script and voice remain available.</p>}
             {!fullUrl&&(film?.locks.length??0)>=2
               &&film?.state!=='ASSEMBLY_FAILED'&&
@@ -465,7 +466,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
               {!film?.preferOriginalPlayback&&<button type="button" className="director-minimal-subtle"
                 onClick={()=>{setFallbackIndex(null);setFullPlaybackError('');}}>Return to Full Video</button>}
             </div>}
-            {!fullUrl&&(episode.episodeKey==='EP003'||episode.episodeKey==='EP004')&&(film?.locks.length??0)===0&&
+            {!fullUrl&&(episode.episodeKey==='EP003'||episode.episodeKey==='EP004'||episode.episodeKey==='EP005')&&(film?.locks.length??0)===0&&
               <p className="director-minimal-empty">No SHOTs are locked yet. The full film appears here when consecutive SHOTs starting with SHOT01 are locked.</p>}
             {!fullUrl&&(film?.locks.length??0)>0&&film?.state!=='ASSEMBLY_FAILED'&&
               <p className="director-minimal-muted">Locked SHOTs are preserved. Only the complete combined MP4 will appear here.</p>}
@@ -554,7 +555,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                 {target&&<button type="button" className="director-minimal-subtle"
                   disabled={!!busy||checkingSaved}
                   onClick={()=>{
-                    void refreshSavedRenders().catch(e=>setError(errorText(e)));
+                    if(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005')void refreshSavedRenders().catch(e=>setError(errorText(e)));
                     void refreshRender().catch(e=>setError(errorText(e)));
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
@@ -576,11 +577,10 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                     selectedVideo?.canLock?<button type="button"
                       className="director-minimal-lock" disabled={!!busy}
                       onClick={()=>void lockShot(selectedVideo.renderId)}>
-                      <Check size={16}/> Lock SHOT & add to Full Video
+                      <Check size={16}/> {episode.episodeKey==='EP005'?'Lock all 12 SHOTs & assemble Full Video':'Lock SHOT & add to Full Video'}
                     </button>:
                     <p className="director-minimal-muted">
-                      This video cannot be locked because its original voice approval
-                      could not be verified. No new render has been started.
+                      {episode.episodeKey==='EP005'&&activeShot!=='SHOT12'?'This SHOT is sealed through the exact reviewed SHOT12 predecessor chain.':'This video cannot be locked because its original voice approval could not be verified. No new render has been started.'}
                     </p>}
                 </div>}
                 <details className="director-minimal-advanced"
@@ -612,7 +612,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                         preload="metadata" className="director-minimal-video"
                         src={render.videoUrl}
                         aria-label={'Newly rendered '+activeShot+' video'}/>}
-                      {episode.episodeKey==='EP004'&&render.status==='READY'&&
+                      {(episode.episodeKey==='EP004'||(episode.episodeKey==='EP005'&&activeShot==='SHOT12'))&&render.status==='READY'&&
                         <button type="button" className="director-minimal-lock"
                           disabled={!!busy||locked?.renderId===render.renderId}
                           onClick={()=>void lockShot(render.renderId)}>

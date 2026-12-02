@@ -29,6 +29,7 @@ import java.util.UUID;
 public final class Ep004DirectorSimpleFilmController {
     private static final String PROJECT_ID="11111111-1111-1111-1111-111111111111";
     private static final int FPS=30;
+    private static final String EP005_FINAL_SOURCE="5cddade33a05186db8723d4944fde6c76a23498e";
     private static final long MAX_INPUT_BYTES=MediaObjectStore.MAX_FILM_BYTES
         -8L*1024*1024;
     private static final Logger LOG=LoggerFactory.getLogger(Ep004DirectorSimpleFilmController.class);
@@ -55,12 +56,42 @@ public final class Ep004DirectorSimpleFilmController {
         var actor=DirectorIdentity.requireDirector();
         boolean owns=jdbc.sql("""
             select exists(select 1 from episode_package_import
-              where id=:id and episode_key='EP004'
+              where id=:id and episode_key in ('EP004','EP005')
                 and director_issuer=:issuer and director_subject=:subject)
             """).param("id",packageId).param("issuer",actor.issuer())
             .param("subject",actor.subject()).query(Boolean.class).single();
         if(!owns)throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                "Director-owned EP004 package was not found.");
+                "Director-owned production package was not found.");
+    }
+
+    private String episodeKey(UUID packageId){
+        return jdbc.sql("select episode_key from episode_package_import where id=:id and episode_key in ('EP004','EP005')")
+            .param("id",packageId).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Unsupported production package."));
+    }
+
+    static String composition(String episodeKey,String shotKey){
+        if("EP004".equals(episodeKey))return composition(shotKey);
+        if(!"EP005".equals(episodeKey))throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported production episode.");
+        return switch(shotKey){
+            case "SHOT01" -> "EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL";
+            case "SHOT02" -> "EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL";
+            case "SHOT03" -> "EP005-SHOT03-COLD-CACHE-V1-VISUAL";
+            case "SHOT04" -> "EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL";
+            case "SHOT05" -> "EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL";
+            case "SHOT06" -> "EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL";
+            case "SHOT07" -> "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL";
+            case "SHOT08" -> "EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL";
+            case "SHOT09" -> "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL";
+            case "SHOT10" -> "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL";
+            case "SHOT11" -> "EP005-SHOT11-DELIVERY-COST-V1-VISUAL";
+            case "SHOT12" -> "EP005-SHOT12-REUSE-FINALE-V1-VISUAL";
+            default -> throw new ResponseStatusException(HttpStatus.CONFLICT,"Unknown EP005 SHOT.");
+        };
+    }
+
+    private static String sourceSha(String episodeKey){
+        return "EP005".equals(episodeKey)?Ep005Shot01DirectorRenderService.SOURCE_SHA:Ep004Shot01DirectorRenderService.SOURCE_SHA;
     }
 
     static String composition(String shotKey){
@@ -169,6 +200,7 @@ public final class Ep004DirectorSimpleFilmController {
     }
 
     private VideoSource verifiedRender(UUID packageId,String shotKey,UUID renderId){
+        String episodeKey=episodeKey(packageId);
         return jdbc.sql("""
           select id,video_object_key,video_sha256,video_object_bytes,
                  duration_in_frames,input_props->>'expectedSourceCommit' as commit,
@@ -186,8 +218,8 @@ public final class Ep004DirectorSimpleFilmController {
              and video_object_key is not null and video_sha256 is not null
              and video_object_bytes between 1024 and 268435456
           """).param("render",renderId).param("project",PROJECT_ID)
-          .param("composition",composition(shotKey)).param("package",packageId.toString())
-          .param("source",Ep004Shot01DirectorRenderService.SOURCE_SHA)
+          .param("composition",composition(episodeKey,shotKey)).param("package",packageId.toString())
+          .param("source",sourceSha(episodeKey))
           .param("shot",shotKey)
           .query((rs,i)->new VideoSource(shotKey,rs.getObject("id",UUID.class),
               rs.getString("video_object_key"),rs.getString("video_sha256"),
@@ -234,7 +266,8 @@ public final class Ep004DirectorSimpleFilmController {
     public List<Map<String,Object>> savedCandidates(@PathVariable UUID packageId,
             @PathVariable String shotKey){
         requireEpisode(packageId);
-        String composition=composition(shotKey);
+        String episodeKey=episodeKey(packageId);
+        String composition=composition(episodeKey,shotKey);
         List<SavedCandidate> rows=jdbc.sql("""
             select r.id,r.video_object_key,r.video_sha256,r.video_object_bytes,
                    r.duration_in_frames,
@@ -264,7 +297,7 @@ public final class Ep004DirectorSimpleFilmController {
              limit 12
              """).param("package",packageId).param("packageText",packageId.toString())
              .param("project",PROJECT_ID).param("composition",composition)
-             .param("sourceSha",Ep004Shot01DirectorRenderService.SOURCE_SHA)
+             .param("sourceSha",sourceSha(episodeKey))
              .param("shot",shotKey)
              .param("preferred",shotKey.equals("SHOT02")
                  ?Ep004Shot03DirectorRenderService.SHOT02_RENDER_ID
@@ -297,7 +330,8 @@ public final class Ep004DirectorSimpleFilmController {
                 view.put("scriptRevision",item.scriptRevision());
                 view.put("sourceCommit",item.sourceCommit());
                 view.put("finishedAt",item.finishedAt());
-                view.put("canLock",wasVoiceTakeApproved(packageId,source));
+                if("EP005".equals(episodeKey)&&"SHOT12".equals(shotKey)&&!EP005_FINAL_SOURCE.equals(item.sourceCommit()))continue;
+                view.put("canLock",wasVoiceTakeApproved(packageId,source)&&(!"EP005".equals(episodeKey)||"SHOT12".equals(shotKey)));
                 view.put("locked",item.locked());
                 available.add(view);
             }catch(Exception invalid){
@@ -321,6 +355,12 @@ public final class Ep004DirectorSimpleFilmController {
                 ||request.renderId()==null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "An exact reviewed render ID and explicit Director LOCK approval are required.");
+        if("EP005".equals(episodeKey(packageId))){
+            if(!"SHOT12".equals(shotKey))throw new ResponseStatusException(HttpStatus.CONFLICT,"Lock the approved SHOT12 to seal the exact 12-SHOT predecessor chain.");
+            lockEp005Chain(packageId,request.renderId());
+            queueAssembly(packageId);
+            return snapshot(packageId);
+        }
         VideoSource source=verifiedRender(packageId,shotKey,request.renderId());
         if(source.sourceCommit()==null||!source.sourceCommit().matches("[a-f0-9]{40}"))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Missing original compiled source SHA.");
@@ -335,6 +375,57 @@ public final class Ep004DirectorSimpleFilmController {
                 .param("render",source.renderId()).update();
         queueAssembly(packageId);
         return snapshot(packageId);
+    }
+
+    record PriorReceipt(UUID id,String sha,String commit) {}
+
+    private void lockEp005Chain(UUID packageId,UUID finaleId){
+        if(!store.writable())throw new ResponseStatusException(HttpStatus.CONFLICT,"Private film storage must be writable.");
+        List<ShotLock> chain=new ArrayList<>();
+        UUID currentId=finaleId;
+        PriorReceipt required=null;
+        long bytes=0;
+        for(int i=12;i>=1;i--){
+            String shot=String.format(java.util.Locale.ROOT,"SHOT%02d",i);
+            VideoSource source=verifiedRender(packageId,shot,currentId);
+            if(source.sourceCommit()==null||!source.sourceCommit().matches("[a-f0-9]{40}")
+                ||(i==12&&!EP005_FINAL_SOURCE.equals(source.sourceCommit()))
+                ||(required!=null&&(!required.sha().equals(source.sha256())||!required.commit().equals(source.sourceCommit()))))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP005 exact predecessor source or SHA changed: "+shot);
+            verifyRecordedApprovedVoice(packageId,source);
+            store.verifyVideoManifest(source.objectKey(),source.sha256(),source.bytes());
+            bytes+=source.bytes();
+            if(bytes>MAX_INPUT_BYTES)throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Full film exceeds storage budget.");
+            chain.add(0,new ShotLock(shot,currentId,OffsetDateTime.now()));
+            if(i>1){
+                required=jdbc.sql("""
+                    select (input_props->>'previousRenderId')::uuid as prior_id,
+                           input_props->>'previousVideoSha256' as prior_sha,
+                           input_props->>'previousSourceCommit' as prior_commit
+                      from remotion_render where id=:id
+                       and input_props->>'previousRenderId' ~ '^[a-f0-9-]{36}$'
+                       and input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
+                       and input_props->>'previousSourceCommit' ~ '^[a-f0-9]{40}$'
+                    """).param("id",currentId).query((rs,n)->new PriorReceipt(
+                      rs.getObject("prior_id",UUID.class),rs.getString("prior_sha"),rs.getString("prior_commit")))
+                      .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Missing exact predecessor receipt: "+shot));
+                currentId=required.id();
+            }
+        }
+        // Never replace a previously recorded lock with a different video.
+        for(ShotLock existing:locks(packageId)){
+            if(chain.stream().noneMatch(s->s.shotKey().equals(existing.shotKey())&&s.renderId().equals(existing.renderId())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP005 LOCK conflicts with exact finale chain.");
+        }
+        jdbc.sql("""
+            insert into episode_director_shot_lock(package_id,shot_key,render_id)
+            select :package,'SHOT'||lpad(x.ordinality::text,2,'0'),x.render_id::uuid
+              from unnest(string_to_array(:sequence,',')) with ordinality as x(render_id,ordinality)
+            on conflict(package_id,shot_key) do nothing
+            """).param("package",packageId).param("sequence",identity(chain)).update();
+        if(!identity(consecutive(locks(packageId))).equals(identity(chain)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP005 lock sequence changed; no film was queued.");
+        LOG.info("EP005 Director-approved exact 12-SHOT chain locked packageId={}",packageId);
     }
 
     private AssemblyState assemblyState(UUID packageId){

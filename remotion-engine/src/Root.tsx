@@ -1,4 +1,28 @@
 import React from 'react';
+import {Shot12GeneratedScene as Ep005Shot12,Ep005Shot12PreviewProps} from './episodes/ep005/Shot12GeneratedScene';
+import {EP005_SHOT12_COMPOSITION} from './episodes/ep005/Shot12State';
+import {Shot11GeneratedScene as Ep005Shot11,Ep005Shot11PreviewProps} from './episodes/ep005/Shot11GeneratedScene';
+import {EP005_SHOT11_COMPOSITION} from './episodes/ep005/Shot11State';
+import {Shot10GeneratedScene as Ep005Shot10,Ep005Shot10PreviewProps} from './episodes/ep005/Shot10GeneratedScene';
+import {EP005_SHOT10_COMPOSITION} from './episodes/ep005/Shot10State';
+import {Shot09GeneratedScene as Ep005Shot09,Ep005Shot09PreviewProps} from './episodes/ep005/Shot09GeneratedScene';
+import {EP005_SHOT09_COMPOSITION} from './episodes/ep005/Shot09State';
+import {Shot08GeneratedScene as Ep005Shot08,Ep005Shot08PreviewProps} from './episodes/ep005/Shot08GeneratedScene';
+import {EP005_SHOT08_COMPOSITION} from './episodes/ep005/Shot08State';
+import {Shot07GeneratedScene as Ep005Shot07,Ep005Shot07PreviewProps} from './episodes/ep005/Shot07GeneratedScene';
+import {EP005_SHOT07_COMPOSITION} from './episodes/ep005/Shot07State';
+import {Shot06GeneratedScene as Ep005Shot06,Ep005Shot06PreviewProps} from './episodes/ep005/Shot06GeneratedScene';
+import {EP005_SHOT06_COMPOSITION} from './episodes/ep005/Shot06State';
+import {Shot05GeneratedScene as Ep005Shot05,Ep005Shot05PreviewProps} from './episodes/ep005/Shot05GeneratedScene';
+import {EP005_SHOT05_COMPOSITION} from './episodes/ep005/Shot05State';
+import {Shot04GeneratedScene as Ep005Shot04,Ep005Shot04PreviewProps} from './episodes/ep005/Shot04GeneratedScene';
+import {EP005_SHOT04_COMPOSITION} from './episodes/ep005/Shot04State';
+import {Shot03GeneratedScene as Ep005Shot03,Ep005Shot03PreviewProps} from './episodes/ep005/Shot03GeneratedScene';
+import {EP005_SHOT03_COMPOSITION} from './episodes/ep005/Shot03State';
+import {Shot02GeneratedScene as Ep005Shot02,Ep005Shot02PreviewProps} from './episodes/ep005/Shot02GeneratedScene';
+import {EP005_SHOT02_COMPOSITION} from './episodes/ep005/Shot02State';
+import {Shot01GeneratedScene as Ep005Shot01,Ep005Shot01PreviewProps} from './episodes/ep005/Shot01GeneratedScene';
+import {EP005_SHOT01_COMPOSITION} from './episodes/ep005/Shot01State';
 import {EpisodeShotQaPreview} from './episodes/shared/EpisodeShotQaPreview';
 import {Ep004Shot01OrdinaryWorkday} from './episodes/ep004/Shot01OrdinaryWorkday';
 import {Ep004Shot02ContinuityV1} from './episodes/ep004/Shot02ContinuityV1';
@@ -130,6 +154,42 @@ export const Root: React.FC = () => {
 
   return (
     <>
+      <Composition id={EP005_SHOT12_COMPOSITION} component={Ep005Shot12}
+        durationInFrames={dynamicDuration??1980} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot12PreviewProps}/>
+      <Composition id={EP005_SHOT11_COMPOSITION} component={Ep005Shot11}
+        durationInFrames={dynamicDuration??1980} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot11PreviewProps}/>
+      <Composition id={EP005_SHOT10_COMPOSITION} component={Ep005Shot10}
+        durationInFrames={dynamicDuration??1920} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot10PreviewProps}/>
+      <Composition id={EP005_SHOT09_COMPOSITION} component={Ep005Shot09}
+        durationInFrames={dynamicDuration??1980} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot09PreviewProps}/>
+      <Composition id={EP005_SHOT08_COMPOSITION} component={Ep005Shot08}
+        durationInFrames={dynamicDuration??2100} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot08PreviewProps}/>
+      <Composition id={EP005_SHOT07_COMPOSITION} component={Ep005Shot07}
+        durationInFrames={dynamicDuration??2100} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot07PreviewProps}/>
+      <Composition id={EP005_SHOT06_COMPOSITION} component={Ep005Shot06}
+        durationInFrames={dynamicDuration??1920} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot06PreviewProps}/>
+      <Composition id={EP005_SHOT05_COMPOSITION} component={Ep005Shot05}
+        durationInFrames={dynamicDuration??1920} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot05PreviewProps}/>
+      <Composition id={EP005_SHOT04_COMPOSITION} component={Ep005Shot04}
+        durationInFrames={dynamicDuration??2100} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot04PreviewProps}/>
+      <Composition id={EP005_SHOT03_COMPOSITION} component={Ep005Shot03}
+        durationInFrames={dynamicDuration??1800} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot03PreviewProps}/>
+      <Composition id={EP005_SHOT02_COMPOSITION} component={Ep005Shot02}
+        durationInFrames={dynamicDuration??1800} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot02PreviewProps}/>
+      <Composition id={EP005_SHOT01_COMPOSITION} component={Ep005Shot01}
+        durationInFrames={dynamicDuration??1800} fps={30} width={1920} height={1080}
+        defaultProps={Ep005Shot01PreviewProps}/>
       <Composition id={EP004_SHOT07_COMPOSITION} component={Ep004Shot07Production}
         durationInFrames={dynamicDuration??3000} fps={30} width={1920} height={1080}
         defaultProps={{} as Ep004Shot07RenderProps}/>
