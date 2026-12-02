@@ -353,13 +353,13 @@ export const Shot12GeneratedScene:React.FC<Shot12Props>=p=>{
  {m.transition>.005&&m.counted>0&&(v.home<.5||v.recap>.5)&&[0,1,2].map(i=>{const t=((p.previousProps.durationInFrames-1+frame+i*28)%84)/84;return <KeyToken key={i} at={packetAt(cacheRoute,t<.5?t*2:2-2*t)} color={t<.5?REQUEST:AUTHORIZED} scale={.75}/>;})}
  {m.miss===1&&m.originTravel<1&&<KeyToken at={packetAt(fullRoute(2),m.originTravel)} color={CONTROL}/>}
  {m.largeReveal>0&&m.originPayload<1&&<FileToken position={packetAt(fullRoute(2),1-m.originPayload)} color={CONTROL} scale={1.6}/>}
- {v.step===1&&<Route points={cacheRoute} alpha={.9} color={AUTHORIZED}/>}
- {v.step===2&&<Route points={ROUTES[2]} alpha={.85} color={REQUEST}/>}
- {v.step===3&&<Proof at={[gateIn(0)[0]-.36,.68,gateIn(0)[2]]} scale={.95}/>}
- {v.step===4&&<FileToken position={keySlot(0)} color={AUTHORIZED} scale={.9}/>}
+ {v.step===1&&v.applications<.001&&<Route points={cacheRoute} alpha={.9} color={AUTHORIZED}/>}
+ {v.step===2&&v.applications<.001&&<><Route points={ROUTES[2]} alpha={.85} color={REQUEST}/>{[0,1,2].map(k=><KeyToken key={"shared"+k} at={packetAt(cacheRoute,Math.min(1,((frame+k*12)%150)/50))} color={REQUEST} scale={.65}/>)}<FileToken position={packetAt(ROUTES[2],1-(frame%150)/150)} color={AUTHORIZED} scale={.95}/></>}
+ {v.step===3&&v.applications<.001&&<Route points={[port,gateIn(0),gateOut(0)]} alpha={.92} color={CONTROL}/>}
+ {v.step===4&&v.applications<.001&&<><Route points={[keyOut(0),cachePort]} alpha={.9} color={AUTHORIZED}/><FileToken position={packetAt([keyOut(0),cachePort],1-(frame%100)/100)} color={AUTHORIZED} scale={.9}/></>}
  </ThreeCanvas>
  <AbsoluteFill style={{opacity:oldOpacity}}><RegionLegend s={old}/>{REGIONS.map((_,i)=><RegionStatus key={i} index={i} s={old}/>)}<ReleaseManifest s={old}/><div style={{position:'absolute',left:112,bottom:112,width:540,display:'flex',flexDirection:'column',gap:15}}><div style={{borderLeft:'3px solid '+REQUEST,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Routing · Where to send</div><div style={{borderLeft:'3px solid '+AUTHORIZED,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Release readiness · Right version</div></div></AbsoluteFill>
- <Label at={[ENDPOINT[0],1.45,ENDPOINT[2]]} pose={pose} lift={61} size={26}><DeviceName name="Global endpoint" state="S3 MRAP" color={REQUEST} opacity={1}/></Label>
+ <Label at={[ENDPOINT[0],1.45,ENDPOINT[2]]} pose={pose} lift={61} size={26} opacity={1-near}><DeviceName name="Global endpoint" state="S3 MRAP" color={REQUEST} opacity={1}/></Label>
  <AbsoluteFill style={{opacity:1-m.transition}}><FailureLegend s={s}/><FocusCard s={s}/></AbsoluteFill><AbsoluteFill style={{opacity:1-m.transition}}>{REGIONS.map((_,i)=><FailoverRegionStatus key={i} index={i} s={s}/>)}</AbsoluteFill>
  
 

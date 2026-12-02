@@ -676,7 +676,7 @@ async function muxEp005Shot12ApprovedVoice(job,videoPath,inputProps){
       ||inputProps.directorCpuApproved!==true
       ||Number(job.fps)!==30
       ||Number(job.width)!==1920||Number(job.height)!==1080
-      ||Object.keys(inputProps.cueFrames??{}).length!==12)
+      ||Object.keys(inputProps.cueFrames??{}).length!==14)
     throw Error('EP005_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
   const logo=await fs.readFile(path.join(ENGINE_ROOT,'public/ep005/gta-vi-logo.png'));
   if(createHash('sha256').update(logo).digest('hex')!==inputProps.assetSha256)throw Error('EP005_LOGO_HASH_MISMATCH');

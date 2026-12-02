@@ -239,7 +239,7 @@ public class Ep005Shot12DirectorRenderService {
         if(!storage.writable())blockers.add("P0_PRIVATE_VIDEO_STORAGE_NOT_WRITABLE");
 
         int frames=value.duration()==null?0:
-                BREATH_FRAMES+(int)Math.ceil(value.duration().doubleValue()*FPS)+45;
+                BREATH_FRAMES+(int)Math.ceil(value.duration().doubleValue()*FPS)+60;
         if(frames<600 || frames>9000)
             blockers.add("MEASURED_DURATION_EXCEEDS_EP005_SHOT12_BOUND");
         Map<String,Integer> cues=new LinkedHashMap<>();
