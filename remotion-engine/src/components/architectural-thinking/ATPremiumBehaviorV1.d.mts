@@ -18,3 +18,9 @@ export function checkLabelClearance(labels:Bounds[],bodies:Bounds[]):{clear:bool
 export type StateTransition={from:string;event:string;to:string};
 export type StateEvent={id:string;type:string;frame:number;order:number};
 export function sampleStateTimeline(initial:string,transitions:StateTransition[],events:StateEvent[],frame:number):{state:string;applied:string[]};
+export type LocalPort={id:string;position:V3;color?:string};
+export type WorldPort={id:string;position:V3};
+export type PortNode={id:string;position:V3;ports:LocalPort[]};
+export type PortRoute={from:string;to:string;via?:V3[]};
+export function collectWorldPorts(nodes:PortNode[]):WorldPort[];
+export function resolvePortRoute(ports:WorldPort[],route:PortRoute):V3[];
