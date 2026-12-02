@@ -69,3 +69,5 @@ EP004 SHOT11 explicit existing backend and worker promotion 2026-11-26: Director
 2026-12-02 EP005 Director LOCK and full-film request: enable authenticated exact SHOT12 predecessor-chain approval and existing lossless assembler for all 12 shots. Backend-only promotion; keep rendered source and worker pinned; no new render or voice generation.
 
 2026-12-02 EP005 Full Video: restore single controller method structure and exact predecessor SQL SHA guards after build failure. No scene changes, no render or TTS.
+
+2026-12-03 Director-requested Full Video MP4/SRT/TXT exports: explicit existing backend-only promotion of read-only version-bound downloads. Preserve all locked media, audio and worker pin. Native Docker build/test gate required. No paid generation, render, storage or new service.

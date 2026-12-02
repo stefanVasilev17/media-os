@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Check,ChevronRight,Film,Headphones,Play,RefreshCw,Save,Volume2} from 'lucide-react';
+import {ArrowLeft,Check,ChevronRight,Download,Film,Headphones,Play,RefreshCw,Save,Volume2} from 'lucide-react';
 import '../styles/directorQuietEpisode.css';
 import {EpisodePublishingStudio} from '../components/EpisodePublishingStudio';
 import {EpisodeReelsStudio} from '../components/EpisodeReelsStudio';
@@ -26,7 +26,7 @@ type SavedRender={renderId:string;shotKey:string;status:'READY';videoUrl:string;
   finishedAt:string;canLock:boolean;locked:boolean};
 type ShotLock={shotKey:string;renderId:string;lockedAt:string};
 type FilmState={locks:ShotLock[];shotCount:number;videoUrl:string|null;
-  state:string;renderIds:string[];durationInFrames:number;error?:string;preferOriginalPlayback?:boolean};
+  state:string;renderIds:string[];durationInFrames:number;error?:string;preferOriginalPlayback?:boolean;filmId?:string|null};
 
 const base='/api/v1/episode-packages';
 const compositions:Record<string,string>={
@@ -68,6 +68,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const [checkingSaved,setCheckingSaved]=useState(false);
   const [film,setFilm]=useState<FilmState|null>(null);
   const [filmError,setFilmError]=useState('');
+  const [exportError,setExportError]=useState('');
+  const [exporting,setExporting]=useState('');
   const [fullPlaybackError,setFullPlaybackError]=useState('');
   const [fallbackIndex,setFallbackIndex]=useState<number|null>(null);
   const [loading,setLoading]=useState(true);
@@ -340,6 +342,24 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const active=episode?.shots.find(s=>s.shotKey===activeShot);
   const locked=film?.locks.find(s=>s.shotKey===activeShot);
   const fullUrl=film?.videoUrl??null;
+  const exportReady=film?.state==='READY'&&!!film.filmId&&!!fullUrl&&!film.preferOriginalPlayback
+    &&!!episode&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
+  const exportUrl=(kind:string)=>root+'/film/'+kind+'?v='+encodeURIComponent(film?.filmId??'');
+  async function exportText(kind:'transcript'|'subtitles'){
+    if(!exportReady||!episode||exporting)return;
+    setExportError('');setExporting(kind);
+    try{
+      const response=await fetch(exportUrl(kind),{cache:'no-store'});
+      if(!response.ok)throw Error('HTTP '+response.status+': '+(await response.text()).slice(0,400));
+      const blob=await response.blob();
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url;link.download=episode.episodeKey+(kind==='transcript'?'_TRANSCRIPT_EN.txt':'_SUBTITLES_EN.srt');
+      document.body.appendChild(link);link.click();link.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(cause){setExportError(errorText(cause));}
+    finally{setExporting('');}
+  }
   const fallbackClips=(film?.renderIds??[]).map(id=>film?.locks.find(lock=>lock.renderId===id));
   const canPlayOriginals=(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005')&&fallbackClips.length>0&&
     fallbackClips.every(Boolean);
@@ -436,6 +456,21 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
             {fullUrl&&<p role="status" className="director-minimal-muted">
               {film?.preferOriginalPlayback?'The combined MP4 is under repair. Review the original locked SHOTs below.':'Full Video is ready. Watch the complete continuous MP4 below.'}
             </p>}
+            {exportReady&&<div role="group" aria-label="Full Video downloads" style={{display:'flex',flexWrap:'wrap',gap:12,margin:'12px 0'}}>
+              <a className="director-minimal-subtle" href={exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
+                <Download size={16}/> Download Full Video (MP4)
+              </a>
+              <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('subtitles')}>
+                <Download size={16}/> {exporting==='subtitles'?'Preparing…':'Download Subtitles (SRT)'}
+              </button>
+              <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('transcript')}>
+                <Download size={16}/> {exporting==='transcript'?'Preparing…':'Download Transcript (TXT)'}
+              </button>
+            </div>}
+            {exportError&&<p role="alert" className="director-minimal-error">{exportError}</p>}
+            {episode.episodeKey==='EP003'&&fullUrl&&<a className="director-minimal-subtle" href={fullUrl} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
+              <Download size={16}/> Download Full Video (MP4)
+            </a>}
             {fullUrl&&!fallbackClip&&<video key={fullUrl} controls playsInline preload="metadata"
               className="director-minimal-video" src={fullUrl}
               onError={event=>setFullPlaybackError('Playback error '+(event.currentTarget.error?.code??'unknown')+

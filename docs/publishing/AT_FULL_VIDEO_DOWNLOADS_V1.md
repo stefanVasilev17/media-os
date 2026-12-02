@@ -1,0 +1,3 @@
+# Full Video publishing exports
+
+Director request: one MP4, English SRT and original English TXT in Full Video. Exports are read-only, scoped to the current complete film version and authenticated Director-owned package. MP4 streams the verified existing object; text uses the exact locked render's script revision and approved voice take, checks narration hash and full frame total. SRT uses saved character alignment plus the locked frame clock and known EP004/EP005 lead frames; reject missing or inconsistent data. No new rendering, storage, paid provider calls, or media mutations. Legacy EP003 has MP4 only. Later production paths must supply their actual audio offsets before caption support. Candidate pending CI and authenticated production acceptance.
