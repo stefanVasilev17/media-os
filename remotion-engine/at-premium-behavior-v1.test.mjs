@@ -43,3 +43,16 @@ const stateCases=()=>{
  ];
 };
 for(const [name,run] of stateCases())test(name,run);
+
+const portCases=(model)=>{
+ const a={id:"agent",position:[-2,1,0],ports:[{id:"out",position:[1,0,0]}]};
+ const b={id:"policy",position:[3,1,0],ports:[{id:"in",position:[-1,0,0]}]};
+ const eq=(x,y)=>{if(JSON.stringify(x)!==JSON.stringify(y))throw Error("PORT_ASSERTION_FAILED");};
+ const rejects=f=>{let hit=false;try{f()}catch{hit=true}if(!hit)throw Error("EXPECTED_PORT_REJECTION");};
+ return [
+ ["world ports follow stable translated node geometry",()=>eq(model.collectWorldPorts([a,b]),[{id:"agent.out",position:[-1,1,0]},{id:"policy.in",position:[2,1,0]}])],
+ ["port route uses exact from/to coordinates",()=>eq(model.resolvePortRoute(model.collectWorldPorts([a,b]),{from:"agent.out",to:"policy.in",via:[[0,1,0],[0,2,0],[2,2,0]]}),[[-1,1,0],[0,1,0],[0,2,0],[2,2,0],[2,1,0]])],
+ ["missing, duplicate or zero-length ports fail closed",()=>{rejects(()=>model.collectWorldPorts([a,a]));rejects(()=>model.resolvePortRoute(model.collectWorldPorts([a,b]),{from:"agent.out",to:"missing.in"}));rejects(()=>model.resolvePortRoute(model.collectWorldPorts([a,b]),{from:"agent.out",to:"policy.in",via:[[-1,1,0]]}));}]
+ ];
+};
+for(const [name,run] of portCases(model))test(name,run);
