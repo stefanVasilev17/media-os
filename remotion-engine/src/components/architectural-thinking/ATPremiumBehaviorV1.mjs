@@ -117,3 +117,43 @@ export function sampleStateTimeline(initial,transitions,events,frame){
  }
  return {state,applied};
 }
+
+export function collectWorldPorts(nodes){
+ if(!Array.isArray(nodes))throw Error("INVALID_NODES");
+ const nodeIds=new Set(),result=[];
+ const coord=v=>Array.isArray(v)&&v.length===3&&v.every(n=>typeof n==="number"&&Number.isFinite(n));
+ const validId=v=>typeof v==="string"&&/^[A-Za-z][A-Za-z0-9_-]*$/.test(v);
+ for(const node of nodes){
+  if(!node||!validId(node.id)||nodeIds.has(node.id)||!coord(node.position)||!Array.isArray(node.ports))throw Error("INVALID_NODE");
+  nodeIds.add(node.id);
+  const localIds=new Set();
+  for(const port of node.ports){
+   if(!port||!validId(port.id)||localIds.has(port.id)||!coord(port.position))throw Error("INVALID_NODE_PORT");
+   localIds.add(port.id);
+   const position=node.position.map((v,i)=>v+port.position[i]);
+   if(!coord(position))throw Error("INVALID_WORLD_PORT");
+   result.push({id:node.id+"."+port.id,position});
+  }
+ }
+ return result;
+}
+
+export function resolvePortRoute(ports,route){
+ if(!Array.isArray(ports)||!route||typeof route.from!=="string"||typeof route.to!=="string"||route.from===route.to||!Array.isArray(route.via??[]))throw Error("INVALID_PORT_ROUTE");
+ const indexed=new Map();
+ for(const p of ports){
+  if(!p||typeof p.id!=="string"||!p.id.trim()||indexed.has(p.id)||!Array.isArray(p.position)||p.position.length!==3||!p.position.every(n=>typeof n==="number"&&Number.isFinite(n)))throw Error("INVALID_WORLD_PORT");
+  indexed.set(p.id,p.position);
+ }
+ const from=indexed.get(route.from),to=indexed.get(route.to);
+ if(!from||!to)throw Error("UNKNOWN_ROUTE_PORT");
+ const points=[from,...(route.via??[]),to].map(p=>{
+  if(!Array.isArray(p)||p.length!==3||!p.every(n=>typeof n==="number"&&Number.isFinite(n)))throw Error("INVALID_ROUTE_POINT");
+  return [...p];
+ });
+ for(let i=1;i<points.length;i++){
+  const length=Math.hypot(...points[i].map((v,j)=>v-points[i-1][j]));
+  if(!Number.isFinite(length)||length===0)throw Error("ZERO_OR_INVALID_SEGMENT");
+ }
+ return points;
+}
