@@ -27,7 +27,7 @@ const REQUEST='#91CFE3',CONTROL=AMBER,AUTHORIZED=GREEN,BLOCKED=RED;
 const FLOW_LEGEND=[['Request',REQUEST]] as const;
 type Pose={lookX:number;zoom:number;wide:number;handoff:number;offsetY?:number};
 function configure(cam:OrthographicCamera,p:Pose){const high=p.wide*(1-p.handoff);cam.position.set(p.lookX+lerp(4.9,1.8,high),lerp(5.1,28,high)+(p.offsetY??0),lerp(22,20,high));cam.zoom=p.zoom;cam.lookAt(p.lookX,1.65+(p.offsetY??0),0);cam.updateProjectionMatrix();cam.updateMatrixWorld();}
-function Camera({pose}:{pose:Pose}){const {camera}=useThree();useLayoutEffect(()=>configure(camera as OrthographicCamera,pose),[camera,pose.lookX,pose.zoom,pose.wide,pose.handoff,pose.offsetY]);return null;}
+function Camera({pose,sceneScale,sceneOffsetY}:{pose:Pose;sceneScale:number;sceneOffsetY:number}){const {camera}=useThree();useLayoutEffect(()=>{const cam=camera as OrthographicCamera;configure(cam,pose);cam.zoom=pose.zoom*sceneScale;cam.setViewOffset(1920,1080,0,-sceneOffsetY,1920,1080);cam.updateMatrixWorld();},[camera,pose.lookX,pose.zoom,pose.wide,pose.handoff,pose.offsetY,sceneScale,sceneOffsetY]);return null;}
 function Label({at,pose,children,opacity=1,color=WHITE,size=29,lift=0,dx=0}:{at:V3;pose:Pose;children:React.ReactNode;opacity?:number;color?:string;size?:number;lift?:number;dx?:number}){const cam=new OrthographicCamera(-960,960,540,-540,.1,100);configure(cam,pose);const v=new Vector3(...at).project(cam);return <div style={{position:'absolute',left:960*(1+v.x)+dx,top:540*(1-v.y)-lift,transform:'translate(-50%,-50%)',opacity,color,fontSize:size,fontWeight:700,whiteSpace:'nowrap',textShadow:'0 2px 6px #07101b'}}>{children}</div>;}
 function ModuleTag({at,pose,children,accent=WHITE,opacity=1,dx=0,dy=0,width=220}:{at:V3;pose:Pose;children:React.ReactNode;accent?:string;opacity?:number;dx?:number;dy?:number;width?:number}){
  const cam=new OrthographicCamera(-960,960,540,-540,.1,100);configure(cam,pose);const v=new Vector3(...at).project(cam);
@@ -313,6 +313,9 @@ export const Shot12GeneratedScene:React.FC<Shot12Props>=p=>{
  const v=shot12State(frame,p),n=v.prior,m=n.prior,s=m.prior,old=s.prior,a=old.prior.prior.aPos,port=clientPort(a);
  const overview=s.pose,home={lookX:a[0]+.8,zoom:105,wide:0,handoff:0,offsetY:.3};
  const near=v.home*(1-v.pullback),pose={lookX:lerp(overview.lookX,home.lookX,near),zoom:lerp(overview.zoom,home.zoom,near),wide:lerp(overview.wide,home.wide,near),handoff:lerp(overview.handoff,home.handoff,near),offsetY:lerp(overview.offsetY??0,home.offsetY,near)};
+ const sceneScale=1-.46*m.transition+.19*near+.05*v.pullback,sceneOffsetY=-330*m.transition+100*near+45*v.pullback;
+ const insetX=(1-sceneScale)*960,insetY=(1-sceneScale)*540;
+ const sceneCrop=`inset(${Math.max(0,insetY+sceneOffsetY)}px ${Math.max(0,insetX*(1-near))}px ${Math.max(0,insetY-sceneOffsetY)}px ${Math.max(0,insetX)}px)`;
  const serviceIn:V3=[SERVICE[0]-1.9,SERVICE[1],SERVICE[2]],serviceOut:V3=[SERVICE[0]+1.9,SERVICE[1],SERVICE[2]];
  const cacheRoute:V3[]=[port,gateIn(0),gateOut(0),keyIn(0),keyOut(0),cachePort];
  const fullRoute=(i:number):V3[]=>[...cacheRoute,...ROUTES[i].slice(1)];
@@ -323,9 +326,9 @@ export const Shot12GeneratedScene:React.FC<Shot12Props>=p=>{
  const term=0;
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
- <AbsoluteFill style={{transformOrigin:'center center',transform:'translateY('+(-330*m.transition+100*v.home*(1-v.pullback)+45*v.pullback)+'px) scale('+(1-.46*m.transition+.19*v.home*(1-v.pullback)+.05*v.pullback)+')'}}>
+ <AbsoluteFill style={{clipPath:sceneCrop}}>
   <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[6,5,22],zoom:pose.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
- <Camera pose={pose}/><ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
+ <Camera pose={pose} sceneScale={sceneScale} sceneOffsetY={sceneOffsetY}/><ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
  <Suspense fallback={null}><ATConsoleV2 position={a} progress={1} storage={0} scale={.73}/></Suspense>
  <group position={[CACHE[0]-4.8,CACHE[1]-1.06,CACHE[2]-1.2]}><ATEdgeCacheV1 reveal={1} hit={true} miss={s.missActive||s.bActive} demand={s.missActive||s.bActive} prewarm={true} prewarmT={1}/></group>
  <ControlService scale={1} query={1}/><Gate show={1} allowed denied thirdAllowed/>
@@ -358,6 +361,8 @@ export const Shot12GeneratedScene:React.FC<Shot12Props>=p=>{
  {v.step===3&&v.applications<.001&&<Route points={[port,gateIn(0),gateOut(0)]} alpha={.92} color={CONTROL}/>}
  {v.step===4&&v.applications<.001&&<><Route points={[keyOut(0),cachePort]} alpha={.9} color={AUTHORIZED}/><FileToken position={packetAt([keyOut(0),cachePort],1-(frame%100)/100)} color={AUTHORIZED} scale={.9}/></>}
  </ThreeCanvas>
+ </AbsoluteFill>
+ <AbsoluteFill style={{transformOrigin:'center center',transform:'translateY('+sceneOffsetY+'px) scale('+sceneScale+')'}}>
  <AbsoluteFill style={{opacity:oldOpacity}}><RegionLegend s={old}/>{REGIONS.map((_,i)=><RegionStatus key={i} index={i} s={old}/>)}<ReleaseManifest s={old}/><div style={{position:'absolute',left:112,bottom:112,width:540,display:'flex',flexDirection:'column',gap:15}}><div style={{borderLeft:'3px solid '+REQUEST,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Routing · Where to send</div><div style={{borderLeft:'3px solid '+AUTHORIZED,padding:'8px 14px',background:'#12212ee8',borderRadius:5,fontSize:29}}>Release readiness · Right version</div></div></AbsoluteFill>
  <Label at={[ENDPOINT[0],1.45,ENDPOINT[2]]} pose={pose} lift={61} size={26} opacity={1-near}><DeviceName name="Global endpoint" state="S3 MRAP" color={REQUEST} opacity={1}/></Label>
  <AbsoluteFill style={{opacity:1-m.transition}}><FailureLegend s={s}/><FocusCard s={s}/></AbsoluteFill><AbsoluteFill style={{opacity:1-m.transition}}>{REGIONS.map((_,i)=><FailoverRegionStatus key={i} index={i} s={s}/>)}</AbsoluteFill>
