@@ -30,3 +30,16 @@ function regressionCases(m){
  ];
 }
 for(const [name,run] of regressionCases(model))test(name,run);
+
+const stateCases=()=>{
+ const graph=[{from:"CREATED",event:"SEND",to:"PENDING"},{from:"PENDING",event:"TIMEOUT",to:"UNKNOWN"},{from:"UNKNOWN",event:"RECONCILE",to:"AUTHORIZED"},{from:"AUTHORIZED",event:"CAPTURE",to:"CAPTURED"}];
+ const ev=[{id:"s",type:"SEND",frame:3,order:0},{id:"t",type:"TIMEOUT",frame:7,order:0},{id:"r",type:"RECONCILE",frame:10,order:0},{id:"c",type:"CAPTURE",frame:14,order:0}];
+ const assert=(a,b)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error("STATE_TEST_FAILED");};const rejects=fn=>{let rejected=false;try{fn()}catch{rejected=true}if(!rejected)throw Error("EXPECTED_STATE_REJECTION");};
+ return [
+ ["timeline preserves unknown without misrepresenting failure",()=>{assert(model.sampleStateTimeline("CREATED",graph,ev,6).state,"PENDING");assert(model.sampleStateTimeline("CREATED",graph,ev,7).state,"UNKNOWN");assert(model.sampleStateTimeline("CREATED",graph,ev,12).state,"AUTHORIZED");}],
+ ["capture cannot occur before authorization",()=>rejects(()=>model.sampleStateTimeline("CREATED",graph,[ev[3]],14))],
+ ["frame event order is explicit and deterministic",()=>{const same=[{...ev[1],frame:3,order:1},ev[0]];assert(model.sampleStateTimeline("CREATED",graph,same,3),{state:"UNKNOWN",applied:["s","t"]});rejects(()=>model.sampleStateTimeline("CREATED",graph,[{...same[0],order:0},ev[0]],3));}],
+ ["timeline does not mutate events or apply future state",()=>{const b=JSON.stringify(ev);assert(model.sampleStateTimeline("CREATED",graph,ev,0),{state:"CREATED",applied:[]});assert(model.sampleStateTimeline("CREATED",graph,ev,14).state,"CAPTURED");assert(JSON.stringify(ev),b);}]
+ ];
+};
+for(const [name,run] of stateCases())test(name,run);
