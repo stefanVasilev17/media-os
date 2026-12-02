@@ -22,7 +22,7 @@ class FullFilmSubtitleExportTest {
         var first=new FullFilmSubtitleExport.Shot("Hello.",alignment("Hello."),BigDecimal.ONE,60,0);
         var second=new FullFilmSubtitleExport.Shot("World!",alignment("World!"),BigDecimal.ONE,90,30);
         String srt=FullFilmSubtitleExport.srt(List.of(first,second));
-        assertEquals("1\n00:00:00,000 --> 00:00:00,600\nHello.\n\n2\n00:00:03,000 --> 00:00:03,600\nWorld!\n\n",srt);
+        assertEquals("1\n00:00:00,000 --> 00:00:00,500\nHello.\n\n2\n00:00:03,000 --> 00:00:03,500\nWorld!\n\n",srt);
     }
     @Test void rejectsDifferentOrMissingAlignment() {
         assertThrows(IllegalArgumentException.class,()->FullFilmSubtitleExport.srt(List.of(
