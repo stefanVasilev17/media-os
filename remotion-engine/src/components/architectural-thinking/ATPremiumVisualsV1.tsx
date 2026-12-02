@@ -1,8 +1,8 @@
 import React,{useMemo,useLayoutEffect} from 'react';
 import {useThree} from '@react-three/fiber';
 import {Box3,ExtrudeGeometry,Shape,OrthographicCamera,Quaternion,Vector3} from 'three';
-import {routeSegments,sampleTransit,sampleRoute,sampleVerification,operationLookup,projectEvents} from './ATPremiumBehaviorV1.mjs';
-import type {V3,Rule,OperationRecord,AuditEvent,Bounds} from './ATPremiumBehaviorV1.mjs';
+import {routeSegments,sampleTransit,sampleRoute,sampleVerification,operationLookup,projectEvents,resolvePortRoute,sampleStateTimeline} from './ATPremiumBehaviorV1.mjs';
+import type {V3,Rule,OperationRecord,AuditEvent,Bounds,WorldPort,PortRoute,StateTransition,StateEvent} from './ATPremiumBehaviorV1.mjs';
 
 export const AT_PREMIUM_PALETTE_V1={graphite:'#354450',bevel:'#667683',dark:'#101c27',information:'#81D6E8',authority:'#BAA2F3',payment:'#85D4A7',waiting:'#EDB65C',failed:'#E57978',quiet:'#53616D'} as const;
 const P=AT_PREMIUM_PALETTE_V1;
@@ -44,6 +44,7 @@ export function ATPremiumPortV1({position,color=P.quiet}:{position:V3;color?:str
 }
 export function ATPremiumNodeV1({position,size,ports=[],children}:{position:V3;size:V3;ports?:{id:string;position:V3;color?:string}[];children?:React.ReactNode}){
  if(size.some(n=>!Number.isFinite(n)||n<=.4)||!position.every(Number.isFinite))throw Error('INVALID_PREMIUM_NODE');
+ if(new Set(ports.map(p=>p.id)).size!==ports.length||ports.some(p=>!p.id.trim()||!p.position.every(Number.isFinite)))throw Error('INVALID_NODE_PORTS');
  const [w,h,d]=size;
  return <group position={position}>
   <ATPremiumHousingV1 size={size} position={[0,0,0]}/>
@@ -114,5 +115,17 @@ export function ATAuditEventStreamV1({position,events,frame,correlationId,maxVis
  const visible=projectEvents(events,frame,correlationId).slice(-maxVisible),width=Math.max(2,maxVisible*.43+.35);
  return <ATPremiumNodeV1 position={position} size={[width,.75,.55]}>
   {visible.map((e,i)=><ATDataTokenV2 key={e.id} position={[-width/2+.38+i*.43,0,.08]} kind="document" scale={.55} color={P.authority}/>)}
+ </ATPremiumNodeV1>;
+}
+
+export function ATPortRouteV1({ports,route,frame,transits=[],color,opacity=1}:{ports:WorldPort[];route:PortRoute;frame:number;transits?:Transit[];color?:string;opacity?:number}){
+ return <ATTrafficPathV3 points={resolvePortRoute(ports,route)} frame={frame} transits={transits} color={color} opacity={opacity}/>;
+}
+export function ATStateTrackV1({position,states,initial,transitions,events,frame,tones={}}:{position:V3;states:string[];initial:string;transitions:StateTransition[];events:StateEvent[];frame:number;tones?:Record<string,string>}){
+ if(!states.length||new Set(states).size!==states.length||!states.includes(initial)||transitions.some(t=>!states.includes(t.from)||!states.includes(t.to)))throw Error('INVALID_TRACK_STATES');
+ const s=sampleStateTimeline(initial,transitions,events,frame),width=Math.max(2,states.length*.56+.5);
+ const current=states.indexOf(s.state);if(current<0)throw Error('UNMAPPED_STATE');
+ return <ATPremiumNodeV1 position={position} size={[width,.75,.55]}>
+  {states.map((id,i)=><group key={id} position={[(i-(states.length-1)/2)*.56,0,.03]}><ATPremiumHousingV1 size={[.43,.43,.13]} position={[0,0,0]} color={i===current?(tones[id]??P.information):P.graphite}/><Light position={[0,0,.10]} size={[.19,.08,.025]} color={i===current?(tones[id]??P.information):P.quiet}/></group>)}
  </ATPremiumNodeV1>;
 }
