@@ -1,5 +1,9 @@
 # MediaOS — Agent Startup and Handoff Rules
 
+## 2026-12-02 — Director-LOCKED premium reuse direction (EP006+)
+
+Before creating new visual components, read [AT Premium Component Library V1](docs/engineering/AT_PREMIUM_COMPONENT_LIBRARY_V1_20261202.md) and its versioned candidate catalog `backend/src/main/resources/episode-production/remotion-premium-assets-v1.json`. Reuse premium EP005-derived geometry, port routing, deterministic verification, state, record and audit mechanisms; compose domain-specific objects from them instead of cloning whole SHOT files. Preserve EP001–EP005 and legacy registry unchanged. New assets require native build, actual visual QA and explicit Director LOCK; candidate catalog is not yet automatically consumed by existing Java preflight. No paid render/TTS or infrastructure creation authorized by this specification.
+
 ### Publishing mutation route regression (2026-11-28)
 
 When adding any Director POST endpoint, register the exact URI pattern in shared `EpisodeFactoryDirectorRoutes.POST_PATHS` (local/Google/JWT Director chains), preserve CSRF for browser auth, ownership, audit, revision and source gates; add a route regression covering the actual concrete path and denying unrelated suffixes. Shorts publishing GET succeeded but POST failed because the new exact path was omitted. Do not solve 403 by broad wildcards, disabling CSRF, or bypassing Director gates. See `docs/publishing/AT_SHORTS_PUBLISHING_STUDIO_V1.md`.
