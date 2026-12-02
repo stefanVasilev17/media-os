@@ -125,3 +125,13 @@ describe('New episode voice intake is independent of EP004 film support',()=>{
     expect(page).toContain('LOCK the reviewed SHOT12 and its exact 11 predecessor MP4s');
     expect(page).toContain('renderId,confirmLock:true');
  });
+
+describe('Full Video publishing downloads',()=>{
+  it('exports only the current complete locked master and exposes three download actions',()=>{
+    expect(page).toContain('film.shotCount===episode.shots.length');
+    expect(page).toContain("encodeURIComponent(film?.filmId??'')");
+    expect(page).toContain("exportUrl('download')");
+    expect(page).toContain("exportText('subtitles')");
+    expect(page).toContain("exportText('transcript')");
+  });
+});

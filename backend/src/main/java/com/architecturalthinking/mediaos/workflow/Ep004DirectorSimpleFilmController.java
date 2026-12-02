@@ -791,6 +791,90 @@ public final class Ep004DirectorSimpleFilmController {
         }
     }
 
+    private record ExportSource(String narration, String narrationHash, String alignment,
+                                java.math.BigDecimal duration, int frames, int leadFrames) {}
+    private record ExportFilm(Film film, List<ShotLock> locks, String episodeKey) {}
+
+    private ExportFilm exportFilm(UUID packageId, UUID version) {
+        requireEpisode(packageId);
+        List<ShotLock> prefix=consecutive(locks(packageId));
+        Film film=currentFilm(packageId);
+        if (!current(film,prefix) || version==null || !version.equals(film.id()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Full Video changed or is not ready. Refresh and retry.");
+        int count=jdbc.sql("select count(*) from episode_package_shot where package_id=:package")
+            .param("package",packageId).query(Integer.class).single();
+        if (count!=prefix.size())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Lock every SHOT before exporting the complete episode.");
+        return new ExportFilm(film,prefix,episodeKey(packageId));
+    }
+
+    private List<ExportSource> exportSources(UUID packageId, ExportFilm export) {
+        List<ExportSource> sources=new ArrayList<>();
+        long frames=0;
+        for (ShotLock lock:export.locks()) {
+            VideoSource source=verifiedRender(packageId,lock.shotKey(),lock.renderId());
+            verifyRecordedApprovedVoice(packageId,source);
+            int shot=Integer.parseInt(lock.shotKey().substring(4));
+            int lead="EP005".equals(export.episodeKey())?0:shot<=3?60:72;
+            ExportSource row=jdbc.sql("""
+                select rev.narration, r.input_props->>'narrationSha256' as narration_hash,
+                       t.generated_alignment::text as alignment,t.duration_seconds
+                  from episode_package_shot s
+                  join episode_package_shot_revision rev on rev.shot_id=s.id and rev.revision=:revision
+                  join episode_package_voice_take t on t.shot_id=s.id and t.revision=rev.revision and t.id::text=:take
+                  join remotion_render r on r.id=:render
+                 where s.package_id=:package and s.shot_key=:shot
+                """).param("package",packageId).param("shot",lock.shotKey())
+                .param("revision",source.scriptRevision()).param("take",source.voiceTakeId())
+                .param("render",lock.renderId()).query((rs,i)->new ExportSource(
+                    rs.getString("narration"),rs.getString("narration_hash"),rs.getString("alignment"),
+                    rs.getBigDecimal("duration_seconds"),source.frames(),lead)).optional()
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Locked narration provenance is missing."));
+            if (row.narration()==null || row.narration().isBlank() || !EpisodePackageValidator.sha256(row.narration()).equalsIgnoreCase(row.narrationHash()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Locked narration hash does not match "+lock.shotKey()+".");
+            sources.add(row);
+            frames+=row.frames();
+        }
+        if (frames!=export.film().frames())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Locked SHOT lengths differ from the current Full Video.");
+        return List.copyOf(sources);
+    }
+
+    private static ResponseEntity<String> textDownload(String filename,String text) {
+        return ResponseEntity.ok().contentType(new MediaType("text","plain",java.nio.charset.StandardCharsets.UTF_8))
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"")
+            .header(HttpHeaders.CACHE_CONTROL,"private, no-store").body(text);
+    }
+
+    @GetMapping("/transcript")
+    public ResponseEntity<String> transcript(@PathVariable UUID packageId,@RequestParam("v") UUID version) {
+        ExportFilm export=exportFilm(packageId,version);
+        String text=String.join("\n\n",exportSources(packageId,export).stream().map(ExportSource::narration).toList())+"\n";
+        exportFilm(packageId,version);
+        return textDownload(export.episodeKey()+"_TRANSCRIPT_EN.txt",text);
+    }
+
+    @GetMapping("/subtitles")
+    public ResponseEntity<String> subtitles(@PathVariable UUID packageId,@RequestParam("v") UUID version) {
+        ExportFilm export=exportFilm(packageId,version);
+        List<FullFilmSubtitleExport.Shot> shots=exportSources(packageId,export).stream().map(row->
+            new FullFilmSubtitleExport.Shot(row.narration(),row.alignment(),row.duration(),row.frames(),row.leadFrames())).toList();
+        final String srt;
+        try { srt=FullFilmSubtitleExport.srt(shots); }
+        catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Subtitle export blocked: "+invalid.getMessage());
+        }
+        exportFilm(packageId,version);
+        return textDownload(export.episodeKey()+"_SUBTITLES_EN.srt",srt);
+    }
+
+    @GetMapping("/download")
+    public ResponseEntity<StreamingResponseBody> download(@PathVariable UUID packageId,@RequestParam("v") UUID version,
+            @RequestHeader(value=HttpHeaders.RANGE,required=false) String range) {
+        ExportFilm export=exportFilm(packageId,version);
+        return streamFilm(export.film(),range,export.episodeKey()+"_FULL_VIDEO.mp4");
+    }
+
     @GetMapping("/video")
     public ResponseEntity<StreamingResponseBody> video(@PathVariable UUID packageId,
             @RequestHeader(value=HttpHeaders.RANGE,required=false) String range){
@@ -799,6 +883,10 @@ public final class Ep004DirectorSimpleFilmController {
         Film film=currentFilm(packageId);
         if(!current(film,prefix))throw new ResponseStatusException(HttpStatus.NOT_FOUND,
             "No up-to-date, consecutive Director-LOCKED full film exists.");
+        return streamFilm(film,range,null);
+    }
+
+    private ResponseEntity<StreamingResponseBody> streamFilm(Film film,String range,String filename){
         store.verifyVideoManifest(film.objectKey(),film.sha256(),film.bytes());
         long start=0,end=film.bytes()-1;
         if(range!=null){
@@ -828,6 +916,7 @@ public final class Ep004DirectorSimpleFilmController {
         final long first=start,last=end;
         HttpHeaders headers=new HttpHeaders();
         headers.setContentType(MediaType.valueOf("video/mp4"));
+        if(filename!=null)headers.set(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"");
         headers.setCacheControl("private, no-store");
         headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");
         headers.setContentLength(last-first+1);

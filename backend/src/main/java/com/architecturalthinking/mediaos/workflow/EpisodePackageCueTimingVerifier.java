@@ -100,6 +100,56 @@ public class EpisodePackageCueTimingVerifier {
         return java.util.OptionalDouble.empty();
     }
 
+    public record TimedWord(String text, double startSeconds, double endSeconds) {}
+
+    /** Use the exact saved narration and provider character alignment, never estimated timings. */
+    public List<TimedWord> subtitleWords(String narration, String alignmentJson, BigDecimal duration) {
+        if (narration == null || narration.isBlank() || duration == null || duration.signum() <= 0)
+            throw new IllegalArgumentException("Saved narration or audio duration missing");
+        final JsonNode provider;
+        try { provider = mapper.readTree(alignmentJson); }
+        catch (Exception malformed) { throw new IllegalArgumentException("Saved alignment missing or malformed"); }
+        if (provider == null || !provider.isObject())
+            throw new IllegalArgumentException("Saved alignment missing");
+        boolean slow = SlowNaturalVoicePrompt.DELIVERY_MODE.equals(provider.path("mediaos_delivery_mode").asText(""));
+        if (slow && !EpisodePackageValidator.sha256(narration).equalsIgnoreCase(
+                provider.path("mediaos_spoken_script_sha256").asText("")))
+            throw new IllegalArgumentException("Saved alignment belongs to a different narration");
+        String spoken = normalize(narration);
+        for (String key : List.of("alignment", "normalized_alignment")) {
+            Timeline timeline = parseTimeline(provider.path(key), duration.doubleValue(), slow);
+            if (timeline == null) continue;
+            int at = timeline.text().indexOf(spoken);
+            if (at < 0 || spoken.isBlank()) continue;
+            List<TimedWord> words = new ArrayList<>();
+            int cursor = 0;
+            boolean valid = true;
+            String leading = "";
+            for (String word : narration.strip().split("\\s+")) {
+                String token = normalize(word);
+                if (token.isBlank()) {
+                    if (words.isEmpty()) leading += word + " ";
+                    else {
+                        TimedWord previous = words.remove(words.size()-1);
+                        words.add(new TimedWord(previous.text()+" "+word, previous.startSeconds(), previous.endSeconds()));
+                    }
+                    continue;
+                }
+                int begin = spoken.indexOf(token, cursor);
+                if (begin < 0 || !spoken.substring(cursor,begin).isBlank()) { valid=false; break; }
+                int end = begin + token.length();
+                double start = timeline.starts().get(timeline.indices().get(at+begin));
+                double finish = timeline.ends().get(timeline.indices().get(at+end-1));
+                if (finish < start || finish > duration.doubleValue() + 0.001) { valid=false; break; }
+                words.add(new TimedWord(leading+word,start,finish));
+                leading = "";
+                cursor = end;
+            }
+            if (valid && cursor == spoken.length() && !words.isEmpty()) return List.copyOf(words);
+        }
+        throw new IllegalArgumentException("No valid character alignment matches the complete locked narration");
+    }
+
     private Result compare(Timeline timeline, String narration, JsonNode beats) {
         int narrationStart = timeline.text().indexOf(narration);
         if (narrationStart < 0)
