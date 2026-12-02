@@ -1,0 +1,60 @@
+# AT Premium Component Library V1 — Director-approved production direction
+
+Date: 2026-12-02
+Director decision: EP006 Component Consistency Pass V1 LOCKED; develop reusable, deterministic premium visual mechanisms to increase quality and reduce future production time. The specification is approved; the new source assets are CANDIDATES until native build, actual visual QA and Director acceptance. Do not equate approval of the architecture with visual approval of an unrendered component.
+
+## EP006 locked editorial constraints
+- Title: What Happens When AI Starts Spending Your Money?
+- Exactly 12 SHOTs; approximately 12 minutes (actual approved voice alignment is authoritative).
+- Script & Visual Storytelling Pass V1 Director-approved in conversation; preserve exact original narration and scene story. GTA 6 / EP005 is the premium production baseline; simple English term → explanation → living visual mechanism → human consequence. Minimum three Reels. TIER S+++ is the editorial quality target, not a measured result.
+- Final message, verbatim: "Intelligence can make decisions. Architecture must control their consequences."
+- One continuous world; no static slides, audience-visible production metadata, decorative status overlays, unearned success, or changes to previously locked SHOT sources/media.
+
+## Source evidence and isolation
+The inspected EP005 worker commit is 5cddade33a05186db8723d4944fde6c76a23498e; backend successful source f86000b47a3a2f3cc9c6a13f86cf33f93715a215 (base of this additive change). EP005 PremiumConsole.tsx exported MachinedHousing, ATCameraRigV2, ATTrafficPathV2 and ATConsoleV2. PremiumCache.tsx exported FileToken, Rail, Packet, origin storage and edge cache. EP005 SHOT05–12 included episode-local Gate, ControlService, Proof, IdentitySlot, KeyToken, Route and RegionStorage. The legacy registry remains at 15 (12 locked + 3 review-only), and its historical source files and hashes remain unchanged. No old shot edits, logo assets, hardcoded GTA topology, source-specific cue frames or paid generation.
+ 
+## New candidate foundation
+Source module: remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx.
+Pure deterministic model: ATPremiumBehaviorV1.mjs, typed declaration ATPremiumBehaviorV1.d.mts.
+Candidate catalog: backend/src/main/resources/episode-production/remotion-premium-assets-v1.json. Exact source dependency hashes and explicit review status. Import directly from the named premium module (not legacy index). This catalog is repository-discoverable; legacy MediaOS Java preflight still reads v1 only and its main-only pin/allowlist does not yet support the new catalog/dependencies. Do not add these IDs to the legacy registry, count them as approved assets or enable auto-dispatch. A separate episode-aware runtime catalog/preflight/source pin extension must be validated before UI automatic resolution.
+ 
+| Component | Purpose |
+| --- | --- |
+| ATPremiumHousingV1 | EP005 machined bevel/metal geometry without GTA-specific content |
+| ATPremiumCameraV1 | Deterministic orthographic camera with explicit pose |
+| ATPremiumPortV1 | Typed connection anchor |
+| ATPremiumNodeV1 | Composable premium housing, ports and internal geometry |
+| ATDataTokenV2 | Request, response, document, authority and credential shapes |
+| ATTrafficPathV3 | Full 3D polyline and deterministic frame-bounded packet sampling from the same geometry |
+| ATPortRouteV1 | Resolve stable world-port IDs and use exact endpoint coordinates |
+| ATVerificationPipelineV1 | Checks derived from rule inputs; only terminal valid outcome may enable allowed output |
+| ATRecordStoreV1 | Visual operation lookup, conflict, expiration, reconciliation or reuse |
+| ATAuditEventStreamV1 | Deterministic correlated, bounded event history |
+| ATStateTrackV1 | Explicit state graph; events ordered by frame and sequence, illegal transitions rejected |
+
+Helpers: evaluateChecks, sampleVerification, sampleStateTimeline, collectWorldPorts, resolvePortRoute, routeSegments, sampleRoute, sampleTransit, operationLookup, projectEvents, checkProjectedBounds, checkLabelClearance and ATProjectBoundsV1. The models are visual simulation, NOT financial/security production implementations, not real cryptography and not a universal payment exactly-once guarantee. For currency examples pass integer minor units with scenario-level input validation. A valid policy is not proof of payment; timeout is not decline; lookup does not mutate or execute payments. Reconciliation must verify original operation and separately enforce one-ticket authority. New keys are not authorized merely because lookup finds no record.
+
+## Required EP006 usage / domain work remaining
+| SHOT | Candidate reuse and required story-specific composition |
+| --- | --- |
+| 01 | Phone shell / AI assistant, purchase intent, premium housing |
+| 02 | Agent core, side-effect demonstrations, state track |
+| 03 | Signed mandate / proof token, authority store and verification |
+| 04 | Orchestrator and tool gateway, port routing, parallel transit |
+| 05 | Airline offer / pricing and inventory state track |
+| 06 | Verification pipeline: $550 vs $500, independent rejected route |
+| 07 | $480 transaction binding, credential vault, distinct credential token |
+| 08 | Processor, card network, issuer compositions; authorization vs capture |
+| 09 | Lost return message and unknown state; hypothetical duplicate isolated |
+| 10 | Same operation key, record lookup, reconciliation and retry |
+| 11 | Ticketing and capture separately; audit event stream |
+| 12 | Human result and full architecture reveal with projected safe bounds |
+The domain-specific ATPremiumPhone/ATAIAgentCore/ATCredentialVault, payment/airline compositions, actual EP006LivingWorld, cue choreography and readable labels are not implemented by this foundation. Compose them from the new layer after native build and visual QA, do not claim they're already present. The exact locked full script/visual package is still a separate intake step.
+
+## Production behavior and promotion contract
+1. Search both the immutable legacy registry and this candidate catalog first. Prefer compatible components and parameterization before new geometry. Use per-component version and exact blob hashes; no shared API changes that mutate approved previous outputs. 
+2. Stable model inputs determine visual output (rules, data, world ports, state transitions, frame). Never hardcode five green icons and one red icon. Keep separate state and identity color; shapes and labels must convey meaning. Use semantic cue timing from approved audio, not preview guesses.
+3. All visible path geometry and actual transit sampling must share the same polyline and transform, including physical port anchors. New paths affect only eligible new requests. Preserve packet identity/progress and actual last-frame lineage at every cut.
+4. Use ATProjectBoundsV1 + checkProjectedBounds + checkLabelClearance for actual scene geometry and labels at every relevant camera pose including final reveal; helpers do not constitute an already-wired global gate. Existing 1080p typography and real voiced glossary dwell rules remain in force. No clipping, off-path particles, or labels crossing nodes. Validate actual encoded frames, not only model math.
+5. Native node regression suite at remotion-engine/at-premium-behavior-v1.test.mjs is added to existing shared worker Dockerfile build; 24 pure regression cases were exercised in the JavaScript tool runtime during authoring. Native Node suite, full TypeScript and Remotion bundles, actual MP4 QA and deployment not yet observed. Only after native validation, real preview and explicit Director acceptance may component status change to LOCKED. 
+6. Preserve lean infrastructure policy: exactly existing shared services, no new services/buckets/volumes, no Postgres media blobs, no provider/TTS/CPU render dispatch without separate approval. This change is source-only on isolated candidate branch.
