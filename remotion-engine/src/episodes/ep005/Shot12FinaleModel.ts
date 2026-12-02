@@ -10,11 +10,11 @@ export function validateClock(c:Clock,duration:number){
 }
 export function finaleState(frame:number,c:Clock,duration:number){
  const f=Math.max(0,Math.min(duration-1,frame));
- const [intro,window,permission,verify,release,journey,preload,cdn,shared,access,version,transfer,infra,repeat]=EVENTS.map(id=>c[id]);
- const handoff=ease(f,1,Math.min(72,window)),home=ease(f,1,Math.min(105,window));
+ const [intro,preloadWindow,permission,verify,release,journey,preload,cdn,shared,access,version,transfer,infra,repeat]=EVENTS.map(id=>c[id]);
+ const handoff=ease(f,1,Math.min(72,preloadWindow)),home=ease(f,1,Math.min(105,preloadWindow));
  const recap=ease(f,journey,journey+36),pullback=ease(f,journey,Math.min(journey+90,cdn));
  const applications=ease(f,transfer,transfer+36),conclusion=ease(f,repeat,repeat+36);
  const step=f>=version?4:f>=access?3:f>=shared?2:f>=cdn?1:f>=preload?0:-1;
  const oldOpacity=clamp(1-2*handoff),consoleOpacity=clamp(2*handoff-1)*clamp(1-2*recap),recapOpacity=clamp(2*recap-1)*clamp(1-2*applications),applicationOpacity=clamp(2*applications-1)*clamp(1-2*conclusion),closingOpacity=clamp(2*conclusion-1);
- return {f,handoff,home,recap,pullback,applications,conclusion,step,oldOpacity,consoleOpacity,recapOpacity,applicationOpacity,closingOpacity,window:ease(f,window,window+24),permission:ease(f,permission,permission+18),verify:ease(f,verify,verify+24),release:ease(f,release,release+24),infra:ease(f,infra,infra+24),downloadComplete:true,playAuthorized:false};
+ return {f,handoff,home,recap,pullback,applications,conclusion,step,oldOpacity,consoleOpacity,recapOpacity,applicationOpacity,closingOpacity,preloadWindow:ease(f,preloadWindow,preloadWindow+24),permission:ease(f,permission,permission+18),verify:ease(f,verify,verify+24),release:ease(f,release,release+24),infra:ease(f,infra,infra+24),downloadComplete:true,playAuthorized:false};
 }

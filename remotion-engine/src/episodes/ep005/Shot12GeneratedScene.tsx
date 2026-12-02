@@ -284,7 +284,7 @@ function FinaleLab({v}:{v:Finale}){
  <div style={{position:'absolute',inset:0,opacity:v.consoleOpacity}}>
  <div style={{display:'flex',gap:24}}>
  <div style={{width:640,boxSizing:'border-box',padding:'24px 28px',border:'1px solid '+BORDER,borderRadius:12,background:'linear-gradient(130deg,#142837,#0d1826)'}}>
- <div style={{fontSize:26,color:'#abc0cf'}}>GTA VI · Download complete</div><div style={{fontSize:65,color:AUTHORIZED,fontWeight:700}}>100%</div><div style={{height:8,borderRadius:4,background:AUTHORIZED,marginTop:12}}/><div style={{fontSize:24,color:REQUEST,marginTop:12,opacity:v.window}}>9-day pre-load window</div>
+ <div style={{fontSize:26,color:'#abc0cf'}}>GTA VI · Download complete</div><div style={{fontSize:65,color:AUTHORIZED,fontWeight:700}}>100%</div><div style={{height:8,borderRadius:4,background:AUTHORIZED,marginTop:12}}/><div style={{fontSize:24,color:REQUEST,marginTop:12,opacity:v.preloadWindow}}>9-day pre-load window</div>
  </div>
  <div style={{flex:1,padding:'24px 28px',border:'1px solid '+BORDER,borderRadius:12,background:'linear-gradient(130deg,#142837,#0d1826)'}}>
  <div style={{fontSize:34,color:CONTROL,opacity:v.permission}}>Downloaded ≠ Ready to play</div>
