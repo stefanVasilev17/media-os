@@ -65,3 +65,5 @@ EP004 SHOT11 explicit existing backend and worker promotion 2026-11-26: Director
 2026-11-26 EP004 final review AT-VIS-0021, explicit bounded postproduction derivative, no paid render.
 
 2026-12-02 EP005 SHOT12 Director-requested right-edge canvas clipping correction only; exact-SHA existing backend/worker build promotion. Preserve voice, cue timing, previous locked shots and CPU authorization; no render or TTS.
+
+2026-12-02 EP005 Director LOCK and full-film request: enable authenticated exact SHOT12 predecessor-chain approval and existing lossless assembler for all 12 shots. Backend-only promotion; keep rendered source and worker pinned; no new render or voice generation.

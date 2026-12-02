@@ -27,6 +27,17 @@ class Ep004DirectorSimpleFilmControllerTest {
             ()->Ep004DirectorSimpleFilmController.composition("../SHOT03"));
     }
 
+    @Test void ep005UsesOnlyItsTwelveProductionCompositions() {
+        for(int i=1;i<=12;i++){
+            String shot=String.format(java.util.Locale.ROOT,"SHOT%02d",i);
+            assertTrue(Ep004DirectorSimpleFilmController.composition("EP005",shot).startsWith("EP005-"+shot+"-"));
+        }
+        assertEquals("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
+            Ep004DirectorSimpleFilmController.composition("EP005","SHOT12"));
+        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP005","SHOT13"));
+        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP006","SHOT01"));
+    }
+
     @Test void filmNeverSkipsAnUnapprovedOrMissingIntermediateShot() {
         var shot1=locked("SHOT01");
         var shot3=locked("SHOT03");
