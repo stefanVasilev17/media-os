@@ -1,0 +1,980 @@
+{
+  "schemaVersion": "mediaos.episode-package.v1",
+  "episode": {
+    "episodeKey": "EP006",
+    "title": "What Happens When AI Starts Spending Your Money?",
+    "language": "en",
+    "audience": "Software engineers, software architects, SRE, platform engineers and technical leaders; accessible simple English with senior-level architectural depth.",
+    "targetDurationSeconds": 720,
+    "subjectCluster": "AI Agentic Commerce, FinTech, Security and Distributed Systems"
+  },
+  "sourceApproval": {
+    "script": "DIRECTOR_APPROVED",
+    "visualStoryline": "DIRECTOR_APPROVED",
+    "approvalNotes": "Director locked Script & Visual Storytelling Pass V1 and Component Consistency Pass V1 on 2026-12-02 in project conversation. Exact narration reproduced without Markdown emphasis. Editorial durations are estimates; actual approved voice timestamps govern. Visual beat descriptions condensed from approved Bulgarian plan, not a new creative revision. Premium components are source candidates, not visually approved. No paid actions authorized."
+  },
+  "visualIdentity": {
+    "styleReference": "EP005 GTA 6 premium 3D living architecture; dark graphite/metal; orthographic camera",
+    "continuityRules": "One persistent five-zone world: Human, Intelligence, Commerce, Control, Payment, with audit layer below. Stable IDs/ports/routes; preserve actual decoded predecessor tail and immutable selected voice/source. Functionally distinct silhouettes; visible internal behavior; cyan information, violet authority, emerald payment; red localized rejection, amber uncertainty, state overrides identity. Explain real spoken technical terms simply, readable minimum dwell 5.5s, main labels ≥20px and secondary ≥18px at 1080p. No audience-facing production metadata, clipped bodies, disconnected paths, occluded labels, frozen seam, or decorative motion. Project active bounds and labels at every relevant camera pose; use approved actual word-level timestamps and frame-deterministic models. Illustrative reference architecture, not vendor topology. Hypothetical duplicate branch must not mutate actual one-ticket state. Final message exactly: Intelligence can make decisions. Architecture must control their consequences. End with 2–3 seconds living architecture. TIER S+++ target; three standalone 9:16 Reels; no paid render/TTS without separate approval.",
+    "reuseAssetKeys": [
+      "ATBackground",
+      "ATPremiumHousingV1",
+      "ATPremiumCameraV1",
+      "ATPremiumNodeV1",
+      "ATPremiumPortV1",
+      "ATPortRouteV1",
+      "ATTrafficPathV3",
+      "ATDataTokenV2",
+      "ATPremiumPhone",
+      "ATAIAgentCore",
+      "ATStateTrackV1",
+      "ATAuthorizationService",
+      "ATRecordStoreV1",
+      "ATVerificationPipelineV1",
+      "ATAuditEventStreamV1",
+      "ATAgentOrchestrator",
+      "ATToolGateway",
+      "ATAirlineSystem",
+      "ATCredentialVault",
+      "ATMerchantCheckout",
+      "ATPaymentProcessor",
+      "ATCardNetwork",
+      "ATIssuingBank",
+      "ATTicketingSystem"
+    ]
+  },
+  "shots": [
+    {
+      "shotKey": "SHOT01",
+      "title": "The Human Action",
+      "editorialDurationSeconds": 40,
+      "narration": "Imagine opening an AI assistant and giving it one simple instruction.\n\nFind me a flight from New York to London next Friday. My budget is five hundred dollars, including all fees. If you find a suitable flight, book it.\n\nYou confirm the instruction and close the app. A few minutes later, without touching your phone again, you could have a flight ticket and a real charge on your bank account.\n\nBut what happens if the AI finds a better flight for six hundred dollars?\n\nWhat actually stops it from spending more than you allowed?\n\nTo answer that question, we need to follow the money.",
+      "voiceDirection": "Curiosity → Tension; conversational and immediate; pause after the two questions.",
+      "visualGoal": "One real human instruction and a clear financial risk; distinguish authorized budget from an illustrative higher offer.",
+      "startingFrame": "Dark premium environment. Close-up on an AI assistant phone; no backend object yet.",
+      "cameraDirection": "Phone close-up, track extracted intent, pull back to AI Agent and tease the undisclosed control boundary, then return to the agent.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATPremiumPhone",
+        "ATAIAgentCore"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT01_B01",
+          "cueAnchor": "Imagine opening an AI assistant",
+          "direction": "Begin tight on the premium phone; type the instruction naturally. No backend. As budget is spoken highlight $500 in cyan.",
+          "assets": [
+            "ATPremiumPhone"
+          ]
+        },
+        {
+          "beatId": "SHOT01_B02",
+          "cueAnchor": "Find me a flight from New York to London next Friday",
+          "direction": "Extract source New York, destination London, next Friday, one ticket and $500 maximum including fees into structured Purchase Intent. Cyan data tokens emerge from the text.",
+          "assets": [
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT01_B03",
+          "cueAnchor": "You confirm the instruction and close the app",
+          "direction": "Show explicit Authorize tap and phone locked; reveal AI Agent to the right, with active internal processing and ports. No payment occurs.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATTrafficPathV3"
+          ]
+        },
+        {
+          "beatId": "SHOT01_B04",
+          "cueAnchor": "But what happens if the AI finds a better flight for six hundred dollars?",
+          "direction": "Illustrative $600 offer alongside immutable $500 limit, marked hypothetical; pull camera towards still-quiet financial boundary, not a real transaction.",
+          "assets": [
+            "ATAIAgentCore"
+          ]
+        },
+        {
+          "beatId": "SHOT01_B05",
+          "cueAnchor": "To answer that question, we need to follow the money.",
+          "direction": "Track potential payment route, leave result unrevealed, return to AI Agent. Maintain live movement and exact seam.",
+          "assets": [
+            "ATPremiumCameraV1"
+          ]
+        }
+      ],
+      "transition": "Phone QUIET at left; Purchase Intent visible; AI Agent active. Continue the same world into SHOT02.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT02",
+      "title": "From Chatbot to Agent",
+      "editorialDurationSeconds": 55,
+      "narration": "A traditional chatbot would probably return a list of available flights. You would compare them, open a website, and complete the purchase yourself.\n\nBut an AI agent can go further.\n\nIt can interact with external systems, collect information, make decisions, and perform actions. When those actions include shopping and payments, we call this Agentic Commerce.\n\nThe difference may look small on your screen, but it changes the architecture completely.\n\nA recommendation is just information. A purchase changes something in the real world.\n\nA seat becomes unavailable to another customer. A merchant creates an order. Your bank may reserve money in your account.\n\nThese are called Side Effects — changes that happen outside the AI itself.\n\nAnd before we allow the agent to create those changes, we need to establish something more important than intelligence.\n\nAuthority.",
+      "voiceDirection": "Discovery → Forward momentum; distinguish information from action with clear emphasis on Authority.",
+      "visualGoal": "Show recommendation versus an action changing external system state.",
+      "startingFrame": "Exact accepted SHOT01 decoded tail: phone, intent and AI Agent.",
+      "cameraDirection": "Approach agent, reveal information return path, expand to three side-effect mini-worlds and control boundary.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATPremiumPhone",
+        "ATAIAgentCore",
+        "ATStateTrackV1",
+        "ATAuthorizationService"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT02_B01",
+          "cueAnchor": "A traditional chatbot would probably return a list of available flights.",
+          "direction": "Show query and information-only response of $450, $480 and $620 on phone. External purchase state remains unchanged.",
+          "assets": [
+            "ATPremiumPhone",
+            "ATTrafficPathV3"
+          ]
+        },
+        {
+          "beatId": "SHOT02_B02",
+          "cueAnchor": "But an AI agent can go further.",
+          "direction": "Expand Search, Evaluate and Execute channels; distinguish read requests from execution. Glossary Agentic Commerce only at its actual spoken cue.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT02_B03",
+          "cueAnchor": "A recommendation is just information.",
+          "direction": "Contrast the information return with a possible real state change. Reveal clearly marked illustrative mini-worlds.",
+          "assets": [
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT02_B04",
+          "cueAnchor": "A seat becomes unavailable to another customer.",
+          "direction": "Demonstrate Seat Inventory Available→Reserved, Order Record created, and bank funds held, as hypothetical preview only. On Side Effects cue give simple glossary.",
+          "assets": [
+            "ATStateTrackV1",
+            "ATRecordStoreV1"
+          ]
+        },
+        {
+          "beatId": "SHOT02_B05",
+          "cueAnchor": "Authority.",
+          "direction": "End hypothetical sequence; reveal independent authorization boundary and violet stream from human. No reset of the actual episode world.",
+          "assets": [
+            "ATAuthorizationService",
+            "ATDataTokenV2"
+          ]
+        }
+      ],
+      "transition": "Agent active, demonstration external systems quiet, Authorization Service revealed; no real purchase or hold.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT03",
+      "title": "Delegated Authorization",
+      "editorialDurationSeconds": 60,
+      "narration": "When you confirm the instruction, a separate part of the system records exactly what you have approved.\n\nOne ticket. New York to London. Next Friday. A maximum total price of five hundred US dollars. And a limited period during which the agent may complete the purchase.\n\nThis is called Delegated Authorization — giving another system permission to act on your behalf, within specific limits.\n\nBut these permissions need to be more than ordinary text inside a conversation.\n\nProtocols such as Google's Agent Payments Protocol, or AP2, use something called a Mandate. It is a verifiable record of approved permissions.\n\nA Digital Signature helps other systems verify its authenticity and detect changes.\n\nThe agent receives this authorization, but it cannot simply rewrite the original signed permission to increase its budget.\n\nThe instruction tells the AI what you want. The mandate provides evidence of what you allowed.\n\nNow the agent is ready to act.",
+      "voiceDirection": "Precise → Confident; clear explanations of mandate and digital signature.",
+      "visualGoal": "The signed authorization is distinct from the user instruction; altered copy cannot raise original budget.",
+      "startingFrame": "Exact SHOT02 tail with authorization boundary and quiet external systems.",
+      "cameraDirection": "Follow consent path to Authorization Service; approach signing boundary and store, then widen to distinguish cyan and violet flows.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAuthorizationService",
+        "ATRecordStoreV1",
+        "ATVerificationPipelineV1",
+        "ATAIAgentCore",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT03_B01",
+          "cueAnchor": "When you confirm the instruction",
+          "direction": "Reveal the existing SHOT01 consent operation, not a second click. Route structured purchase intent to independent Authorization Service.",
+          "assets": [
+            "ATAuthorizationService"
+          ]
+        },
+        {
+          "beatId": "SHOT03_B02",
+          "cueAnchor": "One ticket. New York to London.",
+          "direction": "Assemble exact destination, origin, date, one ticket, USD $500 including fees, and expiry. Show user-linked Delegated Authorization glossary when spoken.",
+          "assets": [
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT03_B03",
+          "cueAnchor": "Protocols such as Google's Agent Payments Protocol, or AP2",
+          "direction": "Introduce verifiable Mandate as conceptual reference, not actual vendor topology; form signed document at signing boundary and retain original in Authority Store. Digital Signature card at actual cue; audit event.",
+          "assets": [
+            "ATRecordStoreV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT03_B04",
+          "cueAnchor": "The agent receives this authorization",
+          "direction": "Show distinctly hypothetical altered copy $500→$700, validation fails with Signature Invalid, original untouched. Do not depict real cryptography or a valid replacement.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT03_B05",
+          "cueAnchor": "The instruction tells the AI what you want.",
+          "direction": "Widen: cyan intent and violet signed mandate are distinct flows toward AI Agent; original authorization remains in independent store. Continue to search.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATPortRouteV1"
+          ]
+        }
+      ],
+      "transition": "AI Agent holds task and verified authority; store stays visible, first external calls prepare.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT04",
+      "title": "Agent Orchestration & Tool Calling",
+      "editorialDurationSeconds": 65,
+      "narration": "The agent now needs to turn your instruction into a series of smaller actions. Search for flights, check availability, compare prices, and prepare a purchase.\n\nThis process is called Agent Orchestration — organizing the different steps needed to complete a task.\n\nBut the AI model does not hold a live copy of every available flight. It needs information from external systems.\n\nThrough Tool Calling, the agent can request specific operations, such as searching an airline's available flights through an API.\n\nSeveral requests can travel in parallel.\n\nOne airline returns a ticket for four hundred and fifty dollars. Another offers a flight for four hundred and eighty. A third returns a price above your budget.\n\nThe agent compares the results against your requirements. It selects the first flight and sends a new request to prepare the checkout.\n\nEverything looks correct.\n\nBut the information collected during a search describes the world at a particular moment.\n\nAnd that world is already changing.",
+      "voiceDirection": "Energetic → Exploration; clear pacing for parallel requests and three offers; tension in the final line.",
+      "visualGoal": "Parallel tool calls with live external systems, dynamic offers, selection and stale quote risk.",
+      "startingFrame": "Exact SHOT03 tail with agent, intent, mandate and available tool ports.",
+      "cameraDirection": "Internal agent reveal, track Tool Gateway, widen across three airlines, follow returns to decision and then selected checkout.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAIAgentCore",
+        "ATAgentOrchestrator",
+        "ATToolGateway",
+        "ATAirlineSystem",
+        "ATRecordStoreV1",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT04_B01",
+          "cueAnchor": "The agent now needs to turn your instruction",
+          "direction": "Inside agent show ordered Search Flights, Check Availability, Compare Offers, Prepare Purchase operations managed by orchestrator. Actual task tokens and state transitions.",
+          "assets": [
+            "ATAgentOrchestrator",
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT04_B02",
+          "cueAnchor": "Through Tool Calling",
+          "direction": "Assemble structured search request and route into Tool Gateway; real ingress, internal processing and three distinct egress ports. Glossary at spoken terms.",
+          "assets": [
+            "ATToolGateway",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT04_B03",
+          "cueAnchor": "Several requests can travel in parallel.",
+          "direction": "Show fan-out, independent airline Availability Engine and Flight Inventory, variable response latencies. Offers $450, $480, $620 return on matching paths.",
+          "assets": [
+            "ATAirlineSystem",
+            "ATTrafficPathV3"
+          ]
+        },
+        {
+          "beatId": "SHOT04_B04",
+          "cueAnchor": "The agent compares the results against your requirements.",
+          "direction": "Compare offer records, exclude $620 from candidate set, select $450 and retain $480 alternate quiet. Record selection audit event.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATRecordStoreV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT04_B05",
+          "cueAnchor": "But the information collected during a search describes the world at a particular moment.",
+          "direction": "Checkout request moves to Airline A, original quote time visible; background demand and inventory change. Follow in-flight request into next shot.",
+          "assets": [
+            "ATAirlineSystem",
+            "ATTrafficPathV3"
+          ]
+        }
+      ],
+      "transition": "Checkout request to Airline A in flight; B and C remain quiet but living.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT05",
+      "title": "The Price Changes",
+      "editorialDurationSeconds": 60,
+      "narration": "While the agent was comparing flights, other customers were using the same airline system. Available seats changed, and so did their prices.\n\nThe agent originally found a ticket for four hundred and fifty dollars.\n\nBut when the checkout request arrives, the airline returns a new total.\n\nFive hundred and fifty dollars.\n\nThis is a common problem in distributed systems, known as Time of Check to Time of Use. Information that was valid when we checked it may no longer be valid when we try to use it.\n\nThe agent now faces a decision.\n\nThis flight still matches your destination, your date, and your preferred departure time. It may even decide that paying fifty dollars above your limit is worth it.\n\nFrom the agent's perspective, completing the task might look like the best outcome.\n\nBut from your perspective, the instruction was clear.\n\nFive hundred dollars. Not five hundred and fifty.\n\nSo who makes the final decision?",
+      "voiceDirection": "Momentum → Rising tension; deliberate pauses on $550 and $500 versus $550.",
+      "visualGoal": "Visualize Time of Check to Time of Use and changing external state without modifying authorization.",
+      "startingFrame": "Exact SHOT04 tail with checkout request moving toward Airline A.",
+      "cameraDirection": "Follow checkout into inventory and pricing; expose T1/T2 timeline, return to decision engine, hold on proposal/mandate collision.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAIAgentCore",
+        "ATAirlineSystem",
+        "ATVerificationPipelineV1",
+        "ATStateTrackV1",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT05_B01",
+          "cueAnchor": "While the agent was comparing flights",
+          "direction": "Follow checkout into Airline A. Other customer requests enter Flight Inventory; last cheaper fare category seat becomes unavailable, triggering pricing update.",
+          "assets": [
+            "ATAirlineSystem",
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT05_B02",
+          "cueAnchor": "But when the checkout request arrives",
+          "direction": "New checkout total $550 from Pricing Engine; prior $450 offer remains stored. Two values reflect distinct times.",
+          "assets": [
+            "ATRecordStoreV1",
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT05_B03",
+          "cueAnchor": "This is a common problem in distributed systems",
+          "direction": "Integrated T1 Search $450 / T2 Checkout $550 timeline with intervening demand. Show Time of Check to Time of Use and short plain-English definition only on actual term cue.",
+          "assets": [
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT05_B04",
+          "cueAnchor": "The agent now faces a decision.",
+          "direction": "Return price to Decision Engine. Route/date/availability match, budget does not. Illustrate agent proposing $550 as a possible model decision, not an actual authorization.",
+          "assets": [
+            "ATAIAgentCore"
+          ]
+        },
+        {
+          "beatId": "SHOT05_B05",
+          "cueAnchor": "Five hundred dollars. Not five hundred and fifty.",
+          "direction": "Keep original $500 mandate unmodified. Move both proposal and authority toward independent engine, hold values readable. No rejection until next SHOT.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATDataTokenV2"
+          ]
+        }
+      ],
+      "transition": "$550 proposal and $500 signed mandate approaching independent policy engine; result not shown yet.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT06",
+      "title": "Deterministic Policy Enforcement",
+      "editorialDurationSeconds": 65,
+      "narration": "Before the purchase can reach the payment infrastructure, it must pass through an independent verification layer.\n\nThis is called Policy Enforcement — making sure an action follows the rules before the system allows it to happen.\n\nUnlike the AI model, this layer uses Deterministic Logic. Given the same inputs and rules, it produces the same decision.\n\nThe system checks the original permission, the current price, the currency, the ticket quantity, and whether the authorization is still valid.\n\nThe price exceeds the approved limit.\n\nThe request is rejected.\n\nIt does not matter how intelligent the AI is, how confidently it recommends this flight, or how good the offer appears to be.\n\nThe verification layer does not negotiate with the model.\n\nIf the agent needs more money, it needs new authorization from you.\n\nThe AI can decide what it wants to buy. But it cannot decide what it is allowed to buy.\n\nSo the agent returns to the available offers.",
+      "voiceDirection": "Controlled tension → Authority; authoritative short rejection; leave time for the first Aha Moment.",
+      "visualGoal": "AI proposes; deterministic independent architecture decides whether execution is permitted.",
+      "startingFrame": "Exact SHOT05 tail with proposal $550 and signed mandate $500.",
+      "cameraDirection": "Reveal independent control station, approach internal verification, widen to show agent and untouched payment side, follow rejection and alternate.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAIAgentCore",
+        "ATVerificationPipelineV1",
+        "ATAuditEventStreamV1",
+        "ATAirlineSystem"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT06_B01",
+          "cueAnchor": "Before the purchase can reach the payment infrastructure",
+          "direction": "Reveal independent premium Policy Engine with separate request/authority ingress and allowed/rejected egress. Route both incoming objects into internal checks.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT06_B02",
+          "cueAnchor": "Unlike the AI model, this layer uses Deterministic Logic.",
+          "direction": "Deterministic verification of signature, scope, currency, quantity, expiry and amount from actual modeled inputs; show processing and returned results, not preset colors. Use glossary only when spoken.",
+          "assets": [
+            "ATVerificationPipelineV1"
+          ]
+        },
+        {
+          "beatId": "SHOT06_B03",
+          "cueAnchor": "The price exceeds the approved limit.",
+          "direction": "Compare 55000 vs 50000 integer minor units. $550 ≤ $500 false; route rejection red locally, payment path remains inactive. Append rejection event.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT06_B04",
+          "cueAnchor": "If the agent needs more money",
+          "direction": "Reveal inactive new authorization route to human. Agent stays healthy; no retry with greater authority and no payment request.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT06_B05",
+          "cueAnchor": "The AI can decide what it wants to buy.",
+          "direction": "Hold on spatial distinction between intelligence and authority; REEL01 payoff. Return actual rejected response and select previously retained Airline B on last line.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATAirlineSystem"
+          ]
+        }
+      ],
+      "transition": "No payment for Airline A. Valid mandate stays in force; agent activates Airline B.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT07",
+      "title": "Transaction Binding & Tokenization",
+      "editorialDurationSeconds": 60,
+      "narration": "The agent returns to the second airline. This time, the final checkout price is four hundred and eighty dollars.\n\nAll the required conditions are satisfied.\n\nThe system can now connect the approved permissions to this specific purchase — the selected merchant, the ticket, and the final amount.\n\nWe call this Transaction Binding. It helps prevent authorization for one purchase from being used to justify a different one.\n\nBut the agent still needs a way to pay.\n\nShould we simply give it your original credit card number?\n\nA safer design uses Payment Tokenization — replacing sensitive card details with a substitute payment credential. The surrounding payment infrastructure can also enforce restrictions on how that credential is used.\n\nThe agent receives the means to complete an approved purchase without needing unrestricted access to the original card details.\n\nGiving an AI access to a payment method does not have to mean giving it unlimited access to your money.",
+      "voiceDirection": "Resolution → Discovery; approachable technical explanation, emphatic final Aha Moment.",
+      "visualGoal": "Bind permitted $480 transaction to original authority; use a payment credential without exposing raw card details.",
+      "startingFrame": "Exact SHOT06 tail: agent activating Airline B, valid original mandate intact.",
+      "cameraDirection": "Follow alternate checkout back to policy, approach credential vault and token formation, widen to show protected boundary and checkout.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAIAgentCore",
+        "ATAirlineSystem",
+        "ATVerificationPipelineV1",
+        "ATCredentialVault",
+        "ATMerchantCheckout",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT07_B01",
+          "cueAnchor": "The agent returns to the second airline.",
+          "direction": "Follow alternate to previously revealed Airline B; current checkout returns $480, independent checks pass. Record alternative selection.",
+          "assets": [
+            "ATAirlineSystem",
+            "ATVerificationPipelineV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT07_B02",
+          "cueAnchor": "The system can now connect the approved permissions",
+          "direction": "Bind verified mandate to merchant B, one ticket, USD $480 and purchase identity. Original $500 maximum unchanged. Transaction Binding glossary on spoken term.",
+          "assets": [
+            "ATDataTokenV2",
+            "ATVerificationPipelineV1"
+          ]
+        },
+        {
+          "beatId": "SHOT07_B03",
+          "cueAnchor": "Should we simply give it your original credit card number?",
+          "direction": "Reveal protected Credential Provider/Vault with masked original card inside; verified context arrives. No raw card leaves protected boundary.",
+          "assets": [
+            "ATCredentialVault"
+          ]
+        },
+        {
+          "beatId": "SHOT07_B04",
+          "cueAnchor": "A safer design uses Payment Tokenization",
+          "direction": "Transform context into distinct payment token; demonstrate merchant, transaction and amount controls enforced by surrounding infrastructure, not necessarily embedded in token. Show actual token egress.",
+          "assets": [
+            "ATCredentialVault",
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT07_B05",
+          "cueAnchor": "Giving an AI access to a payment method",
+          "direction": "Hold the visual separation of original card from scoped payment capability; REEL02. Token reaches merchant checkout, no authorization yet.",
+          "assets": [
+            "ATMerchantCheckout",
+            "ATPortRouteV1"
+          ]
+        }
+      ],
+      "transition": "Merchant checkout has approved transaction context and token; no bank authorization yet.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT08",
+      "title": "Payment Authorization",
+      "editorialDurationSeconds": 60,
+      "narration": "For the first time in our journey, the agent is ready to initiate a real financial transaction.\n\nThe merchant prepares a payment request containing the amount, the payment credential, and information about the purchase.\n\nThe request travels through a Payment Processor, which connects the merchant to the financial infrastructure needed to process the transaction.\n\nThrough the acquiring side and the card network, it reaches the Issuing Bank — the financial institution that issued your card.\n\nThe bank evaluates the payment. It can check the available funds, the validity of the credential, and potential fraud risks.\n\nEven an authorized AI agent cannot force the bank to approve a transaction.\n\nIn our example, the bank approves the request and places a hold for four hundred and eighty dollars.\n\nThis is Payment Authorization. The funds are reserved, but the final collection of those funds is a separate step.\n\nThe approval now begins its journey back.\n\nBut something goes wrong.",
+      "voiceDirection": "Movement → Technical curiosity; measured explanation of reserved funds; build suspense on last line.",
+      "visualGoal": "Financial infrastructure authorizes independently; funds hold does not equal final capture.",
+      "startingFrame": "Exact SHOT07 tail with merchant checkout, scoped token and $480 transaction context.",
+      "cameraDirection": "Track assembled request through processor, acquiring side, card network and bank; approach bank checks and hold; follow approval back toward merchant.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATMerchantCheckout",
+        "ATPaymentProcessor",
+        "ATCardNetwork",
+        "ATIssuingBank",
+        "ATVerificationPipelineV1",
+        "ATRecordStoreV1",
+        "ATStateTrackV1",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT08_B01",
+          "cueAnchor": "The merchant prepares a payment request",
+          "direction": "Assemble $480, USD, token and order reference; persist original OP-001 operation identity/idempotency key before send (explain in SHOT10).",
+          "assets": [
+            "ATMerchantCheckout",
+            "ATRecordStoreV1"
+          ]
+        },
+        {
+          "beatId": "SHOT08_B02",
+          "cueAnchor": "The request travels through a Payment Processor",
+          "direction": "Scale reveal of processor, acquiring side and network to issuer. Distinct functional silhouettes, real ports and green financial request route. Glossary on spoken terms.",
+          "assets": [
+            "ATPaymentProcessor",
+            "ATCardNetwork",
+            "ATIssuingBank",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT08_B03",
+          "cueAnchor": "The bank evaluates the payment.",
+          "direction": "Bank verifies credential, available funds and risk independently; show internal request split and result. No agent override.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATIssuingBank"
+          ]
+        },
+        {
+          "beatId": "SHOT08_B04",
+          "cueAnchor": "In our example, the bank approves the request",
+          "direction": "Illustrative account available $2,000→$1,520 with $480 authorization hold; accounting balance still $2,000 in this simplified example. No capture or settlement. Record authorization.",
+          "assets": [
+            "ATIssuingBank",
+            "ATStateTrackV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT08_B05",
+          "cueAnchor": "The approval now begins its journey back.",
+          "direction": "Follow actual approval to processor and towards merchant. Connection begins failing at end; confirmation has not reached merchant.",
+          "assets": [
+            "ATTrafficPathV3",
+            "ATPaymentProcessor"
+          ]
+        }
+      ],
+      "transition": "Bank and processor have authorization; returning approval approaches failing processor–merchant connection.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT09",
+      "title": "The Missing Response",
+      "editorialDurationSeconds": 65,
+      "narration": "The payment processor receives the bank's approval. But before the confirmation reaches the merchant's system, a network connection fails.\n\nThe merchant is left waiting, and eventually the agent's request reaches a Timeout. It has waited longer than the system allows without receiving an answer.\n\nNow look at the same transaction from two different places.\n\nThe bank knows that four hundred and eighty dollars have been authorized.\n\nThe agent does not know whether the payment succeeded, failed, or is still being processed.\n\nThis is one of the most difficult problems in distributed systems. Different components can have different knowledge about the same operation.\n\nImagine the agent treating the timeout as a failure and creating an entirely new purchase.\n\nAnother payment could be authorized. Another seat could be reserved.\n\nOne instruction might produce two financial consequences.\n\nIn a distributed system, silence does not mean failure. And when real money is involved, guessing can be expensive.",
+      "voiceDirection": "Suspense → Deliberate reasoning; slow down for the two knowledge states and final Aha Moment.",
+      "visualGoal": "Timeout means uncertain knowledge, not payment failure; demonstrate possible duplicate effect only in insufficiently guarded alternative.",
+      "startingFrame": "Exact SHOT08 tail, actual approval response in transit toward merchant.",
+      "cameraDirection": "Follow interruption then merchant/agent waiting; widen to both realities; isolated hypothetical duplicate corridor; return to real state.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAIAgentCore",
+        "ATMerchantCheckout",
+        "ATPaymentProcessor",
+        "ATIssuingBank",
+        "ATStateTrackV1",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT09_B01",
+          "cueAnchor": "The payment processor receives the bank's approval.",
+          "direction": "Continue actual response transit; break only processor–merchant connection. Processor and bank remain healthy. No response reaches merchant.",
+          "assets": [
+            "ATTrafficPathV3",
+            "ATPaymentProcessor"
+          ]
+        },
+        {
+          "beatId": "SHOT09_B02",
+          "cueAnchor": "The merchant is left waiting",
+          "direction": "Merchant Pending/Unknown, agent Waiting for Confirmation, bounded countdown then Timeout, not Payment Failed. Record timeout event.",
+          "assets": [
+            "ATStateTrackV1",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT09_B03",
+          "cueAnchor": "Now look at the same transaction from two different places.",
+          "direction": "Widen for simultaneous $480 Authorized at bank/processor versus merchant Unknown and agent Timeout. Show same original identity, no global failure coloring.",
+          "assets": [
+            "ATIssuingBank",
+            "ATMerchantCheckout",
+            "ATAIAgentCore"
+          ]
+        },
+        {
+          "beatId": "SHOT09_B04",
+          "cueAnchor": "Imagine the agent treating the timeout as a failure",
+          "direction": "Clearly marked Hypothetical Failure branch for a system without one-ticket enforcement/deduplication: new identity might create a second $480 hold and seat reservation, total $960. Never mutate actual episode state; collapse branch.",
+          "assets": [
+            "ATStateTrackV1",
+            "ATDataTokenV2"
+          ]
+        },
+        {
+          "beatId": "SHOT09_B05",
+          "cueAnchor": "In a distributed system, silence does not mean failure.",
+          "direction": "Hold on real Unknown vs Authorized and interrupted route; REEL03 part I. No new operation in actual story.",
+          "assets": [
+            "ATPaymentProcessor",
+            "ATMerchantCheckout"
+          ]
+        }
+      ],
+      "transition": "Actual bank authorization $480 exists; merchant and agent uncertain; no second payment.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT10",
+      "title": "Idempotency & Reconciliation",
+      "editorialDurationSeconds": 65,
+      "narration": "To handle this uncertainty, the system needs Idempotency — the ability to repeat a request without repeating its intended effect.\n\nBefore submitting the payment, the merchant's system creates and stores a unique operation identifier, known as an Idempotency Key.\n\nIf the same payment request needs to be retried, it keeps the original key and the original transaction details.\n\nA payment processor that supports idempotency can recognize the repeated operation and prevent it from creating another payment within its supported retry window.\n\nBut preventing duplicate payments is only part of the solution.\n\nThe merchant must also establish what happened to the original purchase.\n\nIt retrieves the existing payment status and checks it against its own order records.\n\nThis is called Reconciliation — comparing information across systems to resolve an uncertain outcome.\n\nThe system discovers the existing authorization for four hundred and eighty dollars.\n\nThere is no need to create another payment.\n\nThe original purchase can continue.",
+      "voiceDirection": "Investigation → Resolution; exact, calm emphasis on same operation and original payment.",
+      "visualGoal": "Retry same identity and details; recover existing status without issuing another payment; do not imply global exactly-once.",
+      "startingFrame": "Exact SHOT09 tail: real $480 authorized, merchant/agent unknown.",
+      "cameraDirection": "Approach merchant operation store, follow retry to processor and record lookup, reveal reconciliation records, widen to recovered state.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATMerchantCheckout",
+        "ATPaymentProcessor",
+        "ATRecordStoreV1",
+        "ATStateTrackV1",
+        "ATAIAgentCore",
+        "ATAuditEventStreamV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT10_B01",
+          "cueAnchor": "Before submitting the payment",
+          "direction": "Reveal original Operation Store entry OP-001, ORD-001, $480, Unknown; same key was persisted in SHOT08, not created now. Explain Idempotency on spoken term.",
+          "assets": [
+            "ATRecordStoreV1",
+            "ATMerchantCheckout"
+          ]
+        },
+        {
+          "beatId": "SHOT10_B02",
+          "cueAnchor": "If the same payment request needs to be retried",
+          "direction": "Same key and exact request fingerprint, details and scope; retry over recovered path, processor checks known operation first.",
+          "assets": [
+            "ATTrafficPathV3",
+            "ATRecordStoreV1"
+          ]
+        },
+        {
+          "beatId": "SHOT10_B03",
+          "cueAnchor": "A payment processor that supports idempotency",
+          "direction": "Find existing authorization within supported retry window. No bank egress, no new hold. Different payload or expired key is not silently allowed.",
+          "assets": [
+            "ATRecordStoreV1",
+            "ATPaymentProcessor"
+          ]
+        },
+        {
+          "beatId": "SHOT10_B04",
+          "cueAnchor": "It retrieves the existing payment status",
+          "direction": "Compare actual processor status and merchant order record; reconcile same ID, amount and state; Unknown→Authorized. Reconciliation glossary on spoken cue.",
+          "assets": [
+            "ATRecordStoreV1",
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT10_B05",
+          "cueAnchor": "The system discovers the existing authorization",
+          "direction": "One $480 hold; merchant and processor agree; send recovered status to agent, append audit event. REEL03 payoff; original purchase continues, not complete yet.",
+          "assets": [
+            "ATAuditEventStreamV1",
+            "ATAIAgentCore"
+          ]
+        }
+      ],
+      "transition": "Original payment authorization linked to original order; agent informed; no ticket or capture prematurely.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT11",
+      "title": "Confirmation & Accountability",
+      "editorialDurationSeconds": 65,
+      "narration": "The airline can now complete the booking using the existing payment authorization.\n\nThe ticket is issued, and the merchant requests Capture — the step that collects the previously authorized payment. The financial settlement will follow through the payment infrastructure.\n\nOnce the required confirmations arrive, the agent can finally report that your purchase is complete.\n\nBut the architecture has one more responsibility.\n\nWhat happens if you later ask why this flight was purchased? Or why a different flight was rejected?\n\nThe system needs an Audit Trail — a recorded history of important actions and decisions.\n\nIt connects your original permissions to the selected offer, the rejected purchase, the payment operation, and the final booking confirmation.\n\nThe system can show that you approved a maximum of five hundred dollars and that the completed purchase cost four hundred and eighty.\n\nAccountability should not depend on asking the AI to remember what happened.\n\nIt should be supported by evidence recorded throughout the journey.",
+      "voiceDirection": "Resolution → Confidence; separate booking and capture; make evidence rather than memory the payoff.",
+      "visualGoal": "Independent ticket and payment lifecycle, recorded evidence for decisions and outcome.",
+      "startingFrame": "Exact SHOT10 tail; original order and authorization known.",
+      "cameraDirection": "Follow fulfillment into Airline B, then capture route, join confirmations, reveal audit layer, widen to three prices.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATAirlineSystem",
+        "ATTicketingSystem",
+        "ATMerchantCheckout",
+        "ATPaymentProcessor",
+        "ATRecordStoreV1",
+        "ATStateTrackV1",
+        "ATAuditEventStreamV1",
+        "ATAIAgentCore"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT11_B01",
+          "cueAnchor": "The airline can now complete the booking",
+          "direction": "Follow existing ORD-001 into airline fulfillment/inventory/ticketing; seat assigned once, ticket issued, booking reference.",
+          "assets": [
+            "ATTicketingSystem",
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT11_B02",
+          "cueAnchor": "The ticket is issued, and the merchant requests Capture",
+          "direction": "Separate capture request references existing authorization; transition payment record to Captured after confirmed response. Settlement separate and later, not instantly completed.",
+          "assets": [
+            "ATPaymentProcessor",
+            "ATStateTrackV1"
+          ]
+        },
+        {
+          "beatId": "SHOT11_B03",
+          "cueAnchor": "Once the required confirmations arrive",
+          "direction": "Ticket Issued and Payment Captured are independent responses linked to original order. Only both confirmed yields Completed; inform agent.",
+          "assets": [
+            "ATMerchantCheckout",
+            "ATRecordStoreV1",
+            "ATAIAgentCore"
+          ]
+        },
+        {
+          "beatId": "SHOT11_B04",
+          "cueAnchor": "The system needs an Audit Trail",
+          "direction": "Reveal actual accumulated correlated events from SHOT03 onward: authorization granted, selected, rejected, alternative, authorized, timeout, recovered, ticket issued, captured. Visible event arrivals and timeline, not static logs.",
+          "assets": [
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT11_B05",
+          "cueAnchor": "The system can show that you approved a maximum",
+          "direction": "Compare approved $500, rejected $550, completed $480 with evidence links; recorded history rather than AI memory. Booking response starts return to phone.",
+          "assets": [
+            "ATAuditEventStreamV1",
+            "ATDataTokenV2"
+          ]
+        }
+      ],
+      "transition": "Original purchase completed; audit trail retained; confirmation starts journey to phone.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT12",
+      "title": "The Architecture of Control",
+      "editorialDurationSeconds": 60,
+      "narration": "Now return to the moment where this journey began.\n\nYou gave an AI assistant one instruction. You closed the app. And later, you received a flight ticket.\n\nBehind that simple experience, the agent searched external systems, evaluated changing information, and made decisions on your behalf.\n\nBut the architecture around it enforced your permissions, rejected an unauthorized purchase, protected your payment credentials, and resolved an uncertain financial operation.\n\nThese responsibilities were not left entirely to the intelligence of the model.\n\nAnd this principle reaches far beyond shopping.\n\nAs AI agents begin to manage business operations, financial transactions, and critical infrastructure, their ability to act will become just as important as their ability to reason.\n\nThe future of AI is not just about building systems that can make better decisions.\n\nIt is about building systems that can safely act on those decisions.\n\nIntelligence can make decisions.\n\nArchitecture must control their consequences.",
+      "voiceDirection": "Reflection → Documentary authority; slow final two locked lines; allow 2–3 seconds of living architecture after narration without spoken CTA.",
+      "visualGoal": "Human outcome and full architecture reveal prove the locked thesis, with no second real payment.",
+      "startingFrame": "Exact SHOT11 tail with actual completed order and returning confirmation.",
+      "cameraDirection": "Return to phone, earned progressive pullback across complete stable world; controlled emphasis on intelligence then independent controls; safe full reveal and subtle continued motion.",
+      "assetKeys": [
+        "ATBackground",
+        "ATPremiumHousingV1",
+        "ATPremiumCameraV1",
+        "ATPremiumNodeV1",
+        "ATPremiumPortV1",
+        "ATPortRouteV1",
+        "ATTrafficPathV3",
+        "ATDataTokenV2",
+        "ATPremiumPhone",
+        "ATAIAgentCore",
+        "ATAuthorizationService",
+        "ATAgentOrchestrator",
+        "ATToolGateway",
+        "ATAirlineSystem",
+        "ATVerificationPipelineV1",
+        "ATCredentialVault",
+        "ATMerchantCheckout",
+        "ATPaymentProcessor",
+        "ATCardNetwork",
+        "ATIssuingBank",
+        "ATRecordStoreV1",
+        "ATAuditEventStreamV1",
+        "ATStateTrackV1"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "SHOT12_B01",
+          "cueAnchor": "Now return to the moment where this journey began.",
+          "direction": "Follow actual confirmation back to phone; show Your flight is booked, New York→London, $480 within $500 budget, one ticket. No new purchase.",
+          "assets": [
+            "ATPremiumPhone",
+            "ATTrafficPathV3"
+          ]
+        },
+        {
+          "beatId": "SHOT12_B02",
+          "cueAnchor": "Behind that simple experience",
+          "direction": "Earned full pullback: human, agent, commerce, authority/control, payments and audit layer; known stable objects only; projected bounds and label clearance at all relevant poses.",
+          "assets": [
+            "ATPremiumCameraV1",
+            "ATPortRouteV1"
+          ]
+        },
+        {
+          "beatId": "SHOT12_B03",
+          "cueAnchor": "But the architecture around it enforced your permissions",
+          "direction": "Recap information cyan, authority violet, financial emerald via clearly distinguished retrospective flows, not a second transaction. Show rejected $550, protected credentials, recovered original payment.",
+          "assets": [
+            "ATVerificationPipelineV1",
+            "ATCredentialVault",
+            "ATRecordStoreV1"
+          ]
+        },
+        {
+          "beatId": "SHOT12_B04",
+          "cueAnchor": "These responsibilities were not left entirely to the intelligence of the model.",
+          "direction": "Briefly emphasize agent then widen toward independent controls; living motion and actual architecture responsibilities, not decorative new components.",
+          "assets": [
+            "ATAIAgentCore",
+            "ATAuditEventStreamV1"
+          ]
+        },
+        {
+          "beatId": "SHOT12_B05",
+          "cueAnchor": "Intelligence can make decisions.",
+          "direction": "Focus intelligence core while its internal work continues; show exact first line in free space, not over objects.",
+          "assets": [
+            "ATAIAgentCore"
+          ]
+        },
+        {
+          "beatId": "SHOT12_B06",
+          "cueAnchor": "Architecture must control their consequences.",
+          "direction": "Reveal full independent architecture of control and exact locked second line. Hold entire safe world alive 2–3 seconds after last narration; no internal production labels and no spoken CTA.",
+          "assets": [
+            "ATPremiumCameraV1",
+            "ATVerificationPipelineV1",
+            "ATAuditEventStreamV1"
+          ]
+        }
+      ],
+      "transition": "Final living world stays visible after final sentence; all active objects and labels within frame; no abrupt freeze or additional spoken CTA.",
+      "shortsCandidate": false
+    }
+  ],
+  "shortsCandidates": [
+    {
+      "title": "Intelligence does not equal authority",
+      "shotKeys": [
+        "SHOT06"
+      ],
+      "hook": "The AI can decide what it wants to buy. But it cannot decide what it is allowed to buy."
+    },
+    {
+      "title": "Access does not equal control",
+      "shotKeys": [
+        "SHOT07"
+      ],
+      "hook": "Giving an AI access to a payment method does not have to mean giving it unlimited access to your money."
+    },
+    {
+      "title": "No response does not mean no payment",
+      "shotKeys": [
+        "SHOT09",
+        "SHOT10"
+      ],
+      "hook": "In a distributed system, silence does not mean failure. And when real money is involved, guessing can be expensive."
+    }
+  ]
+}
