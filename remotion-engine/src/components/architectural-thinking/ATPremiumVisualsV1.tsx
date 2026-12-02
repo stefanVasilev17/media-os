@@ -1,7 +1,7 @@
 import React,{useMemo,useLayoutEffect} from 'react';
 import {useThree} from '@react-three/fiber';
 import {Box3,ExtrudeGeometry,Shape,OrthographicCamera,Quaternion,Vector3} from 'three';
-import {routeSegments,sampleTransit,sampleVerification,operationLookup,projectEvents} from './ATPremiumBehaviorV1.mjs';
+import {routeSegments,sampleTransit,sampleRoute,sampleVerification,operationLookup,projectEvents} from './ATPremiumBehaviorV1.mjs';
 import type {V3,Rule,OperationRecord,AuditEvent,Bounds} from './ATPremiumBehaviorV1.mjs';
 
 export const AT_PREMIUM_PALETTE_V1={graphite:'#354450',bevel:'#667683',dark:'#101c27',information:'#81D6E8',authority:'#BAA2F3',payment:'#85D4A7',waiting:'#EDB65C',failed:'#E57978',quiet:'#53616D'} as const;
@@ -21,10 +21,11 @@ export function ATPremiumHousingV1({size,position,color=GRAPHITE,metalness=.67,r
 
 export function ATPremiumCameraV1({position,target,zoom}:{position:V3;target:V3;zoom:number}){
  const {camera}=useThree();
+ const [px,py,pz]=position,[tx,ty,tz]=target;
  useLayoutEffect(()=>{
   if(!(camera instanceof OrthographicCamera)||!Number.isFinite(zoom)||zoom<=0||!position.every(Number.isFinite)||!target.every(Number.isFinite)||position.every((v,i)=>v===target[i]))throw Error('INVALID_PREMIUM_CAMERA');
-  camera.position.set(...position);camera.zoom=zoom;camera.lookAt(...target);camera.updateProjectionMatrix();camera.updateMatrixWorld();
- },[camera,...position,...target,zoom]);
+  camera.position.set(px,py,pz);camera.zoom=zoom;camera.lookAt(tx,ty,tz);camera.updateProjectionMatrix();camera.updateMatrixWorld();
+ },[camera,px,py,pz,tx,ty,tz,zoom]);
  return null;
 }
 export function ATProjectBoundsV1(box:Box3,camera:OrthographicCamera,width:number,height:number,id:string):Bounds{
@@ -85,11 +86,20 @@ export function ATVerificationPipelineV1({position,rules,inputs,progress}:{posit
  const width=Math.max(2.8,rules.length*.65+.65),left=-width/2+.36,right=width/2-.36;
  const checks=s.checks.map((c,i)=>({x:left+(i+.5)*(right-left)/rules.length,color:c.state==='PASS'?P.payment:c.state==='FAIL'?P.failed:c.state==='ACTIVE'?P.authority:P.quiet,id:c.id}));
  const output=s.outcome==='ALLOWED'?P.payment:s.outcome==='REJECTED'?P.failed:P.quiet;
- return <ATPremiumNodeV1 position={position} size={[width,1.35,.8]} ports={[{id:'request',position:[-width/2,.27,.12],color:P.information},{id:'authority',position:[-width/2,-.27,.12],color:P.authority},{id:'allowed',position:[width/2,.27,.12],color:s.outcome==='ALLOWED'?P.payment:P.quiet},{id:'rejected',position:[width/2,-.27,.12],color:s.outcome==='REJECTED'?P.failed:P.quiet}]}>
-  <ATTrafficPathV3 points={[[left,0,.12],[right,0,.12]]} frame={0} color={P.quiet}/>
-  {checks.map(c=><group key={c.id} position={[c.x,0,.12]}><ATPremiumHousingV1 size={[.42,.64,.20]} position={[0,0,0]} color={P.dark}/><Light position={[0,0,.13]} size={[.27,.12,.04]} color={c.color}/><Light position={[0,-.20,.13]} size={[.10,.06,.04]} color={c.color}/></group>)}
-  {progress>0&&progress<1&&<ATDataTokenV2 position={[left+(right-left)*progress,0,.31]} kind="request" color={P.authority} scale={.65}/>}
-  <Light position={[0,-.48,.13]} size={[width-.6,.06,.025]} color={output}/>
+ const center:V3[]=[[left,-.34,.27],[right,-.34,.27]];
+ const requestPath:V3[]=[[-width/2,.27,.27],[left,.27,.27],center[0]];
+ const authorityPath:V3[]=[[-width/2,-.27,.27],[left,-.27,.27],center[0]];
+ const allowedPath:V3[]=[center[1],[right,.27,.27],[width/2,.27,.27]];
+ const rejectedPath:V3[]=[center[1],[right,-.27,.27],[width/2,-.27,.27]];
+ return <ATPremiumNodeV1 position={position} size={[width,1.35,.8]} ports={[{id:'request',position:[-width/2,.27,.8],color:P.information},{id:'authority',position:[-width/2,-.27,.8],color:P.authority},{id:'allowed',position:[width/2,.27,.8],color:s.outcome==='ALLOWED'?P.payment:P.quiet},{id:'rejected',position:[width/2,-.27,.8],color:s.outcome==='REJECTED'?P.failed:P.quiet}]}>
+  <ATTrafficPathV3 points={requestPath} frame={0} color={P.information}/>
+  <ATTrafficPathV3 points={authorityPath} frame={0} color={P.authority}/>
+  <ATTrafficPathV3 points={center} frame={0} color={P.authority}/>
+  <ATTrafficPathV3 points={allowedPath} frame={0} color={s.outcome==='ALLOWED'?P.payment:P.quiet}/>
+  <ATTrafficPathV3 points={rejectedPath} frame={0} color={s.outcome==='REJECTED'?P.failed:P.quiet}/>
+  {checks.map(c=><group key={c.id} position={[c.x,.11,.12]}><ATPremiumHousingV1 size={[.42,.51,.20]} position={[0,0,0]} color={P.dark}/><Light position={[0,0,.13]} size={[.27,.12,.04]} color={c.color}/><Light position={[0,-.17,.13]} size={[.10,.06,.04]} color={c.color}/></group>)}
+  {progress>0&&progress<1&&<ATDataTokenV2 position={sampleRoute(center,progress).position} kind="request" color={P.authority} scale={.65}/>}
+  <Light position={[0,-.51,.13]} size={[width-.6,.06,.025]} color={output}/>
  </ATPremiumNodeV1>;
 }
 export function ATRecordStoreV1({position,records,request,now}:{position:V3;records:OperationRecord[];request:{key:string;fingerprint:string};now:number}){
