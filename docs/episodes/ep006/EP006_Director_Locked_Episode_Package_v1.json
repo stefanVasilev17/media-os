@@ -155,6 +155,12 @@
         },
         {
           "beatId": "SHOT02_B03",
+          "cueAnchor": "Agentic Commerce",
+          "direction": "On this exact spoken term, show readable glossary: Agentic Commerce — AI acting on your behalf. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT02_B04",
           "cueAnchor": "A recommendation is just information.",
           "direction": "Contrast the information return with a possible real state change. Reveal clearly marked illustrative mini-worlds.",
           "assets": [
@@ -162,7 +168,7 @@
           ]
         },
         {
-          "beatId": "SHOT02_B04",
+          "beatId": "SHOT02_B05",
           "cueAnchor": "A seat becomes unavailable to another customer.",
           "direction": "Demonstrate Seat Inventory Available→Reserved, Order Record created, and bank funds held, as hypothetical preview only. On Side Effects cue give simple glossary.",
           "assets": [
@@ -171,7 +177,13 @@
           ]
         },
         {
-          "beatId": "SHOT02_B05",
+          "beatId": "SHOT02_B06",
+          "cueAnchor": "Side Effects",
+          "direction": "On this exact spoken term, show readable glossary: Side Effects — Changes in external system state. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT02_B07",
           "cueAnchor": "Authority.",
           "direction": "End hypothetical sequence; reveal independent authorization boundary and violet stream from human. No reset of the actual episode world.",
           "assets": [
@@ -226,6 +238,12 @@
         },
         {
           "beatId": "SHOT03_B03",
+          "cueAnchor": "Delegated Authorization",
+          "direction": "On this exact spoken term, show readable glossary: Delegated Authorization — Permission to act on your behalf, within limits. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT03_B04",
           "cueAnchor": "Protocols such as Google's Agent Payments Protocol, or AP2",
           "direction": "Introduce verifiable Mandate as conceptual reference, not actual vendor topology; form signed document at signing boundary and retain original in Authority Store. Digital Signature card at actual cue; audit event.",
           "assets": [
@@ -234,7 +252,19 @@
           ]
         },
         {
-          "beatId": "SHOT03_B04",
+          "beatId": "SHOT03_B05",
+          "cueAnchor": "Mandate",
+          "direction": "On this exact spoken term, show readable glossary: Mandate — Verifiable record of approved permissions. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT03_B06",
+          "cueAnchor": "Digital Signature",
+          "direction": "On this exact spoken term, show readable glossary: Digital Signature — Helps verify authenticity and detect changes. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT03_B07",
           "cueAnchor": "The agent receives this authorization",
           "direction": "Show distinctly hypothetical altered copy $500→$700, validation fails with Signature Invalid, original untouched. Do not depict real cryptography or a valid replacement.",
           "assets": [
@@ -243,7 +273,7 @@
           ]
         },
         {
-          "beatId": "SHOT03_B05",
+          "beatId": "SHOT03_B08",
           "cueAnchor": "The instruction tells the AI what you want.",
           "direction": "Widen: cyan intent and violet signed mandate are distinct flows toward AI Agent; original authorization remains in independent store. Continue to search.",
           "assets": [
@@ -292,6 +322,12 @@
         },
         {
           "beatId": "SHOT04_B02",
+          "cueAnchor": "Agent Orchestration",
+          "direction": "On this exact spoken term, show readable glossary: Agent Orchestration — Organizing the steps needed to complete a task. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT04_B03",
           "cueAnchor": "Through Tool Calling",
           "direction": "Assemble structured search request and route into Tool Gateway; real ingress, internal processing and three distinct egress ports. Glossary at spoken terms.",
           "assets": [
@@ -300,7 +336,13 @@
           ]
         },
         {
-          "beatId": "SHOT04_B03",
+          "beatId": "SHOT04_B04",
+          "cueAnchor": "Tool Calling",
+          "direction": "On this exact spoken term, show readable glossary: Tool Calling — Requesting specific operations from external systems. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT04_B05",
           "cueAnchor": "Several requests can travel in parallel.",
           "direction": "Show fan-out, independent airline Availability Engine and Flight Inventory, variable response latencies. Offers $450, $480, $620 return on matching paths.",
           "assets": [
@@ -309,7 +351,7 @@
           ]
         },
         {
-          "beatId": "SHOT04_B04",
+          "beatId": "SHOT04_B06",
           "cueAnchor": "The agent compares the results against your requirements.",
           "direction": "Compare offer records, exclude $620 from candidate set, select $450 and retain $480 alternate quiet. Record selection audit event.",
           "assets": [
@@ -319,7 +361,7 @@
           ]
         },
         {
-          "beatId": "SHOT04_B05",
+          "beatId": "SHOT04_B07",
           "cueAnchor": "But the information collected during a search describes the world at a particular moment.",
           "direction": "Checkout request moves to Airline A, original quote time visible; background demand and inventory change. Follow in-flight request into next shot.",
           "assets": [
@@ -384,6 +426,12 @@
         },
         {
           "beatId": "SHOT05_B04",
+          "cueAnchor": "Time of Check to Time of Use",
+          "direction": "On this exact spoken term, show readable glossary: Time of Check to Time of Use — Information can change between checking and using it. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT05_B05",
           "cueAnchor": "The agent now faces a decision.",
           "direction": "Return price to Decision Engine. Route/date/availability match, budget does not. Illustrate agent proposing $550 as a possible model decision, not an actual authorization.",
           "assets": [
@@ -391,7 +439,7 @@
           ]
         },
         {
-          "beatId": "SHOT05_B05",
+          "beatId": "SHOT05_B06",
           "cueAnchor": "Five hundred dollars. Not five hundred and fifty.",
           "direction": "Keep original $500 mandate unmodified. Move both proposal and authority toward independent engine, hold values readable. No rejection until next SHOT.",
           "assets": [
@@ -438,6 +486,12 @@
         },
         {
           "beatId": "SHOT06_B02",
+          "cueAnchor": "Policy Enforcement",
+          "direction": "On this exact spoken term, show readable glossary: Policy Enforcement — Allow an action only when it follows the rules. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT06_B03",
           "cueAnchor": "Unlike the AI model, this layer uses Deterministic Logic.",
           "direction": "Deterministic verification of signature, scope, currency, quantity, expiry and amount from actual modeled inputs; show processing and returned results, not preset colors. Use glossary only when spoken.",
           "assets": [
@@ -445,7 +499,13 @@
           ]
         },
         {
-          "beatId": "SHOT06_B03",
+          "beatId": "SHOT06_B04",
+          "cueAnchor": "Deterministic Logic",
+          "direction": "On this exact spoken term, show readable glossary: Deterministic Logic — Same inputs and rules produce the same result. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT06_B05",
           "cueAnchor": "The price exceeds the approved limit.",
           "direction": "Compare 55000 vs 50000 integer minor units. $550 ≤ $500 false; route rejection red locally, payment path remains inactive. Append rejection event.",
           "assets": [
@@ -454,7 +514,7 @@
           ]
         },
         {
-          "beatId": "SHOT06_B04",
+          "beatId": "SHOT06_B06",
           "cueAnchor": "If the agent needs more money",
           "direction": "Reveal inactive new authorization route to human. Agent stays healthy; no retry with greater authority and no payment request.",
           "assets": [
@@ -463,7 +523,7 @@
           ]
         },
         {
-          "beatId": "SHOT06_B05",
+          "beatId": "SHOT06_B07",
           "cueAnchor": "The AI can decide what it wants to buy.",
           "direction": "Hold on spatial distinction between intelligence and authority; REEL01 payoff. Return actual rejected response and select previously retained Airline B on last line.",
           "assets": [
@@ -522,6 +582,12 @@
         },
         {
           "beatId": "SHOT07_B03",
+          "cueAnchor": "Transaction Binding",
+          "direction": "On this exact spoken term, show readable glossary: Transaction Binding — Connect permission to a specific purchase. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT07_B04",
           "cueAnchor": "Should we simply give it your original credit card number?",
           "direction": "Reveal protected Credential Provider/Vault with masked original card inside; verified context arrives. No raw card leaves protected boundary.",
           "assets": [
@@ -529,7 +595,7 @@
           ]
         },
         {
-          "beatId": "SHOT07_B04",
+          "beatId": "SHOT07_B05",
           "cueAnchor": "A safer design uses Payment Tokenization",
           "direction": "Transform context into distinct payment token; demonstrate merchant, transaction and amount controls enforced by surrounding infrastructure, not necessarily embedded in token. Show actual token egress.",
           "assets": [
@@ -538,7 +604,13 @@
           ]
         },
         {
-          "beatId": "SHOT07_B05",
+          "beatId": "SHOT07_B06",
+          "cueAnchor": "Payment Tokenization",
+          "direction": "On this exact spoken term, show readable glossary: Payment Tokenization — Replace sensitive card details with a substitute credential. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT07_B07",
           "cueAnchor": "Giving an AI access to a payment method",
           "direction": "Hold the visual separation of original card from scoped payment capability; REEL02. Token reaches merchant checkout, no authorization yet.",
           "assets": [
@@ -600,6 +672,18 @@
         },
         {
           "beatId": "SHOT08_B03",
+          "cueAnchor": "Payment Processor",
+          "direction": "On this exact spoken term, show readable glossary: Payment Processor — Connects merchant to payment infrastructure. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT08_B04",
+          "cueAnchor": "Issuing Bank",
+          "direction": "On this exact spoken term, show readable glossary: Issuing Bank — The institution that issued your card. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT08_B05",
           "cueAnchor": "The bank evaluates the payment.",
           "direction": "Bank verifies credential, available funds and risk independently; show internal request split and result. No agent override.",
           "assets": [
@@ -608,7 +692,7 @@
           ]
         },
         {
-          "beatId": "SHOT08_B04",
+          "beatId": "SHOT08_B06",
           "cueAnchor": "In our example, the bank approves the request",
           "direction": "Illustrative account available $2,000→$1,520 with $480 authorization hold; accounting balance still $2,000 in this simplified example. No capture or settlement. Record authorization.",
           "assets": [
@@ -618,7 +702,13 @@
           ]
         },
         {
-          "beatId": "SHOT08_B05",
+          "beatId": "SHOT08_B07",
+          "cueAnchor": "Payment Authorization",
+          "direction": "On this exact spoken term, show readable glossary: Payment Authorization — Reserve funds before final collection. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT08_B08",
           "cueAnchor": "The approval now begins its journey back.",
           "direction": "Follow actual approval to processor and towards merchant. Connection begins failing at end; confirmation has not reached merchant.",
           "assets": [
@@ -676,6 +766,12 @@
         },
         {
           "beatId": "SHOT09_B03",
+          "cueAnchor": "Timeout",
+          "direction": "On this exact spoken term, show readable glossary: Timeout — The permitted waiting time has expired. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT09_B04",
           "cueAnchor": "Now look at the same transaction from two different places.",
           "direction": "Widen for simultaneous $480 Authorized at bank/processor versus merchant Unknown and agent Timeout. Show same original identity, no global failure coloring.",
           "assets": [
@@ -685,7 +781,7 @@
           ]
         },
         {
-          "beatId": "SHOT09_B04",
+          "beatId": "SHOT09_B05",
           "cueAnchor": "Imagine the agent treating the timeout as a failure",
           "direction": "Clearly marked Hypothetical Failure branch for a system without one-ticket enforcement/deduplication: new identity might create a second $480 hold and seat reservation, total $960. Never mutate actual episode state; collapse branch.",
           "assets": [
@@ -694,7 +790,7 @@
           ]
         },
         {
-          "beatId": "SHOT09_B05",
+          "beatId": "SHOT09_B06",
           "cueAnchor": "In a distributed system, silence does not mean failure.",
           "direction": "Hold on real Unknown vs Authorized and interrupted route; REEL03 part I. No new operation in actual story.",
           "assets": [
@@ -734,6 +830,12 @@
       "visualBeats": [
         {
           "beatId": "SHOT10_B01",
+          "cueAnchor": "Idempotency",
+          "direction": "On this exact spoken term, show readable glossary: Idempotency — Repeat a request without repeating its intended effect. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT10_B02",
           "cueAnchor": "Before submitting the payment",
           "direction": "Reveal original Operation Store entry OP-001, ORD-001, $480, Unknown; same key was persisted in SHOT08, not created now. Explain Idempotency on spoken term.",
           "assets": [
@@ -742,7 +844,13 @@
           ]
         },
         {
-          "beatId": "SHOT10_B02",
+          "beatId": "SHOT10_B03",
+          "cueAnchor": "Idempotency Key",
+          "direction": "On this exact spoken term, show readable glossary: Idempotency Key — Stable identifier for a repeatable operation. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT10_B04",
           "cueAnchor": "If the same payment request needs to be retried",
           "direction": "Same key and exact request fingerprint, details and scope; retry over recovered path, processor checks known operation first.",
           "assets": [
@@ -751,7 +859,7 @@
           ]
         },
         {
-          "beatId": "SHOT10_B03",
+          "beatId": "SHOT10_B05",
           "cueAnchor": "A payment processor that supports idempotency",
           "direction": "Find existing authorization within supported retry window. No bank egress, no new hold. Different payload or expired key is not silently allowed.",
           "assets": [
@@ -760,7 +868,7 @@
           ]
         },
         {
-          "beatId": "SHOT10_B04",
+          "beatId": "SHOT10_B06",
           "cueAnchor": "It retrieves the existing payment status",
           "direction": "Compare actual processor status and merchant order record; reconcile same ID, amount and state; Unknown→Authorized. Reconciliation glossary on spoken cue.",
           "assets": [
@@ -769,7 +877,13 @@
           ]
         },
         {
-          "beatId": "SHOT10_B05",
+          "beatId": "SHOT10_B07",
+          "cueAnchor": "Reconciliation",
+          "direction": "On this exact spoken term, show readable glossary: Reconciliation — Compare records to resolve uncertain outcomes. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT10_B08",
           "cueAnchor": "The system discovers the existing authorization",
           "direction": "One $480 hold; merchant and processor agree; send recovered status to agent, append audit event. REEL03 payoff; original purchase continues, not complete yet.",
           "assets": [
@@ -829,6 +943,12 @@
         },
         {
           "beatId": "SHOT11_B03",
+          "cueAnchor": "Capture",
+          "direction": "On this exact spoken term, show readable glossary: Capture — Collect previously authorized payment. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT11_B04",
           "cueAnchor": "Once the required confirmations arrive",
           "direction": "Ticket Issued and Payment Captured are independent responses linked to original order. Only both confirmed yields Completed; inform agent.",
           "assets": [
@@ -838,7 +958,7 @@
           ]
         },
         {
-          "beatId": "SHOT11_B04",
+          "beatId": "SHOT11_B05",
           "cueAnchor": "The system needs an Audit Trail",
           "direction": "Reveal actual accumulated correlated events from SHOT03 onward: authorization granted, selected, rejected, alternative, authorized, timeout, recovered, ticket issued, captured. Visible event arrivals and timeline, not static logs.",
           "assets": [
@@ -846,7 +966,13 @@
           ]
         },
         {
-          "beatId": "SHOT11_B05",
+          "beatId": "SHOT11_B06",
+          "cueAnchor": "Audit Trail",
+          "direction": "On this exact spoken term, show readable glossary: Audit Trail — Recorded history of important actions and decisions. Keep existing living-world processing active, do not introduce a separate static scene. At least the required readable dwell; schedule around other glossary cards.",
+          "assets": []
+        },
+        {
+          "beatId": "SHOT11_B07",
           "cueAnchor": "The system can show that you approved a maximum",
           "direction": "Compare approved $500, rejected $550, completed $480 with evidence links; recorded history rather than AI memory. Booking response starts return to phone.",
           "assets": [
