@@ -15,3 +15,6 @@ export function operationLookup(records:OperationRecord[],request:{key:string;fi
 export function projectEvents(events:AuditEvent[],frame:number,correlationId?:string):AuditEvent[];
 export function checkProjectedBounds(bounds:Bounds[],width:number,height:number,margin?:number):{fits:boolean;violations:string[]};
 export function checkLabelClearance(labels:Bounds[],bodies:Bounds[]):{clear:boolean;collisions:string[][]};
+export type StateTransition={from:string;event:string;to:string};
+export type StateEvent={id:string;type:string;frame:number;order:number};
+export function sampleStateTimeline(initial:string,transitions:StateTransition[],events:StateEvent[],frame:number):{state:string;applied:string[]};
