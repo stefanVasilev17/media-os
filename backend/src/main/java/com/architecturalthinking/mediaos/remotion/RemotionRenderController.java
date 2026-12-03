@@ -1684,10 +1684,7 @@ public class RemotionRenderController {
                         "reason","NO_VERIFIED_EP003_WIP_SHOT02_V4_FILM_YET"));
     }
 
-    private void requireEp006OwnerIfApplicable(UUID renderId) {
-        boolean ep006=jdbc.sql("select exists(select 1 from remotion_render where id=:id and composition_id='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL')")
-                .param("id",renderId).query(Boolean.class).single();
-        if(!ep006)return;
+    private void requireEp006Owner(UUID renderId) {
         DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
         boolean owned=jdbc.sql("""
             select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
@@ -1698,9 +1695,8 @@ public class RemotionRenderController {
 
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
-        requireEp006OwnerIfApplicable(renderId);
         return findById(renderId)
-                .map(this::response)
+                .map(row->{if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1796,20 +1792,23 @@ public class RemotionRenderController {
             @PathVariable UUID renderId,
             @RequestHeader(value = HttpHeaders.RANGE, required = false) String range
     ) {
-        requireEp006OwnerIfApplicable(renderId);
         VideoArtifact artifact=jdbc.sql("""
                 select video_data,coalesce(media_type,'video/mp4') as media_type,
-                       video_object_key,video_sha256,video_object_bytes
+                       composition_id,video_object_key,video_sha256,video_object_bytes
                   from remotion_render
                  where id=:id and project_id=:projectId and status='SUCCEEDED'
                 """).param("id",renderId).param("projectId",PROJECT_ID)
                 .query((rs,n)->new VideoArtifact(
                         rs.getBytes("video_data"),rs.getString("media_type"),
                         rs.getString("video_object_key"),rs.getString("video_sha256"),
-                        rs.getObject("video_object_bytes",Long.class)))
+                        rs.getObject("video_object_bytes",Long.class),rs.getString("composition_id")))
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
+        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
+            requireEp006Owner(renderId);
+            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");
+        }
         HttpHeaders headers=new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));
         headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");
@@ -2039,7 +2038,7 @@ public class RemotionRenderController {
     ) {}
 
     private record OutputProfile(int width, int height) {}
-    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes) {}
+    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes, String compositionId) {}
 
     private record RenderRow(
             UUID id,

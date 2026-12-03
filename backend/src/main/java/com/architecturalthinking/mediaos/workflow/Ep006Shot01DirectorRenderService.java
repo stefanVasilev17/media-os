@@ -144,6 +144,7 @@ public class Ep006Shot01DirectorRenderService {
                     """).param("sha",sourceCommit).query(Boolean.class).single();
             if(!workerReady)blockers.add("MATCHING_EP006_SCENE_NOT_PROVED_BY_SHARED_WORKER");
         }
+        org.slf4j.LoggerFactory.getLogger(Ep006Shot01DirectorRenderService.class).info("EP006_SHOT01_READINESS package={} ready={} frames={} semanticCues={} blockers={} source={}",packageId,blockers.isEmpty(),frames,cues.size(),blockers,sourceCommit);
         return new Readiness(blockers.isEmpty(),"EP006","SHOT01",
                 value.takeId().toString(),EpisodePackageValidator.sha256(value.narration()),
                 SOURCE_SHA,frames,Map.copyOf(cues),sourceCommit,List.copyOf(blockers),
