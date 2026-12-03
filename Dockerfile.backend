@@ -12,6 +12,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 COPY backend/pom.xml ./
 RUN mvn -q -B dependency:go-offline
 COPY backend/src ./src
+COPY docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json ./src/test/resources/ep006-director-locked-package-v1.json
 COPY --from=frontend-build /frontend/dist ./src/main/resources/static
 RUN date -u +"%Y-%m-%dT%H:%M:%SZ" > src/main/resources/media-os-build-time.txt
 RUN MAVEN_OPTS="-Xmx768m -XX:MaxMetaspaceSize=320m" mvn -B -q -ntp -Dmaven.test.skip=true compile
