@@ -71,3 +71,5 @@ EP004 SHOT11 explicit existing backend and worker promotion 2026-11-26: Director
 2026-12-02 EP005 Full Video: restore single controller method structure and exact predecessor SQL SHA guards after build failure. No scene changes, no render or TTS.
 
 2026-12-03 Director-requested Full Video MP4/SRT/TXT exports: explicit existing backend-only promotion of read-only version-bound downloads. Preserve all locked media, audio and worker pin. Native Docker build/test gate required. No paid generation, render, storage or new service.
+
+2026-12-03 EP005 Director-requested extraction repair: exact presentation-frame intervals; existing Backend-only source-pinned release after native Docker frontend, Java/Maven and disposable PostgreSQL test gates. Keep original master, all locked SHOTs, worker and audio immutable; no automatic generation or publishing. Synthetic FFmpeg reproduced 44/45 old and 45/45 corrected decoded frames with 58.98 dB PSNR and equal sample count. Real EP005 retry and visual review remain Director-owned.

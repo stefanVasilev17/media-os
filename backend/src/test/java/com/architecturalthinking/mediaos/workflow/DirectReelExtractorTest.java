@@ -71,5 +71,20 @@ class DirectReelExtractorTest {
         assertEquals("TECHNICAL_ENCODE",DirectReelExtractor.extract(source,output,35,80,90));
         assertEquals(sha,MediaObjectStore.sha256(source));
         assertEquals("45",DirectReelExtractor.probe(output,"v:0",temp.resolve("offset-output.txt"),true).get("nb_read_frames"));
+        // The old timestamp-only cut crosses the gap and decodes only 44 frames.
+        Path old=temp.resolve("old.md5");
+        DirectReelExtractor.run(java.util.List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-threads","2",
+            "-ss",DirectReelExtractor.seconds(5),"-i",source.toString(),"-t",DirectReelExtractor.seconds(45),
+            "-map","0:v:0","-an","-c:v","rawvideo","-threads:v","1","-fps_mode","passthrough",
+            "-f","framemd5","-y",old.toString()),temp.resolve("old.log"),60);
+        assertEquals(44,Files.readAllLines(old).stream().filter(line->!line.isBlank()&&!line.startsWith("#")).count());
+        var seam=DirectReelExtractor.frameWindow(source,info,5,50,90,temp);
+        assertFalse(seam.regular());
+        assertEquals(15000L,seam.startPts());
+        assertEquals(153000L,seam.endPts());
+        Path seamOutput=temp.resolve("seam-reel.mp4");
+        assertEquals("TECHNICAL_ENCODE",DirectReelExtractor.extract(source,seamOutput,5,50,90));
+        assertEquals("45",DirectReelExtractor.probe(seamOutput,"v:0",temp.resolve("seam-output.txt"),true).get("nb_read_frames"));
+        assertEquals(sha,MediaObjectStore.sha256(source));
     }
 }
