@@ -30,6 +30,7 @@ test('opening contains only the human anchor, no invented financial result',()=>
 });
 test('intent extraction before confirmation never submits to the agent',()=>{
  const s=state(cue.intent+1);assert.equal(s.intentVisible,true);assert.equal(s.extractionVisible,true);assert.ok(s.extractionTransit);assert.equal(s.submissionVisible,false);assert.equal(s.submissionTransit,null);assert.equal(s.agentVisible,false);
+ assert.deepEqual(state(cue.confirm).extractionTransit.position,resolvePortRoute(WORLD_PORTS,ROUTES.extraction).at(-1));
 });
 test('budget appears at the spoken budget anchor, no higher offer yet',()=>{
  assert.equal(state(cue.budget-1).budgetVisible,false);assert.equal(state(cue.budget).budgetVisible,true);assert.equal(state(cue.budget).higherOfferVisible,false);

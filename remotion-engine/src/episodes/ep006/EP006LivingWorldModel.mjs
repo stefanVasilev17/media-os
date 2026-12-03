@@ -55,7 +55,7 @@ export function shot01State(frame,cues,durationInFrames){
  if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
  const confirmed=frame>=cues.confirm;
  const closed=frame>=cues.close;
- const extraction=frame>=cues.intent&&frame<cues.confirm;
+ const extraction=frame>=cues.intent&&frame<=cues.confirm;
  const revealIntent=frame>=cues.intent;
  const agentVisible=confirmed;
  const route=resolvePortRoute(WORLD_PORTS,ROUTES.submission);

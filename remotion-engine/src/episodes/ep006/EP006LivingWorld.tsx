@@ -41,7 +41,7 @@ export function ATAIAgentCore({node,processing,frame}:{node:PortNode;processing:
    <Solid size={[.53,.036,.035]} position={[side*1.24,.1,.42]} color={processing?P.information:P.quiet}/>
    {Array.from({length:3},(_,i)=><ATPremiumHousingV1 key={i} size={[.35,.17,.12]} position={[side*1.25,-.6+i*.35,.43]} color={processing&&(Math.floor(frame/12)%3===i)?P.information:P.graphite}/>)}
   </group>)}
-  <Ports node={node} color={processing?P.information:P.quiet}/>
+  {node.ports.map(port=><ATPremiumPortV1 key={port.id} position={port.position} color={port.id==='input'&&processing?P.information:P.quiet}/>)}
  </group>;
 }
 function PurchaseIntent({node,budgetVisible}:{node:PortNode;budgetVisible:boolean}){
