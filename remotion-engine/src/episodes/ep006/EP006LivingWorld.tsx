@@ -1,8 +1,8 @@
 import React from 'react';
-import {ATPremiumHousingV1,ATPremiumPortV1,ATDataTokenV2,ATPortRouteV1,AT_PREMIUM_PALETTE_V1} from '../../components/architectural-thinking/ATPremiumVisualsV1';
+import {ATPremiumHousingV1,ATPremiumPortV1,ATPortRouteV1,AT_PREMIUM_PALETTE_V1} from '../../components/architectural-thinking/ATPremiumVisualsV1';
 import type {V3,PortNode} from '../../components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {NODES,WORLD_PORTS,ROUTES,shot01State} from './EP006LivingWorldModel.mjs';
-import type {Shot01Cues,Shot01State} from './EP006LivingWorldModel.mjs';
+import {NODES,WORLD_PORTS,ROUTES,CONTROL_BOUNDARY,shot01State} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
+import type {Shot01Cues,Shot01State} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const P=AT_PREMIUM_PALETTE_V1;
 function Solid({size,position,color}:{size:V3;position:V3;color:string}){
@@ -23,7 +23,7 @@ export function ATPremiumPhone({node,state,budgetVisible}:{node:PortNode;state:S
   <ATPremiumHousingV1 size={[.06,.36,.11]} position={[1.09,.7,0]} color={P.bevel}/>
   {!closed&&<>
    <ATPremiumHousingV1 size={[1.62,1.85,.06]} position={[0,.42,.21]} color="#182e40" metalness={.12}/>
-   {Array.from({length:4},(_,i)=><Solid key={i} size={[i===3?.8:1.26,.035,.015]} position={[-.1,.98-i*.25,.26]} color={i===3&&budgetVisible?P.information:'#526b7c'}/>)}
+   {budgetVisible&&<Solid size={[.035,1.4,.015]} position={[-.79,.42,.26]} color={P.information}/>}
    <ATPremiumHousingV1 size={[1.56,.36,.06]} position={[0,-1.05,.22]} color={state==='CONFIRMED'?P.authority:'#1c5367'} metalness={.22}/>
   </>}
   <Ports node={node} color={closed?P.quiet:P.information}/>
@@ -46,9 +46,9 @@ export function ATAIAgentCore({node,processing,frame}:{node:PortNode;processing:
 }
 function PurchaseIntent({node,budgetVisible}:{node:PortNode;budgetVisible:boolean}){
  return <group position={node.position}>
-  <ATPremiumHousingV1 size={[1.6,1.13,.22]} position={[0,0,0]} color={P.graphite}/>
-  <ATDataTokenV2 position={[-.48,0,.18]} kind="document" color={P.information} scale={.65}/>
-  {Array.from({length:3},(_,i)=><Solid key={i} size={[.65,.035,.015]} position={[.27,.23-i*.23,.17]} color={i===2&&budgetVisible?P.information:P.bevel}/>)}
+  <ATPremiumHousingV1 size={[1.78,1.62,.22]} position={[0,0,0]} color={P.graphite}/>
+  <ATPremiumHousingV1 size={[1.64,1.47,.05]} position={[0,0,.13]} color={P.dark}/>
+  <Solid size={[1.6,.035,.015]} position={[0,.71,.18]} color={budgetVisible?P.information:P.bevel}/>
   <Ports node={node} color={P.information}/>
  </group>;
 }
@@ -58,8 +58,12 @@ export function EP006LivingWorld({frame,cues,durationInFrames}:{frame:number;cue
  return <>
   <ATPremiumPhone node={phone} state={s.phoneState} budgetVisible={s.budgetVisible}/>
   {s.intentVisible&&<PurchaseIntent node={intent} budgetVisible={s.budgetVisible}/>}
-  {s.extractionVisible&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.extraction} frame={frame} transits={[{id:'intent-extraction',kind:'document',startFrame:cues.intent,endFrame:cues.confirm,scale:.55}]}/>}
+  {s.intentVisible&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.extraction} frame={frame} color={s.extractionVisible?P.information:P.quiet} opacity={s.extractionVisible?1:.42} transits={[{id:'intent-extraction',kind:'document',startFrame:cues.intent,endFrame:cues.confirm,scale:.55}]}/>}
   {s.agentVisible&&<ATAIAgentCore node={agent} processing={s.agentProcessing} frame={frame}/>}
   {s.submissionVisible&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.submission} frame={frame} transits={[{id:'purchase-intent',kind:'document',startFrame:cues.confirm,endFrame:cues.close,scale:.55}]}/>}
+  {s.boundaryVisible&&<>
+   <group position={CONTROL_BOUNDARY.position}><ATPremiumHousingV1 size={[.58,1.5,.36]} position={[0,0,0]} color={P.graphite}/><ATPremiumHousingV1 size={[.26,1.23,.07]} position={[0,0,.22]} color={P.quiet}/><Ports node={{...CONTROL_BOUNDARY,position:[0,0,0]}} color={P.quiet}/></group>
+   <ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.potential} frame={frame} color={P.quiet} opacity={.55}/>
+  </>}
  </>;
 }

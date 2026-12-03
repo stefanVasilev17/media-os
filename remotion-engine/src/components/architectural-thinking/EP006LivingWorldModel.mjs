@@ -1,4 +1,4 @@
-import {collectWorldPorts,resolvePortRoute,sampleTransit} from '../../components/architectural-thinking/ATPremiumBehaviorV1.mjs';
+import {collectWorldPorts,resolvePortRoute,sampleTransit} from './ATPremiumBehaviorV1.mjs';
 
 const freeze = value => {
  if(value && typeof value === 'object' && !Object.isFrozen(value)){
@@ -17,13 +17,15 @@ export const ZONES = freeze([
 ]);
 export const NODES = freeze([
  {id:'phone',position:[-6,2,0],ports:[{id:'intent',position:[1.08,-.85,.23]}]},
- {id:'intent',position:[-3,1.15,.23],ports:[{id:'input',position:[-.84,0,0]},{id:'output',position:[.84,0,0]}]},
+ {id:'intent',position:[-3,1.15,.23],ports:[{id:'input',position:[-.95,0,0]},{id:'output',position:[.95,0,0]}]},
  {id:'agent',position:[0,2,0],ports:[{id:'input',position:[-1.8,-.85,.23]},{id:'commerce',position:[1.8,.65,.23]},{id:'authority',position:[1.8,-.65,.23]}]}
 ]);
-export const WORLD_PORTS = freeze(collectWorldPorts(NODES));
+export const CONTROL_BOUNDARY = freeze({id:'boundary',position:[2.95,1.35,.23],ports:[{id:'input',position:[-.35,0,0]}]});
+export const WORLD_PORTS = freeze(collectWorldPorts([...NODES,CONTROL_BOUNDARY]));
 export const ROUTES = freeze({
  extraction:{from:'phone.intent',to:'intent.input'},
- submission:{from:'intent.output',to:'agent.input'}
+ submission:{from:'intent.output',to:'agent.input'},
+ potential:{from:'agent.authority',to:'boundary.input'}
 });
 export const PURCHASE_INTENT = freeze({origin:'New York',destination:'London',departure:'Next Friday',quantity:1,maxMinorUnits:50000,currency:'USD',feesIncluded:true});
 export const HYPOTHETICAL_OFFER = freeze({totalMinorUnits:60000,currency:'USD',hypothetical:true});
@@ -67,10 +69,33 @@ export function shot01State(frame,cues,durationInFrames){
   extractionVisible:extraction,
   extractionTransit:extraction?sampleTransit(resolvePortRoute(WORLD_PORTS,ROUTES.extraction),frame,cues.intent,cues.confirm):null,
   submissionVisible:confirmed,submissionTransit:transit,
-  higherOfferVisible:frame>=cues.higherPrice,
+  higherOfferVisible:frame>=cues.higherPrice&&frame<cues.followMoney,
+  boundaryVisible:frame>=cues.higherQuestion&&frame<cues.followMoney+42,
   limitQuestionVisible:frame>=cues.limitQuestion,
   focus:frame>=cues.followMoney?'AGENT_HANDOFF':frame>=cues.higherQuestion?'CONTROL_BOUNDARY':closed?'AGENT':confirmed?'SUBMISSION':revealIntent?'INTENT':'PHONE',
   paymentExecuted:false,ticketIssued:false,mandateCreated:false,
-  intent:PURCHASE_INTENT,hypotheticalOffer:frame>=cues.higherPrice?HYPOTHETICAL_OFFER:null
+  intent:PURCHASE_INTENT,hypotheticalOffer:frame>=cues.higherPrice&&frame<cues.followMoney?HYPOTHETICAL_OFFER:null
  };
+}
+
+const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
+export function shot01CameraPose(frame,cues,durationInFrames){
+ validateShot01Clock(cues,durationInFrames);
+ if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
+ const poses=[
+  {at:0,values:[-6,2.1,190]},
+  {at:cues.intent,values:[-4.45,2.0,148]},
+  {at:cues.confirm,values:[-3.1,2.12,137]},
+  {at:cues.higherQuestion,values:[-2.4,2.14,125]},
+  {at:cues.followMoney,values:[-2.45,2.14,125]},
+  {at:cues.followMoney+42,values:[-2.9,2.12,137]}
+ ];
+ let result=poses[0].values;
+ for(const p of poses.slice(1)){
+  if(frame<p.at)break;
+  const r=ease((frame-p.at)/12);
+  result=result.map((x,i)=>x+(p.values[i]-x)*r);
+  if(r<1)break;
+ }
+ return {target:[result[0],result[1],0],position:[result[0]+1.4,result[1]+1.15,22],zoom:result[2]};
 }

@@ -1,0 +1,16 @@
+import type {V3,PortNode,WorldPort,PortRoute} from './ATPremiumBehaviorV1.mjs';
+export const ZONES: readonly {id:string;position:V3}[];
+export const NODES: PortNode[];
+export const CONTROL_BOUNDARY: PortNode;
+export const WORLD_PORTS: WorldPort[];
+export const ROUTES: {extraction:PortRoute;submission:PortRoute;potential:PortRoute};
+export const PURCHASE_INTENT: Readonly<{origin:string;destination:string;departure:string;quantity:number;maxMinorUnits:number;currency:string;feesIncluded:boolean}>;
+export const HYPOTHETICAL_OFFER: Readonly<{totalMinorUnits:number;currency:string;hypothetical:true}>;
+export const SHOT01_ANCHORS: Readonly<Record<'open'|'intent'|'budget'|'confirm'|'close'|'higherQuestion'|'higherPrice'|'limitQuestion'|'followMoney',string>>;
+export type Shot01Cues=Record<keyof typeof SHOT01_ANCHORS,number>;
+type Transit={position:V3;segment:number;progress:number}|null;
+export type Shot01State={frame:number;phoneState:'EDITING'|'CONFIRMED'|'CLOSED';intentVisible:boolean;budgetVisible:boolean;agentVisible:boolean;agentProcessing:boolean;extractionVisible:boolean;extractionTransit:Transit;submissionVisible:boolean;submissionTransit:Transit;higherOfferVisible:boolean;boundaryVisible:boolean;limitQuestionVisible:boolean;focus:'PHONE'|'INTENT'|'SUBMISSION'|'AGENT'|'CONTROL_BOUNDARY'|'AGENT_HANDOFF';paymentExecuted:false;ticketIssued:false;mandateCreated:false;intent:typeof PURCHASE_INTENT;hypotheticalOffer:typeof HYPOTHETICAL_OFFER|null};
+export function validateShot01Clock(cues:Shot01Cues,durationInFrames:number):true;
+export function shot01State(frame:number,cues:Shot01Cues,durationInFrames:number):Shot01State;
+
+export function shot01CameraPose(frame:number,cues:Shot01Cues,durationInFrames:number):{target:V3;position:V3;zoom:number};

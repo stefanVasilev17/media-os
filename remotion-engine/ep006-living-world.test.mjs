@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {ZONES,NODES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State} from './src/episodes/ep006/EP006LivingWorldModel.mjs';
+import {ZONES,NODES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const cue={open:3,intent:15,budget:35,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
@@ -52,4 +52,14 @@ test('hypothetical offer does not modify the authorized budget or cause real pay
 });
 test('final state retains human context and live agent for SHOT02',()=>{
  const s=state(duration-1);assert.equal(s.focus,'AGENT_HANDOFF');assert.equal(s.phoneState,'CLOSED');assert.equal(s.intentVisible,true);assert.equal(s.agentProcessing,true);
+});
+
+test('potential path stays hypothetical and the comparison clears at handoff',()=>{
+ assert.equal(state(cue.higherQuestion).boundaryVisible,true);
+ assert.equal(state(cue.followMoney).higherOfferVisible,false);
+ assert.equal(state(cue.followMoney).hypotheticalOffer,null);
+ assert.equal(state(duration-1).paymentExecuted,false);
+});
+test('camera pose is deterministic, finite and remains in the initial world',()=>{
+ for(let f=0;f<duration;f++){const a=shot01CameraPose(f,cue,duration);assert.ok(a.position.every(Number.isFinite));assert.ok(a.target.every(Number.isFinite));assert.ok(a.zoom>=125&&a.zoom<=190);assert.deepEqual(a,shot01CameraPose(f,cue,duration));}
 });
