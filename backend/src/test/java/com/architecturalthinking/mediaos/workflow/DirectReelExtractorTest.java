@@ -50,4 +50,26 @@ class DirectReelExtractorTest {
         assertTrue(Files.size(output)>1024);
         assertEquals(sha,MediaObjectStore.sha256(source));
     }
+
+    @Test void extractsByPresentationOrdinalAfterConcatenationClockOffset() throws Exception{
+        Path source=temp.resolve("offset.mp4"),output=temp.resolve("offset-reel.mp4");
+        var p=new ProcessBuilder("ffmpeg","-v","error","-nostdin","-f","lavfi","-i",
+            "testsrc2=size=1920x1080:rate=30:duration=3","-f","lavfi","-i","sine=frequency=550:sample_rate=48000:duration=3.2",
+            "-vf","settb=1/90000,setpts=N*3000+gte(N\\,15)*3000",
+            "-c:v","libx264","-preset","ultrafast","-threads:v","2","-g","60","-pix_fmt","yuv420p",
+            "-enc_time_base","1:90000","-fps_mode","passthrough","-video_track_timescale","90000",
+            "-c:a","aac","-movflags","+faststart","-y",source.toString())
+            .redirectErrorStream(true).redirectOutput(temp.resolve("offset-fixture.log").toFile()).start();
+        assertTrue(p.waitFor(60,TimeUnit.SECONDS));
+        assertEquals(0,p.exitValue(),Files.readString(temp.resolve("offset-fixture.log")));
+        var info=DirectReelExtractor.probe(source,"v:0",temp.resolve("offset-probe.txt"),false);
+        var window=DirectReelExtractor.frameWindow(source,info,35,80,90,temp);
+        assertEquals(108000L,window.startPts());
+        assertEquals(243000L,window.endPts());
+        assertEquals("1.200000000",window.startSeconds());
+        String sha=MediaObjectStore.sha256(source);
+        assertEquals("TECHNICAL_ENCODE",DirectReelExtractor.extract(source,output,35,80,90));
+        assertEquals(sha,MediaObjectStore.sha256(source));
+        assertEquals("45",DirectReelExtractor.probe(output,"v:0",temp.resolve("offset-output.txt"),true).get("nb_read_frames"));
+    }
 }
