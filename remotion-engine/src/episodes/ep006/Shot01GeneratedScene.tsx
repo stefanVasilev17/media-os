@@ -39,7 +39,6 @@ function labelBounds(b:Bounds,w:number):Bounds{
 function Label({bounds,children,color=TEXT}:{bounds:Bounds;children:React.ReactNode;color?:string}){
  return <div style={{position:'absolute',left:bounds.left,top:bounds.top,width:bounds.right-bounds.left,height:36,textAlign:'center',fontSize:26,fontWeight:700,color,letterSpacing:'.02em',lineHeight:'36px',whiteSpace:'nowrap'}}>{children}</div>;
 }
-const limit='Find me a flight from New York to London next Friday.';
 const booking='If you find a suitable flight, book it.';
 const fraction=(v:number)=>Math.max(0,Math.min(1,v));
 const typing=(s:string,p:number)=>s.slice(0,Math.floor(s.length*fraction(p)));
@@ -56,13 +55,14 @@ export const Shot01GeneratedScene:React.FC<Props>=props=>{
  const agentBody=body(camera,'agent',agent.position,[4.02,3.12,.94]);
  const boundaryBody=body(camera,'boundary',CONTROL_BOUNDARY.position,[.95,1.72,.66]);
  const bodies=[phoneBody,...s.intentVisible?[intentBody]:[],...s.agentVisible?[agentBody]:[],...s.boundaryVisible?[boundaryBody]:[]];
- const phoneLabel=labelBounds(phoneBody,210),intentLabel=labelBounds(intentBody,250),agentLabel=labelBounds(agentBody,200),boundaryLabel=labelBounds(boundaryBody,255);
+ const phoneLabel=labelBounds(phoneBody,210),intentLabel=labelBounds(intentBody,250),agentLabel=labelBounds(agentBody,200);
+ const boundaryLabel:Bounds={id:'boundary-label',ownerId:'boundary',left:(boundaryBody.left+boundaryBody.right)/2-105,right:(boundaryBody.left+boundaryBody.right)/2+105,top:boundaryBody.bottom+8,bottom:boundaryBody.bottom+44};
  const labels=[...(s.phoneState==='CLOSED'?[phoneLabel]:[]),...s.intentVisible?[intentLabel]:[],...s.agentVisible?[agentLabel]:[],...s.boundaryVisible?[boundaryLabel]:[]];
  const comparison:Bounds={id:'comparison',left:440,right:1480,top:865,bottom:1030};
  const comparisonVisible=s.higherOfferVisible;
  if(!checkProjectedBounds([...bodies,...labels,...comparisonVisible?[comparison]:[]],WIDTH,HEIGHT,24).fits||!checkLabelClearance([...labels,...comparisonVisible?[comparison]:[]],bodies).clear)throw Error('EP006_PROJECTED_VISUAL_BOUNDS_OR_LABEL_CLEARANCE');
- const promptText=typing(limit,(f-c.intent)/Math.max(1,Math.min(96,c.budget-c.intent)));
- const bookText=typing(booking,(f-c.budget-20)/Math.max(1,c.confirm-c.budget-20));
+ const promptText=typing('Find me a flight from New York',(f-c.intent)/Math.max(1,c.destination-c.intent))+(f>=c.destination?typing(' to London',(f-c.destination)/Math.max(1,c.departure-c.destination)):'')+(f>=c.departure?typing(' next Friday.',(f-c.departure)/Math.max(1,Math.min(24,c.budget-c.departure))):'');
+ const bookText=typing(booking,(f-c.booking)/Math.max(1,c.confirm-c.booking));
  const phoneClosed=s.phoneState==='CLOSED';
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:TEXT}}>
   <AbsoluteFill style={{background:'radial-gradient(ellipse at 48% 54%,#16334765 0%,transparent 68%)'}}/>
@@ -72,17 +72,17 @@ export const Shot01GeneratedScene:React.FC<Props>=props=>{
    <EP006LivingWorld frame={f} cues={c} durationInFrames={props.durationInFrames}/>
   </ThreeCanvas>
   <div style={{...face(camera,[phone.position[0],phone.position[1],.28],1.83,3.83,400,838),padding:'52px 25px 24px',boxSizing:'border-box',fontWeight:600}}>
-   {phoneClosed?<div style={{height:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:22,color:'#7790a3'}}><svg width={68} height={76} viewBox="0 0 68 76"><path d="M17 33V21a17 17 0 0 1 34 0v12" fill="none" stroke="#7790a3" strokeWidth="5"/><rect x="7" y="33" width="54" height="38" rx="8" fill="#192b3a" stroke="#7790a3" strokeWidth="4"/><circle cx="34" cy="50" r="4" fill="#7790a3"/></svg><span style={{fontSize:33}}>Locked</span></div>:<>
+   {phoneClosed?<div style={{height:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:22,color:'#7790a3'}}><svg width={68} height={76} viewBox="0 0 68 76"><path d="M17 33V21a17 17 0 0 1 34 0v12" fill="none" stroke="#7790a3" strokeWidth="5"/><rect x="7" y="33" width="54" height="38" rx="8" fill="#192b3a" stroke="#7790a3" strokeWidth="4"/><circle cx="34" cy="50" r="4" fill="#7790a3"/></svg><span style={{fontSize:36}}>Locked</span></div>:<>
     <div style={{fontSize:35,letterSpacing:'-.02em',color:TEXT,borderBottom:'2px solid #34516a',paddingBottom:22}}>AI assistant</div>
-    <div style={{marginTop:24,fontSize:32,lineHeight:1.25,minHeight:170,color:'#dbe9f5'}}>{f>=c.intent?promptText:<span style={{color:'#a9bfce'}}>How can I help?</span>}</div>
-    <div style={{minHeight:108,fontSize:33,lineHeight:1.2,color:P.information,opacity:s.budgetVisible?1:0}}><strong style={{fontSize:50}}>$500</strong><div style={{fontSize:31}}>Maximum · all fees</div></div>
-    <div style={{minHeight:110,fontSize:31,lineHeight:1.24,color:'#c8dce8'}}>{bookText}</div>
+    <div style={{marginTop:24,fontSize:34,lineHeight:1.25,minHeight:170,color:'#dbe9f5'}}>{f>=c.intent?promptText:<span style={{color:'#a9bfce'}}>How can I help?</span>}</div>
+    <div style={{minHeight:108,fontSize:33,lineHeight:1.2,color:P.information,opacity:s.budgetVisible?1:0}}><strong style={{fontSize:50}}>$500</strong><div style={{fontSize:34}}>Maximum{f>=c.fees?' · all fees':''}</div></div>
+    <div style={{minHeight:110,fontSize:34,lineHeight:1.24,color:'#c8dce8'}}>{bookText}</div>
     {f>=c.intent&&<div style={{height:66,borderRadius:12,border:'2px solid '+(s.phoneState==='CONFIRMED'?P.authority:'#538ca0'),background:s.phoneState==='CONFIRMED'?'#392d56':'#1c5367',color:TEXT,display:'flex',alignItems:'center',justifyContent:'center',fontSize:33,fontWeight:750}}>{s.phoneState==='CONFIRMED'?'Authorized':'Authorize'}</div>}
    </>}
   </div>
-  {s.intentVisible&&<div style={{...face(camera,[intent.position[0],intent.position[1],intent.position[2]+.20],1.64,1.47,300,268),boxSizing:'border-box',padding:'18px 16px',fontSize:31,lineHeight:1.16,fontWeight:650}}>
-   <div style={{color:P.information,fontSize:32,marginBottom:8}}>New York → London</div><div style={{color:'#c7dce9'}}>Next Friday</div><div style={{color:'#c7dce9'}}>1 ticket</div>
-   {s.budgetVisible&&<div style={{marginTop:12,color:P.information,fontSize:37}}>$500 max<div style={{fontSize:28,color:'#a8bdcd'}}>Including all fees</div></div>}
+  {s.intentVisible&&<div style={{...face(camera,[intent.position[0],intent.position[1],intent.position[2]+.20],1.64,1.47,300,268),boxSizing:'border-box',padding:'13px 15px',fontSize:29,lineHeight:1.08,fontWeight:650}}>
+   <div style={{color:P.information,fontSize:32,marginBottom:9,minHeight:69}}>New York{f>=c.destination&&<div>→ London</div>}</div><div style={{color:'#c7dce9',minHeight:32,opacity:f>=c.departure?1:0}}>Next Friday</div><div style={{color:'#c7dce9',minHeight:32,opacity:f>=c.departure?1:0}}>1 ticket</div>
+   {s.budgetVisible&&<div style={{marginTop:7,color:P.information,fontSize:37}}>$500 max<div style={{fontSize:29,color:'#a8bdcd',opacity:f>=c.fees?1:0}}>Including all fees</div></div>}
   </div>}
   {phoneClosed&&<Label bounds={phoneLabel}>Phone</Label>}
   {s.intentVisible&&<Label bounds={intentLabel} color={P.information}>Purchase Intent</Label>}

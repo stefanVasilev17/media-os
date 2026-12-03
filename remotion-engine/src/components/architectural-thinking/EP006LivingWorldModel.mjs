@@ -17,7 +17,7 @@ export const ZONES = freeze([
 ]);
 export const NODES = freeze([
  {id:'phone',position:[-6,2,0],ports:[{id:'intent',position:[1.08,-.85,.23]}]},
- {id:'intent',position:[-3,1.15,.23],ports:[{id:'input',position:[-.95,0,0]},{id:'output',position:[.95,0,0]}]},
+ {id:'intent',position:[-3.32,1.15,.23],ports:[{id:'input',position:[-.95,0,0]},{id:'output',position:[.95,0,0]}]},
  {id:'agent',position:[0,2,0],ports:[{id:'input',position:[-1.8,-.85,.23]},{id:'commerce',position:[1.8,.65,.23]},{id:'authority',position:[1.8,-.65,.23]}]}
 ]);
 export const CONTROL_BOUNDARY = freeze({id:'boundary',position:[2.95,1.35,.23],ports:[{id:'input',position:[-.35,0,0]}]});
@@ -31,8 +31,12 @@ export const PURCHASE_INTENT = freeze({origin:'New York',destination:'London',de
 export const HYPOTHETICAL_OFFER = freeze({totalMinorUnits:60000,currency:'USD',hypothetical:true});
 export const SHOT01_ANCHORS = freeze({
  open:'Imagine opening an AI assistant',
- intent:'Find me a flight from New York to London next Friday',
+ intent:'Find me a flight from New York',
+ destination:'London',
+ departure:'next Friday',
  budget:'five hundred dollars',
+ fees:'including all fees',
+ booking:'If you find a suitable flight, book it.',
  confirm:'You confirm the instruction',
  close:'close the app',
  higherQuestion:'But what happens if the AI finds a better flight',
@@ -84,7 +88,7 @@ export function shot01CameraPose(frame,cues,durationInFrames){
  if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
  const poses=[
   {at:0,values:[-6,2.1,190]},
-  {at:cues.intent,values:[-4.45,2.0,148]},
+  {at:cues.intent,values:[-4.15,2.0,142]},
   {at:cues.confirm,values:[-3.1,2.12,137]},
   {at:cues.higherQuestion,values:[-2.4,2.14,125]},
   {at:cues.followMoney,values:[-2.45,2.14,125]},

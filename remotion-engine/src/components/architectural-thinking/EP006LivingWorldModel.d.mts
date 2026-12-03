@@ -6,7 +6,7 @@ export const WORLD_PORTS: WorldPort[];
 export const ROUTES: {extraction:PortRoute;submission:PortRoute;potential:PortRoute};
 export const PURCHASE_INTENT: Readonly<{origin:string;destination:string;departure:string;quantity:number;maxMinorUnits:number;currency:string;feesIncluded:boolean}>;
 export const HYPOTHETICAL_OFFER: Readonly<{totalMinorUnits:number;currency:string;hypothetical:true}>;
-export const SHOT01_ANCHORS: Readonly<Record<'open'|'intent'|'budget'|'confirm'|'close'|'higherQuestion'|'higherPrice'|'limitQuestion'|'followMoney',string>>;
+export const SHOT01_ANCHORS: Readonly<Record<'open'|'intent'|'destination'|'departure'|'budget'|'fees'|'booking'|'confirm'|'close'|'higherQuestion'|'higherPrice'|'limitQuestion'|'followMoney',string>>;
 export type Shot01Cues=Record<keyof typeof SHOT01_ANCHORS,number>;
 type Transit={position:V3;segment:number;progress:number}|null;
 export type Shot01State={frame:number;phoneState:'EDITING'|'CONFIRMED'|'CLOSED';intentVisible:boolean;budgetVisible:boolean;agentVisible:boolean;agentProcessing:boolean;extractionVisible:boolean;extractionTransit:Transit;submissionVisible:boolean;submissionTransit:Transit;higherOfferVisible:boolean;boundaryVisible:boolean;limitQuestionVisible:boolean;focus:'PHONE'|'INTENT'|'SUBMISSION'|'AGENT'|'CONTROL_BOUNDARY'|'AGENT_HANDOFF';paymentExecuted:false;ticketIssued:false;mandateCreated:false;intent:typeof PURCHASE_INTENT;hypotheticalOffer:typeof HYPOTHETICAL_OFFER|null};

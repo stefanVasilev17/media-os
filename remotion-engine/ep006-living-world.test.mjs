@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
 import {ZONES,NODES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
-const cue={open:3,intent:15,budget:35,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
+const cue={open:3,intent:15,destination:22,departure:29,budget:35,fees:44,booking:52,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
 const state=f=>shot01State(f,cue,duration);
 
