@@ -87,4 +87,32 @@ class DirectReelExtractorTest {
         assertEquals("45",DirectReelExtractor.probe(seamOutput,"v:0",temp.resolve("seam-output.txt"),true).get("nb_read_frames"));
         assertEquals(sha,MediaObjectStore.sha256(source));
     }
+
+    @Test void exactNarrationClockWithAacTailPaddingAndConcatenatedPackets() throws Exception{
+        Path source=temp.resolve("joined.mp4");
+        for(int i=1;i<=3;i++){
+            Path shot=temp.resolve("shot"+i+".mp4");
+            DirectReelExtractor.run(java.util.List.of("ffmpeg","-v","error","-nostdin","-f","lavfi","-i",
+                "testsrc2=size=1920x1080:rate=30:duration=2","-f","lavfi","-i","sine=frequency="+(400+i*73)+":sample_rate=48000:duration=2.023",
+                "-c:v","libx264","-preset","ultrafast","-threads:v","2","-pix_fmt","yuv420p","-video_track_timescale","90000",
+                "-c:a","aac","-ac","2","-y",shot.toString()),temp.resolve("shot"+i+".log"),60);
+        }
+        Files.writeString(temp.resolve("join.txt"),"file 'shot1.mp4'\nfile 'shot2.mp4'\nfile 'shot3.mp4'\n");
+        DirectReelExtractor.run(java.util.List.of("ffmpeg","-v","error","-nostdin","-f","concat","-safe","1",
+            "-i",temp.resolve("join.txt").toString(),"-c","copy","-y",source.toString()),temp.resolve("join.log"),60);
+        String sha=MediaObjectStore.sha256(source);
+        var info=DirectReelExtractor.probe(source,"v:0",temp.resolve("joined-probe.txt"),false);
+        for(int first:new int[]{0,30,60,90,135}){
+            Path dir=Files.createDirectory(temp.resolve("clip-"+first)),output=dir.resolve("reel.mp4");
+            var window=DirectReelExtractor.frameWindow(source,info,first,first+45,180,dir);
+            Path reference=dir.resolve("expected.pcm");
+            DirectReelExtractor.referenceAudio(source,reference,window.startSeconds(),45,2);
+            assertEquals(288000L,Files.size(reference));
+            DirectReelExtractor.extract(source,output,first,first+45,180);
+            assertEquals("45",DirectReelExtractor.probe(output,"v:0",dir.resolve("check-video.txt"),true).get("nb_read_frames"));
+            assertEquals("72000",DirectReelExtractor.probe(output,"a:0",dir.resolve("check-audio.txt"),false).get("duration_ts"));
+            assertTrue(DirectReelExtractor.compareAudio(reference,output,45,2,dir,false));
+        }
+        assertEquals(sha,MediaObjectStore.sha256(source));
+    }
 }

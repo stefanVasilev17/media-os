@@ -39,8 +39,9 @@ final class DirectReelExtractor {
         windowHashes(source,sourceHashes,window);
         List<String> expected=readHashes(sourceHashes);
         if(expected.size()!=frames)throw new IOException("Source interval frame count mismatch: expected="+frames+", decoded="+expected.size());
-        Path sourceAudio=dir.resolve("source-audio.sha");
-        audioHash(source,sourceAudio,window.startSeconds(),frames);
+        int channels=Integer.parseInt(audio.get("channels"));
+        Path sourceAudio=dir.resolve("source-reference.pcm");
+        referenceAudio(source,sourceAudio,window.startSeconds(),frames,channels);
         try{
             if(!window.regular()||!keyframeAt(source,window.startSeconds(),dir.resolve("keyframes.txt")))
                 throw new IOException("Non-keyframe interval requires an independent technical encode.");
@@ -51,9 +52,7 @@ final class DirectReelExtractor {
             verify(output,frames,audio);
             Path actual=dir.resolve("copy.md5");
             hashes(output,actual,0,frames);
-            Path actualAudio=dir.resolve("copy-audio.sha");
-            audioHash(output,actualAudio,seconds(0),frames);
-            if(expected.equals(readHashes(actual))&&Files.readString(sourceAudio).equals(Files.readString(actualAudio)))
+            if(expected.equals(readHashes(actual))&&compareAudio(sourceAudio,output,frames,channels,dir,true))
                 return "STREAM_COPY";
         }catch(IOException unsuitable){
             // Exact cut or audio verification failed. Only technical encoding is allowed.
@@ -68,10 +67,10 @@ final class DirectReelExtractor {
             "-threads:v","2","-pix_fmt","yuv420p","-tag:v","avc1","-enc_time_base","1:30","-fps_mode","passthrough","-video_track_timescale","90000",
             "-fs",Long.toString(MAX_BYTES),"-y",encodedVideo.toString()),dir.resolve("encode-video.log"),240);
         run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror",
-            "-seek_timestamp","1","-ss",window.startSeconds(),"-i",source.toString(),"-t",seconds(frames),
-            "-map","0:a:0","-vn","-c:a","aac","-b:a","192k","-y",encodedAudio.toString()),dir.resolve("encode-audio.log"),90);
+            "-f","s16le","-ar","48000","-ac",Integer.toString(channels),"-i",sourceAudio.toString(),
+            "-map","0:a:0","-vn","-c:a","aac","-b:a","192k","-movie_timescale","720000","-y",encodedAudio.toString()),dir.resolve("encode-audio.log"),90);
         run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-i",encodedVideo.toString(),
-            "-i",encodedAudio.toString(),"-map","0:v:0","-map","1:a:0","-c","copy","-movflags","+faststart",
+            "-i",encodedAudio.toString(),"-map","0:v:0","-map","1:a:0","-c","copy","-movie_timescale","720000","-movflags","+faststart",
             "-fs",Long.toString(MAX_BYTES),"-y",output.toString()),dir.resolve("mux.log"),60);
         Files.deleteIfExists(encodedVideo);Files.deleteIfExists(encodedAudio);
         verify(output,frames,audio);
@@ -85,7 +84,8 @@ final class DirectReelExtractor {
         var match=java.util.regex.Pattern.compile("average:([0-9.]+|inf)").matcher(Files.readString(quality));
         if(!match.find()||(!"inf".equals(match.group(1))&&Double.parseDouble(match.group(1))<35))
             throw new IOException("Technical encoding visual comparison failed.");
-        verifyAudioContent(source,output,window.startSeconds(),frames,dir);
+        if(!compareAudio(sourceAudio,output,frames,channels,dir,false))
+            throw new IOException("Technical encoding changed the original narration waveform.");
         return "TECHNICAL_ENCODE";
     }
     // H264 MP4 has one presentation timestamp per video packet. Sort by PTS,
@@ -155,7 +155,7 @@ final class DirectReelExtractor {
     static Map<String,String> probe(Path source,String stream,Path log,boolean count) throws IOException,InterruptedException{
         List<String> args=new ArrayList<>(List.of("ffprobe","-v","error","-select_streams",stream));
         if(count)args.add("-count_frames");
-        args.addAll(List.of("-show_entries","stream=codec_name,width,height,r_frame_rate,nb_frames,nb_read_frames,sample_rate,channels,start_time,duration,time_base",
+        args.addAll(List.of("-show_entries","stream=codec_name,width,height,r_frame_rate,nb_frames,nb_read_frames,sample_rate,channels,start_time,duration,duration_ts,time_base",
             "-of","default=nw=1",source.toString()));
         run(args,log,120);
         Map<String,String> result=new HashMap<>();
@@ -172,11 +172,6 @@ final class DirectReelExtractor {
         return Files.readAllLines(file).stream().filter(x->!x.startsWith("#")&&!x.isBlank())
             .map(x->x.substring(x.lastIndexOf(',')+1).strip()).toList();
     }
-    private static void audioHash(Path source,Path target,String start,int frames) throws IOException,InterruptedException{
-        run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-seek_timestamp","1","-ss",start,"-i",source.toString(),
-            "-t",seconds(frames),"-map","0:a:0","-vn","-c:a","pcm_s16le","-f","hash","-hash","sha256","-y",target.toString()),
-            target.resolveSibling(target.getFileName()+".log"),90);
-    }
     private static boolean keyframeAt(Path source,String start,Path log) throws IOException,InterruptedException{
         // ffprobe seeks to an earlier keyframe. Require a keyframe on the requested frame,
         // not an MP4 edit list that hides decoder preroll outside the requested interval.
@@ -190,28 +185,61 @@ final class DirectReelExtractor {
         }
         return false;
     }
-    private static void verifyAudioContent(Path source,Path output,String start,int frames,Path dir) throws IOException,InterruptedException{
-        Path before=dir.resolve("source.pcm"),after=dir.resolve("output.pcm");
-        pcm(source,before,start,frames);pcm(output,after,seconds(0),frames);
-        long size=Files.size(before);
-        if(size<2||size>35L*1024*1024||Files.size(after)!=size||size%2!=0)
-            throw new IOException("Technical encoding changed the selected narration sample count.");
-        double reference=0,error=0;
-        try(var a=new java.io.BufferedInputStream(Files.newInputStream(before));
-            var b=new java.io.BufferedInputStream(Files.newInputStream(after))){
-            for(long i=0;i<size/2;i++){
-                int x=(short)(a.read()|(a.read()<<8)),y=(short)(b.read()|(b.read()<<8));
-                reference+=(double)x*x;double delta=x-y;error+=delta*delta;
+    // The video clock is exactly 30fps; each frame spans 1600 samples at 48kHz.
+    // Decode the original timestamped audio once. Hard timestamp compensation
+    // restores real gaps/overlaps at MP4 concatenation boundaries without stretching speech.
+    static void referenceAudio(Path source,Path target,String start,int frames,int channels)
+            throws IOException,InterruptedException{
+        long samples=frames*1600L,bytes=samples*channels*2L;
+        run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror",
+            "-seek_timestamp","1","-ss",start,"-i",source.toString(),"-map","0:a:0","-vn",
+            "-af","aresample=48000:async=1:min_hard_comp=0.000020833:first_pts=0,atrim=end_sample="+samples,
+            "-c:a","pcm_s16le","-f","s16le","-y",target.toString()),target.resolveSibling(target.getFileName()+".log"),90);
+        long actual=Files.size(target);
+        // Only accept a sub-AAC-packet shortfall at the physical end of the source.
+        // Never conceal a missing section of narration or truncate a larger mismatch.
+        if(actual!=bytes){
+            long shortfall=bytes-actual;
+            if(actual<=0||shortfall<0||shortfall>1024L*channels*2L||shortfall%(channels*2L)!=0)
+                throw new IOException("Source narration clock mismatch: expectedBytes="+bytes+", actualBytes="+actual);
+            var track=probe(source,"a:0",target.resolveSibling("reference-audio-track.txt"),false);
+            double missing=Double.parseDouble(start)+frames/30.0-
+                (Double.parseDouble(track.get("start_time"))+Double.parseDouble(track.get("duration")));
+            if(missing< -0.001||missing>1024.0/48000+0.001)
+                throw new IOException("Unexpected source narration shortfall: "+shortfall+" bytes.");
+            try(var out=Files.newOutputStream(target,java.nio.file.StandardOpenOption.APPEND)){
+                out.write(new byte[(int)shortfall]);
             }
         }
-        // PCM waveform similarity: allow AAC quantization, reject displaced or substituted narration.
-        if(error>Math.max(reference*0.04,(size/2)*64.0))
-            throw new IOException("Technical encoding changed the original narration waveform.");
     }
-    private static void pcm(Path source,Path target,String start,int frames) throws IOException,InterruptedException{
-        run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-seek_timestamp","1","-ss",start,"-i",source.toString(),
-            "-t",seconds(frames),"-map","0:a:0","-vn","-c:a","pcm_s16le","-f","s16le","-y",target.toString()),
-            target.resolveSibling(target.getFileName()+".log"),90);
+    static boolean compareAudio(Path reference,Path output,int frames,int channels,Path dir,boolean exact)
+            throws IOException,InterruptedException{
+        long samples=frames*1600L,bytes=samples*channels*2L;
+        if(Files.size(reference)!=bytes)throw new IOException("Invalid canonical narration sample count.");
+        var track=probe(output,"a:0",dir.resolve("audio-clock-qa.txt"),false);
+        if(!"1/48000".equals(track.get("time_base"))||!Long.toString(samples).equals(track.get("duration_ts"))
+            ||Math.abs(Double.parseDouble(track.get("start_time")))>1.0/48000)
+            throw new IOException("Narration presentation sample count mismatch: expected="+samples+", track="+track);
+        Path decoded=dir.resolve("decoded-narration.pcm");
+        run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-i",output.toString(),
+            "-map","0:a:0","-vn","-c:a","pcm_s16le","-f","s16le","-y",decoded.toString()),
+            dir.resolve("decoded-narration.log"),90);
+        long actual=Files.size(decoded),padding=actual-bytes;
+        // AAC decoders may return the trailing coded packet in full, even though
+        // the MP4 edit/track duration excludes that padding. Compare EVERY presented
+        // sample; ignore only a bounded codec tail outside the verified sample clock.
+        if(padding<0||padding>1023L*channels*2L||padding%(channels*2L)!=0)
+            throw new IOException("Decoded narration sample count mismatch: expectedBytes="+bytes+", decodedBytes="+actual);
+        double energy=0,error=0;
+        try(var x=new java.io.BufferedInputStream(Files.newInputStream(reference));
+            var y=new java.io.BufferedInputStream(Files.newInputStream(decoded))){
+            for(long i=0;i<bytes/2;i++){
+                int v=(short)(x.read()|(x.read()<<8)),w=(short)(y.read()|(y.read()<<8));
+                if(exact&&v!=w)return false;
+                energy+=(double)v*v;double delta=v-w;error+=delta*delta;
+            }
+        }
+        return exact||error<=Math.max(energy*0.04,(bytes/2)*64.0);
     }
     static void run(List<String> args,Path log,int timeout) throws IOException,InterruptedException{
         Process p=new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log.toFile()).start();
