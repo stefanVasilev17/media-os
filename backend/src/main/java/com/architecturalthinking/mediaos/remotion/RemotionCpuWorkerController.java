@@ -569,14 +569,7 @@ public class RemotionCpuWorkerController {
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP006' and input_props->>'shotKey'='SHOT01'
                       and input_props->>'sourceSha256'='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'
-                      and input_props->>'audioSha256' ~ '^[a-f0-9]{64}
-                      and jsonb_typeof(input_props->'cueFrames')='object'
-                      and exists(select 1 from episode_factory_worker_capability cap
-                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
-                          and cap.build_checked=true
-                          and cap.bundled_scenes @> '["EP006-SHOT01"]'::jsonb
-                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
-
+                      and input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
                       and input_props->>'narrationSha256'='9fbb1869687168feef1ad75cf922760cd6a91d609038c21c6cfb5da98423ccbe'
                       and input_props->>'voiceTakeId' is not null
                       and jsonb_typeof(input_props->'cueFrames')='object'

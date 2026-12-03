@@ -814,16 +814,8 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                      and r.input_props->>'sourceSha256'='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'
                      and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
                      and r.input_props->>'episodeKey'='EP006' and r.input_props->>'shotKey'='SHOT01'
-                     and r.input_props->>'audioSha256' ~ '^[a-f0-9]{64}
-                     and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
-                     and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
-                         and p.episode_key='EP006' and p.source_sha256='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'))
-                """).param("render",renderId).param("project",RENDER_PROJECT_ID)
-                  .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
-    }
-
-
-                     and r.input_props->>'narrationSha256'='9fbb1869687168feef1ad75cf922760cd6a91d609038c21c6cfb5da98423ccbe'
+                     and r.input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and r.input_props->>'narrationSha256'='9fbb1869687168feef1ad75cf922760cd6a91d609038c21c6cfb5da98423ccbe'
                      and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
                      and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
                          and p.episode_key='EP006' and p.source_sha256='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'))
