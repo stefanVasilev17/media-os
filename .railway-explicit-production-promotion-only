@@ -77,3 +77,5 @@ EP004 SHOT11 explicit existing backend and worker promotion 2026-11-26: Director
 2026-12-03 EP005 extraction build retry: explicitly normalize derivative presentation timestamps to a 90kHz clock, set filter output rate before passthrough encoding, keep seam regression and strict frame/audio quality verification; add diagnostic probe details. No locked media changes, no worker changes. Existing backend only.
 
 2026-12-03 EP005 real Retry evidence: frame and PSNR verification pass; AAC narration sample count fails. Canonical PCM presentation interval, exact 48000Hz sample clock, MP4 duration and bounded AAC decoder tail verification; preserve waveform threshold and exact video QA. Add stereo concatenated MP4 regression. Existing backend only, no master/worker changes, no automatic media generation.
+
+2026-12-03 EP006 explicit integrated foundation release candidate: preserve production Publishing/Reels changes and legacy episode locks; native Java validator on exact Director-locked package, full Docker build gates, exact source pins, no paid render/TTS or new infrastructure. Candidate visual approval remains separate.
