@@ -64,8 +64,8 @@ final class DirectReelExtractor {
         // Keep audio on its original timestamp axis, independently of video seek preroll.
         run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-threads","2",
             "-copyts","-seek_timestamp","1","-ss",window.prerollSeconds(),"-i",source.toString(),
-            "-map","0:v:0","-an","-vf",window.filter(),"-c:v","libx264","-preset","ultrafast","-crf","16",
-            "-threads:v","2","-pix_fmt","yuv420p","-tag:v","avc1","-enc_time_base","1:30","-r","30","-fps_mode","cfr",
+            "-map","0:v:0","-an","-vf",window.filter()+",fps=30:start_time=0","-c:v","libx264","-preset","ultrafast","-crf","16",
+            "-threads:v","2","-pix_fmt","yuv420p","-tag:v","avc1","-enc_time_base","1:30","-fps_mode","passthrough","-video_track_timescale","90000",
             "-fs",Long.toString(MAX_BYTES),"-y",encodedVideo.toString()),dir.resolve("encode-video.log"),240);
         run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror",
             "-seek_timestamp","1","-ss",window.startSeconds(),"-i",source.toString(),"-t",seconds(frames),
@@ -93,7 +93,7 @@ final class DirectReelExtractor {
     record FrameWindow(long startPts,long endPts,String timeBase,double tickSeconds,boolean regular){
         String startSeconds(){return String.format(Locale.ROOT,"%.9f",startPts*tickSeconds);}
         String prerollSeconds(){return String.format(Locale.ROOT,"%.9f",Math.max(0,startPts*tickSeconds-1));}
-        String filter(){return "settb="+timeBase+",trim=start_pts="+startPts+":end_pts="+endPts+",settb=1/30,setpts=N";}
+        String filter(){return "settb="+timeBase+",trim=start_pts="+startPts+":end_pts="+endPts+",settb=1/90000,setpts=N*3000";}
     }
     static FrameWindow frameWindow(Path source,Map<String,String> input,int first,int end,int total,Path dir)
             throws IOException,InterruptedException{
@@ -142,14 +142,14 @@ final class DirectReelExtractor {
             ||!"30/1".equals(v.get("r_frame_rate"))||!Integer.toString(frames).equals(v.get("nb_read_frames"))
             ||!"aac".equals(a.get("codec_name"))||!originalAudio.get("channels").equals(a.get("channels"))
             ||!originalAudio.get("sample_rate").equals(a.get("sample_rate")))
-            throw new IOException("Extract failed decoded frame count, dimensions or original audio format.");
+            throw new IOException("Extract failed decoded frame count, dimensions or original audio format: expectedFrames="+frames+", expectedDimensions="+width+"x"+height+", video="+v+", audio="+a);
         try{
             double duration=frames/30.0;
             if(Math.abs(Double.parseDouble(v.get("start_time")))>0.001
                 ||Math.abs(Double.parseDouble(a.get("start_time")))>0.025
                 ||Math.abs(Double.parseDouble(v.get("duration"))-duration)>0.002
                 ||Math.abs(Double.parseDouble(a.get("duration"))-duration)>0.05)
-                throw new IOException("Extract failed video/audio clock verification.");
+                throw new IOException("Extract failed video/audio clock verification: expectedSeconds="+duration+", video="+v+", audio="+a);
         }catch(NumberFormatException|NullPointerException invalid){throw new IOException("Missing extract clock.",invalid);}
     }
     static Map<String,String> probe(Path source,String stream,Path log,boolean count) throws IOException,InterruptedException{
