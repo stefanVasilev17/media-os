@@ -1,4 +1,4 @@
-import {collectWorldPorts,resolvePortRoute,sampleTransit} from './ATPremiumBehaviorV1.mjs';
+import {collectWorldPorts,resolvePortRoute,sampleTransit,sampleRoute} from './ATPremiumBehaviorV1.mjs';
 
 const freeze = value => {
  if(value && typeof value === 'object' && !Object.isFrozen(value)){
@@ -110,4 +110,12 @@ export function shot01CameraPose(frame,cues,durationInFrames){
 }
 export function shot01FieldTransits(cues){
  return ['intent','destination','departure','budget','fees','booking'].map(key=>({id:'intent-field-'+key,kind:'document',startFrame:cues[key],endFrame:Math.min(cues.confirm,cues[key]+22),scale:.48})).filter(t=>t.endFrame>t.startFrame);
+}
+
+export function shot01SignalSamples(points,frame,startFrame,endFrame){
+ const head=sampleTransit(points,frame,startFrame,endFrame);
+ if(!head)return [];
+ const p=(frame-startFrame)/(endFrame-startFrame);
+ const trail=Array.from({length:5},(_,i)=>({progress:p-(i+1)*.027,opacity:.58-i*.095,scale:1-(i+1)*.12})).filter(t=>t.progress>=0);
+ return [{position:head.position,opacity:1,scale:1,head:true},...trail.map(t=>({...t,position:sampleRoute(points,t.progress).position,head:false}))];
 }

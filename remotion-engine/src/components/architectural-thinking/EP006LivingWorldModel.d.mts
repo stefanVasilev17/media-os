@@ -23,3 +23,5 @@ export function shot01AgentCloseup(frame:number,cues:Shot01Cues):boolean;
 export type Shot01View={phase:'REQUEST'|'TRANSFER'|'PROCESS'|'RISK'|'HANDOFF';bodyIds:('phone'|'intent'|'agent'|'boundary')[];panel:import('./ATPremiumBehaviorV1.mjs').Bounds|null;heading:import('./ATPremiumBehaviorV1.mjs').Bounds|null;caption:import('./ATPremiumBehaviorV1.mjs').Bounds|null;camera:ReturnType<typeof shot01CameraPose>};
 export function shot01View(frame:number,cues:Shot01Cues,durationInFrames:number):Shot01View;
 export function shot01HandoffFrame(cues:Shot01Cues,durationInFrames:number):number;
+
+export function shot01SignalSamples(points:V3[],frame:number,startFrame:number,endFrame:number):{position:V3;opacity:number;scale:number;head:boolean}[];
