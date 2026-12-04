@@ -598,8 +598,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                     void refreshRender().catch(e=>setError(errorText(e)));
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
-              {ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
-                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
+              {ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
+                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
                 ready yet. Script and voice editing remain available.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">
                   Finding previously rendered videos. No new rendering is needed.

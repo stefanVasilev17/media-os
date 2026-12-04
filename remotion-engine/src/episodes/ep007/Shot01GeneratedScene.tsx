@@ -46,7 +46,8 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  const z=1.02+.025*rise(a)-.035*rise(b)+.03*rise(e)+.035*rise(g)-.045*rise(h)-.03*rise(j);
  const tx=12-20*rise(d)-35*rise(e)-22*rise(g)+48*rise(j)+15*rise(l);
  const ty=10-4*rise(e)+8*rise(j);
- const status=f<e?'Establishing secure session':'Illustrative secure session';
+ const verifiedAt=e+Math.max(1,Math.min(24,g-e-1));
+ const status=f<verifiedAt?'Establishing secure session':'Illustrative secure session';
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 68% 47%,#18304B 0%,#101C32 40%,#050B16 78%)',fontFamily:AT_FONT,color:WHITE,overflow:'hidden'}}>
  <div style={{position:'absolute',inset:0,transformOrigin:'960px 540px',transform:`translate(${tx}px,${ty}px) scale(${z})`}}>
  <svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{position:'absolute',inset:0}}>
@@ -61,12 +62,12 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  {[650,735,825,930,1050].map(y=><path key={y} d={`M0 ${y} H1920`} stroke="#7798B7" opacity=".13"/>)}
  <path d="M146 805 L442 805 L527 861 L226 861 Z" fill="url(#base)" stroke="#607F96" strokeWidth="2"/>
  <path d="M146 805 V823 L226 879 H527 V861 H226 Z" fill="#0E1E31" stroke="#334B64"/>
- <Flow from={[466,573]} to={[1390,573]} f={f} start={a} end={n-1} active={f>=a}/>
- <Flow from={[1390,610]} to={[466,610]} f={f} start={Math.min(e,n-1)} end={n-1} color={GREEN} active={f>=e}/>
- <Pod x={1390} y={430} w={310} h={260} opacity={.27+.73*rise(a)}>
+ <Flow from={[474,700]} to={[1390,700]} f={f} start={a} end={n-1} active={f>=a}/>
+ <Flow from={[1390,731]} to={[474,731]} f={f} start={verifiedAt} end={n-1} color={GREEN} active={f>=verifiedAt}/>
+ <Pod x={1390} y={490} w={310} h={260} opacity={.27+.73*rise(a)}>
  {Array.from({length:3},(_,i)=><g key={i} transform={`translate(30 ${35+i*64})`}><rect width="250" height="49" rx="6" fill="url(#metal)" stroke="#486F8A"/><rect x="15" y="10" width="95" height="29" rx="4" fill="#102337" stroke="#355A76"/>{Array.from({length:8},(_,q)=><path key={q} d={`M${126+q*12} 12 v25`} stroke="#7893AD" opacity=".65"/>)}<circle cx="24" cy="24" r="5" fill={f>=a?CY:'#405B70'}/><path d="M42 20 H90 M42 28 H78" stroke={CY} opacity=".7"/></g>)}
  </Pod>
- <Label x={1545} y={775} text="TLS endpoint" sub={status} opacity={.27+.73*rise(a)} color={CY}/>
+ <Label x={1545} y={835} text="TLS endpoint" sub={status} opacity={.27+.73*rise(a)} color={CY}/>
  <g opacity={update}>
  <path d="M466 370 Q540 245 680 245" fill="none" stroke={VI} strokeWidth="2.5" strokeDasharray="9 8"/>
  <Pod x={680} y={190} w={205} h={150} accent={VI}>
@@ -75,17 +76,17 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  <circle cx="145" cy="109" r="22" fill="#123C39" stroke={GREEN} strokeWidth="2"/><path d="M135 109 l7 7 12 -14" stroke={GREEN} strokeWidth="3" fill="none"/>
  </Pod><Label x={780} y={435} text="Software update" color={VI}/>
  </g>
- <g opacity={site}><Label x={1545} y={350} text="Secure website" sub="Illustrative connection" color={CY}/></g>
+ <g opacity={site}><Label x={1545} y={410} text="Secure website" sub="Illustrative connection" color={CY}/></g>
  <g opacity={verify}>
- <path d="M470 430 H605 V353 H680" fill="none" stroke={VI} strokeWidth="2.5" strokeDasharray="7 7"/>
- <Flow from={[1390,460]} to={[1030,460]} f={f} start={e} end={Math.max(e+1,g)} color={VI}/>
- <Pod x={680} y={325} w={318} h={220} accent={VI}>
+ <path d="M474 430 H605 V353 H680" fill="none" stroke={VI} strokeWidth="2.5" strokeDasharray="7 7"/>
+ <Flow from={[1390,505]} to={[1030,460]} f={f} start={e} end={verifiedAt} color={VI}/>
+ <Pod x={680} y={300} w={318} h={220} accent={VI}>
  <g transform="translate(40 43)"><rect width="98" height="123" rx="6" fill="#21405A" stroke="#79B4D4" strokeWidth="2"/><path d="M16 23 H79 M16 40 H70 M16 57 H65" stroke="#A3C9DC" strokeWidth="3"/><circle cx="65" cy="87" r="17" fill="#234862" stroke={VI} strokeWidth="2"/></g>
  <path d="M140 107 H179" stroke={VI} strokeWidth="3"/>
- <g transform="translate(225 107)"><circle r="41" fill="url(#core)" stroke={VI} strokeWidth="3"/><circle r="31" fill="none" stroke="#D0BFFF" strokeDasharray="5 6" transform={`rotate(${f*1.6})`}/><path d="M-16 0 l11 11 22 -26" fill="none" stroke={GREEN} strokeWidth="5"/></g>
+ <g transform="translate(225 107)"><circle r="41" fill="url(#core)" stroke={VI} strokeWidth="3"/><circle r="31" fill="none" stroke="#D0BFFF" strokeDasharray="5 6" transform={`rotate(${f*1.6})`}/><path d="M-16 0 l11 11 22 -26" fill="none" stroke={GREEN} strokeWidth="5" opacity={rise(verifiedAt,7)}/></g>
  <text x="159" y="195" textAnchor="middle" fontSize="22" fill="#D9E7F5">Certificate + signature</text>
  </Pod>
- <Label x={839} y={641} text="Identity verification" sub="Client-side trust check" color={OR}/>
+ <Label x={839} y={612} text="Identity verification" sub="Client-side trust check" color={OR}/>
  </g>
  <g opacity={crypto}>
  <path d="M1025 372 H1080 V260 H1120" stroke={VI} strokeWidth="3" strokeDasharray="6 6" fill="none"/>
@@ -94,12 +95,12 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  </Pod>
  <Label x={1225} y={440} text={f>=h?'RSA-2048':'Cryptographic engine'} color={OR}/>
  </g>
- <g opacity={branch}><path d="M1050 715 Q1165 715 1165 775 V835" fill="none" stroke={OR} strokeWidth="2.5" strokeDasharray="10 10"/><path d="M1165 835 l-9 -14 M1165 835 l9 -14" stroke={OR} strokeWidth="2.5"/><path d="M1100 852 H1230 L1270 888 H1060 Z" fill="#332B30" stroke={OR} strokeDasharray="6 6"/><text x="1165" y="878" textAnchor="middle" fontSize="21" fill={OR}>Hypothetical</text></g>
+ <g opacity={branch}><path d="M1050 751 Q1165 751 1165 795 V835" fill="none" stroke={OR} strokeWidth="2.5" strokeDasharray="10 10"/><path d="M1165 835 l-9 -14 M1165 835 l9 -14" stroke={OR} strokeWidth="2.5"/><path d="M1100 852 H1230 L1270 888 H1060 Z" fill="#332B30" stroke={OR} strokeDasharray="6 6"/><text x="1165" y="878" textAnchor="middle" fontSize="21" fill={OR}>Hypothetical</text></g>
  </svg>
  <EP001IPhoneShell frame={f} placement={{position:'absolute',left:154,top:218,width:500,height:900,transform:'scale(.64)',transformOrigin:'top left'}}>
  <div style={{position:'absolute',inset:0,padding:'52px 25px',boxSizing:'border-box',fontWeight:600}}>
  <div style={{fontSize:34,color:'#C7DEF4'}}>Banking</div><div style={{fontSize:58,marginTop:16,fontWeight:750}}>Your account</div>
- <div style={{marginTop:36,border:'2px solid #42748D',borderRadius:27,padding:24,background:'linear-gradient(135deg,#193A54,#132540)'}}><div style={{fontSize:27,color:'#8FAFCB'}}>Secure access</div><div style={{fontSize:45,marginTop:14}}>{f>=e?'Connected':f>=a?'Connecting':'Open account'}</div><div style={{height:8,background:'#29495F',borderRadius:6,marginTop:26}}><div style={{height:8,width:`${f<e?20+70*clamp((f-a)/Math.max(1,e-a)):100}%`,background:CY,borderRadius:6}}/></div></div>
+ <div style={{marginTop:36,border:'2px solid #42748D',borderRadius:27,padding:24,background:'linear-gradient(135deg,#193A54,#132540)'}}><div style={{fontSize:27,color:'#8FAFCB'}}>Secure access</div><div style={{fontSize:45,marginTop:14}}>{f>=verifiedAt?'Connected':f>=a?'Connecting':'Open account'}</div><div style={{height:8,background:'#29495F',borderRadius:6,marginTop:26}}><div style={{height:8,width:`${f<verifiedAt?20+70*clamp((f-a)/Math.max(1,verifiedAt-a)):100}%`,background:CY,borderRadius:6}}/></div></div>
  <div style={{marginTop:36,borderRadius:20,padding:24,background:'#132A43',fontSize:30}}>Account overview<div style={{height:12,width:'70%',background:'#365570',borderRadius:6,marginTop:22}}/><div style={{height:12,width:'46%',background:'#365570',borderRadius:6,marginTop:16}}/></div>
  <div style={{marginTop:40,fontSize:29,color:CY}}>{f>=a?'Private connection':'Open banking app'}</div>
  </div></EP001IPhoneShell>
