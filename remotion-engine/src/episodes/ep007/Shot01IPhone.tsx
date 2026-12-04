@@ -37,7 +37,6 @@ export function EP001IPhoneShell({frame,placement,children}:{frame:number;placem
           <div style={{position:'absolute',bottom:11,left:'50%',width:142,height:7,transform:'translateX(-50%)',borderRadius:7,background:'rgba(231,242,255,.82)'}}/>
         </div>
       </div>
-      <div style={{position:'absolute',left:'10%',right:'8%',bottom:-23,height:38,borderRadius:'50%',background:'radial-gradient(ellipse,rgba(40,183,255,.22),rgba(95,55,225,.08) 49%,transparent 75%)',transform:'rotateX(68deg)'}}/>
  </div>;
 }
 
