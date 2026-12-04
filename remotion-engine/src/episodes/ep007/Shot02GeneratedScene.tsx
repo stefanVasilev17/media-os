@@ -129,8 +129,6 @@ function TransitRouter({x,y,f,phase,color=CY,opacity=1}:{x:number;y:number;f:num
 }
 function Observer({f,x,y,opaque,visible,received,blocked}:{f:number;x:number;y:number;opaque:boolean;visible:number;received:number;blocked:number}){
  return <g transform={`translate(${x} ${y})`} opacity={visible}>
- <path d="M-135 76 L-98 45 H156 L118 76Z" fill="#142D40" stroke="#4F7791" strokeWidth="1.6"/>
- <path d="M-135 76 V86 L118 86 L156 55 V45 L118 76Z" fill="#091624" stroke="#40637C" strokeWidth="1.2"/>
  <rect x="-115" y="-84" width="235" height="147" rx="9" fill="#203B51" stroke="#7B9BAE" strokeWidth="1.8"/>
  <rect x="-105" y="-74" width="215" height="127" rx="5" fill="#081725" stroke="#315D78"/>
  <path d="M-98 -46 H104" stroke="#385B72"/>
@@ -214,7 +212,7 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  <Rail points={[[1440,661],[1410,661],[1410,704],[540,704],[540,659],[428,659]]} f={f} start={0} end={n-1} active={false} color={GREEN} opacity={.6*(1-encryption)+.14}/>
  <g opacity={encryption}>
  <path d="M94 165 H710 V826 H94Z" fill="#16455C" fillOpacity=".045" stroke={CY} strokeOpacity=".40" strokeWidth="1.5" strokeDasharray="9 10"/>
- <text x="472" y="805" fill={CY} fontSize="23" fontWeight="650">Client-side encryption</text>
+ <text x="585" y="805" textAnchor="middle" textLength="210" lengthAdjust="spacingAndGlyphs" fill={CY} fontSize="20" fontWeight="650">Client-side encryption</text>
  <Rail points={[[428,588],[469,588],[469,469],[493,469]]} f={f} start={e} end={Math.max(e+1,h)} color={VI} travel={Math.max(1,Math.min(34,h-e))} active={f>=e&&f<h}/>
  <ClientEncryption x={493} y={401} f={f} start={e} plainAt={g} cipherAt={h} opacity={1}/>
  <Rail points={[[710,469],[741,469],[741,636],[770,636],[890,636],[1050,636],[1170,636],[1386,636],[1386,580],[1440,580]]} f={f} start={h} end={n-1} color={CY} opacity={protectedFlow} active={f>=h} travel={secureTravel} step={25}/>

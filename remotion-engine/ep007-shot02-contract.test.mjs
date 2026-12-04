@@ -25,3 +25,15 @@ test('SHOT02 scoped worker rejects variant IDs',()=>{
  assert.equal(requireSupportedTargetComposition('EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'),'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL');
  assert.throws(()=>requireSupportedTargetComposition('EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL/extra'));
 });
+
+test('SHOT02 V2 observer has no pedestal and client-side encryption label fits its boundary',()=>{
+ const observer=scene.slice(scene.indexOf('function Observer('),scene.indexOf('function ClientEncryption('));
+ assert.doesNotMatch(observer,/M-135 76/);
+ assert.match(observer,/Traffic observer/);
+ assert.match(observer,/Contents unreadable/);
+ assert.match(observer,/>Observer<\/text>/);
+ const label=scene.match(/<text x="(\d+)" y="(\d+)" textAnchor="middle" textLength="(\d+)" lengthAdjust="spacingAndGlyphs" fill=\{CY\} fontSize="(\d+)" fontWeight="650">Client-side encryption<\/text>/);
+ assert.ok(label);
+ const [,x,y,w,size]=label.map(Number);
+ assert.ok(x-w/2>=448&&x+w/2<=690&&y-size>=165&&y+5<=816);
+});
