@@ -21,21 +21,6 @@ test('SHOT03 exact worker target',()=>{
 
 
 
-test('SHOT03 V4 cinematic hardware, separate key pair, route-bound public tokens, one continuous payload',()=>{
- for(const term of ['Public-key encryption','Mathematically linked','Public key','Private key','Never shared','Safe to share','SIMPLIFIED MODEL','Ciphertext','Decrypt inside bank','Public key encrypts.','Private key decrypts.'])assert.ok(scene.includes(term),term);
- for(const name of ['Distributor','SecureCore','RotorGate','KeyDock','Cable','Payload'])assert.match(scene,new RegExp('function '+name+'\\('));
- assert.equal((scene.match(/<Payload x=\{packetX\}/g)||[]).length,1);
- assert.equal((scene.match(/privateKey color=\{GOLD\}/g)||[]).length,1);
- assert.match(scene,/const cipher=smooth\(\(encrypt-\.34\)\/\.48\)\*\(1-recover\)/);
- assert.match(scene,/routePoint\(path,localProgress\)/);
- assert.match(scene,/const zoom=1\+\.09\*cameraKeys/);
- assert.match(scene,/const cameraX=960\+100\*cameraKeys/);
- assert.doesNotMatch(scene,/function (ChipHousing|PublicModule|PrivateVault|MessageCapsule|ReceiverBay)\(/);
- assert.match(scene,/Object.keys\(c\).length!==9/);
- assert.match(scene,/EP007_SHOT03_ACTUAL_LOCKED_PREDECESSOR_REQUIRED/);
- assert.ok(1660+135<1920);
- assert.ok(1700+99*.92<1920);
-});
 test('SHOT03 uses modern FFmpeg passthrough for both exact frame extraction calls',async()=>{
  const {ep007Shot03FrameArgs}=await import('./ep007-shot03-frame-extraction.mjs');
  const args=ep007Shot03FrameArgs('/tmp/source.mp4',1538,'/tmp/last.png');
@@ -46,11 +31,27 @@ test('SHOT03 uses modern FFmpeg passthrough for both exact frame extraction call
  assert.match(worker,/ep007Shot03FrameArgs\(outputPath,0,first\)/);
 });
 
-test('SHOT03 V4 keeps plaintext local before encryption and private key operation local',()=>{
- assert.match(scene,/\[\[428,620\],\[620,620\],\[703,620\]\].*active=\{reveal\*fade\(j,16\)\}/);
- assert.match(scene,/\[\[922,620\],\[1383,620\]\].*active=\{rise\(sendAt,7\)\*fade\(arrive,12\)\}/);
- assert.match(scene,/\[\[1602,620\],\[1700,620\]\].*active=\{recover\}/);
- assert.match(scene,/M1660 454 V515 H1602 V620/);
- assert.doesNotMatch(scene,/active=\{privateActivity\}\/>/);
- assert.ok(1795*1.09+960-1060*1.09<1920);
+
+test('SHOT03 V5 grounded industrial design: modern rounded metal cases, bank facade, integrated security state',()=>{
+ for(const term of ['BANK','Public key','Private key','Never shared','Safe to share','Mathematically linked','Ciphertext','Public key encrypts.','Private key decrypts.'])assert.ok(scene.includes(term),term);
+ for(const name of ['BankFacade','Enclosure','PublicKeyModule','PrivateKeyVault','CryptoAppliance','PaymentCapsule','SignalPipe','LockGlyph','Recipient'])assert.match(scene,new RegExp('function '+name+'\\('));
+ assert.equal((scene.match(/<PaymentCapsule x=\{packetX\}/g)||[]).length,1);
+ assert.equal((scene.match(/<MetalKey[^>]* secret\/>/g)||[]).length,1);
+ assert.doesNotMatch(scene,/SIMPLIFIED MODEL|Public-key encryption|function (RotorGate|KeyDock|Distributor|SecureCore|Payload)\(/);
+ assert.match(scene,/const cipher=smooth\(\(encrypt-\.32\)\/\.43\)\*\(1-recover\)/);
+ assert.match(scene,/routePoint\(path,localProgress\)/);
+ assert.match(scene,/const zoom=1\+\.025\*cameraKeys/);
+ assert.match(scene,/Object.keys\(c\).length!==9/);
+ assert.match(scene,/EP007_SHOT03_ACTUAL_LOCKED_PREDECESSOR_REQUIRED/);
+ assert.ok(1802+19<1848);
+ assert.ok(1740+108<1920);
+ assert.ok(1848*1.025+960-938*1.025<1920);
+});
+test('SHOT03 V5 protects payload before public transport and never distributes secret',()=>{
+ assert.match(scene,/\[\[428,655\],\[720,655\]\].*active=\{reveal\*fade\(j,16\)\}/);
+ assert.match(scene,/\[\[949,655\],\[1375,655\]\].*active=\{rise\(sendAt,7\)\*fade\(arrive,12\)\}/);
+ assert.match(scene,/\[\[1604,655\],\[1740,655\]\].*active=\{recover\}/);
+ assert.match(scene,/M1780 477 V530 H1588 V545/);
+ assert.match(scene,/const scale=1-\.34\*Math.sin\(Math.PI\*encrypt\)\*\*2/);
+ assert.match(scene,/security=\{Math.max\(reveal\*fade\(d,20\),rise\(h/);
 });
