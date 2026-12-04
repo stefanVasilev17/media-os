@@ -924,16 +924,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                      and r.input_props->>'episodeKey'='EP007' and r.input_props->>'shotKey'='SHOT03'
                      and r.input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
                       and r.input_props->>'narrationSha256'='a6ca4c7f70799b04f101cd9518f7affd9b51e6b6a6b09cd2951635481893d068'
-                     and r.input_props->>'previousRenderId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}
-                     and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
-                     and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
-                     and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
-                         and p.episode_key='EP007' and p.source_sha256='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'))
-                """).param("render",renderId).param("project",RENDER_PROJECT_ID)
-                  .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
-    }
-
-
+                     and r.input_props->>'previousRenderId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
                      and r.input_props->>'previousSourceCommit'='c75e250899ecf8d6963bada1ea57a972d6b4ced5'
                      and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
                      and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null

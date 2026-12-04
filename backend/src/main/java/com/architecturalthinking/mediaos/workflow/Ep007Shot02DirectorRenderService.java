@@ -18,6 +18,7 @@ import java.util.UUID;
 
 @Service
 public class Ep007Shot02DirectorRenderService {
+    public static final String DIRECTOR_LOCKED_SOURCE="c75e250899ecf8d6963bada1ea57a972d6b4ced5";
     public static final String COMPOSITION="EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL";
     public static final String SOURCE_SHA="7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104";
     public static final String PREVIOUS_RENDER="5938d36f-14c2-4baa-af4b-9127a9ddab14";
@@ -214,10 +215,12 @@ public class Ep007Shot02DirectorRenderService {
              join episode_package_import p on p.id::text=r.input_props->>'packageId'
              where p.id=:packageId and p.director_issuer=:issuer and p.director_subject=:subject
               and p.episode_key='EP007' and r.composition_id=:composition and r.profile='REVIEW'
-               and (r.input_props->>'expectedSourceCommit'=:sourceCommit or r.status in ('QUEUED','RUNNING'))
-             order by r.created_at desc,r.id desc limit 1
+               and (r.input_props->>'expectedSourceCommit'=:sourceCommit or r.status in ('QUEUED','RUNNING')
+                    or (r.input_props->>'expectedSourceCommit'=:lockedSource and r.status='SUCCEEDED'
+                        and r.video_object_key is not null and r.video_sha256 ~ '^[a-f0-9]{64}$'))
+             order by (r.input_props->>'expectedSourceCommit'=:lockedSource and r.status='SUCCEEDED') desc nulls last,r.created_at desc,r.id desc limit 1
             """).param("packageId",packageId).param("issuer",director.issuer())
-            .param("subject",director.subject()).param("composition",COMPOSITION).param("sourceCommit",approvedCommit)
+            .param("subject",director.subject()).param("composition",COMPOSITION).param("sourceCommit",approvedCommit).param("lockedSource",DIRECTOR_LOCKED_SOURCE)
             .query(UUID.class).optional().orElse(null);
         return id==null?Map.of("status","EMPTY","compositionId",COMPOSITION):renders.render(id);
     }
@@ -225,6 +228,16 @@ public class Ep007Shot02DirectorRenderService {
     @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> queue(UUID packageId,CpuRequest request,UUID auditId){
         DirectorIdentity.requireDirector();
+        var actor=DirectorIdentity.requireDirector();
+        boolean locked=jdbc.sql("""
+            select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
+                where p.id=:packageId and p.director_issuer=:issuer and p.director_subject=:subject
+                and p.episode_key='EP007' and r.composition_id=:composition and r.profile='REVIEW'
+                and r.status='SUCCEEDED' and r.input_props->>'expectedSourceCommit'=:lockedSource
+                and r.video_object_key is not null and r.video_sha256 ~ '^[a-f0-9]{64}$')
+            """).param("packageId",packageId).param("issuer",actor.issuer()).param("subject",actor.subject())
+              .param("composition",COMPOSITION).param("lockedSource",DIRECTOR_LOCKED_SOURCE).query(Boolean.class).single();
+        if(locked)throw new ResponseStatusException(HttpStatus.CONFLICT,"Director LOCKED EP007 SHOT02 V3. No new render allowed.");
         if(auditId==null||request==null||request.requestId()==null
                 ||!Boolean.TRUE.equals(request.confirmCpuRender())
                 ||request.maximumFrames()<600 || request.maximumFrames()>9000

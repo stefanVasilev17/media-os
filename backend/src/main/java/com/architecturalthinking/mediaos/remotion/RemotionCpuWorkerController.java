@@ -644,17 +644,8 @@ public class RemotionCpuWorkerController {
                       and input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
                       and input_props->>'narrationSha256'='a6ca4c7f70799b04f101cd9518f7affd9b51e6b6a6b09cd2951635481893d068'
                       and input_props->>'voiceTakeId' is not null
-                       and input_props->>'previousRenderId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}
+                       and input_props->>'previousRenderId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
                        and input_props->>'previousSourceCommit'='c75e250899ecf8d6963bada1ea57a972d6b4ced5'
-                       and input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
-                      and jsonb_typeof(input_props->'cueFrames')='object'
-                      and exists(select 1 from episode_factory_worker_capability cap
-                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
-                          and cap.build_checked=true
-                          and cap.bundled_scenes @> '["EP007-SHOT03"]'::jsonb
-                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
-
-                       and input_props->>'previousSourceCommit'='cb2585de3de7fe518d855da2477dfbd83c154e21'
                        and input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
                       and jsonb_typeof(input_props->'cueFrames')='object'
                       and exists(select 1 from episode_factory_worker_capability cap

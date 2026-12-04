@@ -230,9 +230,12 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const move=smooth(f/Math.min(64,Math.max(25,b)));
  const mix=(x:number,y:number)=>x+(y-x)*move;
  const bank=rise(b),keys=rise(d),copies=rise(e),closed=rise(g),analogy=rise(h,18),lock=smooth((f-j)/Math.max(1,Math.min(24,k-j-1)));
- const travel=Math.max(1,Math.min(60,k-j)),sendAt=Math.min(k-1,j+Math.min(24,Math.max(1,k-j-1)));
+ const sendAt=Math.min(k-1,j+Math.min(24,Math.max(1,k-j-1)));
  const arrive=Math.max(sendAt+1,k),decrypt=smooth((f-arrive)/Math.max(1,Math.min(35,l-arrive)));
  const distribute=Math.max(1,Math.min(50,g-e)),distEnd=Math.min(g,e+distribute),publicArrived=rise(distEnd,10);
+ const routeProgress=clamp((f-sendAt)/Math.max(1,arrive-sendAt)),routeDistance=routeProgress*(86+403+10);
+ const packetX=routeDistance<86?1136+routeDistance:routeDistance<489?1222:1222-(routeDistance-489);
+ const packetY=routeDistance<86?824:routeDistance<489?824-(routeDistance-86):421;
  const final=rise(l,14),intro=rise(a,12)*fall(b,16),chip=rise(d)*(.45+.55*rise(e));
  const phase=f+prevFrames;
  const px=mix(125,692),py=mix(190,710),phoneScale=mix(.70,.286);
@@ -295,10 +298,10 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <g opacity={rise(j)}>
  <Rail points={[[1136,824],[1222,824],[1222,421],[1212,421]]} f={f} start={sendAt} end={Math.max(sendAt+1,arrive)} color={CY} active={f>=sendAt} travel={Math.max(1,arrive-sendAt)} step={Math.max(1,arrive-sendAt)}/>
  <Socket x={1222} y={824}/><Socket x={1222} y={421}/>
- <g opacity={f>=sendAt&&f<arrive?1:0}><RoundedPacket x={1177} y={824-403*smooth((f-sendAt)/Math.max(1,arrive-sendAt))} opaque scale={.47}/></g>
+ <g opacity={f>=sendAt&&f<arrive?1:0}><RoundedPacket x={packetX} y={packetY} opaque scale={.40}/></g>
  <g opacity={rise(k,10)}><path d="M1103 328 V366" fill="none" stroke={GOLD} strokeWidth="2.5" strokeDasharray="4 5"/><circle cx="1103" cy="362" r="4" fill={GOLD}/></g>
  <ReceiverProcessor f={f} visible={rise(k,12)} progress={decrypt}/>
- <TechnicalTerm x={1110} y={662} text="Ciphertext" opacity={rise(sendAt,10)}/>
+ <TechnicalTerm x={1064} y={662} text="Ciphertext" opacity={rise(sendAt,10)}/>
  </g>
  <g opacity={final}>
  <rect x="685" y="1015" width="550" height="42" rx="7" fill="#0B1C2B" stroke="#35556C"/>
