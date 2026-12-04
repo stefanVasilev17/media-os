@@ -26,3 +26,15 @@ test('SHOT03 exact worker target',()=>{
  assert.equal(requireSupportedTargetComposition('EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'),'EP007-SHOT03-PUBLIC-KEY-V1-VISUAL');
  assert.throws(()=>requireSupportedTargetComposition('EP007-SHOT03-PUBLIC-KEY-V1-VISUAL/extra'));
 });
+
+test('SHOT03 V2 horizontal 16:9 architecture keeps client left and bank right',()=>{
+ assert.match(scene,/const px=mix\(125,115\),py=mix\(190,235\),phoneScale=mix\(\.70,\.68\)/);
+ assert.match(scene,/x="1190" y="156" width="625" height="711"/);
+ assert.match(scene,/translate\(490 520\) scale\(1\.35\)/);
+ assert.match(scene,/translate\(1320 570\) scale\(1\.45\)/);
+ assert.match(scene,/\[\[854,625\],\[1010,625\],\[1010,650\],\[1320,650\]\]/);
+ assert.doesNotMatch(scene,/phoneScale=mix\(\.70,\.286\)/);
+ assert.ok(1320+281*1.45<1815);
+ assert.ok(490+270*1.35<892);
+ assert.ok(115+432*.68<490);
+});
