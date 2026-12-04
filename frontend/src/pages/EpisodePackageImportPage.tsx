@@ -4,6 +4,7 @@ import '../styles/episodePreparationQuiet.css';
 import '../styles/episodePackageImport.css';
 import {EpisodePackageVoiceStudioPanel} from '../components/EpisodePackageVoiceStudioPanel';
 import {Ep006Shot01RenderPanel} from '../components/Ep006Shot01RenderPanel';
+import {Ep007Shot01RenderPanel} from '../components/Ep007Shot01RenderPanel';
 import {EpisodeVoiceReadinessPanel} from '../components/EpisodeVoiceReadinessPanel';
 import {EpisodeAiAuthorizationPanel} from '../components/EpisodeAiAuthorizationPanel';
 import {EpisodeMultiShotExecutionPanel} from '../components/EpisodeMultiShotExecutionPanel';
@@ -241,6 +242,7 @@ export function EpisodePackageImportPage(){
             onStatusChanged={()=>{void show(details.packageId,true);
               setReadinessRefresh(v=>v+1);}}/>}
         {details.episodeKey==='EP006'&&shot.shotKey==='SHOT01'&&<Ep006Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT01'&&<Ep007Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         <details className="episode-package-visual-source"><summary>Original visual storyline</summary>
           <pre>{JSON.stringify(shot.visualStory,null,2)}</pre>
         </details>
