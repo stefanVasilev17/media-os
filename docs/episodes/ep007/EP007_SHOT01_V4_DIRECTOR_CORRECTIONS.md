@@ -1,0 +1,3 @@
+# EP007 SHOT01 V4
+
+Retains V3 composition and exact approved voice contract. Handset aspect ratio 0.48 with narrower bezels and responsive banking content. Identity verification moves 73px upward; certificate rail and result return paths follow the new ports. Replace flat packet rectangles with rounded-route, direction-aware luminous packet heads and tapered trails. RSA verification opens into separate input, modular exponentiation and PSS-check modules with sequential moving data, message hash input, active computation scan and persistent valid result. Build gate now checks 13 synthetic frames, including intermediate processing phases. No render request initiated. Director visual review required.

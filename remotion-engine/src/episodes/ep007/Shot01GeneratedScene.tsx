@@ -21,16 +21,38 @@ function TechnicalTerm({x,y,text,opacity=1,accent=OR}:{x:number;y:number;text:st
 function PlainLabel({x,y,text,opacity=1}:{x:number;y:number;text:string;opacity?:number}){
  return <text x={x} y={y} textAnchor="middle" fill={WHITE} fontSize="29" fontWeight="650" opacity={opacity}>{text}</text>;
 }
-function Rail({points,f,start,end,color=CY,opacity=1,active=true,step=28,travel=64,dashed=false}:{points:Point[];f:number;start:number;end:number;color?:string;opacity?:number;active?:boolean;step?:number;travel?:number;dashed?:boolean}){
- const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
+function Rail({points,f,start,end,color=CY,opacity=1,active=true,step=22,travel=64,dashed=false}:{points:Point[];f:number;start:number;end:number;color?:string;opacity?:number;active?:boolean;step?:number;travel?:number;dashed?:boolean}){
+ const rounded:Point[]=[points[0]];
+ for(let i=1;i<points.length-1;i++){
+  const a=points[i-1],b=points[i],c=points[i+1],ab=Math.hypot(b[0]-a[0],b[1]-a[1]),bc=Math.hypot(c[0]-b[0],c[1]-b[1]);
+  const r=Math.min(13,ab*.30,bc*.30);
+  if(r<.1){rounded.push(b);continue;}
+  const entry:Point=[b[0]+(a[0]-b[0])*r/ab,b[1]+(a[1]-b[1])*r/ab],exit:Point=[b[0]+(c[0]-b[0])*r/bc,b[1]+(c[1]-b[1])*r/bc];
+  for(let k=0;k<=8;k++){const u=k/8,v=1-u;rounded.push([v*v*entry[0]+2*v*u*b[0]+u*u*exit[0],v*v*entry[1]+2*v*u*b[1]+u*u*exit[1]]);}
+ }
+ rounded.push(points[points.length-1]);
+ const lengths=rounded.slice(1).map((p,i)=>Math.hypot(p[0]-rounded[i][0],p[1]-rounded[i][1]));
  const total=lengths.reduce((a,b)=>a+b,0);
- const route=points.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
- const sample=(p:number):Point=>{let distance=clamp(p)*total;for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]||i===lengths.length-1){const q=clamp(distance/Math.max(1,lengths[i]));return [points[i][0]+(points[i+1][0]-points[i][0])*q,points[i][1]+(points[i+1][1]-points[i][1])*q];}distance-=lengths[i];}return points[points.length-1];};
- const count=Math.max(0,Math.floor((end-start-travel)/step)+1);
+ const route=rounded.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
+ const sample=(distance:number):Point=>{let remain=Math.max(0,Math.min(total,distance));for(let i=0;i<lengths.length;i++){if(remain<=lengths[i]||i===lengths.length-1){const q=clamp(remain/Math.max(.001,lengths[i]));return [rounded[i][0]+(rounded[i+1][0]-rounded[i][0])*q,rounded[i][1]+(rounded[i+1][1]-rounded[i][1])*q];}remain-=lengths[i];}return rounded[rounded.length-1];};
+ const count=Math.max(0,Math.floor((end-start-travel)/Math.max(1,step))+1);
  return <g opacity={opacity}>
- <path d={route} fill="none" stroke={color} strokeWidth="13" opacity=".045" strokeLinejoin="round"/>
- <path d={route} fill="none" stroke={color} strokeWidth="2.5" opacity={active?.75:.22} strokeLinejoin="round" strokeDasharray={dashed?'9 10':undefined}/>
- {active&&Array.from({length:Math.min(count,300)},(_,i)=>{const a=start+i*step,b=a+travel;if(f<a||f>b)return null;const p=(f-a)/travel,[x,y]=sample(p),o=Math.min(1,p*12,(1-p)*12);return <g key={i} transform={`translate(${x} ${y})`} opacity={o}><rect x="-20" y="-8" width="40" height="16" rx="4" fill="#0B2433" stroke={color} strokeWidth="1.7"/><path d="M-11 -3 H9 M-11 3 H4" stroke={color} strokeWidth="1.7"/></g>;})}
+ <path d={route} fill="none" stroke="#050D17" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" opacity=".8"/>
+ <path d={route} fill="none" stroke={color} strokeWidth="8" opacity=".06" strokeLinejoin="round" strokeLinecap="round"/>
+ <path d={route} fill="none" stroke={color} strokeWidth="1.7" opacity={active?.65:.22} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dashed?'9 10':undefined}/>
+ {active&&Array.from({length:Math.min(count,300)},(_,i)=>{
+ const depart=start+i*step,arrive=depart+travel;if(f<depart||f>arrive)return null;
+ const p=clamp((f-depart)/travel),distance=p*total,head=sample(distance),before=sample(Math.max(0,distance-3)),after=sample(Math.min(total,distance+3)),angle=Math.atan2(after[1]-before[1],after[0]-before[0])*180/Math.PI;
+ const o=Math.min(1,p*9,(1-p)*9);
+ const tail=Array.from({length:14},(_,k)=>sample(Math.max(0,distance-k*Math.min(6,total/22))));
+ return <g key={i} opacity={o}>
+ {tail.slice(1).map((pt,k)=><path key={k} d={`M${tail[k][0]} ${tail[k][1]} L${pt[0]} ${pt[1]}`} stroke={color} strokeWidth={4.5-k*.22} opacity={.55*(1-k/14)**2} strokeLinecap="round"/>)}
+ <g transform={`translate(${head[0]} ${head[1]}) rotate(${angle})`}>
+ <ellipse cx="-3" rx="22" ry="9" fill={color} opacity=".10"/>
+ <path d="M-19 -3.2 H-3 L3 -5.7 L13 0 L3 5.7 L-3 3.2 H-19 L-12 0Z" fill={color} opacity=".88"/>
+ <path d="M-6 0 H10" stroke="#EAFBFF" strokeWidth="2.4" strokeLinecap="round"/>
+ <path d="M-16 -2.6 L-12 0 L-16 2.6 M-23 -2.1 L-20 0 L-23 2.1" stroke={color} strokeWidth="1.6" fill="none" opacity=".8"/>
+ </g></g>;})}
  </g>;
 }
 function Socket({x,y,color=CY}:{x:number;y:number;color?:string}){
@@ -83,7 +105,7 @@ function IdentityVerifier({f,start,ready,opacity}:{f:number;start:number;ready:n
  const span=Math.max(1,ready-start);
  const progress=clamp((f-start)/span);
  const rows=['Certificate chain','Domain name','Digital signature'];
- return <g transform="translate(650 291)" opacity={opacity}>
+ return <g transform="translate(650 218)" opacity={opacity}>
  <g transform="translate(0 26)"><path d="M9 10 H107 L139 41 V157 H9 Z" fill="#142C44" stroke="#567F9D" strokeWidth="2"/><path d="M0 0 H98 L130 31 V147 H0 Z" fill="url(#certificate)" stroke="#91B5CD" strokeWidth="2"/><path d="M98 0 V31 H130" fill="#213F55" stroke="#91B5CD" strokeWidth="1.7"/><text x="14" y="33" fontSize="17" fontWeight="700" fill={WHITE}>CERTIFICATE</text><text x="14" y="58" fontSize="16" fill={CY}>bank.example</text><path d="M14 79 H106 M14 90 H90 M14 101 H100" stroke="#8CB3CD" strokeWidth="2.4"/><circle cx="95" cy="122" r="16" fill="#11354B" stroke={VI} strokeWidth="1.7"/><path d="M87 121 l6 6 10 -13" stroke={VI} strokeWidth="2" fill="none"/></g>
  <Rail points={[[140,103],[178,103],[178,46],[205,46]]} f={f} start={start} end={ready} travel={Math.max(1,Math.floor(span*.34))} step={Math.max(1,Math.floor(span*.34))} color={VI}/>
  <g transform="translate(205 0)">
@@ -101,54 +123,95 @@ function IdentityVerifier({f,start,ready,opacity}:{f:number;start:number;ready:n
  </g>;
 }
 function CryptoEngine({f,start,claimAt,opacity}:{f:number;start:number;claimAt:number;opacity:number}){
- const period=90,phase=clamp((f-start)/Math.min(70,Math.max(1,claimAt-start))),cycle=((Math.max(0,f-start))%period)/period;
- const stage1=phase>=.28,stage2=phase>=.62,stage3=phase>=.9;
+ const period=Math.max(30,Math.min(96,claimAt-start)),elapsed=Math.max(0,f-start);
+ const cycleIndex=Math.floor(elapsed/period),cycleStart=start+cycleIndex*period;
+ const phase=clamp((f-cycleStart)/period),firstDone=elapsed>=period*.89;
+ const inputProgress=smooth(phase/.25),mathProgress=smooth((phase-.25)/.29),checkProgress=smooth((phase-.62)/.27);
+ const hashProgress=smooth((phase-.43)/.19);
+ const inFlight=phase<.25,mathActive=phase>=.25&&phase<.54,checkActive=phase>=.62&&phase<.89;
+ const inputEnd=cycleStart+Math.max(1,Math.floor(period*.25)),mathEnd=cycleStart+Math.max(2,Math.floor(period*.54)),hashStart=cycleStart+Math.floor(period*.43),hashEnd=cycleStart+Math.max(1,Math.floor(period*.62)),resultEnd=cycleStart+period-1;
+ const travel=(a:number,b:number)=>Math.max(1,b-a);
  return <g transform="translate(1210 155)" opacity={opacity}>
- <path d="M0 35 L28 13 H438 L410 35Z" fill="url(#metalTop)" stroke="#64839D" strokeWidth="1.6"/>
- <path d="M410 35 L438 13 V210 L410 232Z" fill="url(#metalSide)" stroke="#45677D" strokeWidth="1.6"/>
- <rect x="0" y="35" width="410" height="197" rx="11" fill="url(#chipFace)" stroke="#7999AE" strokeWidth="1.6"/>
- {Array.from({length:12},(_,i)=><g key={i}><path d={`M${24+i*33} 35 V22 M${24+i*33} 232 v13`} stroke="#9CB8CF" strokeWidth="4"/><path d={`M${24+i*33} 35 V22 M${24+i*33} 232 v13`} stroke={phase>.25?CY:'#7694B1'} opacity={.35+.55*Math.pow(Math.sin((f+i*8)*.04),2)} strokeWidth="1.2"/></g>)}
- <text x="17" y="65" fontSize="20" fontWeight="700" fill={WHITE}>RSA signature verification</text>
- <g transform="translate(16 83)">
- <rect width="110" height="51" rx="6" fill="#0D263B" stroke="#4F90B1"/><text x="55" y="21" fontSize="17" fill={WHITE} textAnchor="middle">Signature</text><text x="55" y="42" fontSize="20" fill={CY} textAnchor="middle">s</text>
- <rect y="64" width="110" height="51" rx="6" fill="#0D263B" stroke="#4F90B1"/><text x="55" y="85" fontSize="17" fill={WHITE} textAnchor="middle">Public key</text><text x="55" y="106" fontSize="20" fill={CY} textAnchor="middle">(n, e)</text>
- <path d="M110 25 H136 V57 H147 M110 89 H136 V57" stroke={stage1?CY:'#426276'} strokeWidth="2" fill="none"/>
- <rect x="147" y="29" width="116" height="61" rx="7" fill={stage1?'#293147':'#152134'} stroke={stage1?OR:'#5A6880'}/>
- <text x="205" y="53" fontSize="21" fontWeight="700" textAnchor="middle" fill={OR}>sᵉ mod n</text><text x="205" y="76" fontSize="16" textAnchor="middle" fill={WHITE}>RSA operation</text>
- <path d="M326 13 V29" stroke={stage2?CY:'#426276'} strokeWidth="2"/><text x="326" y="11" fontSize="15" textAnchor="middle" fill={WHITE}>Message hash</text><path d="M263 59 H276" stroke={stage2?CY:'#426276'} strokeWidth="2"/>
- <rect x="276" y="29" width="101" height="61" rx="7" fill={stage2?'#153C35':'#112637'} stroke={stage2?GREEN:'#5A748A'}/>
- <text x="326" y="51" fontSize="17" textAnchor="middle" fontWeight="650" fill={WHITE}>PSS check</text>{stage3?<Mark x={326} y={71} size={18}/>:<path d="M315 70 H337" stroke={CY} strokeWidth="2" opacity=".55"/>}
- {stage1&&<circle cx={147+116*cycle} cy="31" r="3" fill={CY} opacity=".85"/>}
+ <text x="0" y="12" fontSize="24" fontWeight="680" fill={WHITE}>RSA signature verification</text>
+ <g transform="translate(0 25)">
+ <g transform={`translate(${-6*(1-inputProgress)} 30)`}>
+ <path d="M0 0 L13 -9 H111 L98 0Z" fill="url(#metalTop)" stroke="#66869D"/>
+ <path d="M98 0 L111 -9 V44 L98 53Z" fill="url(#metalSide)" stroke="#50758E"/>
+ <rect width="98" height="53" rx="7" fill="#122B40" stroke={inFlight?CY:'#577C95'} strokeWidth="1.5"/>
+ <text x="49" y="20" fontSize="17" fontWeight="650" textAnchor="middle" fill={WHITE}>Signature</text>
+ <text x="49" y="43" fontSize="24" fontWeight="650" textAnchor="middle" fill={CY}>s</text>
+ <path d="M7 5 H${7+84*inputProgress}" stroke={CY} strokeWidth="2.6" opacity=".75"/>
  </g>
- <TechnicalTerm x={205} y={282} text={f>=claimAt?'RSA-2048':'Cryptographic engine'}/>
+ <g transform={`translate(${-6*(1-inputProgress)} 112)`}>
+ <path d="M0 0 L13 -9 H111 L98 0Z" fill="url(#metalTop)" stroke="#66869D"/>
+ <path d="M98 0 L111 -9 V44 L98 53Z" fill="url(#metalSide)" stroke="#50758E"/>
+ <rect width="98" height="53" rx="7" fill="#122B40" stroke={inFlight?VI:'#577C95'} strokeWidth="1.5"/>
+ <text x="49" y="20" fontSize="17" fontWeight="650" textAnchor="middle" fill={WHITE}>Public key</text>
+ <text x="49" y="43" fontSize="23" textAnchor="middle" fill={VI}>(n, e)</text>
+ </g>
+ <Rail points={[[111,54],[134,54],[134,94],[166,94]]} f={f} start={cycleStart} end={inputEnd} travel={travel(cycleStart,inputEnd)} step={period} color={CY}/>
+ <Rail points={[[111,136],[134,136],[134,94],[166,94]]} f={f} start={cycleStart} end={inputEnd} travel={travel(cycleStart,inputEnd)} step={period} color={VI}/>
+ <g transform="translate(166 49)">
+ <path d="M0 0 L19 -15 H175 L156 0Z" fill="url(#metalTop)" stroke="#90A6B7" strokeWidth="1.4"/>
+ <path d="M156 0 L175 -15 V95 L156 110Z" fill="url(#metalSide)" stroke="#57798E" strokeWidth="1.4"/>
+ <rect width="156" height="110" rx="9" fill="url(#chipFace)" stroke={mathActive?OR:'#7899AE'} strokeWidth="1.8"/>
+ {Array.from({length:7},(_,i)=><g key={i}><path d={`M${14+i*21} -3 V-11 M${14+i*21} 110 V119`} stroke="#9BB5C9" strokeWidth="3.3"/><path d={`M${14+i*21} -3 V-11 M${14+i*21} 110 V119`} stroke={OR} strokeWidth="1.8" opacity={mathActive?.25+.75*Math.pow(Math.sin((phase*13-i)*1.6),2):.16}/></g>)}
+ <rect x="10" y="11" width="136" height="65" rx="5" fill="#0B1725" stroke="#455B70"/>
+ <text x="78" y="42" fontSize="27" textAnchor="middle" fill={OR} fontWeight="720">sᵉ mod n</text>
+ <text x="78" y="64" fontSize="17" textAnchor="middle" fill={WHITE}>RSA operation</text>
+ {Array.from({length:9},(_,i)=><rect key={i} x={12+i*15} y="86" width="11" height="12" rx="2" fill={mathProgress>(i+.5)/9?OR:'#2A4254'} opacity={mathActive&&mathProgress>(i+.5)/9?.65+.35*Math.sin((phase+i)*12)**2:1}/>)}
+ {mathActive&&<path d={`M${12+mathProgress*131} 11 V76`} stroke={OR} strokeWidth="2.2" opacity=".85"/>}
+ </g>
+ <Rail points={[[341,94],[358,94],[358,99],[377,99]]} f={f} start={mathEnd} end={hashEnd} travel={travel(mathEnd,hashEnd)} step={period} color={OR}/>
+ <g transform="translate(386 7)">
+ <path d="M0 0 L10 -6 H124 L114 0Z" fill="#476A81" stroke="#7599AF"/>
+ <rect width="114" height="39" rx="6" fill="#142D44" stroke={phase>=.43&&phase<.62?CY:'#55778F'}/>
+ <text x="57" y="17" textAnchor="middle" fontSize="16" fill={WHITE}>Message hash</text>
+ {Array.from({length:8},(_,i)=><rect key={i} x={10+i*12} y="25" width="8" height="5" rx="1" fill={hashProgress>(i+.5)/8?CY:'#29465B'}/>)}
+ </g>
+ <Rail points={[[443,46],[443,58],[443,68]]} f={f} start={hashStart} end={hashEnd} travel={travel(hashStart,hashEnd)} step={period} color={CY}/>
+ <g transform="translate(377 68)">
+ <path d="M0 0 L15 -11 H145 L130 0Z" fill="url(#metalTop)" stroke="#7B9FB7"/>
+ <path d="M130 0 L145 -11 V84 L130 95Z" fill="url(#metalSide)" stroke="#507A8D"/>
+ <rect width="130" height="95" rx="8" fill={checkActive?'#163E37':'#132C38'} stroke={checkActive||firstDone?GREEN:'#5B859A'} strokeWidth="1.7"/>
+ <text x="65" y="24" textAnchor="middle" fill={WHITE} fontSize="20" fontWeight="700">PSS check</text>
+ <rect x="13" y="37" width="104" height="30" rx="4" fill="#071C22" stroke="#3C675D"/>
+ {Array.from({length:8},(_,i)=><g key={i}><rect x={18+i*12} y="43" width="8" height="17" rx="1.5" fill={checkProgress>(i+.5)/8?GREEN:'#28434D'}/></g>)}
+ <path d="M13 78 H117" stroke="#346354" strokeWidth="3" strokeLinecap="round"/><path d={`M13 78 H${13+104*checkProgress}`} stroke={GREEN} strokeWidth="3" strokeLinecap="round"/>
+ </g>
+ <Rail points={[[522,99],[538,99]]} f={f} start={cycleStart+Math.floor(period*.89)} end={resultEnd} travel={Math.max(1,resultEnd-cycleStart-Math.floor(period*.89))} step={period} color={GREEN} opacity={firstDone||phase>.88?1:.25}/>
+ <g transform="translate(539 99)" opacity={firstDone||phase>=.89?1:.18}><circle r="16" fill="#102F27" stroke={GREEN} strokeWidth="1.6"/><Mark size={17}/></g>
+ <g opacity={firstDone||phase>=.89?1:0}><text x="442" y="190" fontSize="20" textAnchor="middle" fill={GREEN} fontWeight="650">Signature valid</text></g>
+ </g>
+ <TechnicalTerm x={265} y={250} text={f>=claimAt?'RSA-2048':'Cryptographic engine'}/>
  </g>;
 }
 function BankInterface({f,openAt,verifiedAt}:{f:number;openAt:number;verifiedAt:number}){
  const open=smooth((f-openAt)/15),ready=smooth((f-verifiedAt)/23),tap=smooth((f-openAt+7)/20),progress=clamp((f-openAt)/Math.max(1,verifiedAt-openAt));
  const transactions=[['↗','Coffee shop','− $ 5.80'],['↓','Salary','+ $ 2,450.00'],['↗','Groceries','− $ 42.30']];
  return <div style={{position:'absolute',inset:0,overflow:'hidden',background:'linear-gradient(165deg,#112B43,#081827 58%,#06121F)',fontWeight:600,color:WHITE}}>
- <div style={{position:'absolute',left:25,right:25,top:28,display:'flex',justifyContent:'space-between',alignItems:'center'}}><div style={{fontSize:35,letterSpacing:-1.6,fontWeight:800}}>nova<span style={{color:CY}}>.</span></div><div style={{width:48,height:48,borderRadius:24,border:'1px solid #68A0C2',background:'#16354D',display:'flex',alignItems:'center',justifyContent:'center',fontSize:21}}>JD</div></div>
- <div style={{position:'absolute',inset:'108px 25px 0',opacity:1-open,transform:`translateY(${-18*open}px)`}}>
- <div style={{fontSize:54,lineHeight:1.04,fontWeight:780,letterSpacing:-2}}>Your money.<br/>Your control.</div><div style={{fontSize:23,color:CY,marginTop:23}}>Personal banking</div>
+ <div style={{position:'absolute',left:19,right:19,top:28,display:'flex',justifyContent:'space-between',alignItems:'center'}}><div style={{fontSize:35,letterSpacing:-1.6,fontWeight:800}}>nova<span style={{color:CY}}>.</span></div><div style={{width:43,height:43,borderRadius:22,border:'1px solid #68A0C2',background:'#16354D',display:'flex',alignItems:'center',justifyContent:'center',fontSize:21}}>JD</div></div>
+ <div style={{position:'absolute',inset:'108px 19px 0',opacity:1-open,transform:`translateY(${-18*open}px)`}}>
+ <div style={{fontSize:45,lineHeight:1.08,fontWeight:780,letterSpacing:-2}}>Your money.<br/>Your control.</div><div style={{fontSize:20,color:CY,marginTop:23}}>Personal banking</div>
  <div style={{marginTop:64,height:166,borderRadius:24,background:'linear-gradient(145deg,#2F7088,#173C64 70%)',padding:22,boxSizing:'border-box',boxShadow:'0 15px 32px #020911',position:'relative',overflow:'hidden'}}><div style={{fontSize:24}}>nova. debit</div><div style={{position:'absolute',right:22,top:24,width:43,height:30,borderRadius:6,background:'linear-gradient(135deg,#D3D7B5,#857D52)'}}/><div style={{fontSize:28,position:'absolute',bottom:22}}>••••  8241</div></div>
- <div style={{position:'relative',marginTop:53,height:66,borderRadius:20,display:'flex',alignItems:'center',justifyContent:'center',fontSize:27,background:CY,color:'#09202B',fontWeight:800,transform:`scale(${1-.04*Math.sin(tap*Math.PI)})`}}>Open account<div style={{position:'absolute',width:60+tap*55,height:60+tap*55,borderRadius:'50%',border:'3px solid #E1FCFF',opacity:Math.sin(tap*Math.PI)*.8}}/></div>
+ <div style={{position:'relative',marginTop:53,height:66,borderRadius:20,display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,background:CY,color:'#09202B',fontWeight:800,transform:`scale(${1-.04*Math.sin(tap*Math.PI)})`}}>Open account<div style={{position:'absolute',width:60+tap*55,height:60+tap*55,borderRadius:'50%',border:'3px solid #E1FCFF',opacity:Math.sin(tap*Math.PI)*.8}}/></div>
  </div>
- <div style={{position:'absolute',left:25,right:25,top:107,opacity:open*(1-ready),transform:`translateY(${18*(1-open)}px)`}}>
- <div style={{fontSize:44,fontWeight:760,lineHeight:1.12}}>Opening your account</div>
+ <div style={{position:'absolute',left:19,right:19,top:107,opacity:open*(1-ready),transform:`translateY(${18*(1-open)}px)`}}>
+ <div style={{fontSize:36,fontWeight:760,lineHeight:1.12}}>Opening your account</div>
  <div style={{marginTop:48,display:'flex',alignItems:'center',gap:15}}><svg width="48" height="54" viewBox="0 0 48 54"><path d="M24 3 L43 11 V27 Q43 43 24 51 Q5 43 5 27 V11Z" fill="#153C50" stroke={CY} strokeWidth="2.5"/><path d="M16 25 v-5 a8 8 0 0 1 16 0 v5 M13 25 H35 V39 H13Z" stroke={CY} strokeWidth="2.5" fill="none"/></svg><div style={{fontSize:24,color:CY}}>Secure connection</div></div>
  <div style={{height:6,background:'#22455D',borderRadius:3,marginTop:24}}><div style={{height:6,width:`${progress*100}%`,background:CY,borderRadius:3,boxShadow:'0 0 10px #68E4EF'}}/></div>
- {['Connecting to server','Verifying identity','Opening session'].map((label,i)=><div key={label} style={{display:'flex',alignItems:'center',gap:14,marginTop:28,fontSize:23,color:WHITE,opacity:progress>i*.32?1:.27}}><div style={{width:22,height:22,borderRadius:11,border:'1.5px solid '+CY,display:'flex',alignItems:'center',justifyContent:'center',fontSize:17,color:CY}}>{progress>(i+1)/3?'✓':i+1}</div>{label}</div>)}
+ {['Connecting to server','Verifying identity','Opening session'].map((label,i)=><div key={label} style={{display:'flex',alignItems:'center',gap:10,marginTop:25,fontSize:19,color:WHITE,opacity:progress>i*.32?1:.27}}><div style={{width:22,height:22,borderRadius:11,border:'1.5px solid '+CY,display:'flex',alignItems:'center',justifyContent:'center',fontSize:17,color:CY}}>{progress>(i+1)/3?'✓':i+1}</div>{label}</div>)}
  </div>
- <div style={{position:'absolute',left:25,right:25,top:104,opacity:ready,transform:`translateY(${20*(1-ready)}px)`}}>
+ <div style={{position:'absolute',left:19,right:19,top:104,opacity:ready,transform:`translateY(${20*(1-ready)}px)`}}>
  <div style={{display:'flex',alignItems:'center',gap:9,fontSize:21,color:GREEN}}><span style={{fontSize:25}}>✓</span> Secure session</div>
- <div style={{marginTop:20,fontSize:23}}>Total balance</div><div style={{fontSize:51,letterSpacing:-2,fontWeight:760,marginTop:5}}>$ 4,820.40</div>
+ <div style={{marginTop:20,fontSize:23}}>Total balance</div><div style={{fontSize:43,letterSpacing:-1.6,fontWeight:760,marginTop:5}}>$ 4,820.40</div>
  <div style={{height:92,marginTop:12,position:'relative'}}><svg width="100%" height="92" viewBox="0 0 370 114"><defs><linearGradient id="bankGraph" x1="0" y1="0" x2="0" y2="1"><stop stopColor={CY} stopOpacity=".23"/><stop offset="1" stopColor={CY} stopOpacity="0"/></linearGradient><clipPath id="bankGraphReveal"><rect width={370*ready} height="114"/></clipPath></defs><g clipPath="url(#bankGraphReveal)"><path d="M0 93 C45 82 54 100 85 76 S130 89 158 54 S203 79 231 43 S285 60 313 24 S343 39 370 10 V114 H0Z" fill="url(#bankGraph)"/><path d="M0 93 C45 82 54 100 85 76 S130 89 158 54 S203 79 231 43 S285 60 313 24 S343 39 370 10" fill="none" stroke={CY} strokeWidth="3.5" strokeLinecap="round"/></g></svg></div>
  <div style={{display:'flex',gap:12,marginTop:14}}>{['↑  Send','↓  Receive'].map(label=><div key={label} style={{flex:1,borderRadius:15,padding:'11px 0',textAlign:'center',background:'#17394E',fontSize:23,color:CY}}>{label}</div>)}</div>
  <div style={{fontSize:26,fontWeight:700,marginTop:18}}>Recent activity</div>
- {transactions.map(([icon,name,value],i)=>{const p=smooth((f-verifiedAt-i*7)/18);return <div key={name} style={{height:55,display:'flex',alignItems:'center',gap:12,borderBottom:'1px solid #224052',opacity:p,transform:`translateY(${10*(1-p)}px)`}}><div style={{width:37,height:37,borderRadius:12,background:'#193C53',display:'flex',alignItems:'center',justifyContent:'center',color:CY,fontSize:25}}>{icon}</div><span style={{flex:1,fontSize:20}}>{name}</span><span style={{fontSize:19,fontWeight:650,color:value.startsWith('+')?GREEN:WHITE}}>{value}</span></div>;})}
+ {transactions.map(([icon,name,value],i)=>{const p=smooth((f-verifiedAt-i*7)/18);return <div key={name} style={{height:55,display:'flex',alignItems:'center',gap:8,borderBottom:'1px solid #224052',opacity:p,transform:`translateY(${10*(1-p)}px)`}}><div style={{width:31,height:31,borderRadius:10,background:'#193C53',display:'flex',alignItems:'center',justifyContent:'center',color:CY,fontSize:25}}>{icon}</div><span style={{flex:1,fontSize:17,whiteSpace:'nowrap'}}>{name}</span><span style={{fontSize:17,fontWeight:650,whiteSpace:'nowrap',color:value.startsWith('+')?GREEN:WHITE}}>{value}</span></div>;})}
  </div>
  <div style={{position:'absolute',bottom:12,left:12,right:12,height:49,display:'flex',alignItems:'center',justifyContent:'space-around',background:'#0C2335',borderRadius:14,opacity:ready}}>
- {['⌂ Home','↔ Activity','◉ Cards'].map((label,i)=><span key={label} style={{fontSize:17,color:i===0?CY:WHITE}}>{label}</span>)}</div>
+ {['⌂ Home','↔ Activity','◉ Cards'].map((label,i)=><span key={label} style={{fontSize:15,color:i===0?CY:WHITE}}>{label}</span>)}</div>
  </div>;
 }
 export const Shot01GeneratedScene:React.FC<Props>=p=>{
@@ -181,23 +244,23 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  </defs>
  {Array.from({length:17},(_,i)=><path key={'g'+i} d={`M${i*170-400} 1080 L${960+(i-8)*46} 485`} stroke="#6D98B6" strokeWidth="1" opacity=".052"/>)}
  {[740,830,940,1060].map(y=><path key={y} d={`M0 ${y} H1920`} stroke="#6D98B6" opacity=".065"/>)}
- <Rail points={[[504,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={a} end={preAuthEnd} active={f>=a&&f<e} travel={Math.max(1,Math.min(62,preAuthEnd-a))} opacity={.25+.75*rise(a)}/>
- <Rail points={[[504,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,7)}/>
- <Rail points={[[1440,661],[1410,661],[1410,704],[540,704],[540,659],[504,659]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,8)} color={GREEN}/>
- <Socket x={504} y={588}/><Socket x={1440} y={580}/><g opacity={rise(verifiedAt,8)}><Socket x={504} y={659} color={GREEN}/><Socket x={1440} y={661} color={GREEN}/></g>
+ <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={a} end={preAuthEnd} active={f>=a&&f<e} travel={Math.max(1,Math.min(62,preAuthEnd-a))} opacity={.25+.75*rise(a)}/>
+ <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,7)}/>
+ <Rail points={[[1440,661],[1410,661],[1410,704],[540,704],[540,659],[428,659]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,8)} color={GREEN}/>
+ <Socket x={428} y={588}/><Socket x={1440} y={580}/><g opacity={rise(verifiedAt,8)}><Socket x={428} y={659} color={GREEN}/><Socket x={1440} y={661} color={GREEN}/></g>
  <TlsHardware f={f} started={a} verified={verifiedAt} focus={.35+.65*rise(a)}/>
  <SignedUpdate f={f} from={b} until={d} opacity={update}/>
- <Rail points={[[745,345],[620,345],[620,433],[504,433]]} f={f} start={b} end={d} active={f>=b&&f<d} color={VI} opacity={update} travel={Math.max(1,Math.min(58,d-b))}/>
+ <Rail points={[[745,345],[620,345],[620,433],[428,433]]} f={f} start={b} end={d} active={f>=b&&f<d} color={VI} opacity={update} travel={Math.max(1,Math.min(58,d-b))}/>
  <SecureBrowser f={f} from={d} opacity={site}/>
  <Rail points={[[1550,421],[1550,475]]} f={f} start={d} end={e} active={f>=d&&f<e} opacity={site} travel={Math.max(1,Math.min(22,e-d))}/>
- <Rail points={[[1440,510],[1350,510],[1350,566],[614,566],[614,394],[650,394]]} f={f} start={e} end={verifiedAt} color={VI} opacity={verify} travel={proofTravel} step={proofTravel}/>
- <Rail points={[[855,484],[823,484],[823,552],[585,552],[585,510],[504,510]]} f={f} start={verifiedAt} end={Math.min(n-1,verifiedAt+Math.max(25,g-e))} color={GREEN} opacity={verify*rise(verifiedAt,6)} travel={Math.max(1,Math.min(35,n-1-verifiedAt))}/>
+ <Rail points={[[1440,510],[1350,510],[1350,574],[614,574],[614,321],[650,321]]} f={f} start={e} end={verifiedAt} color={VI} opacity={verify} travel={proofTravel} step={proofTravel}/>
+ <Rail points={[[855,412],[814,412],[814,446],[585,446],[585,510],[428,510]]} f={f} start={verifiedAt} end={Math.min(n-1,verifiedAt+Math.max(25,g-e))} color={GREEN} opacity={verify*rise(verifiedAt,6)} travel={Math.max(1,Math.min(35,n-1-verifiedAt))}/>
  <IdentityVerifier f={f} start={e} ready={verifiedAt} opacity={verify}/>
- <Rail points={[[1188,365],[1198,365],[1198,305],[1210,305]]} f={f} start={g} end={n-1} color={VI} opacity={crypto} travel={24} step={50}/>
+ <Rail points={[[1188,292],[1198,292],[1198,259],[1210,259]]} f={f} start={g} end={n-1} color={VI} opacity={crypto} travel={24} step={50}/>
  <CryptoEngine f={f} start={g} claimAt={h} opacity={crypto}/>
- <g opacity={branch}><path d="M1648 355 H1762 V817 H1320" fill="none" stroke={OR} strokeWidth="2" strokeDasharray="9 10"/><path d="M1320 817 l13 -8 M1320 817 l13 8" stroke={OR} strokeWidth="2" fill="none"/><TechnicalTerm x={1177} y={817} text="Forged signature?" accent={OR}/></g>
+ <g opacity={branch}><path d="M1765 279 H1800 V817 H1320" fill="none" stroke={OR} strokeWidth="2" strokeDasharray="9 10"/><path d="M1320 817 l13 -8 M1320 817 l13 8" stroke={OR} strokeWidth="2" fill="none"/><TechnicalTerm x={1177} y={817} text="Forged signature?" accent={OR}/></g>
  </svg>
- <EP001IPhoneShell frame={f} placement={{position:'absolute',left:125,top:190,width:540,height:900,transform:'scale(.70)',transformOrigin:'top left',opacity:phoneFocus}}><BankInterface f={f} openAt={a} verifiedAt={verifiedAt}/></EP001IPhoneShell>
+ <EP001IPhoneShell frame={f} placement={{position:'absolute',left:125,top:190,width:432,height:900,transform:'scale(.70)',transformOrigin:'top left',opacity:phoneFocus}}><BankInterface f={f} openAt={a} verifiedAt={verifiedAt}/></EP001IPhoneShell>
  </div>
  <div style={{position:'absolute',left:85,top:45,right:85,opacity:claim,display:'flex',alignItems:'baseline',gap:24}}>
  <span style={{fontSize:26,letterSpacing:1.4,fontWeight:750,color:OR,whiteSpace:'nowrap'}}>UNCONFIRMED CLAIM</span><span style={{fontSize:48,fontWeight:740,letterSpacing:-1,color:WHITE}}>{f>=k?'What would actually break?':'What if RSA were broken?'}</span>

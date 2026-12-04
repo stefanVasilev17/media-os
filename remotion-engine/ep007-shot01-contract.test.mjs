@@ -25,3 +25,19 @@ test('EP007 V3 has no pedestal or generic enclosure and uses meaningful technolo
  assert.match(scene,/function BankInterface/);
  assert.match(scene,/start=\{verifiedAt\}/);
 });
+
+test('EP007 V4 preserves realistic handset ratio and exact rail endpoint',()=>{
+ assert.match(scene,/left:125,top:190,width:432,height:900,transform:'scale\(\.70\)'/);
+ assert.equal(432/900,.48);
+ assert.ok(Math.abs((125+432*.70)-428)<1);
+ assert.doesNotMatch(scene,/\[504,|x=\{504\}/);
+});
+test('EP007 V4 clears the verification result from the proof rail and animates the complete RSA pipeline',()=>{
+ assert.match(scene,/translate\(650 218\)/);
+ assert.ok(574-(218+281)>=70);
+ assert.match(scene,/function Rail[\s\S]*?rounded:Point\[\]/);
+ assert.match(scene,/rotate\(\$\{angle\}\)/);
+ assert.match(scene,/tail\.slice\(1\)/);
+ for(const name of ['inputProgress','mathProgress','hashProgress','checkProgress','Signature valid'])assert.ok(scene.includes(name),name);
+ assert.match(scene,/cycleStart/);
+});
