@@ -184,7 +184,7 @@ function CopyArtifact({x,y,opacity,analogy,scale=1}:{x:number;y:number;opacity:n
  <Padlock x={0} y={0} closed={0} opacity={analogy} scale={.9}/>
  </g>;
 }
-function MessageCapsule({x,y,locked,opacity=1,scale=1}:{x:number;y:number;locked:number;opacity?:number;scale?:number}){
+function MessageCapsule({x,y,locked,opacity=1,scale=1,lockVisible=1}:{x:number;y:number;locked:number;opacity?:number;scale?:number;lockVisible?:number}){
  const c=clamp(locked);
  return <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
  <path d="M-112 -48 L-94 -63 H130 L112 -48Z" fill="url(#metalTop)" stroke={CY} strokeWidth="1.7"/>
@@ -197,14 +197,14 @@ function MessageCapsule({x,y,locked,opacity=1,scale=1}:{x:number;y:number;locked
  </g>
  <g opacity={c}>{Array.from({length:5},(_,r)=>Array.from({length:11},(_,i)=><rect key={r*11+i} x={-85+i*16} y={-24+r*14} width={8} height={7} rx="1.5" fill={CY} opacity={.23+.6*((r*7+i*13)%9)/8}/>))}</g>
  <path d="M-89 55 H90" stroke={CY} strokeWidth="2" opacity=".4"/>
- <Padlock x={0} y={-73} closed={c} scale={1.04}/>
+ <Padlock x={0} y={-73} closed={c} scale={1.04} opacity={lockVisible}/>
  </g>;
 }
 function ReceiverBay({f,visible,progress}:{f:number;visible:number;progress:number}){
  return <g opacity={visible}>
  <ChipHousing x={1335} y={540} w={368} h={205} accent={VI}>
- <text x="184" y="31" fontSize="26" textAnchor="middle" fontWeight="680" fill={WHITE}>Decrypt inside bank</text>
- <rect x="14" y="46" width="340" height="115" rx="7" fill="#081827" stroke="#4E6F86"/>
+ <text x="184" y="-19" fontSize="26" textAnchor="middle" fontWeight="680" fill={WHITE}>Decrypt inside bank</text>
+ <rect x="14" y="10" width="340" height="151" rx="7" fill="#081827" stroke="#4E6F86"/>
  <path d="M27 67 V57 H43 M325 57 H341 V67 M27 142 V151 H43 M325 151 H341 V142" stroke={VI} strokeWidth="2" fill="none" opacity=".65"/>
  {Array.from({length:10},(_,i)=><rect key={i} x={20+i*33} y="181" width="25" height="7" rx="2" fill={progress>.9?GREEN:VI} opacity={.24+.65*Math.sin((f-i*4)*.13)**2}/>)}
  {progress>0&&progress<1&&<path d={`M${28+312*progress} 57 V151`} stroke={GOLD} strokeWidth="3" opacity=".75"/>}
@@ -239,6 +239,11 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const cipher=locked*(1-recover);
  const labelX=Math.max(650,Math.min(1120,packetX));
  const localOperation=rise(k,9);
+ const copyToMessageEnd=h+Math.max(1,Math.floor((j-h)*.68));
+ const copyToMessage=smooth((f-h)/Math.max(1,copyToMessageEnd-h));
+ const copyToMessageY=334+(556-334)*copyToMessage;
+ const exampleLock=Math.max(reveal*fade(d,20),rise(copyToMessageEnd,12));
+ const movingLockOpacity=rise(h,8)*fade(copyToMessageEnd,8);
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 63% 47%,#112B40 0%,#091827 46%,#040B15 82%)',fontFamily:AT_FONT,color:WHITE,overflow:'hidden'}}>
  <svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{position:'absolute',inset:0}}>
  <defs>
@@ -261,7 +266,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <g opacity={bank}>
  <rect x="1230" y="156" width="590" height="680" rx="18" fill="#0B2433" fillOpacity=".42" stroke="#6D9AAF" strokeWidth="1.5" strokeDasharray="9 8"/>
  <text x="1257" y="190" fontSize="25" fontWeight="700" fill={WHITE}>BANK</text>
- <Term x={960} y={83} w={350} text="Public-key encryption"/>
+ <Term x={960} y={66} w={350} text="Public-key encryption"/>
  </g>
  <g opacity={reveal*fade(d,18)}>
  <text x="785" y="419" fill={WHITE} textAnchor="middle" fontSize="34" fontWeight="660">Lock without the secret</text>
@@ -274,7 +279,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <text x="1530" y="509" textAnchor="middle" fill={VI} fontSize="23" fontWeight="650" opacity={fade(e,20)}>Mathematically linked</text>
  </g>
  <g opacity={copies}>
- <Rail points={[[1385,419],[1385,470],[650,470],[650,510]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
+ <Rail points={[[1385,419],[1385,470],[650,470]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
  <Rail points={[[950,470],[950,366]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
  <Rail points={[[650,470],[650,366]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
  <g opacity={f>=depart&&f<distributionEnd?1:0}><CopyArtifact x={1385-(1385-650)*smooth((f-depart)/distribution)} y={470} opacity={1} analogy={analogy}/></g>
@@ -283,7 +288,8 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <text x="800" y="253" textAnchor="middle" fill={CY} fontSize="28" fontWeight="680">Safe to share</text>
  <Term x={800} y={184} w={250} text="Public copies"/>
  </g>
- <g opacity={analogy*fade(k,24)}><Term x={800} y={119} w={290} text="SIMPLIFIED MODEL"/></g>
+ <g opacity={Math.max(reveal*fade(d,20),analogy*fade(k,24))}><Term x={800} y={135} w={290} text="SIMPLIFIED MODEL"/></g>
+ <g opacity={movingLockOpacity}><CopyArtifact x={650} y={copyToMessageY} opacity={1} analogy={1} scale={1.25}/></g>
  <g opacity={reveal}>
  <Rail points={[[428,640],[527,640]]} f={f} start={a} end={Math.max(a+1,j)} color={VI} active={f>=a&&f<j} travel={Math.max(1,Math.min(35,j-a))} step={50}/>
  <Socket x={428} y={640} color={VI}/>
@@ -293,10 +299,10 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  </g>
  <ReceiverBay f={f} visible={rise(j,20)} progress={recover}/>
  <g opacity={localOperation}>
- <path d="M1670 412 V520 H1519 V540" fill="none" stroke={GOLD} strokeWidth="2.6" strokeDasharray="5 6"/>
- <circle cx="1519" cy="540" r="5" fill={GOLD}/>
+ <path d="M1760 396 H1793 V560 H1717" fill="none" stroke={GOLD} strokeWidth="2.6" strokeDasharray="5 6"/>
+ <circle cx="1717" cy="560" r="5" fill={GOLD}/>
  </g>
- <MessageCapsule x={packetX} y={packetY} scale={messageScale} locked={cipher} opacity={reveal}/>
+ <MessageCapsule x={packetX} y={packetY} scale={messageScale} locked={cipher} opacity={reveal} lockVisible={exampleLock}/>
  <g opacity={reveal*fade(j,12)}><text x="650" y="805" textAnchor="middle" fill={WHITE} fontSize="27" fontWeight="650">Anyone can lock it</text></g>
  <Term x={labelX} y={792} w={190} text="Ciphertext" opacity={rise(sendAt,10)*fade(arrive,12)}/>
  <g opacity={recover}>

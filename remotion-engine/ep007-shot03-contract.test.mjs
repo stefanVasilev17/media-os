@@ -36,3 +36,12 @@ test('SHOT03 V3 follows one physical message across the full-width architecture'
  assert.ok(1580+198<1820);
  assert.ok(1335+368+14<1820);
 });
+
+test('SHOT03 V3 public copy is applied locally and private operation stays inside the receiver',()=>{
+ assert.match(scene,/copyToMessageY=334\+\(556-334\)\*copyToMessage/);
+ assert.match(scene,/lockVisible=\{exampleLock\}/);
+ assert.match(scene,/M1760 396 H1793 V560 H1717/);
+ assert.match(scene,/x="184" y="-19"/);
+ assert.ok(1793<1820);
+ assert.ok(135-24>66+24);
+});
