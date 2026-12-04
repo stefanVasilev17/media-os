@@ -136,80 +136,117 @@ function Padlock({x,y,closed,scale=1,opacity=1}:{x:number;y:number;closed:number
  <path d="M-26 35 H24" stroke={CY} opacity=".45"/>
  </g>;
 }
-function ChipHousing({x,y,w,h,accent=VI,children}:{x:number;y:number;w:number;h:number;accent?:string;children:React.ReactNode}){
- return <g transform={`translate(${x} ${y})`}>
- <path d={`M0 0 L14 -12 H${w+14} L${w} 0Z`} fill="url(#metalTop)" stroke="#82A1B5" strokeWidth="1.5"/>
- <path d={`M${w} 0 L${w+14} -12 V${h-12} L${w} ${h}Z`} fill="url(#metalSide)" stroke="#496A81" strokeWidth="1.4"/>
- <rect width={w} height={h} rx="9" fill="url(#chipFace)" stroke={accent} strokeWidth="1.6"/>
- {Array.from({length:6},(_,i)=><path key={i} d={`M${20+i*(w-40)/5} 0 V-7 M${20+i*(w-40)/5} ${h} V${h+7}`} stroke="#9CB8CA" strokeWidth="2.6"/>)}
- {children}
- </g>;
-}
 
 function Term({x,y,w,text,opacity=1}:{x:number;y:number;w:number;text:string;opacity?:number}){
- return <g transform={`translate(${x} ${y})`} opacity={opacity}>
- <rect x={-w/2} y="-24" width={w} height="48" rx="9" fill="#171B24" stroke={OR} strokeWidth="1.7"/>
- <text y="9" textAnchor="middle" fill={OR} fontSize="27" fontWeight="680">{text}</text>
+ return <g transform={`translate(${x} ${y})`} opacity={opacity}><rect x={-w/2} y="-22" width={w} height="44" rx="8" fill="#171B24" stroke={OR} strokeWidth="1.5"/><text y="8" textAnchor="middle" fill={OR} fontSize="25" fontWeight="680">{text}</text></g>;
+}
+const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
+function routePoint(points:Point[],t:number):Point{
+ const distances=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
+ let d=clamp(t)*distances.reduce((a,b)=>a+b,0);
+ for(let i=0;i<distances.length;i++){
+  if(d<=distances[i]||i===distances.length-1){const u=clamp(d/Math.max(.001,distances[i]));return [lerp(points[i][0],points[i+1][0],u),lerp(points[i][1],points[i+1][1],u)];}
+  d-=distances[i];
+ }
+ return points[points.length-1];
+}
+function Cable({points,color=CY,opacity=1,f,active}:{points:Point[];color?:string;opacity?:number;f:number;active:number}){
+ const path=points.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
+ return <g opacity={opacity}><path d={path} transform="translate(0 7)" fill="none" stroke="#01060B" strokeWidth="15" strokeLinejoin="round" strokeLinecap="round" opacity=".8"/>
+ <path d={path} fill="none" stroke="#30495C" strokeWidth="11" strokeLinejoin="round" strokeLinecap="round"/>
+ <path d={path} fill="none" stroke="#102333" strokeWidth="7" strokeLinejoin="round" strokeLinecap="round"/>
+ <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" opacity={.32+.55*active}/>
+ <path d={path} fill="none" stroke={color} strokeWidth="4" strokeDasharray="12 65" strokeDashoffset={-f*2.5} strokeLinejoin="round" strokeLinecap="round" opacity={active*.65}/>
  </g>;
 }
-function PublicModule({f,visible}:{f:number;visible:number}){
- return <g opacity={visible}>
- <ChipHousing x={1280} y={265} w={210} h={147} accent={CY}>
- <rect x="12" y="12" width="186" height="97" rx="7" fill="#091B29" stroke="#416A7B"/>
- <KeyArtifact x={105} y={62} scale={1.7}/>
- {Array.from({length:7},(_,i)=><rect key={i} x={16+i*26} y="120" width="19" height="8" rx="2" fill={CY} opacity={.22+.65*Math.sin((f-i*4)*.1)**2}/>)}
- </ChipHousing>
- <Socket x={1385} y={419}/>
- <Term x={1385} y={223} w={190} text="Public key"/>
- </g>;
-}
-function PrivateVault({f,visible,protectedState,working}:{f:number;visible:number;protectedState:number;working:number}){
- return <g transform="translate(1580 265)" opacity={visible}>
- <path d="M0 0 L18 -15 H198 L180 0Z" fill="url(#metalTop)" stroke="#8195A6" strokeWidth="1.7"/>
- <path d="M180 0 L198 -15 V132 L180 147Z" fill="url(#metalSide)" stroke="#637889" strokeWidth="1.5"/>
- <rect width="180" height="147" rx="10" fill="#263849" stroke={GOLD} strokeWidth="2"/>
- <rect x="11" y="12" width="158" height="112" rx="7" fill="#091827" stroke="#A58B51"/>
- <KeyArtifact x={90} y={63} color={GOLD} privateKey scale={1.45}/>
- <g opacity={protectedState}><rect x="11" y="12" width="25" height="112" rx="5" fill="#304457" stroke="#889EAF"/><rect x="144" y="12" width="25" height="112" rx="5" fill="#304457" stroke="#889EAF"/>
- <path d="M23 27 V109 M156 27 V109" stroke="#A7BBC8" strokeWidth="3" strokeLinecap="round"/>
- <path d="M37 24 H143 V113 H37Z" stroke={GOLD} strokeWidth="1.3" strokeDasharray="5 6" fill="none" opacity=".5"/></g>
- {Array.from({length:6},(_,i)=><rect key={i} x={17+i*25} y="133" width="17" height="5" rx="2" fill={GOLD} opacity={.25+working*.75*Math.sin((f-i*5)*.11)**2}/>)}
- <Term x={90} y={-42} w={190} text="Private key"/>
- <text x="90" y="177" textAnchor="middle" fill={GOLD} fontSize="22" fontWeight="650" opacity={protectedState}>Never shared</text>
- </g>;
-}
-function CopyArtifact({x,y,opacity,analogy,scale=1}:{x:number;y:number;opacity:number;analogy:number;scale?:number}){
+function PublicToken({x,y,analogy=0,scale=1,opacity=1}:{x:number;y:number;analogy?:number;scale?:number;opacity?:number}){
  return <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
- <KeyArtifact x={0} y={0} opacity={1-analogy} scale={1.25}/>
- <Padlock x={0} y={0} closed={0} opacity={analogy} scale={.9}/>
+ <g opacity={1-analogy}><path d="M-59 -24 L-45 -36 H56 L70 -23 V21 L56 32 H-45 L-59 21Z" fill="#112D3F" stroke={CY} strokeWidth="1.8"/>
+ <path d="M-45 -36 H56 L70 -23 H-31Z" fill="#42697D" opacity=".85"/><KeyArtifact x={3} y={-1} scale={.88}/></g>
+ <Padlock x={0} y={0} scale={.78} closed={0} opacity={analogy}/>
  </g>;
 }
-function MessageCapsule({x,y,locked,opacity=1,scale=1,lockVisible=1}:{x:number;y:number;locked:number;opacity?:number;scale?:number;lockVisible?:number}){
- const c=clamp(locked);
+function KeyDock({x,y,f,active,analogy}:{x:number;y:number;f:number;active:number;analogy:number}){
+ return <g transform={`translate(${x} ${y})`} opacity={active}>
+ <ellipse cy="28" rx="73" ry="15" fill="#01070E" opacity=".64"/>
+ <path d="M-65 -3 L-42 -23 H64 L82 -6 L60 17 H-47Z" fill="url(#metalTop)" stroke="#7199B0" strokeWidth="1.4"/>
+ <path d="M-65 -3 L-47 17 H60 L82 -6 V7 L60 29 H-47 L-65 9Z" fill="url(#metalSide)" stroke="#45677F" strokeWidth="1.3"/>
+ <path d="M-32 1 L-19 -9 H38 L47 1 L34 11 H-23Z" fill="#081826" stroke={CY} strokeWidth="1.5"/>
+ <PublicToken x={0} y={-39-3*Math.sin(f*.07)} scale={.72} analogy={analogy}/>
+ </g>;
+}
+function Distributor({f,visible,active}:{f:number;visible:number;active:number}){
+ return <g transform="translate(1335 315)" opacity={visible}>
+ <ellipse cx="9" cy="142" rx="145" ry="25" fill="#01070D" opacity=".65"/>
+ <path d="M-116 -77 L-69 -111 H107 L150 -77 V98 L107 129 H-69 L-116 98Z" fill="url(#metalSide)" stroke="#69899D" strokeWidth="2"/>
+ <path d="M-116 -77 L-69 -111 H107 L150 -77 H-116Z" fill="url(#metalTop)" stroke="#97ADBA" strokeWidth="1.5"/>
+ <path d="M-116 -77 H107 V129 H-69 L-116 98Z" fill="url(#rackFace)" stroke="#7D9CAE" strokeWidth="1.5"/>
+ <path d="M107 -77 H150 V98 L107 129Z" fill="#152B3C" stroke="#4E7289" strokeWidth="1.5"/>
+ <rect x="-98" y="-62" width="188" height="90" rx="9" fill="#071624" stroke="#4C788E"/>
+ <path d="M-88 -51 H79 V17 H-88Z" fill="#13384C" opacity=".55"/>
+ <KeyArtifact x={-5} y={-18} scale={1.7}/>
+ <g transform="translate(-5 76)"><ellipse rx="72" ry="32" fill="#071624" stroke="#6B91A5" strokeWidth="2"/><ellipse rx="58" ry="25" fill="#18374C" stroke={CY} strokeOpacity=".7" strokeWidth="1.8"/>
+ {Array.from({length:8},(_,i)=>{const a=i*Math.PI/4+f*.045*active;return <ellipse key={i} cx={48*Math.cos(a)} cy={19*Math.sin(a)} rx="5" ry="3" fill={CY} opacity={.3+.7*active}/>})}
+ <ellipse rx="24" ry="12" fill="#0B2433" stroke={CY} strokeWidth="1.5"/><path d="M-14 0 H14" stroke={CY} strokeWidth="3" opacity={.35+.6*active}/></g>
+ {Array.from({length:5},(_,i)=><path key={i} d={`M122 ${-45+i*18} L139 ${-55+i*18}`} stroke="#7798AD" strokeWidth="3"/>)}
+ <circle cx="-98" cy="106" r="4" fill={GREEN} opacity={.55+.45*Math.sin(f*.1)**2}/>
+ <path d="M-116 93 H-136 V135" stroke="#5B8197" strokeWidth="12" fill="none" strokeLinejoin="round"/><Socket x={-136} y={135}/>
+ <Term x={0} y={-151} w={190} text="Public key"/>
+ </g>;
+}
+function SecureCore({f,visible,protectedState,working}:{f:number;visible:number;protectedState:number;working:number}){
+ const opening=(1-protectedState)*16;
+ return <g transform="translate(1660 315)" opacity={visible}>
+ <ellipse cy="150" rx="131" ry="24" fill="#01070E" opacity=".63"/>
+ <path d="M-108 -80 L-67 -113 H92 L135 -80 V104 L92 139 H-67 L-108 104Z" fill="url(#metalSide)" stroke="#778C9C" strokeWidth="2"/>
+ <path d="M-108 -80 L-67 -113 H92 L135 -80Z" fill="url(#metalTop)" stroke="#A3B4C0" strokeWidth="1.8"/>
+ <path d="M-108 -80 H92 V139 H-67 L-108 104Z" fill="url(#rackFace)" stroke="#97ABB7" strokeWidth="1.8"/>
+ <path d="M92 -80 H135 V104 L92 139Z" fill="#142839" stroke="#577487" strokeWidth="1.5"/>
+ <circle cx="-7" cy="22" r="84" fill="#182D40" stroke="#8495A2" strokeWidth="3"/>
+ <circle cx="-7" cy="22" r="71" fill="#091624" stroke={GOLD} strokeWidth="2.3"/>
+ <circle cx="-7" cy="22" r="62" fill="#112537" stroke="#AD915A" strokeWidth="1.5"/>
+ <g opacity={protectedState*.55}><path d="M-61 -19 L46 52 M-57 14 L12 79 M-19 -34 L54 17" stroke="#B2C7D3" strokeWidth="3" opacity=".24"/></g>
+ <KeyArtifact x={-7} y={23} privateKey color={GOLD} scale={1.65}/>
+ {Array.from({length:8},(_,i)=>{const a=i*Math.PI/4+f*.035*working;return <circle key={i} cx={-7+78*Math.cos(a)} cy={22+78*Math.sin(a)} r="3.6" fill={GOLD} opacity={.30+.7*working}/>})}
+ <path d={`M${-98-opening} -45 H-78 V89 H${-98-opening}Z M${64+opening} -45 H84 V89 H${64+opening}Z`} fill="#42586A" stroke="#A4B5C0" strokeWidth="1.6"/>
+ <path d="M-92 -30 V72 M78 -30 V72" stroke="#C1D0D9" strokeWidth="3.5" strokeLinecap="round"/>
+ <path d="M104 -57 L123 -67 M104 -38 L123 -48 M104 -19 L123 -29 M104 0 L123 -10" stroke="#7798AD" strokeWidth="3"/>
+ <circle cx="73" cy="121" r="4.5" fill={protectedState>.9?GREEN:GOLD}/>
+ <Term x={-4} y={-151} w={190} text="Private key"/>
+ <text x="-4" y="181" textAnchor="middle" fill={GOLD} fontSize="21" fontWeight="670" opacity={protectedState}>Never shared</text>
+ </g>;
+}
+function RotorGate({x,y,f,active,accent=VI,visible=1}:{x:number;y:number;f:number;active:number;accent?:string;visible?:number}){
+ const spin=f*.055;
+ return <g transform={`translate(${x} ${y})`} opacity={visible}>
+ <ellipse cx="8" cy="129" rx="145" ry="24" fill="#01060D" opacity=".65"/>
+ <path d="M-107 -87 L-65 -120 H70 L112 -87 V91 L70 122 H-65 L-107 91Z" fill="url(#metalSide)" stroke="#69879B" strokeWidth="2"/>
+ <path d="M-107 -87 L-65 -120 H70 L112 -87 H-107Z" fill="url(#metalTop)" stroke="#839EAF" strokeWidth="1.7"/>
+ <path d="M-107 -87 H70 V122 H-65 L-107 91Z" fill="url(#rackFace)" stroke="#718FA6" strokeWidth="1.6"/>
+ <path d="M70 -87 H112 V91 L70 122Z" fill="#142F42" stroke="#52778D" strokeWidth="1.4"/>
+ <ellipse cx="-18" cy="13" rx="64" ry="84" fill="#071522" stroke="#8AA4B6" strokeWidth="2.6"/>
+ <ellipse cx="-18" cy="13" rx="56" ry="74" fill="#0D293A" stroke={accent} strokeWidth="2.2" strokeOpacity={.35+.65*active}/>
+ <ellipse cx="-18" cy="13" rx="40" ry="59" fill="#091925" stroke="#466E85" strokeWidth="1.6"/>
+ {Array.from({length:12},(_,i)=>{const a=i*Math.PI/6+spin;return <ellipse key={i} cx={-18+49*Math.cos(a)} cy={13+65*Math.sin(a)} rx="4" ry="6" fill={accent} opacity={.16+active*(.32+.5*Math.sin(a)**2)}/>})}
+ <ellipse cx="-18" cy="13" rx="27" ry="42" stroke={accent} strokeWidth="2" strokeDasharray="5 8" strokeDashoffset={-f*.7} fill="#071522" opacity={.35+.65*active}/>
+ <path d="M83 -62 H101 M83 -46 H101 M83 -30 H101 M83 -14 H101" stroke="#7193A7" strokeWidth="3"/>
+ <path d="M-84 99 H37" stroke="#101E2B" strokeWidth="7" strokeLinecap="round"/>
+ <path d={`M-84 99 H${-84+121*active}`} stroke={accent} strokeWidth="5" strokeLinecap="round"/>
+ <Socket x={-107} y={13} color={accent}/><Socket x={112} y={13} color={accent}/>
+ </g>;
+}
+function Payload({x,y,f,cipher,opacity=1,scale=1,lockVisible=0,lockClosed=0}:{x:number;y:number;f:number;cipher:number;opacity?:number;scale?:number;lockVisible?:number;lockClosed?:number}){
  return <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>
- <path d="M-112 -48 L-94 -63 H130 L112 -48Z" fill="url(#metalTop)" stroke={CY} strokeWidth="1.7"/>
- <path d="M112 -48 L130 -63 V48 L112 63Z" fill="url(#metalSide)" stroke={CY} strokeWidth="1.6"/>
- <rect x="-112" y="-48" width="224" height="111" rx="11" fill="url(#chipFace)" stroke={CY} strokeWidth="2.2"/>
- <rect x="-99" y="-35" width="198" height="84" rx="6" fill="#091827" stroke="#395E75"/>
- <g opacity={1-c}>
- <text y="-8" textAnchor="middle" fill={WHITE} fontSize="24" fontWeight="620">Payment</text>
- <text y="29" textAnchor="middle" fill={CY} fontSize="33" fontWeight="750">$250</text>
- </g>
- <g opacity={c}>{Array.from({length:5},(_,r)=>Array.from({length:11},(_,i)=><rect key={r*11+i} x={-85+i*16} y={-24+r*14} width={8} height={7} rx="1.5" fill={CY} opacity={.23+.6*((r*7+i*13)%9)/8}/>))}</g>
- <path d="M-89 55 H90" stroke={CY} strokeWidth="2" opacity=".4"/>
- <Padlock x={0} y={-73} closed={c} scale={1.04} opacity={lockVisible}/>
- </g>;
-}
-function ReceiverBay({f,visible,progress}:{f:number;visible:number;progress:number}){
- return <g opacity={visible}>
- <ChipHousing x={1335} y={540} w={368} h={205} accent={VI}>
- <text x="184" y="-19" fontSize="26" textAnchor="middle" fontWeight="680" fill={WHITE}>Decrypt inside bank</text>
- <rect x="14" y="10" width="340" height="151" rx="7" fill="#081827" stroke="#4E6F86"/>
- <path d="M27 67 V57 H43 M325 57 H341 V67 M27 142 V151 H43 M325 151 H341 V142" stroke={VI} strokeWidth="2" fill="none" opacity=".65"/>
- {Array.from({length:10},(_,i)=><rect key={i} x={20+i*33} y="181" width="25" height="7" rx="2" fill={progress>.9?GREEN:VI} opacity={.24+.65*Math.sin((f-i*4)*.13)**2}/>)}
- {progress>0&&progress<1&&<path d={`M${28+312*progress} 57 V151`} stroke={GOLD} strokeWidth="3" opacity=".75"/>}
- </ChipHousing>
- <Socket x={1335} y={640}/>
+ <ellipse cy="64" rx="91" ry="15" fill="#000711" opacity=".58"/>
+ <path d="M-91 -32 L-72 -50 H79 L99 -32 V35 L79 53 H-72 L-91 35Z" fill="url(#metalSide)" stroke={CY} strokeWidth="1.7"/>
+ <path d="M-91 -32 L-72 -50 H79 L99 -32Z" fill="url(#metalTop)" stroke={CY} strokeWidth="1.2"/>
+ <path d="M-91 -32 H79 V53 H-72 L-91 35Z" fill="url(#chipFace)" stroke={CY} strokeWidth="1.7"/>
+ <path d="M79 -32 H99 V35 L79 53Z" fill="#173B4E" stroke={CY} strokeWidth="1.1"/>
+ <rect x="-80" y="-23" width="148" height="64" rx="5" fill="#081927" stroke="#3B7185"/>
+ <g opacity={1-cipher}><text x="-6" y="0" textAnchor="middle" fill={WHITE} fontSize="20" fontWeight="650">Payment</text><text x="-6" y="29" textAnchor="middle" fill={CY} fontSize="29" fontWeight="760">$250</text></g>
+ <g opacity={cipher}>{Array.from({length:36},(_,i)=><rect key={i} x={-69+(i%9)*14.5} y={-14+Math.floor(i/9)*13} width="7" height="6" rx="1.2" fill={CY} opacity={.2+.65*((i*11+Math.floor(f/9))%9)/8}/>)}</g>
+ <path d="M-69 45 H57" stroke={CY} strokeWidth="2" opacity=".5"/>
+ <Padlock x={-6} y={-69} scale={.8} opacity={lockVisible} closed={lockClosed}/>
  </g>;
 }
 export const Shot03GeneratedScene:React.FC<Props>=p=>{
@@ -219,32 +256,41 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const prevFrames=p.previousFrameCount??0;
  if(!UUID.test(p.previousRenderId??'')||p.previousSourceCommit!==EP007_SHOT03_PREVIOUS_SOURCE||!Number.isSafeInteger(prevFrames)||prevFrames<600||prevFrames>9000||p.previousLastEncodedFrame!==prevFrames-1||!SHA.test(p.previousVideoSha256??'')||!p.previousLastFrameDataUri?.startsWith('data:image/png;base64,'))throw Error('EP007_SHOT03_ACTUAL_LOCKED_PREDECESSOR_REQUIRED');
 
+
  const [a,b,d,e,g,h,j,k,l]=IDS.map(id=>c[id]);
  const rise=(at:number,len=18)=>smooth((f-at)/Math.max(1,len));
  const fade=(at:number,len=18)=>1-rise(at,len);
  const seam=Math.min(32,Math.max(12,a+9)),seamOpacity=1-smooth(f/seam);
- const reveal=rise(a,22),bank=rise(b,24),keys=rise(d,24),copies=rise(e,20),guarded=rise(g,20),analogy=rise(h,20);
- const sendAt=j+Math.max(1,Math.floor((k-j)*.27)),arrive=Math.max(sendAt+1,k);
- const locked=smooth((f-j)/Math.max(1,sendAt-j));
- const transit=clamp((f-sendAt)/Math.max(1,arrive-sendAt));
- const recover=smooth((f-arrive)/Math.max(1,Math.min(36,l-arrive)));
- const distribution=Math.max(1,Math.min(60,g-e));
- const depart=e,distributionEnd=e+distribution;
- const copiesArrived=rise(distributionEnd,12);
- const final=rise(l,14),phase=f+prevFrames;
- const packetX=650+(1519-650)*smooth(transit);
- const packetY=640;
- const messageScale=1.15-(1.15-.76)*smooth((transit-.73)/.27);
- const phoneScale=.70;
- const cipher=locked*(1-recover);
- const labelX=Math.max(650,Math.min(1120,packetX));
- const localOperation=rise(k,9);
- const copyToMessageEnd=h+Math.max(1,Math.floor((j-h)*.68));
- const copyToMessage=smooth((f-h)/Math.max(1,copyToMessageEnd-h));
- const copyToMessageY=334+(556-334)*copyToMessage;
- const exampleLock=Math.max(reveal*fade(d,20),rise(copyToMessageEnd,12));
- const movingLockOpacity=rise(h,8)*fade(copyToMessageEnd,8);
+ const reveal=rise(a,22),bank=rise(b,24),keys=rise(d,24),copies=rise(e,18),protectedState=rise(g,22),analogy=rise(h,20);
+ const phase=f+prevFrames;
+ const copyPath:Point[]=[[1199,450],[1199,470],[800,470],[800,420]];
+ const branchA:Point[]=[[1199,470],[565,470],[565,315]];
+ const branchB:Point[]=[[1199,470],[1000,470],[1000,315]];
+ const distributionFrames=Math.max(1,Math.min(78,g-e));
+ const copyProgress=clamp((f-e)/distributionFrames);
+ const distributionDone=rise(e+distributionFrames,12);
+ const analogyCopyProgress=smooth((f-h)/Math.max(1,Math.min(40,j-h)));
+ const distributeActive=copies*(1-rise(j,18));
+ const sendAt=j+Math.max(1,Math.floor((k-j)*.37)),arrive=Math.max(sendAt+1,k);
+ const encrypt=smooth((f-j)/Math.max(1,sendAt-j));
+ const transit=smooth((f-sendAt)/Math.max(1,arrive-sendAt));
+ const recover=smooth((f-arrive)/Math.max(1,Math.min(38,l-arrive)));
+ const final=rise(l,16);
+ const packetX=f<j?lerp(460,620,reveal):f<sendAt?lerp(620,940,encrypt):f<arrive?lerp(940,1445,transit):lerp(1445,1700,recover);
+ const packetY=620;
+ const cipher=smooth((encrypt-.34)/.48)*(1-recover);
+ const lockClosed=encrypt*(1-recover);
+ const gateActivity=rise(j,8)*fade(sendAt,14);
+ const privateActivity=rise(k,9)*fade(Math.min(l,k+55),24);
+ const receiverVisible=rise(j,22);
+ const modelOpacity=analogy*fade(l,16);
+ const cameraKeys=rise(d,32)*fade(e,32),cameraClient=rise(h,30)*fade(sendAt,30),cameraBank=rise(k,28)*fade(l,30);
+ const zoom=1+.09*cameraKeys+.065*cameraClient+.075*cameraBank;
+ const cameraX=960+340*cameraKeys-250*cameraClient+350*cameraBank;
+ const cameraY=540-100*cameraKeys+45*cameraClient+40*cameraBank;
+ const phoneOpacity=1-.23*cameraKeys-.18*cameraBank;
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 63% 47%,#112B40 0%,#091827 46%,#040B15 82%)',fontFamily:AT_FONT,color:WHITE,overflow:'hidden'}}>
+ <div style={{position:'absolute',inset:0,transformOrigin:'0 0',transform:`translate(${960-cameraX*zoom}px,${540-cameraY*zoom}px) scale(${zoom})`}}>
  <svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{position:'absolute',inset:0}}>
  <defs>
  <linearGradient id="metalTop" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#92A9B9"/><stop offset=".32" stopColor="#45667E"/><stop offset="1" stopColor="#152C40"/></linearGradient>
@@ -258,67 +304,59 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  {Array.from({length:17},(_,i)=><path key={i} d={`M${i*170-400} 1080 L${960+(i-8)*46} 485`} stroke="#6D98B6" strokeWidth="1" opacity=".052"/>)}
  {[740,830,940,1060].map(y=><path key={y} d={`M0 ${y} H1920`} stroke="#6D98B6" opacity=".065"/>)}
 
+
  <g opacity={1-bank}>
  <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={phase} start={prevFrames-40} end={prevFrames+60} travel={40} step={25} color={CY}/>
  <Rail points={[[1440,661],[1410,661],[1410,704],[540,704],[540,659],[428,659]]} f={phase} start={prevFrames-40} end={prevFrames+60} travel={40} step={25} color={GREEN}/>
  <TlsHardware f={phase} started={0} verified={0} focus={1}/>
  </g>
- <g opacity={bank}>
- <rect x="1230" y="156" width="590" height="680" rx="18" fill="#0B2433" fillOpacity=".42" stroke="#6D9AAF" strokeWidth="1.5" strokeDasharray="9 8"/>
- <text x="1257" y="190" fontSize="25" fontWeight="700" fill={WHITE}>BANK</text>
- <Term x={960} y={66} w={350} text="Public-key encryption"/>
- </g>
- <g opacity={reveal*fade(d,18)}>
- <text x="785" y="419" fill={WHITE} textAnchor="middle" fontSize="34" fontWeight="660">Lock without the secret</text>
- </g>
+ <g opacity={bank}><Term x={960} y={66} w={350} text="Public-key encryption" opacity={bank*fade(d,20)}/></g>
  <g opacity={keys}>
- <PublicModule f={f} visible={1}/>
- <PrivateVault f={f} visible={1} protectedState={guarded} working={recover}/>
- <path d="M1510 315 H1565" stroke={VI} strokeWidth="2" strokeDasharray="5 7"/>
- <circle cx="1510" cy="315" r="4" fill={VI}/><circle cx="1565" cy="315" r="4" fill={VI}/>
- <text x="1530" y="509" textAnchor="middle" fill={VI} fontSize="23" fontWeight="650" opacity={fade(e,20)}>Mathematically linked</text>
+ <Distributor f={f} visible={1} active={distributeActive}/>
+ <SecureCore f={f} visible={1} protectedState={protectedState} working={privateActivity}/>
+ <path d="M1490 286 H1541" stroke={VI} strokeWidth="2.5" strokeDasharray="4 7" opacity={fade(e,25)}/>
+ <circle cx="1490" cy="286" r="4" fill={VI} opacity={fade(e,25)}/><circle cx="1541" cy="286" r="4" fill={VI} opacity={fade(e,25)}/>
+ <text x="1505" y="111" textAnchor="middle" fill={VI} fontSize="23" fontWeight="660" opacity={fade(e,22)}>Mathematically linked</text>
+ <text x="1520" y="77" textAnchor="middle" fill={WHITE} fontSize="24" fontWeight="700" opacity={copies}>BANK</text>
  </g>
  <g opacity={copies}>
- <Rail points={[[1385,419],[1385,470],[650,470]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
- <Rail points={[[950,470],[950,366]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
- <Rail points={[[650,470],[650,366]]} f={f} start={depart} end={Math.max(distributionEnd,e+1)} color={CY} active={f>=depart&&f<=distributionEnd} travel={distribution} step={distribution}/>
- <g opacity={f>=depart&&f<distributionEnd?1:0}><CopyArtifact x={1385-(1385-650)*smooth((f-depart)/distribution)} y={470} opacity={1} analogy={analogy}/></g>
- <CopyArtifact x={650} y={334} opacity={copiesArrived} analogy={analogy} scale={1.25}/>
- <CopyArtifact x={950} y={334} opacity={copiesArrived} analogy={analogy} scale={1.25}/>
- <text x="800" y="253" textAnchor="middle" fill={CY} fontSize="28" fontWeight="680">Safe to share</text>
- <Term x={800} y={184} w={250} text="Public copies"/>
+ <Cable points={copyPath} f={f} active={distributeActive}/>
+ <Cable points={branchA} f={f} active={distributeActive}/>
+ <Cable points={branchB} f={f} active={distributeActive}/>
+ {[copyPath,branchA,branchB].map((path,i)=>{const [x,y]=routePoint(path,copyProgress);return <PublicToken key={i} x={x} y={y} scale={.72} analogy={0} opacity={f>=e&&copyProgress<1?1:0}/>})}
+ <KeyDock x={565} y={286} f={f} active={distributionDone} analogy={analogy}/>
+ <KeyDock x={1000} y={286} f={f} active={distributionDone} analogy={analogy}/>
+ <KeyDock x={800} y={390} f={f} active={distributionDone*(1-analogyCopyProgress)} analogy={analogy}/>
+ <g opacity={analogy*fade(j,16)}><PublicToken x={800+(620-800)*analogyCopyProgress} y={351+(544-351)*analogyCopyProgress} analogy={1} scale={.9} opacity={analogyCopyProgress<1?1:0}/></g>
+ <text x="782" y="207" textAnchor="middle" fill={CY} fontSize="25" fontWeight="680" opacity={fade(h,24)}>Safe to share</text>
  </g>
- <g opacity={Math.max(reveal*fade(d,20),analogy*fade(k,24))}><Term x={800} y={135} w={290} text="SIMPLIFIED MODEL"/></g>
- <g opacity={movingLockOpacity}><CopyArtifact x={650} y={copyToMessageY} opacity={1} analogy={1} scale={1.25}/></g>
+ <g opacity={Math.max(reveal*fade(d,20),modelOpacity)}><Term x={780} y={138} w={285} text="SIMPLIFIED MODEL"/></g>
  <g opacity={reveal}>
- <Rail points={[[428,640],[527,640]]} f={f} start={a} end={Math.max(a+1,j)} color={VI} active={f>=a&&f<j} travel={Math.max(1,Math.min(35,j-a))} step={50}/>
- <Socket x={428} y={640} color={VI}/>
+ <Cable points={[[428,620],[620,620],[940,620],[1445,620],[1700,620]]} f={f} color={CY} active={.20+.8*rise(j,10)}/>
+ <Socket x={428} y={620} color={CY}/>
  </g>
- <g opacity={rise(j,9)}>
- <Rail points={[[650,640],[1335,640],[1519,640]]} f={f} start={sendAt} end={Math.max(sendAt+1,arrive)} travel={Math.max(1,arrive-sendAt)} color={CY} active={f>=sendAt&&f<=arrive} step={Math.max(1,arrive-sendAt)}/>
+ <RotorGate x={810} y={607} f={f} active={gateActivity} visible={rise(d,20)} accent={VI}/>
+ <RotorGate x={1490} y={607} f={f} active={privateActivity} visible={receiverVisible} accent={GOLD}/>
+ <g opacity={receiverVisible}>
+ <Cable points={[[1660,454],[1660,515],[1602,515],[1602,620]]} f={f} color={GOLD} active={privateActivity}/>
  </g>
- <ReceiverBay f={f} visible={rise(j,20)} progress={recover}/>
- <g opacity={localOperation}>
- <path d="M1760 396 H1793 V560 H1717" fill="none" stroke={GOLD} strokeWidth="2.6" strokeDasharray="5 6"/>
- <circle cx="1717" cy="560" r="5" fill={GOLD}/>
- </g>
- <MessageCapsule x={packetX} y={packetY} scale={messageScale} locked={cipher} opacity={reveal} lockVisible={exampleLock}/>
- <g opacity={reveal*fade(j,12)}><text x="650" y="805" textAnchor="middle" fill={WHITE} fontSize="27" fontWeight="650">Anyone can lock it</text></g>
- <Term x={labelX} y={792} w={190} text="Ciphertext" opacity={rise(sendAt,10)*fade(arrive,12)}/>
- <g opacity={recover}>
- <Mark x={1428} y={782} size={29}/>
- <text x="1535" y="790" textAnchor="middle" fontSize="25" fontWeight="680" fill={GREEN}>Message recovered</text>
- </g>
+ <g opacity={rise(d,16)*fade(sendAt,20)}><text x="810" y="787" fill={WHITE} fontSize="25" textAnchor="middle" fontWeight="680">Encrypt</text></g>
+ <g opacity={receiverVisible}><text x="1490" y="787" fill={WHITE} fontSize="25" textAnchor="middle" fontWeight="680">Decrypt inside bank</text></g>
+ <Payload x={packetX} y={packetY} f={f} cipher={cipher} lockClosed={lockClosed} lockVisible={Math.max(reveal*fade(d,20),rise(h+Math.max(1,Math.min(40,j-h)),10))} opacity={reveal} scale={.92}/>
+ <Term x={Math.max(1000,Math.min(1270,packetX))} y={721} w={180} text="Ciphertext" opacity={rise(sendAt,10)*fade(arrive,12)}/>
+ <g opacity={recover}><Mark x={1665} y={730} size={27}/><text x="1710" y="770" fill={GREEN} fontSize="23" fontWeight="680" textAnchor="middle">Recovered</text></g>
  <g opacity={final}>
- <path d="M120 903 H1800" stroke="#416279" strokeWidth="1.5"/>
- <text x="475" y="960" fontSize="34" fontWeight="720" textAnchor="middle" fill={CY}>Public key encrypts.</text>
- <text x="1455" y="960" fontSize="34" fontWeight="720" textAnchor="middle" fill={GOLD}>Private key decrypts.</text>
- <path d="M960 924 V974" stroke="#416279" strokeWidth="1.5"/>
+ <text x="720" y="911" textAnchor="middle" fontSize="32" fill={CY} fontWeight="720">Public key encrypts.</text>
+ <text x="1480" y="911" textAnchor="middle" fontSize="32" fill={GOLD} fontWeight="720">Private key decrypts.</text>
+ <path d="M535 935 H905 M1295 935 H1665" stroke="#486D84" strokeWidth="2" opacity=".7"/>
  </g>
  </svg>
- <EP001IPhoneShell frame={phase} placement={{position:'absolute',left:125,top:190,width:432,height:900,transform:`scale(${phoneScale})`,transformOrigin:'top left'}}>
+ <div style={{position:'absolute',inset:0,opacity:phoneOpacity}}>
+ <EP001IPhoneShell frame={phase} placement={{position:'absolute',left:125,top:190,width:432,height:900,transform:'scale(.70)',transformOrigin:'top left'}}>
  <BankInterface f={phase} openAt={0} verifiedAt={0}/>
  </EP001IPhoneShell>
+ </div>
+ </div>
  {seamOpacity>0&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080,opacity:seamOpacity,objectFit:'cover'}}/>}
  </AbsoluteFill>;
 };

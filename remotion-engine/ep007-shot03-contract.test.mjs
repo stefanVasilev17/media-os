@@ -20,32 +20,22 @@ test('SHOT03 exact worker target',()=>{
 });
 
 
-test('SHOT03 V3 follows one physical message across the full-width architecture',()=>{
- for(const term of ['Public-key encryption','Mathematically linked','Public key','Private key','Never shared','Safe to share','SIMPLIFIED MODEL','Anyone can lock it','Ciphertext','Decrypt inside bank','Message recovered','Public key encrypts.','Private key decrypts.'])assert.ok(scene.includes(term),term);
- assert.equal((scene.match(/<MessageCapsule x=\{packetX\}/g)||[]).length,1);
- assert.equal((scene.match(/privateKey scale=/g)||[]).length,1);
- assert.match(scene,/<KeyArtifact x=\{90\} y=\{63\} color=\{GOLD\} privateKey/);
- assert.match(scene,/const cipher=locked\*\(1-recover\)/);
- assert.match(scene,/const packetX=650\+\(1519-650\)\*smooth\(transit\)/);
- assert.match(scene,/const packetY=640/);
- assert.match(scene,/x="1230" y="156" width="590" height="680"/);
+
+test('SHOT03 V4 cinematic hardware, separate key pair, route-bound public tokens, one continuous payload',()=>{
+ for(const term of ['Public-key encryption','Mathematically linked','Public key','Private key','Never shared','Safe to share','SIMPLIFIED MODEL','Ciphertext','Decrypt inside bank','Public key encrypts.','Private key decrypts.'])assert.ok(scene.includes(term),term);
+ for(const name of ['Distributor','SecureCore','RotorGate','KeyDock','Cable','Payload'])assert.match(scene,new RegExp('function '+name+'\\('));
+ assert.equal((scene.match(/<Payload x=\{packetX\}/g)||[]).length,1);
+ assert.equal((scene.match(/privateKey color=\{GOLD\}/g)||[]).length,1);
+ assert.match(scene,/const cipher=smooth\(\(encrypt-\.34\)\/\.48\)\*\(1-recover\)/);
+ assert.match(scene,/routePoint\(path,copyProgress\)/);
+ assert.match(scene,/const zoom=1\+\.09\*cameraKeys/);
+ assert.match(scene,/const cameraX=960\+340\*cameraKeys/);
+ assert.doesNotMatch(scene,/function (ChipHousing|PublicModule|PrivateVault|MessageCapsule|ReceiverBay)\(/);
  assert.match(scene,/Object.keys\(c\).length!==9/);
  assert.match(scene,/EP007_SHOT03_ACTUAL_LOCKED_PREDECESSOR_REQUIRED/);
- assert.doesNotMatch(scene,/function (KeyPublisher|ClientProcessor|ReceiverProcessor|Endpoint)\(/);
- assert.ok(125+432*.70<650-112*1.15);
- assert.ok(1580+198<1820);
- assert.ok(1335+368+14<1820);
+ assert.ok(1660+135<1920);
+ assert.ok(1700+99*.92<1920);
 });
-
-test('SHOT03 V3 public copy is applied locally and private operation stays inside the receiver',()=>{
- assert.match(scene,/copyToMessageY=334\+\(556-334\)\*copyToMessage/);
- assert.match(scene,/lockVisible=\{exampleLock\}/);
- assert.match(scene,/M1760 396 H1793 V560 H1717/);
- assert.match(scene,/x="184" y="-19"/);
- assert.ok(1793<1820);
- assert.ok(135-24>66+24);
-});
-
 test('SHOT03 uses modern FFmpeg passthrough for both exact frame extraction calls',async()=>{
  const {ep007Shot03FrameArgs}=await import('./ep007-shot03-frame-extraction.mjs');
  const args=ep007Shot03FrameArgs('/tmp/source.mp4',1538,'/tmp/last.png');

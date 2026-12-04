@@ -1,0 +1,3 @@
+# SHOT03 V4 — Director correction
+
+Director rejected V3 as PowerPoint-like. New 16:9 composition prioritizes spatial hardware, no enclosing dashboard or dashed group rectangles, real routes with ports, rotary public distributor, protected private core, distinct encryption and receiver rotors, one continuous payload, cue-driven camera. Use original nine spoken anchors and measured voice length. Preserve exact SHOT02 V3 last-frame extraction and native FFmpeg compatibility. Public-key copies only; gold private key remains in receiver. Padlocks are an explicitly labeled simplified analogy, not a literal encryption protocol. Reels must not dictate main episode framing. No voice regeneration or automatic paid render.
