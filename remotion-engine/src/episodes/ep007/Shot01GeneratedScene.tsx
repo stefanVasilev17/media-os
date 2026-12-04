@@ -106,7 +106,7 @@ function IdentityVerifier({f,start,ready,opacity}:{f:number;start:number;ready:n
  const progress=clamp((f-start)/span);
  const rows=['Certificate chain','Domain name','Digital signature'];
  return <g transform="translate(650 218)" opacity={opacity}>
- <g transform="translate(0 26)"><path d="M9 10 H107 L139 41 V157 H9 Z" fill="#142C44" stroke="#567F9D" strokeWidth="2"/><path d="M0 0 H98 L130 31 V147 H0 Z" fill="url(#certificate)" stroke="#91B5CD" strokeWidth="2"/><path d="M98 0 V31 H130" fill="#213F55" stroke="#91B5CD" strokeWidth="1.7"/><text x="14" y="33" fontSize="17" fontWeight="700" fill={WHITE}>CERTIFICATE</text><text x="14" y="58" fontSize="16" fill={CY}>bank.example</text><path d="M14 79 H106 M14 90 H90 M14 101 H100" stroke="#8CB3CD" strokeWidth="2.4"/><circle cx="95" cy="122" r="16" fill="#11354B" stroke={VI} strokeWidth="1.7"/><path d="M87 121 l6 6 10 -13" stroke={VI} strokeWidth="2" fill="none"/></g>
+ <g transform="translate(0 26)"><path d="M9 10 H107 L139 41 V157 H9 Z" fill="#142C44" stroke="#567F9D" strokeWidth="2"/><path d="M0 0 H98 L130 31 V147 H0 Z" fill="url(#certificate)" stroke="#91B5CD" strokeWidth="2"/><path d="M98 0 V31 H130" fill="#213F55" stroke="#91B5CD" strokeWidth="1.7"/><text x="65" y="43" textAnchor="middle" fontSize="13" textLength="100" lengthAdjust="spacingAndGlyphs" fontWeight="700" fill={WHITE}>CERTIFICATE</text><text x="14" y="58" fontSize="16" fill={CY}>bank.example</text><path d="M14 79 H106 M14 90 H90 M14 101 H100" stroke="#8CB3CD" strokeWidth="2.4"/><circle cx="95" cy="122" r="16" fill="#11354B" stroke={VI} strokeWidth="1.7"/><path d="M87 121 l6 6 10 -13" stroke={VI} strokeWidth="2" fill="none"/></g>
  <Rail points={[[140,103],[178,103],[178,46],[205,46]]} f={f} start={start} end={ready} travel={Math.max(1,Math.floor(span*.34))} step={Math.max(1,Math.floor(span*.34))} color={VI}/>
  <g transform="translate(205 0)">
  <path d="M0 0 L20 -13 H333 L313 0Z" fill="url(#metalTop)" stroke="#628399" strokeWidth="1.2"/>
@@ -119,7 +119,7 @@ function IdentityVerifier({f,start,ready,opacity}:{f:number;start:number;ready:n
  {done?<Mark x={264} y={24} size={19}/>:<path d="M255 24 H272" stroke={CY} opacity=".7" strokeWidth="2.5"/>}</g>;})}
  </g>
  <TechnicalTerm x={360} y={233} text="Identity verification"/>
- <g opacity={smooth((f-ready)/8)}><path d="M205 273 H170" stroke={GREEN} strokeWidth="2.5"/><Mark x={156} y={273} size={22}/><text x="185" y="281" fill={GREEN} fontSize="25" fontWeight="680">Identity verified</text></g>
+ <g opacity={smooth((f-ready)/8)}><Mark x={156} y={273} size={22}/><text x="185" y="281" fill={GREEN} fontSize="25" fontWeight="680">Identity verified</text></g>
  </g>;
 }
 function CryptoEngine({f,start,claimAt,opacity}:{f:number;start:number;claimAt:number;opacity:number}){

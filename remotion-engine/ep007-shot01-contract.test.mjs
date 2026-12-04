@@ -41,3 +41,13 @@ test('EP007 V4 clears the verification result from the proof rail and animates t
  for(const name of ['inputProgress','mathProgress','hashProgress','checkProgress','Signature valid'])assert.ok(scene.includes(name),name);
  assert.match(scene,/cycleStart/);
 });
+
+test('EP007 V5 removes the stray identity-result stroke and fits the certificate label within its face',()=>{
+ assert.doesNotMatch(scene,/M205 273 H170/);
+ assert.match(scene,/<Mark x=\{156\} y=\{273\} size=\{22\}\/><text x="185" y="281" fill=\{GREEN\} fontSize="25" fontWeight="680">Identity verified<\/text>/);
+ const label=scene.match(/<text x="(\d+)" y="(\d+)" textAnchor="middle" fontSize="(\d+)" textLength="(\d+)" lengthAdjust="spacingAndGlyphs" fontWeight="700" fill=\{WHITE\}>CERTIFICATE<\/text>/);
+ assert.ok(label);
+ const [,x,y,size,width]=label.map(Number);
+ assert.ok(x-width/2>=12&&x+width/2<=118);
+ assert.ok(y-size>=30&&y+3<58-size/2);
+});
