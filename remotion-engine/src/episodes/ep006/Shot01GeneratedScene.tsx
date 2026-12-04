@@ -46,11 +46,12 @@ function PlaneMark({size=72}:{size?:number}){
 function PhoneDisplay({camera,f,c,phase}:{camera:OrthographicCamera;f:number;c:Shot01Cues;phase:Shot01View['phase']}){
  const phone=NODES[0],closed=f>=c.close,approved=f>=c.confirm;
  return <div style={{...face(camera,[phone.position[0],phone.position[1],.385],1.89,3.91,400,828),boxSizing:'border-box',background:'linear-gradient(160deg,#132739,#091421)',padding:'44px 25px 24px',fontWeight:600}}>
- {closed?<div style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:22,color:'#7891a4'}}><svg width={96} height={100} viewBox="0 0 68 76"><path d="M17 33V21a17 17 0 0 1 34 0v12" fill="none" stroke="#7891a4" strokeWidth="5"/><rect x="7" y="33" width="54" height="38" rx="8" fill="#192b3a" stroke="#7891a4" strokeWidth="4"/><circle cx="34" cy="50" r="4" fill="#7891a4"/></svg><div style={{fontSize:44}}>Locked</div></div>:<>
+ <div style={{position:'absolute',top:10,left:150,width:100,height:21,borderRadius:14,background:'#040911'}}/><div style={{position:'absolute',bottom:9,left:143,width:114,height:6,borderRadius:4,background:'#738a9a',opacity:.8}}/>
+ {closed?<div style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:22,color:'#7891a4'}}><svg width={96} height={100} viewBox="0 0 68 76"><path d="M17 33V21a17 17 0 0 1 34 0v12" fill="none" stroke="#7891a4" strokeWidth="5"/><rect x="7" y="33" width="54" height="38" rx="8" fill="#192b3a" stroke="#7891a4" strokeWidth="4"/><circle cx="34" cy="50" r="4" fill="#7891a4"/></svg><div style={{fontSize:49}}>Locked</div></div>:phase!=='REQUEST'?<div style={{position:'absolute',left:24,right:24,top:100,bottom:120,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:26}}><svg width={96} height={96} viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke={P.authority} strokeWidth="3" fill="#29223b"/><path d="M19 32l9 9 18-21" stroke={P.authority} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg><div style={{fontSize:42,color:WHITE}}>Authorized</div><div style={{fontSize:82,lineHeight:1,color:P.information,fontWeight:750}}>$500</div><div style={{fontSize:35,color:MUTED}}>Maximum</div></div>:<>
  <div style={{height:62,display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:34,color:WHITE,borderBottom:'2px solid #355165'}}><span>AI assistant</span><svg width={36} height={36} viewBox="0 0 36 36"><path d="M18 1L23 13L35 18L23 23L18 35L13 23L1 18L13 13Z" fill={P.information}/></svg></div>
  <div style={{position:'absolute',left:25,right:25,top:136,bottom:156,border:'1px solid #375468',background:'linear-gradient(150deg,#1b3446,#132332)',borderRadius:24,padding:'20px 20px',boxSizing:'border-box'}}>
  <div style={{display:'flex',justifyContent:'center',marginBottom:15}}><PlaneMark size={92}/></div>
- <div style={{fontSize:40,letterSpacing:'-.025em',lineHeight:1.08,textAlign:'center',color:WHITE}}>{f>=c.intent?'Find a flight':'How can I help?'}</div>
+ <div style={{fontSize:40,letterSpacing:'-.025em',lineHeight:1.08,textAlign:'center',color:WHITE}}>{f>=c.intent?'Find a flight'.slice(0,Math.max(1,Math.ceil(13*clamp((f-c.intent+1)/18)))):'How can I help?'}</div>
  <div style={{position:'absolute',left:20,right:20,top:180,bottom:20,display:'flex',flexDirection:'column',gap:12}}>
  <div style={{fontSize:42,lineHeight:1.10,color:P.information,opacity:f>=c.intent?1:0}}>New York{f>=c.destination&&<span> →<br/>London</span>}</div>
  <div style={{fontSize:34,color:MUTED,opacity:f>=c.departure?1:0}}>Next Friday</div>
@@ -65,7 +66,7 @@ function PhoneDisplay({camera,f,c,phase}:{camera:OrthographicCamera;f:number;c:S
 function IntentReadout({frame,c,bounds}:{frame:number;c:Shot01Cues;bounds:Bounds}){
  const active=frame>=c.intent;
  const rows=[
-  {at:c.intent,key:'DESTINATION',main:frame>=c.destination?'New York → London':'New York',detail:frame>=c.destination?'One flight':'Departure city',color:P.information},
+  {at:c.intent,key:'FLIGHT ROUTE',main:frame>=c.destination?'New York → London':'New York',detail:frame>=c.destination?'One flight':'Departure city',color:P.information},
   {at:c.departure,key:'DEPARTURE',main:'Next Friday',detail:'1 ticket',color:P.information},
   {at:c.budget,key:'BUDGET',main:'$500 maximum',detail:frame>=c.fees?'Including all fees':'Spending limit',color:P.information}
  ];
@@ -121,7 +122,7 @@ export const Shot01GeneratedScene:React.FC<Props>=props=>{
  <IntentReadout frame={f} c={c} bounds={v.panel}/>
  </>}
  {v.bodyIds.includes('intent')&&<div style={{...face(camera,[NODES[1].position[0]+.68,NODES[1].position[1],NODES[1].position[2]+.45],1.30,1.82,270,378),boxSizing:'border-box',padding:'37px 9px 10px',fontWeight:700}}>
- <div style={{fontSize:42,lineHeight:1.10,color:WHITE}}>NYC →<br/>London</div><div style={{fontSize:31,marginTop:18,color:MUTED}}>Next Friday</div><div style={{fontSize:72,color:P.information,marginTop:27,lineHeight:1}}>$500</div><div style={{fontSize:29,color:MUTED,marginTop:6}}>All fees</div>
+ <div style={{fontSize:45,lineHeight:1.10,color:WHITE}}>NYC →<br/>London</div><div style={{fontSize:36,marginTop:18,color:MUTED}}>Next Friday</div><div style={{fontSize:72,color:P.information,marginTop:27,lineHeight:1}}>$500</div><div style={{fontSize:36,color:MUTED,marginTop:6}}>All fees</div>
  </div>}
  {labels.map(b=><Label key={b.id} bounds={b} color={b.ownerId==='agent'&&s.agentProcessing?P.information:b.ownerId==='boundary'?MUTED:WHITE}>{names[b.ownerId!]}</Label>)}
  {v.heading&&<div style={{position:'absolute',left:v.heading.left,top:v.heading.top,width:v.heading.right-v.heading.left,height:90,display:'flex',alignItems:'center',gap:28}}><div style={{width:7,height:56,background:P.information,borderRadius:3}}/><div style={{fontSize:53,fontWeight:700,letterSpacing:'-.025em'}}>{v.phase==='PROCESS'?'The agent keeps working.':v.phase==='HANDOFF'?'Follow the money.':'From instruction to action.'}</div><div style={{marginLeft:'auto',fontSize:29,letterSpacing:1.2,color:v.phase==='PROCESS'?P.information:MUTED}}>{v.phase==='PROCESS'?'REQUEST IN PROGRESS':''}</div></div>}
