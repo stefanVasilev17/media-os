@@ -74,7 +74,8 @@ function ExtractionBridge({camera,frame,c,bounds}:{camera:OrthographicCamera;fra
  const curve=shot01ExtractionCurve(from,to);
  const path='M'+curve[0].join(' ')+' C'+curve[1].join(' ')+','+curve[2].join(' ')+','+curve[3].join(' ');
  const names:Record<string,string>={'intent-field-intent':'Origin','intent-field-destination':'Destination','intent-field-departure':'Date','intent-field-budget':'Budget','intent-field-fees':'Fees','intent-field-booking':'Action'};
- const fields=shot01FieldTransits(c).filter(t=>frame>=t.startFrame&&frame<=t.endFrame);
+ const fieldTransits=shot01FieldTransits(c).map((t,i,all)=>({...t,endFrame:Math.min(t.endFrame,all[i+1]?.startFrame??c.confirm)}));
+ const fields=fieldTransits.filter(t=>frame>=t.startFrame&&frame<=t.endFrame);
  return <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{position:'absolute',inset:0,pointerEvents:'none'}}>
   <defs><linearGradient id="ep006v5bridge" x1="0" y1="0" x2="1" y2="0"><stop stopColor={P.information}/><stop offset="1" stopColor={P.authority}/></linearGradient></defs>
   <path d={path} fill="none" stroke="#52BFE9" strokeWidth="13" opacity=".075"/>
@@ -91,28 +92,28 @@ function ExtractionBridge({camera,frame,c,bounds}:{camera:OrthographicCamera;fra
 function IntentRecord({camera,frame,c}:{camera:OrthographicCamera;frame:number;c:Shot01Cues}){
  const node=NODES[1],model=shot01DecisionModel(frame,c);
  return <div style={{...face(camera,[node.position[0],node.position[1],node.position[2]+.602],2.40,1.85,370,285),boxSizing:'border-box',background:'linear-gradient(155deg,#102F43,#102236)',padding:'9px 13px',fontWeight:650,letterSpacing:0}}>
-  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',height:30,marginBottom:5,borderBottom:'1px solid #456B80',fontSize:21,color:P.information}}><span>Structured request</span><span style={{color:P.authority}}>JSON</span></div>
-  {model.fields.map(field=><div key={field.id} style={{display:'flex',height:38,alignItems:'center',justifyContent:'space-between',borderBottom:'1px solid #29485D',fontSize:24,opacity:field.revealed?1:0}}><span style={{color:MUTED}}>{field.key}</span><strong style={{color:field.id==='budget'?P.information:WHITE,fontWeight:700}}>{field.value}</strong></div>)}
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',height:30,marginBottom:5,borderBottom:'1px solid #456B80',fontSize:25,color:P.information}}><span>Structured request</span><span style={{color:P.authority}}>JSON</span></div>
+  {model.fields.map(field=><div key={field.id} style={{display:'flex',height:38,alignItems:'center',justifyContent:'space-between',borderBottom:'1px solid #29485D',fontSize:26,opacity:field.revealed?1:0}}><span style={{color:MUTED}}>{field.key}</span><strong style={{color:field.id==='budget'?P.information:WHITE,fontWeight:700}}>{field.value}</strong></div>)}
  </div>;
 }
 const STEPS:{id:Shot01DecisionStage;title:string;detail:string}[]=[
  {id:'PLAN',title:'Plan',detail:'Set goal + constraints'},
  {id:'SEARCH',title:'Search',detail:'Flight search API'},
  {id:'COMPARE',title:'Compare',detail:'Total price + date'},
- {id:'EVALUATE',title:'Evaluate',detail:'Within approved scope?'}
+ {id:'EVALUATE',title:'Evaluate',detail:'Check approved scope'}
 ];
 function AgentDecisionDisplay({camera,frame,c}:{camera:OrthographicCamera;frame:number;c:Shot01Cues}){
  const node=NODES[2],model=shot01DecisionModel(frame,c),active=STEPS.findIndex(step=>step.id===model.stage);
  return <div style={{...face(camera,[node.position[0],node.position[1]+.05,.852],3.16,2.30,475,345),padding:'12px 17px',boxSizing:'border-box',background:'linear-gradient(155deg,#192C4E,#141E39)',letterSpacing:0,fontWeight:650}}>
-  <div style={{height:32,display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:22,color:P.authority}}><span>Decision workflow</span><span style={{color:MUTED,fontSize:19}}>Example</span></div>
-  <div style={{height:61,borderRadius:8,background:'#253957',padding:'8px 12px',boxSizing:'border-box',fontSize:24,display:'flex',flexDirection:'column',justifyContent:'center',lineHeight:1.04}}>
-   <span style={{color:WHITE}}>Find a suitable flight</span><span style={{color:P.information,fontSize:21,marginTop:4}}>$500 total · Next Friday</span>
+  <div style={{height:32,display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:25,color:P.authority}}><span>Decision workflow</span><span style={{color:MUTED,fontSize:24}}>Example</span></div>
+  <div style={{height:61,borderRadius:8,background:'#253957',padding:'8px 12px',boxSizing:'border-box',fontSize:27,display:'flex',flexDirection:'column',justifyContent:'center',lineHeight:1.04}}>
+   <span style={{color:WHITE}}>Find a suitable flight</span><span style={{color:P.information,fontSize:25,marginTop:4}}>$500 total · Next Friday</span>
   </div>
-  <div style={{height:37,display:'flex',alignItems:'center',fontSize:23,color:model.arrived?P.information:P.authority}}>{model.arrived?'Intent received':'Receiving confirmed intent…'}</div>
-  {STEPS.map((step,i)=><div key={step.id} style={{height:43,boxSizing:'border-box',display:'flex',alignItems:'center',gap:10,padding:'0 8px',borderRadius:7,background:i===active?'#3A3263':'transparent',borderBottom:'1px solid #34466A'}}>
+  <div style={{height:37,display:'flex',alignItems:'center',fontSize:26,color:model.arrived?P.information:P.authority}}>{model.arrived?'Intent received':'Receiving confirmed intent…'}</div>
+  {STEPS.map((step,i)=><div key={step.id} style={{height:43,boxSizing:'border-box',display:'flex',alignItems:'center',gap:8,padding:'0 8px',borderRadius:7,background:i===active?'#3A3263':'transparent',borderBottom:'1px solid #34466A'}}>
    <div style={{width:22,height:22,borderRadius:6,border:'1px solid '+(i===active?P.authority:i<active?P.information:P.quiet),background:i===active?'#644EAE':'#1C304C',display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,color:WHITE}}>{i+1}</div>
-   <div style={{fontSize:23,width:91,color:i===active?P.authority:WHITE}}>{step.title}</div>
-   <div style={{fontSize:21,color:i===active?WHITE:MUTED}}>{step.detail}</div>
+   <div style={{fontSize:26,width:98,color:i===active?P.authority:WHITE}}>{step.title}</div>
+   <div style={{fontSize:25,color:i===active?WHITE:MUTED}}>{step.detail}</div>
   </div>)}
  </div>;
 }
