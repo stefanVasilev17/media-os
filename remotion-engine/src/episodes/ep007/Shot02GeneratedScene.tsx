@@ -174,8 +174,8 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  const rise=(at:number,len=18)=>smooth((f-at)/Math.max(1,len)),fall=(at:number,len=18)=>1-rise(at,len);
  const seam=Math.min(24,Math.max(8,a+8)),seamOpacity=1-smooth(f/seam);
  const teaching=rise(b)*fall(e,20),encryption=rise(e),protectedFlow=rise(h),question=rise(l,16);
- const observer=rise(d),plainCopy=rise(d+Math.min(18,Math.max(1,e-d-1)))*fall(e,18);
- const cipherCopy=rise(j+Math.min(20,Math.max(1,k-j-1)),12),blocked=rise(k,12);
+ const observer=rise(d),plainCopy=rise(d+Math.max(1,Math.min(32,e-d-1)),8)*fall(e,18);
+ const cipherCopy=rise(j+Math.max(1,Math.min(32,k-j)),8),blocked=rise(k,12);
  const prepare=rise(a,16);
  const cryptoFocus=rise(e)*fall(h,20);
  const zoom=1+.055*prepare-.055*rise(b)+.065*cryptoFocus-.01*question;
@@ -199,11 +199,11 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  <path d="M500 180 H1355 V492 H500Z" fill="#5C4029" fillOpacity=".06" stroke={AM} strokeOpacity=".36" strokeWidth="1.5" strokeDasharray="9 10"/>
  <text x="529" y="220" fontSize="24" fontWeight="750" fill={AM}>WITHOUT ENCRYPTION</text>
  <text x="529" y="252" fill={WHITE} fontSize="21" fontWeight="600">Teaching example</text>
- <Rail points={[[528,410],[666,410],[666,432],[825,432],[825,410],[1030,410],[1030,432],[1295,432]]} f={f} start={b} end={teachEnd} color={AM} active={f>=b&&f<e} travel={teachTravel} step={25}/>
+ <Rail points={[[528,410],[650,410],[650,383],[675,383],[842,383],[900,383],[1015,383],[1182,383],[1210,383],[1210,432],[1295,432]]} f={f} start={b} end={teachEnd} color={AM} active={f>=b&&f<e} travel={teachTravel} step={25}/>
  <TransitRouter x={760} y={378} f={f} phase={b} color={AM}/>
  <TransitRouter x={1100} y={378} f={f} phase={b+10} color={AM}/>
- <MovingCapsule f={f} start={b} end={Math.min(teachEnd,b+Math.max(1,teachTravel))} from={[545,316]} to={[1250,316]} opaque={false} color={AM}/>
- <Rail points={[[1030,410],[1030,470],[1148,470],[1148,528]]} f={f} start={d} end={Math.min(e-1,d+copyTravel)} color={AM} travel={copyTravel} step={copyTravel} active={f>=d&&f<e}/>
+ <MovingCapsule f={f} start={b} end={Math.min(teachEnd,b+Math.max(1,teachTravel))} from={[886,291]} to={[1013,291]} opaque={false} color={AM}/>
+ <Rail points={[[974,383],[974,470],[1033,470],[1033,495]]} f={f} start={d} end={Math.min(e-1,d+copyTravel)} color={AM} travel={copyTravel} step={copyTravel} active={f>=d&&f<e}/>
  <text x="1280" y="466" textAnchor="end" fontSize="18" fill={AM}>Example recipient</text>
  </g>
  <g opacity={1-teaching*.55}>
@@ -220,12 +220,12 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  <Rail points={[[710,469],[741,469],[741,636],[770,636],[890,636],[1050,636],[1170,636],[1386,636],[1386,580],[1440,580]]} f={f} start={h} end={n-1} color={CY} opacity={protectedFlow} active={f>=h} travel={secureTravel} step={25}/>
  <TransitRouter x={823} y={636} f={f} phase={h} opacity={protectedFlow}/>
  <TransitRouter x={1138} y={636} f={f} phase={h+16} opacity={protectedFlow}/>
- <MovingCapsule f={f} start={h} end={Math.min(n-1,h+Math.max(1,secureTravel))} from={[748,548]} to={[1355,548]} opaque color={CY}/>
+ <MovingCapsule f={f} start={h} end={Math.min(n-1,h+Math.max(1,secureTravel))} from={[949,535]} to={[1023,535]} opaque color={CY}/>
  <g opacity={protectedFlow}>
  <TechnicalTerm x={1045} y={745} text="Ciphertext"/>
  <text x="1045" y="792" textAnchor="middle" fontSize="21" fill={CY} fontWeight="650">Public network</text>
  </g>
- <Rail points={[[1070,636],[1070,436],[1148,436],[1148,356]]} f={f} start={j} end={Math.min(n-1,j+cipherTravel)} color={CY} travel={cipherTravel} step={cipherTravel} opacity={rise(j)} active={f>=j}/>
+ <Rail points={[[983,636],[983,414],[1148,414],[1148,356]]} f={f} start={j} end={Math.min(n-1,j+cipherTravel)} color={CY} travel={cipherTravel} step={cipherTravel} opacity={rise(j)} active={f>=j}/>
  </g>
  <Observer f={f} x={1148} y={270+Math.round(250*(1-encryption))} visible={observer*(1-question*.75)} opaque={f>=e} received={f<e?plainCopy:cipherCopy} blocked={blocked}/>
  <g opacity={question}><path d="M428 850 H1440" stroke={OR} strokeWidth="2" strokeDasharray="9 10"/><circle cx="428" cy="850" r="8" fill="#1A2534" stroke={OR} strokeWidth="2"/><circle cx="1440" cy="850" r="8" fill="#1A2534" stroke={OR} strokeWidth="2"/><TechnicalTerm x={940} y={850} text="How do they agree on a secret?"/></g>
@@ -240,7 +240,7 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  </div>
  </EP001IPhoneShell>
  </div>
- <div style={{position:'absolute',left:85,top:47,opacity:question,fontSize:48,fontWeight:740,letterSpacing:-1}}>Two machines. No shared secret yet.</div>
+ <div style={{position:'absolute',left:85,top:47,opacity:question,fontSize:48,fontWeight:740,letterSpacing:-1}}>Before the first secure session</div>
  {seamOpacity>0&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080,opacity:seamOpacity,objectFit:'cover'}}/>}
  </AbsoluteFill>;
 };
