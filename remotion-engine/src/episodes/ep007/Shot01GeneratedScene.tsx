@@ -38,7 +38,7 @@ function Flow({from,to,f,start,end,color=CY,active=true}:{from:[number,number];t
 }
 export const Shot01GeneratedScene:React.FC<Props>=p=>{
  const f=useCurrentFrame(),v=useVideoConfig(),n=p.durationInFrames,c=p.cueFrames;
- if(v.width!==1920||v.height!==1080||v.fps!==30||v.durationInFrames!==n||!Number.isSafeInteger(n)||n<600||n>9000||p.previewOnly!==false||p.directorCpuApproved!==true||p.sourceSha256!==EP007_SOURCE_SHA||p.episodeKey!=='EP007'||p.shotKey!=='SHOT01'||!/^[a-f0-9]{40}$/.test(p.expectedSourceCommit??'')||!/^[a-f0-9]{36}$/.test(p.voiceTakeId??''))throw Error('EP007_EXACT_PRODUCTION_INPUT_REQUIRED');
+ if(v.width!==1920||v.height!==1080||v.fps!==30||v.durationInFrames!==n||!Number.isSafeInteger(n)||n<600||n>9000||p.previewOnly!==false||p.directorCpuApproved!==true||p.sourceSha256!==EP007_SOURCE_SHA||p.episodeKey!=='EP007'||p.shotKey!=='SHOT01'||!/^[a-f0-9]{40}$/.test(p.expectedSourceCommit??'')||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(p.voiceTakeId??''))throw Error('EP007_EXACT_PRODUCTION_INPUT_REQUIRED');
  if(!c||Object.keys(c).length!==9||IDS.some((id,i)=>!Number.isSafeInteger(c[id])||c[id]<0||c[id]>=n||(i>0&&c[id]<=c[IDS[i-1]])))throw Error('EP007_REAL_CUE_CLOCK_REQUIRED');
  const [a,b,d,e,g,h,j,k,l]=IDS.map(id=>c[id]);
  const rise=(at:number,len=16)=>smooth((f-at)/Math.max(1,len)),fall=(at:number,len=16)=>1-rise(at,len);

@@ -87,4 +87,6 @@ ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV GALLIUM_DRIVER=llvmpipe
 ENV MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
+# Build-only native smoke: exercise browser scene with a valid synthetic UUID and cues; never contact production or generate voice.
+RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/ep007-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; node ep007-shot01-native-frame-smoke.mjs
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
