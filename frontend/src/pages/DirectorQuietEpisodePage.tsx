@@ -5,6 +5,7 @@ import {EpisodePublishingStudio} from '../components/EpisodePublishingStudio';
 import {EpisodeReelsStudio} from '../components/EpisodeReelsStudio';
 import {EpisodeDistributionStudio} from '../components/EpisodeDistributionStudio';
 import {EpisodeReviewStudio} from '../components/EpisodeReviewStudio';
+import {Ep006Shot01RenderPanel} from '../components/Ep006Shot01RenderPanel';
 
 type Shot={shotKey:string;title:string};
 type Episode={packageId:string;episodeKey:string;title:string;shots:Shot[]};
@@ -85,6 +86,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
+  const ep006Shot01=episode?.episodeKey==='EP006'&&activeShot==='SHOT01';
   const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02'||activeShot==='SHOT03'||activeShot==='SHOT04'||activeShot==='SHOT05'||activeShot==='SHOT06'||activeShot==='SHOT07'||activeShot==='SHOT08'||activeShot==='SHOT09'||activeShot==='SHOT10'||activeShot==='SHOT11'||activeShot==='SHOT12');
   const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
@@ -594,7 +596,8 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                     void refreshRender().catch(e=>setError(errorText(e)));
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
-              {!target?<p className="director-minimal-muted">The visual scene is not
+              {ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
+                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
                 ready yet. Script and voice editing remain available.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">
                   Finding previously rendered videos. No new rendering is needed.

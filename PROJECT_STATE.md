@@ -1,3 +1,6 @@
+## 2026-12-04 — EP006 SHOT01 quiet Director UI route correction
+Director screenshot confirmed the main DirectorQuietEpisodePage Video section fell through to “The visual scene is not ready yet” because EP006 was absent from the EP004/EP005 target mapping. The dedicated EP006 render panel had been mounted only in EpisodePackageImportPage, not in the primary Director screen. Mount the existing exact SHOT01 panel in the primary Video section for EP006/SHOT01 only; use its owner-scoped readiness/status/POST routes and fresh CSRF, match the current selected approved voice hash, block unsaved edits/in-flight/stale readiness/duplicate CPU requests, and show one current playable MP4 on mobile. Other episodes and EP006 SHOT02–12 retain existing behavior. No new composition, audio, assets, schema, security bypass, paid rendering or infrastructure; previous scene source unchanged. Native frontend regression and production deployment evidence pending. Director live preflight and visual LOCK remain distinct.
+
 # MediaOS — CURRENT PROJECT STATE
 
 ## 2026-11-28 — Post-production Workflow Optimization V3, phase 1 candidate
