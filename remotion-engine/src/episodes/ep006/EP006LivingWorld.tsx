@@ -34,17 +34,27 @@ function SignalPath({points,frame,signals=[],color=P.information,opacity=1}:{poi
   {segments.map((seg,i)=>{
    const a=new Vector3(...seg.from),b=new Vector3(...seg.to),mid=a.clone().add(b).multiplyScalar(.5),q=new Quaternion().setFromUnitVectors(new Vector3(0,1,0),b.clone().sub(a).normalize());
    return <group key={i} position={mid} quaternion={q}>
-    <mesh><cylinderGeometry args={[.044,.044,seg.length,12]}/><meshStandardMaterial color="#263D62" metalness={.5} roughness={.34} transparent opacity={Math.min(1,opacity+.10)}/></mesh>
-    <mesh><cylinderGeometry args={[.017,.017,seg.length,10]}/><meshBasicMaterial color={color} transparent opacity={opacity*.7}/></mesh>
+    <mesh><cylinderGeometry args={[.044,.044,seg.length,12]}/><meshStandardMaterial color="#263D62" metalness={.5} roughness={.34} transparent depthWrite={false} opacity={Math.min(.76,opacity*.65+.10)}/></mesh>
+    <mesh><cylinderGeometry args={[.017,.017,seg.length,10]}/><meshBasicMaterial color={color} transparent depthWrite={false} opacity={opacity*.8}/></mesh>
    </group>;
   })}
-  {signals.map(sig=>shot01SignalSamples(points,frame,sig.startFrame,sig.endFrame).map((dot,i)=>{
-   const scale=(sig.scale??1)*dot.scale,rad=(dot.head?.085:.062)*scale;
-   return <group key={sig.id+'-'+i} position={dot.position}>
-    <mesh><sphereGeometry args={[rad,16,12]}/><meshBasicMaterial color={dot.head?'#F0FFFF':color} transparent opacity={dot.opacity}/></mesh>
-    <mesh><sphereGeometry args={[rad*1.9,14,10]}/><meshBasicMaterial color={color} transparent opacity={dot.opacity*.19} depthWrite={false}/></mesh>
+  {signals.map(sig=>{
+   const dots=shot01SignalSamples(points,frame,sig.startFrame,sig.endFrame),size=sig.scale??1;
+   if(!dots.length)return null;
+   const head=new Vector3(...dots[0].position),prev=new Vector3(...(dots[1]?.position??dots[0].position));
+   const delta=head.clone().sub(prev),q=delta.lengthSq()>1e-8?new Quaternion().setFromUnitVectors(new Vector3(1,0,0),delta.normalize()):new Quaternion();
+   return <group key={sig.id}>
+    {dots.slice(1).map((dot,i)=><group key={i} position={dot.position}>
+     <mesh><sphereGeometry args={[.067*size*dot.scale,16,12]}/><meshBasicMaterial color={color} transparent opacity={dot.opacity} depthWrite={false}/></mesh>
+     <mesh><sphereGeometry args={[.125*size*dot.scale,16,12]}/><meshBasicMaterial color={color} transparent opacity={dot.opacity*.16} depthWrite={false}/></mesh>
+    </group>)}
+    <group position={head} quaternion={q}>
+     <mesh scale={[1.65,1,1]}><sphereGeometry args={[.09*size,20,16]}/><meshBasicMaterial color={color}/></mesh>
+     <mesh scale={[1.55,1,1]}><sphereGeometry args={[.062*size,16,12]}/><meshBasicMaterial color="#F1FAFF"/></mesh>
+     <mesh scale={[1.45,1,1]}><sphereGeometry args={[.16*size,16,12]}/><meshBasicMaterial color={color} transparent opacity={.16} depthWrite={false}/></mesh>
+    </group>
    </group>;
-  }))}
+  })}
  </group>;
 }
 function PortSignal({route,frame,signals,color=P.information,opacity=1}:{route:typeof ROUTES.extraction;frame:number;signals?:Signal[];color?:string;opacity?:number}){
@@ -62,7 +72,6 @@ function PurchaseIntent({node,budgetVisible}:{node:PortNode;budgetVisible:boolea
    <H size={[.38,.46,.075]} position={[0,0,0]} color={i===5&&budgetVisible?'#6555A9':'#316D83'}/>
    <mesh position={[0,0,.06]}><boxGeometry args={[.17,.23,.015]}/><meshBasicMaterial color={i===5&&budgetVisible?P.authority:P.information} transparent opacity={i===5&&budgetVisible?.95:.64}/></mesh>
   </group>)}
-  <mesh position={[0,0,.40]}><boxGeometry args={[2.58,.04,.025]}/><meshBasicMaterial color={P.information}/></mesh>
   {node.ports.map(port=><ATPremiumPortV1 key={port.id} position={port.position} color={P.information}/>)}
  </group>;
 }
