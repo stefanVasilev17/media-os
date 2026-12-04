@@ -84,6 +84,10 @@ export function shot01State(frame,cues,durationInFrames){
 }
 
 const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
+// A matched edit uses the same world and active data state, not a second topology.
+export function shot01AgentCloseup(frame,cues){
+ return frame>=cues.close+24 && frame<cues.higherQuestion-36;
+}
 export function shot01CameraPose(frame,cues,durationInFrames){
  validateShot01Clock(cues,durationInFrames);
  if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
@@ -102,6 +106,11 @@ export function shot01CameraPose(frame,cues,durationInFrames){
   const r=ease((frame-p.at)/span);
   result=result.map((x,j)=>x+(p.values[j]-x)*r);
   if(r<1)break;
+ }
+ if(shot01AgentCloseup(frame,cues)){
+  const elapsed=frame-cues.close-24;
+  const drift=ease(elapsed/Math.max(1,cues.higherQuestion-cues.close-60));
+  result=[.60+.12*drift,2.0,170+7*drift];
  }
  return {target:[result[0],result[1],0],position:[result[0]+4.9,result[1]+3.2,22],zoom:result[2]};
 }

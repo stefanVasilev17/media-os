@@ -17,3 +17,5 @@ export function shot01State(frame:number,cues:Shot01Cues,durationInFrames:number
 export function shot01CameraPose(frame:number,cues:Shot01Cues,durationInFrames:number):{target:V3;position:V3;zoom:number};
 
 export function shot01FieldTransits(cues:Shot01Cues):{id:string;kind:'document';startFrame:number;endFrame:number;scale:number}[];
+
+export function shot01AgentCloseup(frame:number,cues:Shot01Cues):boolean;

@@ -1,7 +1,7 @@
 import React from 'react';
 import {ATPremiumHousingV1,ATPremiumPortV1,ATPortRouteV1,ATTrafficPathV3,AT_PREMIUM_PALETTE_V1} from '../../components/architectural-thinking/ATPremiumVisualsV1';
 import type {V3,PortNode} from '../../components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {NODES,WORLD_PORTS,ROUTES,CONTROL_BOUNDARY,shot01State,shot01FieldTransits} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {NODES,WORLD_PORTS,ROUTES,CONTROL_BOUNDARY,shot01State,shot01FieldTransits,shot01AgentCloseup} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
 import type {Shot01Cues,Shot01State} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const P=AT_PREMIUM_PALETTE_V1;
@@ -72,8 +72,7 @@ export function ATAIAgentCore({node,processing,frame,cues}:{node:PortNode;proces
   </group>)}</group>)}
   <ATTrafficPathV3 points={CORE_RAIL} frame={phase} color={color} opacity={.75} transits={processing?[{id:'internal-in',kind:'request',startFrame:0,endFrame:26,scale:.7}]:[]}/>
   <ATTrafficPathV3 points={WORK_RAIL} frame={phase} color={color} opacity={.65} transits={processing?[{id:'internal-work',kind:'request',startFrame:27,endFrame:95,scale:.7}]:[]}/>
-  <Solid size={[2.45,.055,.025]} position={[0,-1.27,.77]} color="#293b49"/>
-  <Solid size={[processing?.24+phase/96*2.15:.1,.046,.026]} position={[-1.18+(processing?.24+phase/96*2.15:.1)/2,-1.27,.80]} color={color}/>
+  {Array.from({length:11},(_,i)=><Solid key={i} size={[.14,.055,.025]} position={[-1.12+i*.224,-1.27,.80]} color={processing&&(i+Math.floor(age/8))%7<3?P.information:'#354b59'}/>)}
   {node.ports.map(port=><ATPremiumPortV1 key={port.id} position={port.position} color={port.id==='input'&&processing?P.information:P.quiet}/>)}
  </group>;
 }
@@ -90,10 +89,11 @@ function Boundary(){
 export function EP006LivingWorld({frame,cues,durationInFrames}:{frame:number;cues:Shot01Cues;durationInFrames:number}){
  const s=shot01State(frame,cues,durationInFrames);
  const [phone,intent,agent]=NODES;
+ const closeup=shot01AgentCloseup(frame,cues);
  return <>
-  <ATPremiumPhone node={phone} state={s.phoneState} budgetVisible={s.budgetVisible} frame={frame} cues={cues}/>
+  {!closeup&&<ATPremiumPhone node={phone} state={s.phoneState} budgetVisible={s.budgetVisible} frame={frame} cues={cues}/>}
   {s.intentVisible&&<PurchaseIntent node={intent} budgetVisible={s.budgetVisible} frame={frame} cues={cues}/>}
-  {s.intentVisible&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.extraction} frame={frame} color={s.extractionVisible?P.information:P.quiet} opacity={s.extractionVisible?.95:.48} transits={shot01FieldTransits(cues)}/>}
+  {s.intentVisible&&!closeup&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.extraction} frame={frame} color={s.extractionVisible?P.information:P.quiet} opacity={s.extractionVisible?.95:.48} transits={shot01FieldTransits(cues)}/>}
   {s.agentVisible&&<ATAIAgentCore node={agent} processing={s.agentProcessing} frame={frame} cues={cues}/>}
   {s.submissionVisible&&<ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.submission} frame={frame} color={P.information} opacity={s.agentProcessing?.58:1} transits={[{id:'purchase-intent',kind:'document',startFrame:cues.confirm,endFrame:cues.close,scale:1.04}]}/>}
   {s.boundaryVisible&&<><Boundary/><ATPortRouteV1 ports={WORLD_PORTS} route={ROUTES.potential} frame={frame} color={P.quiet} opacity={.68}/></>}

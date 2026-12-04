@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {OrthographicCamera,Vector3} from 'three';
 import {checkProjectedBounds,checkLabelClearance,resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits,shot01AgentCloseup} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const cue={open:3,intent:15,destination:22,departure:29,budget:35,fees:44,booking:52,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
@@ -78,8 +78,9 @@ test('all 1169 frames stay inside projected safe area (fixture subcues, not prod
     return {id,left:Math.min(...points.map(p=>p[0])),right:Math.max(...points.map(p=>p[0])),top:Math.min(...points.map(p=>p[1])),bottom:Math.max(...points.map(p=>p[1]))};};
   const phone=box('phone',NODES[0].position,SHOT01_BODIES.phone),intent=box('intent',NODES[1].position,SHOT01_BODIES.intent),agent=box('agent',NODES[2].position,SHOT01_BODIES.agent),boundary=box('boundary',CONTROL_BOUNDARY.position,SHOT01_BODIES.boundary);
   const label=(b,w,below=false)=>({id:b.id+'-label',ownerId:b.id,left:(b.left+b.right-w)/2,right:(b.left+b.right+w)/2,top:below?b.bottom+8:b.top-44,bottom:below?b.bottom+44:b.top-8});
-  const bodies=[phone,...(s.intentVisible?[intent]:[]),...(s.agentVisible?[agent]:[]),...(s.boundaryVisible?[boundary]:[])];
-  const labels=[...(s.phoneState==='CLOSED'?[label(phone,210)]:[]),...(s.intentVisible?[label(intent,250)]:[]),...(s.agentVisible?[label(agent,200)]:[]),...(s.boundaryVisible?[label(boundary,210,true)]:[]),...(s.higherOfferVisible?[{id:'comparison',left:500,right:1580,top:70,bottom:245}]:[]),...(f<clock.intent?[{id:'hero',left:1010,right:1810,top:220,bottom:760}]:[])];
+  const closeup=shot01AgentCloseup(f,clock);
+  const bodies=[...(closeup?[]:[phone]),...(s.intentVisible?[intent]:[]),...(s.agentVisible?[agent]:[]),...(s.boundaryVisible?[boundary]:[])];
+  const labels=[...(s.phoneState==='CLOSED'&&!closeup?[label(phone,210)]:[]),...(s.intentVisible?[label(intent,250)]:[]),...(s.agentVisible?[label(agent,200)]:[]),...(s.boundaryVisible?[label(boundary,210,true)]:[]),...(s.higherOfferVisible?[{id:'comparison',left:500,right:1580,top:70,bottom:245}]:[]),...(f<clock.intent?[{id:'hero',left:1010,right:1810,top:220,bottom:760}]:[]),...(closeup?[{id:'focus-caption',left:200,right:1720,top:962,bottom:1010}]:[])];
   assert.ok(checkProjectedBounds([...bodies,...labels],W,H,24).fits,'bounds frame '+f);
   assert.ok(checkLabelClearance(labels,bodies).clear,'clearance frame '+f);
   bodies.forEach((b,i)=>bodies.slice(i+1).forEach(a=>assert.ok(!overlap(a,b),'body overlap frame '+f)));
@@ -87,3 +88,5 @@ test('all 1169 frames stay inside projected safe area (fixture subcues, not prod
 });
 
 test('each extracted field travels on the exact shared route at its actual spoken cue, never after confirmation',()=>{const fields=shot01FieldTransits(cue);assert.equal(fields.length,6);assert.deepEqual(fields.map(t=>t.startFrame),[cue.intent,cue.destination,cue.departure,cue.budget,cue.fees,cue.booking]);for(const token of fields){assert.ok(token.endFrame<=cue.confirm);assert.ok(token.endFrame>token.startFrame);}});
+
+test('agent close-up is a bounded matched view after phone lock, not a separate topology',()=>{const c={open:14,intent:175,destination:230,departure:250,budget:310,fees:370,booking:410,confirm:499,close:566,higherQuestion:822,higherPrice:918,limitQuestion:965,followMoney:1082};assert.equal(shot01AgentCloseup(c.close+23,c),false);assert.equal(shot01AgentCloseup(c.close+24,c),true);assert.ok(shot01CameraPose(c.close+24,c,1169).zoom>=170);assert.equal(shot01AgentCloseup(c.higherQuestion-36,c),false);assert.equal(shot01State(c.close+24,c,1169).agentProcessing,true);assert.equal(shot01State(c.close+24,c,1169).intent.maxMinorUnits,50000);assert.equal(shot01AgentCloseup(1168,c),false);});
