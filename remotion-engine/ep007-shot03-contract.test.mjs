@@ -45,3 +45,13 @@ test('SHOT03 V3 public copy is applied locally and private operation stays insid
  assert.ok(1793<1820);
  assert.ok(135-24>66+24);
 });
+
+test('SHOT03 uses modern FFmpeg passthrough for both exact frame extraction calls',async()=>{
+ const {ep007Shot03FrameArgs}=await import('./ep007-shot03-frame-extraction.mjs');
+ const args=ep007Shot03FrameArgs('/tmp/source.mp4',1538,'/tmp/last.png');
+ assert.ok(args.includes('-fps_mode:v'));assert.ok(args.includes('passthrough'));
+ assert.ok(args.includes('select=eq(n\\,1538)'));assert.ok(!args.includes('-vsync'));
+ assert.throws(()=>ep007Shot03FrameArgs('source',-1,'out'));
+ assert.match(worker,/ep007Shot03FrameArgs\(source,lastEncoded,last\)/);
+ assert.match(worker,/ep007Shot03FrameArgs\(outputPath,0,first\)/);
+});

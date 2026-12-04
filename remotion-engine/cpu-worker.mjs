@@ -1,3 +1,4 @@
+import {ep007Shot03FrameArgs} from './ep007-shot03-frame-extraction.mjs';
 import {extractShot12Predecessor,verifyShot12EncodedSeam} from './ep005-shot12-predecessor.mjs';
 import {extractShot11Predecessor,verifyShot11EncodedSeam} from './ep005-shot11-predecessor.mjs';
 import {extractShot10Predecessor,verifyShot10EncodedSeam} from './ep005-shot10-predecessor.mjs';
@@ -1755,7 +1756,7 @@ async function verifyEp007Shot02SeamAndMotion(job,outputPath,sourcePNG,directory
 }
 
 async function preflightEp007Shot03PreviousVideo(job,inputProps,directory){
-  if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')throw Error('NOT_SHOT02');
+  if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')throw Error('NOT_SHOT03');
   const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
   if(!Number.isSafeInteger(frameCount)||frameCount<600||frameCount>9000||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='c75e250899ecf8d6963bada1ea57a972d6b4ced5'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT03_LOCKED_SHOT02_V3_PROPS_INVALID');
   await leaseClient.refresh();
@@ -1784,8 +1785,7 @@ async function preflightEp007Shot03PreviousVideo(job,inputProps,directory){
   if(!stream||stream.width!==1920||stream.height!==1080
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==frameCount)
     throw Error('SHOT03_PREDECESSOR_ACTUAL_DECODED_FRAMES_OR_FORMAT_CHANGED');
-  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,'+lastEncoded+')','-frames:v','1','-vsync','0','-y',last]);
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,lastEncoded,last));
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT03_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1798,9 +1798,7 @@ async function preflightEp007Shot03PreviousVideo(job,inputProps,directory){
 async function verifyEp007Shot03SeamAndMotion(job,outputPath,sourcePNG,directory){
   if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')return;
   const first=path.join(directory,'shot03-first-encoded-frame0.png');
-  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
