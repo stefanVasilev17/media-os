@@ -119,3 +119,30 @@ export function shot01SignalSamples(points,frame,startFrame,endFrame){
  const trail=Array.from({length:5},(_,i)=>({progress:p-(i+1)*.027,opacity:.58-i*.095,scale:1-(i+1)*.12})).filter(t=>t.progress>=0);
  return [{position:head.position,opacity:1,scale:1,head:true},...trail.map(t=>({...t,position:sampleRoute(points,t.progress).position,head:false}))];
 }
+
+export function shot01DecisionModel(frame,cues){
+ const fields=[
+  {id:'origin',key:'Origin',value:'New York',cue:'intent'},
+  {id:'destination',key:'Destination',value:'London',cue:'destination'},
+  {id:'date',key:'Departure',value:'Next Friday',cue:'departure'},
+  {id:'budget',key:'Max total',value:'USD 500',cue:'budget'},
+  {id:'fees',key:'Fees',value:'Included',cue:'fees'},
+  {id:'action',key:'Action',value:'Book if suitable',cue:'booking'}
+ ].map(field=>({...field,revealed:frame>=cues[field.cue]}));
+ const arrived=frame>=cues.close;
+ const span=Math.max(1,cues.higherQuestion-cues.close);
+ const p=Math.max(0,Math.min(1,(frame-cues.close)/span));
+ const stage=frame<cues.confirm?'WAIT':!arrived?'RECEIVE':p<.24?'PLAN':p<.53?'SEARCH':p<.77?'COMPARE':'EVALUATE';
+ return {fields,stage,arrived,confirmed:frame>=cues.confirm,limitMinorUnits:PURCHASE_INTENT.maxMinorUnits,
+  offeredMinorUnits:frame>=cues.higherPrice&&frame<cues.followMoney?HYPOTHETICAL_OFFER.totalMinorUnits:null,
+  policyOutcome:null,bookingExecuted:false,paymentExecuted:false};
+}
+export function shot01ExtractionCurve(from,to){
+ const dx=to[0]-from[0],dy=to[1]-from[1];
+ if(dx<=0||!from.every(Number.isFinite)||!to.every(Number.isFinite))throw Error('INVALID_EXTRACTION_BRIDGE');
+ return [from,[from[0]+dx*.38,from[1]],[to[0]-dx*.32,to[1]],to];
+}
+export function shot01BezierPoint(points,p){
+ const q=Math.max(0,Math.min(1,p)),r=1-q;
+ return [0,1].map(i=>r*r*r*points[0][i]+3*r*r*q*points[1][i]+3*r*q*q*points[2][i]+q*q*q*points[3][i]);
+}

@@ -25,3 +25,8 @@ export function shot01View(frame:number,cues:Shot01Cues,durationInFrames:number)
 export function shot01HandoffFrame(cues:Shot01Cues,durationInFrames:number):number;
 
 export function shot01SignalSamples(points:V3[],frame:number,startFrame:number,endFrame:number):{position:V3;opacity:number;scale:number;head:boolean}[];
+
+export type Shot01DecisionStage='WAIT'|'RECEIVE'|'PLAN'|'SEARCH'|'COMPARE'|'EVALUATE';
+export function shot01DecisionModel(frame:number,cues:Shot01Cues):{fields:{id:string;key:string;value:string;cue:keyof Shot01Cues;revealed:boolean}[];stage:Shot01DecisionStage;arrived:boolean;confirmed:boolean;limitMinorUnits:number;offeredMinorUnits:number|null;policyOutcome:null;bookingExecuted:false;paymentExecuted:false};
+export function shot01ExtractionCurve(from:readonly [number,number],to:readonly [number,number]):number[][];
+export function shot01BezierPoint(points:number[][],p:number):number[];

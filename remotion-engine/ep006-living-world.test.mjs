@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {OrthographicCamera,Vector3} from 'three';
 import {checkProjectedBounds,checkLabelClearance,resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits,shot01AgentCloseup,shot01View,shot01HandoffFrame,shot01SignalSamples} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits,shot01AgentCloseup,shot01View,shot01HandoffFrame,shot01SignalSamples,shot01DecisionModel,shot01ExtractionCurve,shot01BezierPoint} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const cue={open:3,intent:15,destination:22,departure:29,budget:35,fees:44,booking:52,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
@@ -96,3 +96,19 @@ test('matched views follow the exact semantic cues and return to the same living
 
 test('V4 signal heads and trails use exact physical route and never leak before or after their cue',()=>{for(const r of Object.values(ROUTES)){const pts=resolvePortRoute(WORLD_PORTS,r);assert.deepEqual(shot01SignalSamples(pts,9,10,40),[]);assert.deepEqual(shot01SignalSamples(pts,41,10,40),[]);assert.deepEqual(shot01SignalSamples(pts,10,10,40)[0].position,pts[0]);assert.deepEqual(shot01SignalSamples(pts,40,10,40)[0].position,pts.at(-1));for(let f=10;f<=40;f++){const a=shot01SignalSamples(pts,f,10,40);assert.equal(a.filter(x=>x.head).length,1);assert.deepEqual(a[0].position,sampleRoute(pts,(f-10)/30).position);assert.ok(a.every(x=>x.opacity>0&&x.opacity<=1&&x.scale>0&&x.scale<=1));for(const trail of a.slice(1))assert.deepEqual(trail.position,sampleRoute(pts,trail.progress).position);}}});
 test('V4 reuses the actual EP001 iPhone shell structure without modifying locked source; no projected intent text',()=>{const old=readFileSync(new URL('./src/components/architectural-thinking/ATVisualPrimitives.tsx',import.meta.url),'utf8'),phone=readFileSync(new URL('./src/episodes/ep006/Shot01IPhone.tsx',import.meta.url),'utf8'),scene=readFileSync(new URL('./src/episodes/ep006/Shot01GeneratedScene.tsx',import.meta.url),'utf8'),world=readFileSync(new URL('./src/episodes/ep006/EP006LivingWorld.tsx',import.meta.url),'utf8');for(const snippet of ["borderRadius:70","left:-6,top:147,width:6,height:66","right:-6,top:202,width:6,height:142","width:116,height:34","linear-gradient(145deg,#DCE8F2 0%,#7893AA 9%,#1B2A39 24%"]){assert.ok(old.includes(snippet));assert.ok(phone.includes(snippet));}assert.ok(scene.includes('<EP001IPhoneShell'));assert.ok(!scene.includes('face(camera,[NODES[1]'));assert.ok(!world.includes('ATPortRouteV1'));assert.ok(!world.includes('ATTrafficPathV3'));assert.ok(phone.includes('ep006airBody'));assert.ok(phone.includes('ep006spark'));});
+
+test('V5 structured record follows spoken fields and immutable amount; model never invents a real booking or policy result',()=>{
+ for(let f=0;f<duration;f++){const a=shot01DecisionModel(f,cue);assert.equal(a.limitMinorUnits,50000);assert.equal(a.policyOutcome,null);assert.equal(a.paymentExecuted,false);assert.equal(a.bookingExecuted,false);assert.equal(a.arrived,f>=cue.close);for(const field of a.fields)assert.equal(field.revealed,f>=cue[field.cue]);if(f<cue.confirm)assert.equal(a.stage,'WAIT');else if(f<cue.close)assert.equal(a.stage,'RECEIVE');}
+ assert.equal(shot01DecisionModel(cue.higherPrice,cue).offeredMinorUnits,60000);
+ assert.equal(shot01DecisionModel(cue.followMoney,cue).offeredMinorUnits,null);
+ const stages=Array.from({length:cue.higherQuestion-cue.close},(_,i)=>shot01DecisionModel(cue.close+i,cue).stage);
+ assert.deepEqual([...new Set(stages)],['PLAN','SEARCH','COMPARE','EVALUATE']);
+});
+test('V5 request bridge has exact endpoints, monotonic x and no excursions beyond the reserved gap',()=>{
+ const curve=shot01ExtractionCurve([720,610],[1098,390]);assert.deepEqual(shot01BezierPoint(curve,0),[720,610]);assert.deepEqual(shot01BezierPoint(curve,1),[1098,390]);let prev=720;for(let i=1;i<=100;i++){const [x,y]=shot01BezierPoint(curve,i/100);assert.ok(x>=prev&&x<=1098&&y>=390&&y<=610);prev=x;}
+});
+test('V5 screen displays have their own bounded recessed surfaces, no arbitrary projected text or random blink state',()=>{
+ const scene=readFileSync(new URL('./src/episodes/ep006/Shot01GeneratedScene.tsx',import.meta.url),'utf8'),world=readFileSync(new URL('./src/episodes/ep006/EP006LivingWorld.tsx',import.meta.url),'utf8');
+ for(const name of ['ExtractionBridge','IntentRecord','AgentDecisionDisplay','CONTROL MUST VERIFY'])assert.ok(scene.includes(name));
+ assert.ok(!world.includes('Math.floor(phase/8)+i'));assert.ok(!world.includes("v.phase==='REQUEST'||v.phase==='TRANSFER'"));assert.ok(scene.includes('No payment or policy result shown.'));
+});

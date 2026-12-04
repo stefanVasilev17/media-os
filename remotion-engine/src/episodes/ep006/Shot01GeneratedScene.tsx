@@ -6,8 +6,8 @@ import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVi
 import {ATPremiumCameraV1,ATProjectBoundsV1} from '../../components/architectural-thinking/ATPremiumVisualsV1';
 import {checkProjectedBounds,checkLabelClearance} from '../../components/architectural-thinking/ATPremiumBehaviorV1.mjs';
 import type {V3,Bounds} from '../../components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {NODES,CONTROL_BOUNDARY,SHOT01_BODIES,shot01State,shot01View,validateShot01Clock} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
-import type {Shot01Cues,Shot01View} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {NODES,WORLD_PORTS,CONTROL_BOUNDARY,SHOT01_BODIES,shot01State,shot01View,validateShot01Clock,shot01DecisionModel,shot01FieldTransits,shot01ExtractionCurve,shot01BezierPoint} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
+import type {Shot01Cues,Shot01View,Shot01DecisionStage} from '../../components/architectural-thinking/EP006LivingWorldModel.mjs';
 import {EP006LivingWorld} from './EP006LivingWorld';
 import {EP001IPhoneShell,FlightAssistantDisplay} from './Shot01IPhone';
 import {EP006_PALETTE as P} from './Shot01Palette';
@@ -67,16 +67,74 @@ function IntentReadout({frame,c,bounds}:{frame:number;c:Shot01Cues;bounds:Bounds
  {frame>=c.booking&&<div style={{...cap,marginTop:24,color:WHITE,opacity:rise(frame,c.booking,14)}}>Book it only if the flight is suitable.</div>}
  </div>;
 }
+function ExtractionBridge({camera,frame,c,bounds}:{camera:OrthographicCamera;frame:number;c:Shot01Cues;bounds:Bounds}){
+ if(frame<c.intent)return null;
+ const port=WORLD_PORTS.find(p=>p.id==='phone.intent')!;
+ const from=project(camera,port.position),to:[number,number]=[bounds.left+18,bounds.top+254];
+ const curve=shot01ExtractionCurve(from,to);
+ const path='M'+curve[0].join(' ')+' C'+curve[1].join(' ')+','+curve[2].join(' ')+','+curve[3].join(' ');
+ const names:Record<string,string>={'intent-field-intent':'Origin','intent-field-destination':'Destination','intent-field-departure':'Date','intent-field-budget':'Budget','intent-field-fees':'Fees','intent-field-booking':'Action'};
+ const fields=shot01FieldTransits(c).filter(t=>frame>=t.startFrame&&frame<=t.endFrame);
+ return <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{position:'absolute',inset:0,pointerEvents:'none'}}>
+  <defs><linearGradient id="ep006v5bridge" x1="0" y1="0" x2="1" y2="0"><stop stopColor={P.information}/><stop offset="1" stopColor={P.authority}/></linearGradient></defs>
+  <path d={path} fill="none" stroke="#52BFE9" strokeWidth="13" opacity=".075"/>
+  <path d={path} fill="none" stroke="url(#ep006v5bridge)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="9 8" opacity=".76"/>
+  <circle cx={from[0]} cy={from[1]} r="7" stroke={P.information} strokeWidth="2.2" fill="#16293F"/>
+  <circle cx={to[0]} cy={to[1]} r="7" stroke={P.authority} strokeWidth="2.2" fill="#16293F"/>
+  {fields.map(t=>{const p=clamp((frame-t.startFrame)/Math.max(1,t.endFrame-t.startFrame)),[x,y]=shot01BezierPoint(curve,p),label=names[t.id],width=Math.max(72,label.length*13+28),alpha=rise(frame,t.startFrame,3)*(1-rise(frame,t.endFrame-3,3));return <g key={t.id} transform={'translate('+x+' '+y+')'} opacity={alpha}>
+    <rect x={-width/2} y="-19" width={width} height="38" rx="19" fill="#142D48" stroke={P.information} strokeWidth="1.7"/>
+    <rect x={-width/2+8} y="-5" width="10" height="10" rx="3" fill={P.information}/>
+    <text x="7" y="7" textAnchor="middle" fill="#E9F9FF" fontSize="21" fontWeight="650">{label}</text>
+   </g>;})}
+ </svg>;
+}
+function IntentRecord({camera,frame,c}:{camera:OrthographicCamera;frame:number;c:Shot01Cues}){
+ const node=NODES[1],model=shot01DecisionModel(frame,c);
+ return <div style={{...face(camera,[node.position[0],node.position[1],node.position[2]+.602],2.40,1.85,370,285),boxSizing:'border-box',background:'linear-gradient(155deg,#102F43,#102236)',padding:'9px 13px',fontWeight:650,letterSpacing:0}}>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',height:30,marginBottom:5,borderBottom:'1px solid #456B80',fontSize:21,color:P.information}}><span>Structured request</span><span style={{color:P.authority}}>JSON</span></div>
+  {model.fields.map(field=><div key={field.id} style={{display:'flex',height:38,alignItems:'center',justifyContent:'space-between',borderBottom:'1px solid #29485D',fontSize:24,opacity:field.revealed?1:0}}><span style={{color:MUTED}}>{field.key}</span><strong style={{color:field.id==='budget'?P.information:WHITE,fontWeight:700}}>{field.value}</strong></div>)}
+ </div>;
+}
+const STEPS:{id:Shot01DecisionStage;title:string;detail:string}[]=[
+ {id:'PLAN',title:'Plan',detail:'Set goal + constraints'},
+ {id:'SEARCH',title:'Search',detail:'Flight search API'},
+ {id:'COMPARE',title:'Compare',detail:'Total price + date'},
+ {id:'EVALUATE',title:'Evaluate',detail:'Within approved scope?'}
+];
+function AgentDecisionDisplay({camera,frame,c}:{camera:OrthographicCamera;frame:number;c:Shot01Cues}){
+ const node=NODES[2],model=shot01DecisionModel(frame,c),active=STEPS.findIndex(step=>step.id===model.stage);
+ return <div style={{...face(camera,[node.position[0],node.position[1]+.05,.852],3.16,2.30,475,345),padding:'12px 17px',boxSizing:'border-box',background:'linear-gradient(155deg,#192C4E,#141E39)',letterSpacing:0,fontWeight:650}}>
+  <div style={{height:32,display:'flex',alignItems:'center',justifyContent:'space-between',fontSize:22,color:P.authority}}><span>Decision workflow</span><span style={{color:MUTED,fontSize:19}}>Example</span></div>
+  <div style={{height:61,borderRadius:8,background:'#253957',padding:'8px 12px',boxSizing:'border-box',fontSize:24,display:'flex',flexDirection:'column',justifyContent:'center',lineHeight:1.04}}>
+   <span style={{color:WHITE}}>Find a suitable flight</span><span style={{color:P.information,fontSize:21,marginTop:4}}>$500 total · Next Friday</span>
+  </div>
+  <div style={{height:37,display:'flex',alignItems:'center',fontSize:23,color:model.arrived?P.information:P.authority}}>{model.arrived?'Intent received':'Receiving confirmed intent…'}</div>
+  {STEPS.map((step,i)=><div key={step.id} style={{height:43,boxSizing:'border-box',display:'flex',alignItems:'center',gap:10,padding:'0 8px',borderRadius:7,background:i===active?'#3A3263':'transparent',borderBottom:'1px solid #34466A'}}>
+   <div style={{width:22,height:22,borderRadius:6,border:'1px solid '+(i===active?P.authority:i<active?P.information:P.quiet),background:i===active?'#644EAE':'#1C304C',display:'flex',alignItems:'center',justifyContent:'center',fontSize:16,color:WHITE}}>{i+1}</div>
+   <div style={{fontSize:23,width:91,color:i===active?P.authority:WHITE}}>{step.title}</div>
+   <div style={{fontSize:21,color:i===active?WHITE:MUTED}}>{step.detail}</div>
+  </div>)}
+ </div>;
+}
 function RiskReadout({frame,c,bounds}:{frame:number;c:Shot01Cues;bounds:Bounds}){
- const following=frame>=c.followMoney;
+ const following=frame>=c.followMoney,model=shot01DecisionModel(frame,c),showQuestion=frame>=c.limitQuestion;
  return <div style={{position:'absolute',left:bounds.left,top:bounds.top,width:bounds.right-bounds.left,height:bounds.bottom-bounds.top,fontWeight:650,boxSizing:'border-box'}}>
  <div style={{...cap,color:following?P.information:P.waiting,letterSpacing:2}}>{following?'THE NEXT STEP':'THE FINANCIAL BOUNDARY'}</div>
- <div style={{fontSize:54,lineHeight:1.08,fontWeight:750,marginTop:22,letterSpacing:'-.03em'}}>{following?'Follow the money.':frame>=c.limitQuestion?'What controls the spend?':'A better flight?'}</div>
- {!following&&<><div style={{marginTop:38,border:'1px solid #496D99',borderLeft:'4px solid '+P.information,background:'linear-gradient(110deg,#193F54,#242850)',borderRadius:13,padding:'18px 27px',boxSizing:'border-box'}}>
- <div style={{...cap,color:P.information,letterSpacing:1,fontSize:26}}>AUTHORIZED LIMIT</div><div style={{fontSize:112,color:P.information,lineHeight:1.02,fontWeight:750}}>$500</div><div style={{...cap,marginTop:5}}>Including all fees</div></div>
- {frame>=c.higherPrice&&<div style={{marginTop:22,border:'1px solid #A37C6E',borderLeft:'4px solid '+P.waiting,background:'linear-gradient(110deg,#453047,#28233E)',borderRadius:13,padding:'18px 27px',boxSizing:'border-box',opacity:rise(frame,c.higherPrice,18)}}>
- <div style={{...cap,color:P.waiting,letterSpacing:1,fontSize:26}}>HYPOTHETICAL OFFER</div><div style={{fontSize:112,color:P.waiting,lineHeight:1.02,fontWeight:750}}>$600</div><div style={{...cap,marginTop:5}}>Not an authorized payment</div></div>}</>}
- {following&&<div style={{...cap,fontSize:35,marginTop:35}}>The result depends on the system beyond the agent.</div>}
+ <div style={{fontSize:52,lineHeight:1.08,fontWeight:750,marginTop:22,letterSpacing:'-.03em'}}>{following?'Follow the money.':showQuestion?'What controls the spend?':'A better flight?'}</div>
+ {!following&&<>
+ <div style={{marginTop:27,border:'1px solid #496D99',borderLeft:'4px solid '+P.information,background:'linear-gradient(110deg,#193F54,#242850)',borderRadius:13,padding:'14px 22px'}}>
+  <div style={{...cap,color:P.information,fontSize:25}}>APPROVED LIMIT</div><div style={{fontSize:88,color:P.information,lineHeight:1,fontWeight:750}}>${model.limitMinorUnits/100}</div><div style={{...cap,fontSize:26,marginTop:5}}>Total price, including all fees</div>
+ </div>
+ {model.offeredMinorUnits!==null&&<div style={{marginTop:15,border:'1px solid #A37C6E',borderLeft:'4px solid '+P.waiting,background:'linear-gradient(110deg,#453047,#28233E)',borderRadius:13,padding:'14px 22px',opacity:rise(frame,c.higherPrice,12)}}>
+  <div style={{...cap,color:P.waiting,fontSize:25}}>HYPOTHETICAL OFFER</div><div style={{fontSize:88,color:P.waiting,lineHeight:1,fontWeight:750}}>${model.offeredMinorUnits/100}</div><div style={{...cap,fontSize:26,marginTop:5}}>Outside the approved amount</div>
+ </div>}
+ {showQuestion&&<div style={{marginTop:20,borderLeft:'3px solid '+P.waiting,paddingLeft:18,opacity:rise(frame,c.limitQuestion,12)}}>
+  <div style={{fontSize:27,color:P.waiting,marginBottom:7}}>CONTROL MUST VERIFY</div>
+  {['Total price ≤ $500','Action matches approved request','Extra spend requires new approval'].map(rule=><div key={rule} style={{height:38,display:'flex',alignItems:'center',gap:12,fontSize:27,color:WHITE}}><span style={{width:11,height:11,border:'2px solid '+P.waiting,borderRadius:3}}/>{rule}</div>)}
+  <div style={{...cap,fontSize:23,marginTop:8}}>No payment or policy result shown.</div>
+ </div>}
+ </>}
+ {following&&<div style={{...cap,fontSize:35,marginTop:35}}>The agent proposes. The system must control the money.</div>}
  </div>;
 }
 export const Shot01GeneratedScene:React.FC<Props>=props=>{
@@ -91,7 +149,7 @@ export const Shot01GeneratedScene:React.FC<Props>=props=>{
  const names:Record<string,string>={phone:f>=c.close?'Phone · locked':'Phone',intent:'Purchase intent',agent:'AI agent',boundary:'Control boundary'};
  const labels=v.phase==='REQUEST'?[]:bodies.map(b=>labelBounds(b,b.id==='boundary'?260:b.id==='intent'?300:b.id==='phone'?260:240));
  const overlay=[...(v.panel?[v.panel]:[]),...(v.heading?[v.heading]:[]),...(v.caption?[v.caption]:[])];
- if(!checkProjectedBounds([...bodies,...labels,...overlay],WIDTH,HEIGHT,24).fits||!checkLabelClearance([...labels,...overlay],bodies).clear)throw Error('EP006_V4_PROJECTED_BOUNDS_OR_LABEL_CLEARANCE');
+ if(!checkProjectedBounds([...bodies,...labels,...overlay],WIDTH,HEIGHT,24).fits||!checkLabelClearance([...labels,...overlay],bodies).clear)throw Error('EP006_V5_PROJECTED_BOUNDS_OR_LABEL_CLEARANCE');
  return <ATBackground><AbsoluteFill style={{fontFamily:AT_FONT,color:WHITE,fontWeight:600,letterSpacing:'-.025em'}}>
  <AbsoluteFill style={{background:'radial-gradient(ellipse at 29% 42%,#204E7466 0%,transparent 56%),radial-gradient(ellipse at 78% 57%,#42337E66 0%,transparent 55%),linear-gradient(135deg,#090F21,#121D36 52%,#14162D)'}}/>
  <ThreeCanvas width={WIDTH} height={HEIGHT} orthographic camera={{position:v.camera.position,zoom:v.camera.zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -100,7 +158,9 @@ export const Shot01GeneratedScene:React.FC<Props>=props=>{
  <EP006LivingWorld frame={f} cues={c} durationInFrames={props.durationInFrames}/>
  </ThreeCanvas>
  {v.bodyIds.includes('phone')&&<PhoneDisplay camera={camera} f={f} c={c} phase={v.phase}/>}
- {v.phase==='REQUEST'&&v.panel&&<IntentReadout frame={f} c={c} bounds={v.panel}/>}
+ {v.phase==='REQUEST'&&v.panel&&<><ExtractionBridge camera={camera} frame={f} c={c} bounds={v.panel}/><IntentReadout frame={f} c={c} bounds={v.panel}/></>}
+ {v.bodyIds.includes('intent')&&<IntentRecord camera={camera} frame={f} c={c}/>}
+ {v.bodyIds.includes('agent')&&<AgentDecisionDisplay camera={camera} frame={f} c={c}/>}
  {labels.map(b=><Label key={b.id} bounds={b} color={b.ownerId==='agent'&&s.agentProcessing?P.information:b.ownerId==='boundary'?MUTED:WHITE}>{names[b.ownerId!]}</Label>)}
  {v.heading&&<div style={{position:'absolute',left:v.heading.left,top:v.heading.top,width:v.heading.right-v.heading.left,height:90,display:'flex',alignItems:'center',gap:28}}><div style={{width:7,height:56,background:P.information,borderRadius:3}}/><div style={{fontSize:53,fontWeight:700,letterSpacing:'-.025em'}}>{v.phase==='PROCESS'?'The agent keeps working.':v.phase==='HANDOFF'?'Follow the money.':'From instruction to action.'}</div><div style={{marginLeft:'auto',fontSize:29,letterSpacing:1.2,color:v.phase==='PROCESS'?P.information:MUTED}}>{v.phase==='PROCESS'?'REQUEST IN PROGRESS':v.phase==='TRANSFER'?'$500 LIMIT · ALL FEES':''}</div></div>}
  {v.caption&&<div style={{position:'absolute',left:v.caption.left,top:v.caption.top,width:v.caption.right-v.caption.left,height:70,textAlign:'center',fontSize:34,lineHeight:'60px',color:MUTED,fontWeight:550}}>{v.phase==='HANDOFF'?'The spending limit remains unchanged.':f<c.close?'The confirmed instruction is handed to the agent.':'The app is closed. The request continues.'}</div>}
