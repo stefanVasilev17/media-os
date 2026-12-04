@@ -16,7 +16,7 @@ test('SHOT02 exact locked V5 frame source and moving seam',()=>{
  assert.match(worker,/EP007_SHOT02_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED/);
 });
 test('SHOT02 isolated teaching traffic and encrypted traffic are distinct',()=>{
- for(const term of ['WITHOUT ENCRYPTION','Teaching example','Client-side encryption','Plaintext','Ciphertext','Contents unreadable','How do they agree on a secret?'])assert.ok(scene.includes(term),term);
+ for(const term of ['WITHOUT ENCRYPTION','Client-side encryption','Plaintext','Ciphertext','Contents unreadable','How do they agree on a secret?'])assert.ok(scene.includes(term),term);
  assert.match(scene,/start=\{h\} end=\{n-1\} color=\{CY\}/);
  assert.match(scene,/Object.keys\(c\).length!==9/);
  assert.match(scene,/EP007_SHOT02_ACTUAL_LOCKED_PREDECESSOR_REQUIRED/);
@@ -36,4 +36,9 @@ test('SHOT02 V2 observer has no pedestal and client-side encryption label fits i
  assert.ok(label);
  const [,x,y,w,size]=label.map(Number);
  assert.ok(x-w/2>=448&&x+w/2<=690&&y-size>=165&&y+5<=816);
+});
+
+test('SHOT02 V3 removes redundant teaching label without removing unencrypted traffic distinction',()=>{
+ assert.doesNotMatch(scene,/>Teaching example<\/text>/);
+ assert.match(scene,/>WITHOUT ENCRYPTION<\/text>/);
 });

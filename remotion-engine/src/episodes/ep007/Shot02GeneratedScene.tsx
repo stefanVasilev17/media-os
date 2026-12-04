@@ -196,7 +196,6 @@ export const Shot02GeneratedScene:React.FC<Props>=p=>{
  <g opacity={teaching}>
  <path d="M500 180 H1355 V492 H500Z" fill="#5C4029" fillOpacity=".06" stroke={AM} strokeOpacity=".36" strokeWidth="1.5" strokeDasharray="9 10"/>
  <text x="529" y="220" fontSize="24" fontWeight="750" fill={AM}>WITHOUT ENCRYPTION</text>
- <text x="529" y="252" fill={WHITE} fontSize="21" fontWeight="600">Teaching example</text>
  <Rail points={[[528,410],[650,410],[650,383],[675,383],[842,383],[900,383],[1015,383],[1182,383],[1210,383],[1210,432],[1295,432]]} f={f} start={b} end={teachEnd} color={AM} active={f>=b&&f<e} travel={teachTravel} step={25}/>
  <TransitRouter x={760} y={378} f={f} phase={b} color={AM}/>
  <TransitRouter x={1100} y={378} f={f} phase={b+10} color={AM}/>
