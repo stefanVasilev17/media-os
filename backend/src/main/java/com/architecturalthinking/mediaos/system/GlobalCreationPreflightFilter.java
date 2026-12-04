@@ -96,6 +96,10 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP006_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
             chain.doFilter(request,response);return;
         }
+        if(isVerifiedEp007WorkerContinuation(request)){
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP007_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
+            chain.doFilter(request,response);return;
+        }
         if (isVerifiedEp005Shot12WorkerContinuation(request) || isVerifiedEp005Shot11WorkerContinuation(request) || isVerifiedEp005Shot10WorkerContinuation(request) || isVerifiedEp005Shot09WorkerContinuation(request) || isVerifiedEp005Shot08WorkerContinuation(request) || isVerifiedEp005Shot07WorkerContinuation(request) || isVerifiedEp005Shot06WorkerContinuation(request) || isVerifiedEp005Shot05WorkerContinuation(request) || isVerifiedEp005Shot04WorkerContinuation(request) || isVerifiedEp005Shot03WorkerContinuation(request) || isVerifiedEp005Shot02WorkerContinuation(request) || isVerifiedEp005WorkerContinuation(request)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP005_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
             chain.doFilter(request,response);return;
@@ -819,6 +823,40 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                      and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
                      and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
                          and p.episode_key='EP006' and p.source_sha256='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'))
+                """).param("render",renderId).param("project",RENDER_PROJECT_ID)
+                  .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
+    }
+
+    private boolean isVerifiedEp007WorkerContinuation(HttpServletRequest request) {
+        if(jdbc==null)return false;
+        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if(!callback.matches())return false;
+        String operation=callback.group(2);
+        if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
+              || ("fail".equals(operation) && "POST".equals(request.getMethod()))))
+            return false;
+        if(request.getHeader("X-MediaOS-Episode-Id")!=null)return false;
+        String worker=request.getHeader("X-Media-OS-Worker");
+        String sourceSha=request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if(worker==null||worker.isBlank()||sourceSha==null
+                ||!sourceSha.matches("[a-f0-9]{40}"))return false;
+        UUID renderId=UUID.fromString(callback.group(1));
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r
+                   where r.id=:render and r.project_id=:project and r.episode_id is null
+                     and r.composition_id='EP007-SHOT01-RSA-TRUST-V1-VISUAL'
+                     and r.profile='REVIEW' and r.width=1920 and r.height=1080 and r.fps=30
+                     and r.duration_in_frames between 600 and 9000
+                     and r.status='RUNNING' and r.worker_id=:worker
+                     and r.input_props->>'expectedSourceCommit'=:sourceSha
+                     and r.input_props->>'sourceSha256'='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+                     and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
+                     and r.input_props->>'episodeKey'='EP007' and r.input_props->>'shotKey'='SHOT01'
+                     and r.input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and r.input_props->>'narrationSha256'='83b9d324e2c90f45021dc75901405653382f46fc075053d131eb37e6ae596622'
+                     and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
+                     and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
+                         and p.episode_key='EP007' and p.source_sha256='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'))
                 """).param("render",renderId).param("project",RENDER_PROJECT_ID)
                   .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
     }

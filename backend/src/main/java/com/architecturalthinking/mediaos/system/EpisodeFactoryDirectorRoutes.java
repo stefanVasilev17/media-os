@@ -29,6 +29,7 @@ final class EpisodeFactoryDirectorRoutes {
             "/api/v1/episode-packages/{packageId}/shots/SHOT02/premium-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT01/premium-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT01/ep006-render",
+            "/api/v1/episode-packages/{packageId}/shots/SHOT01/ep007-render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT01/render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT02/render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT03/render",
