@@ -1,3 +1,6 @@
+## EP006 SHOT01 — 2026-12-04 Director reference correction (under review, not LOCKED)
+Director rejected both V1 and V2 actual render quality, and supplied the EP005 GTA VI release-timeline frame as the reference floor. More bevels and extra small panels are not sufficient: match composition, hero scale, grounded lighting/shadow, large editorial typography, purposeful information hierarchy and causal multi-view animation. V3 applies the existing EP005 background/lighting palette and split hero layout to EP006, then matched architecture, internal processing and financial-risk views. No copied GTA branding/topology; no source/voice changes. Retain all previous MP4s and require new authenticated render and Director visual acceptance. Native tests are geometry/behavior evidence, not proof of visual quality.
+
 # Architectural Thinking — Visual Corrections & Lessons Ledger v1
 
 **Scope:** Git-versioned, reviewable, append-only memory for Remotion visual corrections across ALL Architectural Thinking episodes and related series.

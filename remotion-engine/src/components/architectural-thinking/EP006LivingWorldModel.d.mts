@@ -19,3 +19,7 @@ export function shot01CameraPose(frame:number,cues:Shot01Cues,durationInFrames:n
 export function shot01FieldTransits(cues:Shot01Cues):{id:string;kind:'document';startFrame:number;endFrame:number;scale:number}[];
 
 export function shot01AgentCloseup(frame:number,cues:Shot01Cues):boolean;
+
+export type Shot01View={phase:'REQUEST'|'TRANSFER'|'PROCESS'|'RISK'|'HANDOFF';bodyIds:('phone'|'intent'|'agent'|'boundary')[];panel:import('./ATPremiumBehaviorV1.mjs').Bounds|null;heading:import('./ATPremiumBehaviorV1.mjs').Bounds|null;caption:import('./ATPremiumBehaviorV1.mjs').Bounds|null;camera:ReturnType<typeof shot01CameraPose>};
+export function shot01View(frame:number,cues:Shot01Cues,durationInFrames:number):Shot01View;
+export function shot01HandoffFrame(cues:Shot01Cues,durationInFrames:number):number;

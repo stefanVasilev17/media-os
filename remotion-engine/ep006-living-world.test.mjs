@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {OrthographicCamera,Vector3} from 'three';
 import {checkProjectedBounds,checkLabelClearance,resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits,shot01AgentCloseup} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits,shot01AgentCloseup,shot01View,shot01HandoffFrame} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const cue={open:3,intent:15,destination:22,departure:29,budget:35,fees:44,booking:52,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
@@ -62,31 +62,34 @@ test('potential path stays hypothetical and the comparison clears at handoff',()
  assert.equal(state(duration-1).paymentExecuted,false);
 });
 test('camera pose is deterministic, finite and remains in the initial world',()=>{
- for(let f=0;f<duration;f++){const a=shot01CameraPose(f,cue,duration);assert.ok(a.position.every(Number.isFinite));assert.ok(a.target.every(Number.isFinite));assert.ok(a.zoom>=109&&a.zoom<=185);assert.deepEqual(a,shot01CameraPose(f,cue,duration));}
+ for(let f=0;f<duration;f++){const a=shot01CameraPose(f,cue,duration);assert.ok(a.position.every(Number.isFinite));assert.ok(a.target.every(Number.isFinite));assert.ok(a.zoom>=119&&a.zoom<=178);assert.deepEqual(a,shot01CameraPose(f,cue,duration));}
 });
 
-test('all 1169 frames stay inside projected safe area (fixture subcues, not production alignment)',()=>{
+test('V3 reference-scale views stay inside safe lanes across all 1169 fixture frames',()=>{
  const clock={open:14,intent:175,destination:230,departure:250,budget:310,fees:370,booking:410,confirm:499,close:566,higherQuestion:822,higherPrice:918,limitQuestion:965,followMoney:1082};
  const W=1920,H=1080;
  const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
  for(let f=0;f<1169;f++){
-  const pose=shot01CameraPose(f,clock,1169),s=shot01State(f,clock,1169);
+  const v=shot01View(f,clock,1169),pose=v.camera;
   const camera=new OrthographicCamera(-W/2,W/2,H/2,-H/2,.1,100);
   camera.position.set(...pose.position);camera.zoom=pose.zoom;camera.lookAt(...pose.target);camera.updateProjectionMatrix();camera.updateMatrixWorld();
   const box=(id,p,size)=>{const points=[];for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
-    const v=new Vector3(p[0]+x*size[0]/2,p[1]+y*size[1]/2,p[2]+z*size[2]/2).project(camera);points.push([(v.x+1)*W/2,(1-v.y)*H/2]);}
+    const q=new Vector3(p[0]+x*size[0]/2,p[1]+y*size[1]/2,p[2]+z*size[2]/2).project(camera);points.push([(q.x+1)*W/2,(1-q.y)*H/2]);}
     return {id,left:Math.min(...points.map(p=>p[0])),right:Math.max(...points.map(p=>p[0])),top:Math.min(...points.map(p=>p[1])),bottom:Math.max(...points.map(p=>p[1]))};};
-  const phone=box('phone',NODES[0].position,SHOT01_BODIES.phone),intent=box('intent',NODES[1].position,SHOT01_BODIES.intent),agent=box('agent',NODES[2].position,SHOT01_BODIES.agent),boundary=box('boundary',CONTROL_BOUNDARY.position,SHOT01_BODIES.boundary);
-  const label=(b,w,below=false)=>({id:b.id+'-label',ownerId:b.id,left:(b.left+b.right-w)/2,right:(b.left+b.right+w)/2,top:below?b.bottom+8:b.top-44,bottom:below?b.bottom+44:b.top-8});
-  const closeup=shot01AgentCloseup(f,clock);
-  const bodies=[...(closeup?[]:[phone]),...(s.intentVisible?[intent]:[]),...(s.agentVisible?[agent]:[]),...(s.boundaryVisible?[boundary]:[])];
-  const labels=[...(s.phoneState==='CLOSED'&&!closeup?[label(phone,210)]:[]),...(s.intentVisible?[label(intent,250)]:[]),...(s.agentVisible?[label(agent,200)]:[]),...(s.boundaryVisible?[label(boundary,210,true)]:[]),...(s.higherOfferVisible?[{id:'comparison',left:500,right:1580,top:70,bottom:245}]:[]),...(f<clock.intent?[{id:'hero',left:1010,right:1810,top:220,bottom:760}]:[]),...(closeup?[{id:'focus-caption',left:200,right:1720,top:962,bottom:1010}]:[])];
-  assert.ok(checkProjectedBounds([...bodies,...labels],W,H,24).fits,'bounds frame '+f);
-  assert.ok(checkLabelClearance(labels,bodies).clear,'clearance frame '+f);
+  const nodes=[...NODES,CONTROL_BOUNDARY];
+  const bodies=v.bodyIds.map(id=>box(id,nodes.find(n=>n.id===id).position,SHOT01_BODIES[id]));
+  const labels=v.phase==='REQUEST'?[]:bodies.map(b=>{const w={phone:260,intent:300,agent:240,boundary:260}[b.id],x=(b.left+b.right)/2;return {id:b.id+'-label',ownerId:b.id,left:x-w/2,right:x+w/2,top:b.bottom+8,bottom:b.bottom+48}});
+  const overlays=[v.panel,v.heading,v.caption].filter(Boolean);
+  assert.ok(checkProjectedBounds([...bodies,...labels,...overlays],W,H,24).fits,'bounds frame '+f);
+  assert.ok(checkLabelClearance([...labels,...overlays],bodies).clear,'clearance frame '+f);
   bodies.forEach((b,i)=>bodies.slice(i+1).forEach(a=>assert.ok(!overlap(a,b),'body overlap frame '+f)));
+  if(v.phase==='REQUEST'){assert.ok(bodies[0].bottom-bodies[0].top>=800);assert.ok(v.panel.right-v.panel.left>=730);}
+  if(v.phase==='PROCESS'){const agent=bodies.find(b=>b.id==='agent');assert.ok(agent.right-agent.left>=750);}
+  if(v.phase==='RISK'){assert.ok(v.panel.right-v.panel.left>=680);}
  }
 });
-
 test('each extracted field travels on the exact shared route at its actual spoken cue, never after confirmation',()=>{const fields=shot01FieldTransits(cue);assert.equal(fields.length,6);assert.deepEqual(fields.map(t=>t.startFrame),[cue.intent,cue.destination,cue.departure,cue.budget,cue.fees,cue.booking]);for(const token of fields){assert.ok(token.endFrame<=cue.confirm);assert.ok(token.endFrame>token.startFrame);}});
 
-test('agent close-up is a bounded matched view after phone lock, not a separate topology',()=>{const c={open:14,intent:175,destination:230,departure:250,budget:310,fees:370,booking:410,confirm:499,close:566,higherQuestion:822,higherPrice:918,limitQuestion:965,followMoney:1082};assert.equal(shot01AgentCloseup(c.close+23,c),false);assert.equal(shot01AgentCloseup(c.close+24,c),true);assert.ok(shot01CameraPose(c.close+24,c,1169).zoom>=170);assert.equal(shot01AgentCloseup(c.higherQuestion-36,c),false);assert.equal(shot01State(c.close+24,c,1169).agentProcessing,true);assert.equal(shot01State(c.close+24,c,1169).intent.maxMinorUnits,50000);assert.equal(shot01AgentCloseup(1168,c),false);});
+test('agent close-up is a bounded matched view after phone lock, not a separate topology',()=>{const c={open:14,intent:175,destination:230,departure:250,budget:310,fees:370,booking:410,confirm:499,close:566,higherQuestion:822,higherPrice:918,limitQuestion:965,followMoney:1082};assert.equal(shot01AgentCloseup(c.close+23,c),false);assert.equal(shot01AgentCloseup(c.close+24,c),true);assert.ok(shot01CameraPose(c.close+24,c,1169).zoom>=162);assert.equal(shot01AgentCloseup(c.higherQuestion,c),false);assert.equal(shot01State(c.close+24,c,1169).agentProcessing,true);assert.equal(shot01State(c.close+24,c,1169).intent.maxMinorUnits,50000);assert.equal(shot01AgentCloseup(1168,c),false);});
+
+test('matched views follow the exact semantic cues and return to the same living world',()=>{const c={open:14,intent:175,destination:230,departure:250,budget:310,fees:370,booking:410,confirm:499,close:566,higherQuestion:822,higherPrice:918,limitQuestion:965,followMoney:1082};assert.equal(shot01View(0,c,1169).phase,'REQUEST');assert.equal(shot01View(c.confirm,c,1169).phase,'TRANSFER');assert.equal(shot01View(c.close+24,c,1169).phase,'PROCESS');assert.equal(shot01View(c.higherQuestion,c,1169).phase,'RISK');assert.equal(shot01View(shot01HandoffFrame(c,1169),c,1169).phase,'HANDOFF');assert.deepEqual(shot01View(1168,c,1169).bodyIds,['phone','intent','agent']);});

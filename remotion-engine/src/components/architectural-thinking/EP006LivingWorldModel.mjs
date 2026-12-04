@@ -75,7 +75,7 @@ export function shot01State(frame,cues,durationInFrames){
   extractionTransit:extraction?sampleTransit(resolvePortRoute(WORLD_PORTS,ROUTES.extraction),frame,cues.intent,cues.confirm):null,
   submissionVisible:confirmed,submissionTransit:transit,
   higherOfferVisible:frame>=cues.higherPrice&&frame<cues.followMoney,
-  boundaryVisible:frame>=cues.higherQuestion&&frame<cues.followMoney+42,
+  boundaryVisible:frame>=cues.higherQuestion&&frame<shot01HandoffFrame(cues,durationInFrames),
   limitQuestionVisible:frame>=cues.limitQuestion,
   focus:frame>=cues.followMoney?'AGENT_HANDOFF':frame>=cues.higherQuestion?'CONTROL_BOUNDARY':closed?'AGENT':confirmed?'SUBMISSION':revealIntent?'INTENT':'PHONE',
   paymentExecuted:false,ticketIssued:false,mandateCreated:false,
@@ -84,35 +84,29 @@ export function shot01State(frame,cues,durationInFrames){
 }
 
 const ease=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
-// A matched edit uses the same world and active data state, not a second topology.
-export function shot01AgentCloseup(frame,cues){
- return frame>=cues.close+24 && frame<cues.higherQuestion-36;
+export function shot01HandoffFrame(cues,duration){
+ return Math.max(cues.followMoney,Math.min(cues.followMoney+42,duration-24));
 }
-export function shot01CameraPose(frame,cues,durationInFrames){
+export function shot01AgentCloseup(frame,cues){
+ return frame>=cues.close+24 && frame<cues.higherQuestion;
+}
+export function shot01View(frame,cues,durationInFrames){
  validateShot01Clock(cues,durationInFrames);
  if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
- const poses=[
-  {at:0,values:[-3.55,2.08,185]},
-  {at:cues.intent,values:[-3.65,2.0,163]},
-  {at:Math.max(cues.booking,cues.confirm-30),values:[-1.85,2,119]},
-  {at:Math.max(cues.close,cues.higherQuestion-30),values:[.05,2.08,109]},
-  {at:cues.followMoney+42,values:[-1.65,2,119]}
- ];
- let result=poses[0].values;
- for(let i=1;i<poses.length;i++){
-  const p=poses[i];if(frame<p.at)break;
-  const next=poses[i+1]?.at??durationInFrames;
-  const span=i===2?Math.max(1,cues.confirm-p.at):i===3?Math.max(1,cues.higherQuestion-p.at):Math.max(1,Math.min(24,next-p.at));
-  const r=ease((frame-p.at)/span);
-  result=result.map((x,j)=>x+(p.values[j]-x)*r);
-  if(r<1)break;
- }
- if(shot01AgentCloseup(frame,cues)){
-  const elapsed=frame-cues.close-24;
-  const drift=ease(elapsed/Math.max(1,cues.higherQuestion-cues.close-60));
-  result=[.60+.12*drift,2.0,170+7*drift];
- }
- return {target:[result[0],result[1],0],position:[result[0]+4.9,result[1]+3.2,22],zoom:result[2]};
+ const phase=frame<cues.confirm?'REQUEST':frame>=shot01HandoffFrame(cues,durationInFrames)?'HANDOFF':frame>=cues.higherQuestion?'RISK':shot01AgentCloseup(frame,cues)?'PROCESS':'TRANSFER';
+ const drift=ease((frame-(phase==='REQUEST'?0:phase==='PROCESS'?cues.close+24:phase==='RISK'?cues.higherQuestion:phase==='HANDOFF'?shot01HandoffFrame(cues,durationInFrames):cues.confirm))/90);
+ const [x,y,zoom,dx,dy]=phase==='REQUEST'?[-3.6,2.12,174+4*drift,2.4,1.3]:
+ phase==='PROCESS'?[.6,2.05,162+4*drift,4.9,3.2]:
+ phase==='RISK'?[6.65,2.05,137+3*drift,4.9,3.2]:
+ [-1.6,2.0,119+3*drift,4.9,3.2];
+ const bodyIds=phase==='REQUEST'?['phone']:phase==='PROCESS'?['intent','agent']:phase==='RISK'?['agent','boundary']:['phone','intent','agent'];
+ const panel=phase==='REQUEST'?{id:'request-panel',left:1080,right:1832,top:136,bottom:938}:phase==='RISK'?{id:'risk-panel',left:1140,right:1832,top:145,bottom:942}:null;
+ const heading=panel?null:{id:'heading',left:88,right:1832,top:55,bottom:145};
+ const caption=phase==='TRANSFER'||phase==='HANDOFF'?{id:'caption',left:100,right:1820,top:950,bottom:1020}:null;
+ return {phase,bodyIds,panel,heading,caption,camera:{target:[x,y,0],position:[x+dx,y+dy,22],zoom}};
+}
+export function shot01CameraPose(frame,cues,durationInFrames){
+ return shot01View(frame,cues,durationInFrames).camera;
 }
 export function shot01FieldTransits(cues){
  return ['intent','destination','departure','budget','fees','booking'].map(key=>({id:'intent-field-'+key,kind:'document',startFrame:cues[key],endFrame:Math.min(cues.confirm,cues[key]+22),scale:.48})).filter(t=>t.endFrame>t.startFrame);
