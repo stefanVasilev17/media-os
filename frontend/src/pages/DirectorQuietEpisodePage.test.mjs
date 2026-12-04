@@ -135,3 +135,25 @@ describe('Full Video publishing downloads',()=>{
     expect(page).toContain("exportText('transcript')");
   });
 });
+
+const ep006Panel=readFileSync(new URL('../components/Ep006Shot01RenderPanel.tsx',import.meta.url),'utf8');
+describe('EP006 exact SHOT01 is reachable in the normal quiet Director Video section',()=>{
+ it('mounts the dedicated owner-scoped panel instead of the unconfigured fallback only for EP006 SHOT01',()=>{
+  expect(page).toContain("const ep006Shot01=episode?.episodeKey==='EP006'&&activeShot==='SHOT01';");
+  expect(page).toContain('{ep006Shot01?<Ep006Shot01RenderPanel');
+  expect(page).toContain('directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?');
+ });
+ it('uses the dedicated readiness/status endpoints and current selected voice with audited explicit CPU consent',()=>{
+  expect(ep006Panel).toContain("base+'/ep006-render-readiness'");
+  expect(ep006Panel).toContain("base+'/ep006-render-status'");
+  expect(ep006Panel).toContain("directorMutation(base+'/ep006-render'");
+  expect(ep006Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
+  expect(ep006Panel).toContain('directorVoice.narrationSha256===ready?.narrationSha256');
+  expect(ep006Panel).toContain('confirmCpuRender:true');
+  expect(ep006Panel).toContain('!eligible||!ready||!consent||inFlight.current||occupied');
+  expect(ep006Panel).toContain('setChecking(true);setReady(null);setConsent(false)');
+  expect(ep006Panel).toContain("job?.status==='READY'");
+  expect(ep006Panel).toContain('controls playsInline');
+  expect(ep006Panel).not.toContain('/film/locks/');
+ });
+});

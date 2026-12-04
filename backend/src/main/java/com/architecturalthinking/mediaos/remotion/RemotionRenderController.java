@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.remotion;
 
 import com.architecturalthinking.mediaos.workflow.ProductionMemoryService;
 import com.architecturalthinking.mediaos.workflow.MediaObjectStore;
+import com.architecturalthinking.mediaos.system.DirectorIdentity;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,6 +53,7 @@ public class RemotionRenderController {
     private static final String ENGINE_VERSION_PREFIX = "AT_REMOTION_";
 
     private static final Map<String, CompositionProfile> COMPOSITIONS = Map.ofEntries(
+            Map.entry("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",new CompositionProfile("EP006_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1169,true)),
             Map.entry("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
                  new CompositionProfile("EP005_SHOT12_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
@@ -281,7 +283,8 @@ public class RemotionRenderController {
             @PathVariable String compositionId,
             @RequestBody(required = false) RenderRequest request
     ) {
-        if ("EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
+        if ("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(compositionId)
@@ -490,6 +493,15 @@ public class RemotionRenderController {
                     "EP005 Director-selected real Take, exact cues and CPU approval required.");
         return ensureVerifiedRender("EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL",
                 new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp006Shot01Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")||!verifiedProps.containsKey("audioSha256")
+                ||!verifiedProps.containsKey("cueFrames"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP006 exact approved input required.");
+        return ensureVerifiedRender("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",new RenderRequest("REVIEW",verifiedProps));
     }
 
     public Map<String,Object> ensureVerifiedEp005Shot01Preview(Map<String,Object> verifiedProps) {
@@ -892,7 +904,8 @@ public class RemotionRenderController {
         int durationInFrames = resolveDurationInFrames(composition, inputProps);
         inputProps.put("durationInFrames", durationInFrames);
         Map<String,Object> semanticRenderProps=new LinkedHashMap<>(inputProps);
-        if("EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
+        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(compositionId)
@@ -1671,10 +1684,19 @@ public class RemotionRenderController {
                         "reason","NO_VERIFIED_EP003_WIP_SHOT02_V4_FILM_YET"));
     }
 
+    private void requireEp006Owner(UUID renderId) {
+        DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
+        boolean owned=jdbc.sql("""
+            select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
+             where r.id=:id and p.episode_key='EP006' and p.director_issuer=:issuer and p.director_subject=:subject)
+            """).param("id",renderId).param("issuer",director.issuer()).param("subject",director.subject()).query(Boolean.class).single();
+        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP006 render not found for this Director.");
+    }
+
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(this::response)
+                .map(row->{if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1684,6 +1706,7 @@ public class RemotionRenderController {
             @RequestParam(defaultValue = "FAST_PREVIEW") String profile,
             @RequestParam(defaultValue = "") String sourceCommit
     ) {
+        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP006 SHOT01 render status.");
         CompositionProfile composition = requireComposition(compositionId);
         String profileName = profile.trim().toUpperCase();
         requireOutputProfile(profileName, composition);
@@ -1771,17 +1794,21 @@ public class RemotionRenderController {
     ) {
         VideoArtifact artifact=jdbc.sql("""
                 select video_data,coalesce(media_type,'video/mp4') as media_type,
-                       video_object_key,video_sha256,video_object_bytes
+                       composition_id,video_object_key,video_sha256,video_object_bytes
                   from remotion_render
                  where id=:id and project_id=:projectId and status='SUCCEEDED'
                 """).param("id",renderId).param("projectId",PROJECT_ID)
                 .query((rs,n)->new VideoArtifact(
                         rs.getBytes("video_data"),rs.getString("media_type"),
                         rs.getString("video_object_key"),rs.getString("video_sha256"),
-                        rs.getObject("video_object_bytes",Long.class)))
+                        rs.getObject("video_object_bytes",Long.class),rs.getString("composition_id")))
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
+        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
+            requireEp006Owner(renderId);
+            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");
+        }
         HttpHeaders headers=new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));
         headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");
@@ -2011,7 +2038,7 @@ public class RemotionRenderController {
     ) {}
 
     private record OutputProfile(int width, int height) {}
-    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes) {}
+    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes, String compositionId) {}
 
     private record RenderRow(
             UUID id,
