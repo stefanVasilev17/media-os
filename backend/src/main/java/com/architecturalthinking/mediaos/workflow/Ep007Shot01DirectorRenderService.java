@@ -187,8 +187,8 @@ public class Ep007Shot01DirectorRenderService {
              join episode_package_import p on p.id::text=r.input_props->>'packageId'
              where p.id=:packageId and p.director_issuer=:issuer and p.director_subject=:subject
               and p.episode_key='EP007' and r.composition_id=:composition and r.profile='REVIEW'
-               and (r.input_props->>'expectedSourceCommit'=:sourceCommit or r.status in ('QUEUED','RUNNING'))
-             order by r.created_at desc,r.id desc limit 1
+               and (r.id='5938d36f-14c2-4baa-af4b-9127a9ddab14'::uuid or r.input_props->>'expectedSourceCommit'=:sourceCommit or r.status in ('QUEUED','RUNNING'))
+             order by (r.id='5938d36f-14c2-4baa-af4b-9127a9ddab14'::uuid) desc,r.created_at desc,r.id desc limit 1
             """).param("packageId",packageId).param("issuer",director.issuer())
             .param("subject",director.subject()).param("composition",COMPOSITION).param("sourceCommit",approvedCommit)
             .query(UUID.class).optional().orElse(null);
@@ -198,6 +198,8 @@ public class Ep007Shot01DirectorRenderService {
     @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> queue(UUID packageId,CpuRequest request,UUID auditId){
         DirectorIdentity.requireDirector();
+        if(packageId.equals(UUID.fromString("baab4d5c-eef2-411b-85b8-e123c942bd55")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Director LOCKED EP007 SHOT01 V5. No new render allowed.");
         if(auditId==null||request==null||request.requestId()==null
                 ||!Boolean.TRUE.equals(request.confirmCpuRender())
                 ||request.maximumFrames()<600 || request.maximumFrames()>9000
