@@ -1,0 +1,29 @@
+import {selectComposition,renderStill} from '@remotion/renderer';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const dir=await mkdtemp(path.join(tmpdir(),'ep007-shot03-frame-smoke-'));
+const common={episodeKey:'EP007',durationInFrames:1133,sourceSha256:'7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104',expectedSourceCommit:'a'.repeat(40),voiceTakeId:'9e9acdd9-7250-4bfe-85b9-7dbd880de694',previewOnly:false,directorCpuApproved:true};
+const serveUrl=path.resolve('build'),browserExecutable='/app/chromium-software-webgl.sh';
+const options={serveUrl,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'};
+try{
+ const priorProps={...common,shotKey:'SHOT01',cueFrames:{S01_B01:30,S01_B02:105,S01_B03:180,S01_B04:300,S01_B05:405,S01_B06:555,S01_B07:735,S01_B08:855,S01_B09:960}};
+ const prior=await selectComposition({...options,id:'EP007-SHOT01-RSA-TRUST-V1-VISUAL',inputProps:priorProps});
+ const priorPNG=path.join(dir,'synthetic-v5.png');
+ await renderStill({...options,composition:prior,inputProps:priorProps,frame:1132,output:priorPNG,imageFormat:'png'});
+ const inputProps={...common,shotKey:'SHOT02',durationInFrames:1200,cueFrames:{S02_B01:30,S02_B02:155,S02_B03:305,S02_B04:460,S02_B05:550,S02_B06:690,S02_B07:830,S02_B08:955,S02_B09:1100},previousRenderId:'5938d36f-14c2-4baa-af4b-9127a9ddab14',previousSourceCommit:'cb2585de3de7fe518d855da2477dfbd83c154e21',previousVideoSha256:'b'.repeat(64),previousFrameCount:1133,previousLastEncodedFrame:1132,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(priorPNG)).toString('base64')};
+ const prior2=await selectComposition({...options,id:'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL',inputProps});
+ const prior2PNG=path.join(dir,'synthetic-shot02-v3.png');
+ await renderStill({...options,composition:prior2,inputProps,frame:1199,output:prior2PNG,imageFormat:'png'});
+ const props3={...common,shotKey:'SHOT03',durationInFrames:1350,cueFrames:{S03_B01:40,S03_B02:200,S03_B03:320,S03_B04:440,S03_B05:550,S03_B06:670,S03_B07:800,S03_B08:1010,S03_B09:1250},previousRenderId:'9e9acdd9-7250-4bfe-85b9-7dbd880de694',previousSourceCommit:'c75e250899ecf8d6963bada1ea57a972d6b4ced5',previousVideoSha256:'c'.repeat(64),previousFrameCount:1200,previousLastEncodedFrame:1199,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(prior2PNG)).toString('base64')};
+ const composition=await selectComposition({...options,id:'EP007-SHOT03-PUBLIC-KEY-V1-VISUAL',inputProps:props3});
+ assert.equal(composition.durationInFrames,1350);assert.equal(composition.width,1920);assert.equal(composition.height,1080);assert.equal(composition.fps,30);
+ for(const frame of [0,12,30,60,220,350,480,570,700,840,935,1035,1200,1349]){
+  const output=path.join(dir,frame+'.png');
+  await renderStill({...options,composition,inputProps:props3,frame,output,imageFormat:'png'});
+  const data=await readFile(output);assert.equal(data.readUInt32BE(16),1920);assert.equal(data.readUInt32BE(20),1080);
+  console.log('EP007_SHOT03_FRAME_SMOKE_PASS frame='+frame+' 1920x1080');
+ }
+ console.log('EP007_SHOT03_NATIVE_FRAME_SMOKE_PASS 14/14 synthetic cue fixture; actual seam verified on production worker only');
+}finally{await rm(dir,{recursive:true,force:true});}
