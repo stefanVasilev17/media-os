@@ -122,6 +122,7 @@ public class RemotionCpuWorkerController {
         if (!scope.isEmpty() && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)
+                && !"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(scope)
                 && !"EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(scope)
@@ -190,6 +191,12 @@ public class RemotionCpuWorkerController {
             jdbc.sql("""
                 update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
                 where project_id=:projectId and composition_id='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
+                """).param("projectId",PROJECT_ID).update();
+        }
+        if(scope.isEmpty()||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)){
+            jdbc.sql("""
+                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
+                where project_id=:projectId and composition_id='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
                 """).param("projectId",PROJECT_ID).update();
         }
         if (scope.isEmpty()) {
@@ -626,6 +633,34 @@ public class RemotionCpuWorkerController {
                         where cap.worker_id=:workerId and cap.source_commit=:sourceSha
                           and cap.build_checked=true
                           and cap.bundled_scenes @> '["EP007-SHOT02"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
+                  and (composition_id<>'EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'
+                    or (:targetComposition='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->>'directorCpuApproved'='true'
+                      and input_props->>'previewOnly'='false'
+                      and input_props->>'episodeKey'='EP007' and input_props->>'shotKey'='SHOT03'
+                      and input_props->>'sourceSha256'='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+                      and input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and input_props->>'narrationSha256'='a6ca4c7f70799b04f101cd9518f7affd9b51e6b6a6b09cd2951635481893d068'
+                      and input_props->>'voiceTakeId' is not null
+                       and input_props->>'previousRenderId' ~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}
+                       and input_props->>'previousSourceCommit'='c75e250899ecf8d6963bada1ea57a972d6b4ced5'
+                       and input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP007-SHOT03"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
+
+                       and input_props->>'previousSourceCommit'='cb2585de3de7fe518d855da2477dfbd83c154e21'
+                       and input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP007-SHOT03"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'
                     or (:targetComposition='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'
