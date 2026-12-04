@@ -154,8 +154,8 @@ function Label({x,y,w,text,color=CY,opacity=1}:{x:number;y:number;w:number;text:
 }
 function MetalKey({x=0,y=0,scale=1,color=CY,secret=false}:{x?:number;y?:number;scale?:number;color?:string;secret?:boolean}){
  return <g transform={`translate(${x} ${y}) scale(${scale})`}>
- <path d="M-50 -1 A23 23 0 1 1 -7 10 H49 V25 H36 V15 H25 V23 H14 V15 H-7 A23 23 0 0 1 -50 -1Z" transform="translate(3 4)" fill="#06131C" opacity=".65"/>
- <path d="M-50 -1 A23 23 0 1 1 -7 10 H49 V25 H36 V15 H25 V23 H14 V15 H-7 A23 23 0 0 1 -50 -1Z" fill={secret?'url(#goldMetal)':'url(#cyanMetal)'} stroke={color} strokeWidth="1.5"/>
+ <path d="M-9 -10 H49 V12 H40 V23 H27 V12 H17 V20 H6 V12 H-9 A24 24 0 1 1 -9 -10Z" transform="translate(3 4)" fill="#06131C" opacity=".65"/>
+ <path d="M-9 -10 H49 V12 H40 V23 H27 V12 H17 V20 H6 V12 H-9 A24 24 0 1 1 -9 -10Z" fill={secret?'url(#goldMetal)':'url(#cyanMetal)'} stroke={color} strokeWidth="1.5"/>
  <circle cx="-29" cy="0" r="10.5" fill="#132B38" stroke={color} strokeWidth="1.5"/>
  <path d="M-7 11 H46" stroke="#F0F7F9" strokeWidth="1.6" opacity=".65"/>
  </g>;
@@ -257,7 +257,7 @@ function CryptoAppliance({x,y,f,visible,activity,progress,decode=false}:{x:numbe
  <circle cx="105" cy="82" r="50" fill="#0E2635" stroke="#426174" strokeWidth="1.5"/>
  <circle cx="105" cy="82" r="44" stroke={accent} strokeWidth="2.7" fill="none" opacity={.22+.55*activity} strokeDasharray="14 8" strokeDashoffset={-f*1.1*activity}/>
  <LockGlyph x={105} y={80} scale={1.18} closed={decode?1-progress:progress} color={accent}/>
- {Array.from({length:8},(_,i)=><rect key={i} x={27+i*20} y="139" width="14" height="4.5" rx="2" fill={accent} opacity={i/8<=progress?.82:.13}/>)}
+ {Array.from({length:8},(_,i)=><rect key={i} x={27+i*20} y="139" width="14" height="4.5" rx="2" fill={accent} opacity={i/8<=progress ? .82 : .13}/>)}
  <rect x="17" y="165" width="176" height="35" rx="6" fill="#111F2A" stroke="#526B79"/>
  <text x="105" y="189" textAnchor="middle" fill={WHITE} fontSize="24" fontWeight="650">{decode?'Decrypt':'Encrypt'}</text>
  </Enclosure>
@@ -284,6 +284,7 @@ function PaymentCapsule({x,y,f,cipher,opacity,scale,closed,security}:{x:number;y
  <g opacity={security*(1-cipher)}><circle cx="-64" cy="-10" r="25" fill="#112E3C" stroke={CY} strokeWidth="1.3"/><LockGlyph x={-64} y={-12} scale={.55} closed={closed}/></g>
  {Array.from({length:10},(_,i)=><rect key={i} x={-77+i*15.3} y="36" width="10" height="3.5" rx="1.7" fill={CY} opacity={.2+.65*Math.sin((f-i*5)*.11)**2}/>)}
  <path d="M-94 -24 V24" stroke={CY} strokeWidth="2.5" opacity={.6+.2*Math.sin(f*.13)}/>
+ <path d="M-77 42 H60" stroke="#688896" strokeWidth="1.5" opacity=".25"/><path d={`M${-77+(f%42)/42*121} 42 h16`} stroke={CY} strokeWidth="2" strokeLinecap="round" opacity=".85"/>
  </g>;
 }
 export const Shot03GeneratedScene:React.FC<Props>=p=>{
@@ -301,7 +302,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const seam=Math.min(32,Math.max(12,a+9)),seamOpacity=1-smooth(f/seam);
  const reveal=rise(a,22),bank=rise(b,24),keys=rise(d,24),copies=rise(e,18),protectedState=rise(g,22),analogy=rise(h,20);
  const phase=f+prevFrames;
- const copyPath:Point[]=[[1240,447],[1130,447],[1130,416],[825,416],[825,545]];
+ const copyPath:Point[]=[[1240,447],[1130,447],[1130,416],[825,416],[825,522]];
  const branchA:Point[]=[[1240,447],[1130,447],[1130,416],[560,416],[560,321]];
  const branchB:Point[]=[[1240,447],[1130,447],[1130,416],[1000,416],[1000,321]];
  const distributionFrames=Math.max(1,Math.min(76,g-e));
@@ -313,7 +314,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const transit=smooth((f-sendAt)/Math.max(1,arrive-sendAt));
  const recover=smooth((f-arrive)/Math.max(1,Math.min(40,l-arrive)));
  const final=rise(l,16);
- const packetX=f<j?lerp(470,566,reveal):f<sendAt?lerp(566,969,encrypt):f<arrive?lerp(969,1480,transit):lerp(1480,1740,recover);
+ const packetX=f<j?lerp(470,566,smooth((f-a)/Math.max(1,Math.min(96,b-a)))):f<sendAt?lerp(566,969,encrypt):f<arrive?lerp(969,1480,transit):lerp(1480,1740,recover);
  const packetY=655;
  const cipher=smooth((encrypt-.32)/.43)*(1-recover);
  const lockClosed=encrypt*(1-recover);
@@ -364,6 +365,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <Recipient x={560} y={296} f={f} received={distributionDone} analogy={analogy}/>
  <Recipient x={1000} y={296} f={f} received={distributionDone} analogy={analogy}/>
  {[copyPath,branchA,branchB].map((path,i)=>{const stagger=Math.floor(distributionFrames*.14*i),localProgress=clamp((f-e-stagger)/Math.max(1,distributionFrames-stagger));const [x,y]=routePoint(path,localProgress);return <KeyToken key={i} x={x} y={y} opacity={f>=e+stagger&&localProgress<1?1:0}/>})}
+ <SignalPipe points={[[825,522],[825,545]]} f={f} active={distributionDone*fade(j,18)} opacity={distributionDone}/>
  <KeyToken x={825} y={522} opacity={distributionDone*(1-analogyCopyProgress)} analogy={analogy}/>
  <KeyToken x={lerp(825,566,analogyCopyProgress)} y={lerp(522,596,analogyCopyProgress)} opacity={analogy*fade(j,14)*(analogyCopyProgress<1?1:0)} analogy={1}/>
  <text x="780" y="223" textAnchor="middle" fill={CY} fontSize="24" fontWeight="650" opacity={fade(h,24)}>Safe to share</text>

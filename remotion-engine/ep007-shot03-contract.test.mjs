@@ -55,3 +55,10 @@ test('SHOT03 V5 protects payload before public transport and never distributes s
  assert.match(scene,/const scale=1-\.34\*Math.sin\(Math.PI\*encrypt\)\*\*2/);
  assert.match(scene,/security=\{Math.max\(reveal\*fade\(d,20\),rise\(h/);
 });
+
+test('SHOT03 V5 payment has continuous local status animation, motion starts at the real first cue',()=>{
+ assert.match(scene,/lerp\(470,566,smooth\(\(f-a\)\/Math.max\(1,Math.min\(96,b-a\)\)\)\)/);
+ assert.match(scene,/\(f%42\)\/42\*121/);
+ assert.match(scene,/\[825,416\],\[825,522\]/);
+ assert.match(scene,/\[\[825,522\],\[825,545\]\]/);
+});
