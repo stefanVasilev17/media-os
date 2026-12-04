@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {OrthographicCamera,Vector3} from 'three';
 import {checkProjectedBounds,checkLabelClearance,resolvePortRoute,sampleRoute} from './src/components/architectural-thinking/ATPremiumBehaviorV1.mjs';
-import {ZONES,NODES,CONTROL_BOUNDARY,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
+import {ZONES,NODES,CONTROL_BOUNDARY,SHOT01_BODIES,WORLD_PORTS,ROUTES,PURCHASE_INTENT,SHOT01_ANCHORS,validateShot01Clock,shot01State,shot01CameraPose,shot01FieldTransits} from './src/components/architectural-thinking/EP006LivingWorldModel.mjs';
 
 const cue={open:3,intent:15,destination:22,departure:29,budget:35,fees:44,booking:52,confirm:61,close:78,higherQuestion:100,higherPrice:115,limitQuestion:128,followMoney:150};
 const duration=180;
@@ -62,7 +62,7 @@ test('potential path stays hypothetical and the comparison clears at handoff',()
  assert.equal(state(duration-1).paymentExecuted,false);
 });
 test('camera pose is deterministic, finite and remains in the initial world',()=>{
- for(let f=0;f<duration;f++){const a=shot01CameraPose(f,cue,duration);assert.ok(a.position.every(Number.isFinite));assert.ok(a.target.every(Number.isFinite));assert.ok(a.zoom>=125&&a.zoom<=190);assert.deepEqual(a,shot01CameraPose(f,cue,duration));}
+ for(let f=0;f<duration;f++){const a=shot01CameraPose(f,cue,duration);assert.ok(a.position.every(Number.isFinite));assert.ok(a.target.every(Number.isFinite));assert.ok(a.zoom>=109&&a.zoom<=185);assert.deepEqual(a,shot01CameraPose(f,cue,duration));}
 });
 
 test('all 1169 frames stay inside projected safe area (fixture subcues, not production alignment)',()=>{
@@ -76,12 +76,14 @@ test('all 1169 frames stay inside projected safe area (fixture subcues, not prod
   const box=(id,p,size)=>{const points=[];for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
     const v=new Vector3(p[0]+x*size[0]/2,p[1]+y*size[1]/2,p[2]+z*size[2]/2).project(camera);points.push([(v.x+1)*W/2,(1-v.y)*H/2]);}
     return {id,left:Math.min(...points.map(p=>p[0])),right:Math.max(...points.map(p=>p[0])),top:Math.min(...points.map(p=>p[1])),bottom:Math.max(...points.map(p=>p[1]))};};
-  const phone=box('phone',NODES[0].position,[2.52,4.52,.62]),intent=box('intent',NODES[1].position,[2.25,1.85,.56]),agent=box('agent',NODES[2].position,[4.02,3.12,.94]),boundary=box('boundary',CONTROL_BOUNDARY.position,[.95,1.72,.66]);
+  const phone=box('phone',NODES[0].position,SHOT01_BODIES.phone),intent=box('intent',NODES[1].position,SHOT01_BODIES.intent),agent=box('agent',NODES[2].position,SHOT01_BODIES.agent),boundary=box('boundary',CONTROL_BOUNDARY.position,SHOT01_BODIES.boundary);
   const label=(b,w,below=false)=>({id:b.id+'-label',ownerId:b.id,left:(b.left+b.right-w)/2,right:(b.left+b.right+w)/2,top:below?b.bottom+8:b.top-44,bottom:below?b.bottom+44:b.top-8});
   const bodies=[phone,...(s.intentVisible?[intent]:[]),...(s.agentVisible?[agent]:[]),...(s.boundaryVisible?[boundary]:[])];
-  const labels=[...(s.phoneState==='CLOSED'?[label(phone,210)]:[]),...(s.intentVisible?[label(intent,250)]:[]),...(s.agentVisible?[label(agent,200)]:[]),...(s.boundaryVisible?[label(boundary,210,true)]:[]),...(s.higherOfferVisible?[{id:'comparison',left:440,right:1480,top:865,bottom:1030}]:[])];
+  const labels=[...(s.phoneState==='CLOSED'?[label(phone,210)]:[]),...(s.intentVisible?[label(intent,250)]:[]),...(s.agentVisible?[label(agent,200)]:[]),...(s.boundaryVisible?[label(boundary,210,true)]:[]),...(s.higherOfferVisible?[{id:'comparison',left:500,right:1580,top:70,bottom:245}]:[]),...(f<clock.intent?[{id:'hero',left:1010,right:1810,top:220,bottom:760}]:[])];
   assert.ok(checkProjectedBounds([...bodies,...labels],W,H,24).fits,'bounds frame '+f);
   assert.ok(checkLabelClearance(labels,bodies).clear,'clearance frame '+f);
   bodies.forEach((b,i)=>bodies.slice(i+1).forEach(a=>assert.ok(!overlap(a,b),'body overlap frame '+f)));
  }
 });
+
+test('each extracted field travels on the exact shared route at its actual spoken cue, never after confirmation',()=>{const fields=shot01FieldTransits(cue);assert.equal(fields.length,6);assert.deepEqual(fields.map(t=>t.startFrame),[cue.intent,cue.destination,cue.departure,cue.budget,cue.fees,cue.booking]);for(const token of fields){assert.ok(token.endFrame<=cue.confirm);assert.ok(token.endFrame>token.startFrame);}});

@@ -9,18 +9,19 @@ const freeze = value => {
 };
 export const ZONES = freeze([
  {id:'human',position:[-6,2,0]},
- {id:'intelligence',position:[0,2,0]},
+ {id:'intelligence',position:[2.85,2,0]},
  {id:'commerce',position:[6,2,0]},
  {id:'control',position:[6,-2.5,0]},
  {id:'payment',position:[12,2,0]},
  {id:'audit',position:[6,-5,0]}
 ]);
 export const NODES = freeze([
- {id:'phone',position:[-6,2,0],ports:[{id:'intent',position:[1.08,-.85,.23]}]},
- {id:'intent',position:[-3.32,1.15,.23],ports:[{id:'input',position:[-.95,0,0]},{id:'output',position:[.95,0,0]}]},
- {id:'agent',position:[0,2,0],ports:[{id:'input',position:[-1.8,-.85,.23]},{id:'commerce',position:[1.8,.65,.23]},{id:'authority',position:[1.8,-.65,.23]}]}
+ {id:'phone',position:[-6,2,0],ports:[{id:'intent',position:[1.16,-.55,.44]}]},
+ {id:'intent',position:[-1.8,1.65,.12],ports:[{id:'input',position:[-1.53,0,.55]},{id:'output',position:[1.53,0,.55]}]},
+ {id:'agent',position:[2.85,2,0],ports:[{id:'input',position:[-2.03,-.35,.67]},{id:'commerce',position:[2.03,.72,.67]},{id:'authority',position:[2.03,-.35,.67]}]}
 ]);
-export const CONTROL_BOUNDARY = freeze({id:'boundary',position:[2.95,1.35,.23],ports:[{id:'input',position:[-.35,0,0]}]});
+export const CONTROL_BOUNDARY = freeze({id:'boundary',position:[6.65,1.65,.12],ports:[{id:'input',position:[-.52,0,.55]}]});
+export const SHOT01_BODIES=freeze({phone:[2.85,4.9,1.45],intent:[3.35,3.0,1.45],agent:[4.4,4.05,2.4],boundary:[1.25,2.7,1.5]});
 export const WORLD_PORTS = freeze(collectWorldPorts([...NODES,CONTROL_BOUNDARY]));
 export const ROUTES = freeze({
  extraction:{from:'phone.intent',to:'intent.input'},
@@ -87,19 +88,23 @@ export function shot01CameraPose(frame,cues,durationInFrames){
  validateShot01Clock(cues,durationInFrames);
  if(!Number.isSafeInteger(frame)||frame<0||frame>=durationInFrames)throw Error('FRAME_OUTSIDE_SHOT01');
  const poses=[
-  {at:0,values:[-6,2.1,190]},
-  {at:cues.intent,values:[-4.15,2.0,142]},
-  {at:cues.confirm,values:[-3.1,2.12,137]},
-  {at:cues.higherQuestion,values:[-2.4,2.14,125]},
-  {at:cues.followMoney,values:[-2.45,2.14,125]},
-  {at:cues.followMoney+42,values:[-2.9,2.12,137]}
+  {at:0,values:[-3.55,2.08,185]},
+  {at:cues.intent,values:[-3.65,2.0,163]},
+  {at:Math.max(cues.booking,cues.confirm-30),values:[-1.85,2,119]},
+  {at:Math.max(cues.close,cues.higherQuestion-30),values:[.05,2.08,109]},
+  {at:cues.followMoney+42,values:[-1.65,2,119]}
  ];
  let result=poses[0].values;
- for(const p of poses.slice(1)){
-  if(frame<p.at)break;
-  const r=ease((frame-p.at)/12);
-  result=result.map((x,i)=>x+(p.values[i]-x)*r);
+ for(let i=1;i<poses.length;i++){
+  const p=poses[i];if(frame<p.at)break;
+  const next=poses[i+1]?.at??durationInFrames;
+  const span=i===2?Math.max(1,cues.confirm-p.at):i===3?Math.max(1,cues.higherQuestion-p.at):Math.max(1,Math.min(24,next-p.at));
+  const r=ease((frame-p.at)/span);
+  result=result.map((x,j)=>x+(p.values[j]-x)*r);
   if(r<1)break;
  }
- return {target:[result[0],result[1],0],position:[result[0]+1.4,result[1]+1.15,22],zoom:result[2]};
+ return {target:[result[0],result[1],0],position:[result[0]+4.9,result[1]+3.2,22],zoom:result[2]};
+}
+export function shot01FieldTransits(cues){
+ return ['intent','destination','departure','budget','fees','booking'].map(key=>({id:'intent-field-'+key,kind:'document',startFrame:cues[key],endFrame:Math.min(cues.confirm,cues[key]+22),scale:.48})).filter(t=>t.endFrame>t.startFrame);
 }

@@ -2,6 +2,7 @@ import type {V3,PortNode,WorldPort,PortRoute} from './ATPremiumBehaviorV1.mjs';
 export const ZONES: readonly {id:string;position:V3}[];
 export const NODES: PortNode[];
 export const CONTROL_BOUNDARY: PortNode;
+export const SHOT01_BODIES:Readonly<Record<'phone'|'intent'|'agent'|'boundary',V3>>;
 export const WORLD_PORTS: WorldPort[];
 export const ROUTES: {extraction:PortRoute;submission:PortRoute;potential:PortRoute};
 export const PURCHASE_INTENT: Readonly<{origin:string;destination:string;departure:string;quantity:number;maxMinorUnits:number;currency:string;feesIncluded:boolean}>;
@@ -14,3 +15,5 @@ export function validateShot01Clock(cues:Shot01Cues,durationInFrames:number):tru
 export function shot01State(frame:number,cues:Shot01Cues,durationInFrames:number):Shot01State;
 
 export function shot01CameraPose(frame:number,cues:Shot01Cues,durationInFrames:number):{target:V3;position:V3;zoom:number};
+
+export function shot01FieldTransits(cues:Shot01Cues):{id:string;kind:'document';startFrame:number;endFrame:number;scale:number}[];

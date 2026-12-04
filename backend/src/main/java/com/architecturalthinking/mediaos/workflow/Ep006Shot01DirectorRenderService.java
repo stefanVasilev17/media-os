@@ -197,9 +197,10 @@ public class Ep006Shot01DirectorRenderService {
              join episode_package_import p on p.id::text=r.input_props->>'packageId'
              where p.id=:packageId and p.director_issuer=:issuer and p.director_subject=:subject
               and p.episode_key='EP006' and r.composition_id=:composition and r.profile='REVIEW'
+               and (r.input_props->>'expectedSourceCommit'=:sourceCommit or r.status in ('QUEUED','RUNNING'))
              order by r.created_at desc,r.id desc limit 1
             """).param("packageId",packageId).param("issuer",director.issuer())
-            .param("subject",director.subject()).param("composition",COMPOSITION)
+            .param("subject",director.subject()).param("composition",COMPOSITION).param("sourceCommit",approvedCommit)
             .query(UUID.class).optional().orElse(null);
         return id==null?Map.of("status","EMPTY","compositionId",COMPOSITION):renders.render(id);
     }
@@ -230,8 +231,7 @@ public class Ep006Shot01DirectorRenderService {
                     and input_props->>'packageId'=:packageId
                     and input_props->>'voiceTakeId'=:take
                     and input_props->>'narrationSha256'=:narrationSha
-                    and input_props->>'expectedSourceCommit'=:sourceCommit
-                    and status in ('QUEUED','RUNNING','SUCCEEDED'))
+                    and (status in ('QUEUED','RUNNING') or (status='SUCCEEDED' and input_props->>'expectedSourceCommit'=:sourceCommit)))
                 """).param("composition",COMPOSITION)
                 .param("packageId",packageId.toString()).param("take",ready.selectedTakeId())
                 .param("narrationSha",ready.narrationSha256())
