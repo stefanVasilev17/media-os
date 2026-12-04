@@ -49,7 +49,7 @@ function SignalPath({points,frame,signals=[],color=P.information,opacity=1}:{poi
      <mesh><sphereGeometry args={[.125*size*dot.scale,16,12]}/><meshBasicMaterial color={color} transparent opacity={dot.opacity*.16} depthWrite={false}/></mesh>
     </group>)}
     <group position={head} quaternion={q}>
-     <mesh scale={[1.65,1,1]}><sphereGeometry args={[.09*size,20,16]}/><meshBasicMaterial color={color}/></mesh>
+     <mesh scale={[1.65,1,1]}><sphereGeometry args={[.09*size,20,16]}/><meshBasicMaterial color={color} transparent opacity={.55} depthWrite={false}/></mesh>
      <mesh scale={[1.55,1,1]}><sphereGeometry args={[.062*size,16,12]}/><meshBasicMaterial color="#F1FAFF"/></mesh>
      <mesh scale={[1.45,1,1]}><sphereGeometry args={[.16*size,16,12]}/><meshBasicMaterial color={color} transparent opacity={.16} depthWrite={false}/></mesh>
     </group>
