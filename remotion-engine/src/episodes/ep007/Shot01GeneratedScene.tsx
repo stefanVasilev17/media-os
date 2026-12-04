@@ -140,7 +140,7 @@ function CryptoEngine({f,start,claimAt,opacity}:{f:number;start:number;claimAt:n
  <rect width="98" height="53" rx="7" fill="#122B40" stroke={inFlight?CY:'#577C95'} strokeWidth="1.5"/>
  <text x="49" y="20" fontSize="17" fontWeight="650" textAnchor="middle" fill={WHITE}>Signature</text>
  <text x="49" y="43" fontSize="24" fontWeight="650" textAnchor="middle" fill={CY}>s</text>
- <path d="M7 5 H${7+84*inputProgress}" stroke={CY} strokeWidth="2.6" opacity=".75"/>
+ <path d={`M7 5 H${7+84*inputProgress}`} stroke={CY} strokeWidth="2.6" opacity=".75"/>
  </g>
  <g transform={`translate(${-6*(1-inputProgress)} 112)`}>
  <path d="M0 0 L13 -9 H111 L98 0Z" fill="url(#metalTop)" stroke="#66869D"/>
@@ -244,7 +244,7 @@ export const Shot01GeneratedScene:React.FC<Props>=p=>{
  </defs>
  {Array.from({length:17},(_,i)=><path key={'g'+i} d={`M${i*170-400} 1080 L${960+(i-8)*46} 485`} stroke="#6D98B6" strokeWidth="1" opacity=".052"/>)}
  {[740,830,940,1060].map(y=><path key={y} d={`M0 ${y} H1920`} stroke="#6D98B6" opacity=".065"/>)}
- <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={a} end={preAuthEnd} active={f>=a&&f<e} travel={Math.max(1,Math.min(62,preAuthEnd-a))} opacity={.25+.75*rise(a)}/>
+ <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={a} end={preAuthEnd} active={f>=a&&f<e} travel={Math.max(1,Math.min(62,preAuthEnd-a))} opacity={(.25+.75*rise(a))*(1-rise(verifiedAt,7))}/>
  <Rail points={[[428,588],[566,588],[566,652],[1386,652],[1386,580],[1440,580]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,7)}/>
  <Rail points={[[1440,661],[1410,661],[1410,704],[540,704],[540,659],[428,659]]} f={f} start={verifiedAt} end={n-1} active={f>=verifiedAt} opacity={rise(verifiedAt,8)} color={GREEN}/>
  <Socket x={428} y={588}/><Socket x={1440} y={580}/><g opacity={rise(verifiedAt,8)}><Socket x={428} y={659} color={GREEN}/><Socket x={1440} y={661} color={GREEN}/></g>
