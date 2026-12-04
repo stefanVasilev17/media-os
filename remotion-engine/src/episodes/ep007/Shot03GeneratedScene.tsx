@@ -267,7 +267,6 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const branchA:Point[]=[[1199,470],[565,470],[565,315]];
  const branchB:Point[]=[[1199,470],[1000,470],[1000,315]];
  const distributionFrames=Math.max(1,Math.min(78,g-e));
- const copyProgress=clamp((f-e)/distributionFrames);
  const distributionDone=rise(e+distributionFrames,12);
  const analogyCopyProgress=smooth((f-h)/Math.max(1,Math.min(40,j-h)));
  const distributeActive=copies*(1-rise(j,18));
@@ -276,7 +275,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const transit=smooth((f-sendAt)/Math.max(1,arrive-sendAt));
  const recover=smooth((f-arrive)/Math.max(1,Math.min(38,l-arrive)));
  const final=rise(l,16);
- const packetX=f<j?lerp(460,620,reveal):f<sendAt?lerp(620,940,encrypt):f<arrive?lerp(940,1445,transit):lerp(1445,1700,recover);
+ const packetX=f<j?lerp(460,620,reveal):f<sendAt?lerp(620,940,encrypt):f<arrive?lerp(940,1490,transit):lerp(1490,1700,recover);
  const packetY=620;
  const cipher=smooth((encrypt-.34)/.48)*(1-recover);
  const lockClosed=encrypt*(1-recover);
@@ -286,8 +285,8 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  const modelOpacity=analogy*fade(l,16);
  const cameraKeys=rise(d,32)*fade(e,32),cameraClient=rise(h,30)*fade(sendAt,30),cameraBank=rise(k,28)*fade(l,30);
  const zoom=1+.09*cameraKeys+.065*cameraClient+.075*cameraBank;
- const cameraX=960+340*cameraKeys-250*cameraClient+350*cameraBank;
- const cameraY=540-100*cameraKeys+45*cameraClient+40*cameraBank;
+ const cameraX=960+100*cameraKeys-90*cameraClient+105*cameraBank;
+ const cameraY=540-45*cameraKeys+20*cameraClient+15*cameraBank;
  const phoneOpacity=1-.23*cameraKeys-.18*cameraBank;
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 63% 47%,#112B40 0%,#091827 46%,#040B15 82%)',fontFamily:AT_FONT,color:WHITE,overflow:'hidden'}}>
  <div style={{position:'absolute',inset:0,transformOrigin:'0 0',transform:`translate(${960-cameraX*zoom}px,${540-cameraY*zoom}px) scale(${zoom})`}}>
@@ -323,7 +322,7 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  <Cable points={copyPath} f={f} active={distributeActive}/>
  <Cable points={branchA} f={f} active={distributeActive}/>
  <Cable points={branchB} f={f} active={distributeActive}/>
- {[copyPath,branchA,branchB].map((path,i)=>{const [x,y]=routePoint(path,copyProgress);return <PublicToken key={i} x={x} y={y} scale={.72} analogy={0} opacity={f>=e&&copyProgress<1?1:0}/>})}
+ {[copyPath,branchA,branchB].map((path,i)=>{const stagger=Math.floor(distributionFrames*.14*i),localProgress=clamp((f-e-stagger)/Math.max(1,distributionFrames-stagger));const [x,y]=routePoint(path,localProgress);return <PublicToken key={i} x={x} y={y} scale={.72} analogy={0} opacity={f>=e+stagger&&localProgress<1?1:0}/>})}
  <KeyDock x={565} y={286} f={f} active={distributionDone} analogy={analogy}/>
  <KeyDock x={1000} y={286} f={f} active={distributionDone} analogy={analogy}/>
  <KeyDock x={800} y={390} f={f} active={distributionDone*(1-analogyCopyProgress)} analogy={analogy}/>
@@ -332,13 +331,17 @@ export const Shot03GeneratedScene:React.FC<Props>=p=>{
  </g>
  <g opacity={Math.max(reveal*fade(d,20),modelOpacity)}><Term x={780} y={138} w={285} text="SIMPLIFIED MODEL"/></g>
  <g opacity={reveal}>
- <Cable points={[[428,620],[620,620],[940,620],[1445,620],[1700,620]]} f={f} color={CY} active={.20+.8*rise(j,10)}/>
+ <Cable points={[[428,620],[620,620],[703,620]]} f={f} color={VI} active={reveal*fade(j,16)}/>
+ <Cable points={[[703,620],[922,620]]} f={f} color={VI} opacity={rise(d,16)} active={gateActivity}/>
+ <Cable points={[[922,620],[1383,620]]} f={f} color={CY} opacity={rise(d,16)} active={rise(sendAt,7)*fade(arrive,12)}/>
+ <Cable points={[[1602,620],[1700,620]]} f={f} color={GREEN} opacity={receiverVisible} active={recover}/>
  <Socket x={428} y={620} color={CY}/>
  </g>
  <RotorGate x={810} y={607} f={f} active={gateActivity} visible={rise(d,20)} accent={VI}/>
  <RotorGate x={1490} y={607} f={f} active={privateActivity} visible={receiverVisible} accent={GOLD}/>
  <g opacity={receiverVisible}>
- <Cable points={[[1660,454],[1660,515],[1602,515],[1602,620]]} f={f} color={GOLD} active={privateActivity}/>
+ <Cable points={[[1660,454],[1660,515],[1602,515],[1602,620]]} f={f} color={GOLD} active={0}/>
+ <path d="M1660 454 V515 H1602 V620" fill="none" stroke={GOLD} strokeWidth="3" strokeLinejoin="round" opacity={privateActivity*.8}/>
  </g>
  <g opacity={rise(d,16)*fade(sendAt,20)}><text x="810" y="787" fill={WHITE} fontSize="25" textAnchor="middle" fontWeight="680">Encrypt</text></g>
  <g opacity={receiverVisible}><text x="1490" y="787" fill={WHITE} fontSize="25" textAnchor="middle" fontWeight="680">Decrypt inside bank</text></g>

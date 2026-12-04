@@ -27,9 +27,9 @@ test('SHOT03 V4 cinematic hardware, separate key pair, route-bound public tokens
  assert.equal((scene.match(/<Payload x=\{packetX\}/g)||[]).length,1);
  assert.equal((scene.match(/privateKey color=\{GOLD\}/g)||[]).length,1);
  assert.match(scene,/const cipher=smooth\(\(encrypt-\.34\)\/\.48\)\*\(1-recover\)/);
- assert.match(scene,/routePoint\(path,copyProgress\)/);
+ assert.match(scene,/routePoint\(path,localProgress\)/);
  assert.match(scene,/const zoom=1\+\.09\*cameraKeys/);
- assert.match(scene,/const cameraX=960\+340\*cameraKeys/);
+ assert.match(scene,/const cameraX=960\+100\*cameraKeys/);
  assert.doesNotMatch(scene,/function (ChipHousing|PublicModule|PrivateVault|MessageCapsule|ReceiverBay)\(/);
  assert.match(scene,/Object.keys\(c\).length!==9/);
  assert.match(scene,/EP007_SHOT03_ACTUAL_LOCKED_PREDECESSOR_REQUIRED/);
@@ -44,4 +44,13 @@ test('SHOT03 uses modern FFmpeg passthrough for both exact frame extraction call
  assert.throws(()=>ep007Shot03FrameArgs('source',-1,'out'));
  assert.match(worker,/ep007Shot03FrameArgs\(source,lastEncoded,last\)/);
  assert.match(worker,/ep007Shot03FrameArgs\(outputPath,0,first\)/);
+});
+
+test('SHOT03 V4 keeps plaintext local before encryption and private key operation local',()=>{
+ assert.match(scene,/\[\[428,620\],\[620,620\],\[703,620\]\].*active=\{reveal\*fade\(j,16\)\}/);
+ assert.match(scene,/\[\[922,620\],\[1383,620\]\].*active=\{rise\(sendAt,7\)\*fade\(arrive,12\)\}/);
+ assert.match(scene,/\[\[1602,620\],\[1700,620\]\].*active=\{recover\}/);
+ assert.match(scene,/M1660 454 V515 H1602 V620/);
+ assert.doesNotMatch(scene,/active=\{privateActivity\}\/>/);
+ assert.ok(1795*1.09+960-1060*1.09<1920);
 });
