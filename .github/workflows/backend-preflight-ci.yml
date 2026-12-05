@@ -1,6 +1,8 @@
 name: MediaOS Backend Preflight CI
 
 on:
+  push:
+    branches: ['feature/concept-studio-v1']
   pull_request:
     paths:
       - 'backend/**'
