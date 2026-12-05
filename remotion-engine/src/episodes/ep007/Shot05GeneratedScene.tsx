@@ -82,7 +82,6 @@ export const Shot05GeneratedScene:React.FC<Props>=p=>{
  </Panel>
  </g>
  <g opacity={earlyTree}>
- <text x="1470" y="151" fontSize="28" fill={AMBER} textAnchor="middle" fontWeight="650">Candidate checks (illustrative)</text>
  {roots.map((r,i)=>{
  const visible=rise(18+i*6,22);
  const branch=rise(lateStart+i*12,24);

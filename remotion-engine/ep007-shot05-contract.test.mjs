@@ -5,7 +5,7 @@ import {requireSupportedTargetComposition} from './worker-claim-authorization.mj
 const scene=readFileSync(new URL('./src/episodes/ep007/Shot05GeneratedScene.tsx',import.meta.url),'utf8');
 const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
 test('SHOT05 preserves approved horizontal branching prototype and qualitative mathematical accuracy',()=>{
- for(const term of ['Why RSA-2048 Is So Difficult to Break','RSA-2048','2,048 bits','Up to 617 digits','Modulus (n)','n = p × q','(2, n/2)','(3, n/3)','(5, n/5)','(7, n/7)','Candidate checks (illustrative)','Short password','Classical factoring methods','Difficult, not impossible','HYPOTHETICAL','Same number','Same mathematics. Different ability to solve the problem.'])assert.ok(scene.includes(term),term);
+ for(const term of ['Why RSA-2048 Is So Difficult to Break','RSA-2048','2,048 bits','Up to 617 digits','Modulus (n)','n = p × q','(2, n/2)','(3, n/3)','(5, n/5)','(7, n/7)','Short password','Classical factoring methods','Difficult, not impossible','HYPOTHETICAL','Same number','Same mathematics. Different ability to solve the problem.'])assert.ok(scene.includes(term),term);
  assert.equal((2n**2047n).toString().length,617);assert.equal((2n**2048n-1n).toString().length,617);
  assert.match(scene,/const opening=rise\(4,24\)/);
  assert.match(scene,/const earlyTree=rise\(18,30\)/);
@@ -14,6 +14,7 @@ test('SHOT05 preserves approved horizontal branching prototype and qualitative m
  assert.match(scene,/strokeDashoffset=\{\(reverse\?1:-1\)\*f\*2\.7\}/);
  const visualContent=scene.replace('radial-gradient(ellipse at 68% 7%,#244B5D 0%,#123443 48%,#071F30 100%)','');
  assert.doesNotMatch(visualContent,/password attack|100%|RSA broken|Years to crack/);
+ assert.ok(!scene.includes('Candidate checks (illustrative)'));
  assert.ok(72+423<565&&565+350<1050&&1050+230<1372&&1372+165<1602&&1602+139<1920);
  assert.ok(782+37+57/2<934&&934+84<1080);
 });
