@@ -81,15 +81,15 @@ export const Shot06GeneratedScene:React.FC<Props>=p=>{
  const dataActive=(1-rise(e,15))*unknown+valid*.92;
  const proofActive=proof*(.4+.6*(.5+.5*Math.sin(f*.045)));
  const isVerified=f>=k+18;
- const packetTravel=(index:number)=>{const travel=145;const t=((f-(index*49))%travel+travel)%travel/travel;return {x:452+t*908,opacity:Math.min(1,t*12,(1-t)*12)}};
+ const packetTravel=(index:number)=>{const travel=145;const t=((f-(index*49))%travel+travel)%travel/travel;return {x:452+t*888,opacity:Math.min(1,t*12,(1-t)*12)}};
  const authStatus=isVerified?GREEN:AMBER;
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 25%,#173b4c 0%,#102839 50%,#071522 100%)',fontFamily:AT_FONT,color:WHITE,overflow:'hidden'}}>
  <div style={{position:'absolute',inset:0,opacity:opening}}>
  <EP001IPhoneShell frame={f} placement={{position:'absolute',left:72,top:265,width:432,height:900,transform:'scale(.65)',transformOrigin:'top left'}}>
  <svg width="100%" height="100%" viewBox="0 0 390 800">
- <text x="195" y="102" fill={WHITE} textAnchor="middle" fontWeight="650" fontSize="30">Encrypted connection</text>
+ <text x="195" y="102" fill={WHITE} textAnchor="middle" fontWeight="650" fontSize="30">{f>=g&&!isVerified?'Bank connection':'Encrypted connection'}</text>
  <Lock x={195} y={228} scale={1.35}/>
- <text x="195" y="330" fill={CY} textAnchor="middle" fontWeight="700" fontSize="42">Encrypted</text>
+ <text x="195" y="330" fill={CY} textAnchor="middle" fontWeight="700" fontSize="42">{f>=g&&!isVerified?'Checking':'Encrypted'}</text>
  <rect x="23" y="385" width="344" height="159" rx="22" fill="#132D3D" stroke={authStatus} strokeWidth="2.5"/>
  <text x="195" y="431" fill={MUTED} textAnchor="middle" fontWeight="600" fontSize="28">Server identity</text>
  <text x="195" y="485" fill={authStatus} textAnchor="middle" fontWeight="700" fontSize={isVerified?38:29}>{isVerified?'Verified':f>=g?'Checking identity':'Not verified'}</text>
@@ -112,14 +112,14 @@ export const Shot06GeneratedScene:React.FC<Props>=p=>{
  <Label x={939} y={251} w={795} color={CY} text={encryptionFocus>.5?'Encryption — protects the conversation':'Encryption'} size={29}/>
  <g opacity={unknown}><Peer f={f}/><Label x={1644} y={252} w={365} color={AMBER} text="Unverified example" size={26}/><g opacity={rise(b,20)}><text x="1644" y="749" fontSize="27" fill={MUTED} textAnchor="middle">Intended identity: bank</text></g></g>
  <g opacity={bank}><rect x="1438" y="279" width="410" height="622" rx="22" fill="#0F2534" fillOpacity=".30" stroke={isVerified?GREEN:'#527486'} strokeWidth="1.8" strokeDasharray="10 8"/><Label x={1644} y={252} w={365} color={isVerified?GREEN:OR} text={isVerified?'Verified bank':'Bank example'} size={26}/><g transform="translate(748 236) scale(.59 .84)"><BankFacade opacity={1}/></g><text x="1645" y="700" fontSize="26" fontWeight="550" fill={MUTED} textAnchor="middle">Bank server</text></g>
- <Rail d="M353 420 H1438" f={f} active={dataActive}/>
+ <Rail d="M353 420 H1438" f={f} active={dataActive}/><Rail d="M1438 420 H1492" f={f} opacity={unknown} active={dataActive}/>
  <path d="M1424 410 L1438 420 L1424 430" fill="none" stroke={CY} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"/>
  <Label x={939} y={331} w={329} color={CY} text="Encrypted messages" size={25}/>
  {[0,1,2].map((i)=>{const q=packetTravel(i);return <Packet key={i} x={dataActive>.2?q.x:564+i*369} y={420} text={['A7 F3 D9 …','8B 4C 12 …','E2 96 A1 …'][i]} opacity={dataActive>.2?q.opacity:.72}/>})}
  <g opacity={observer}>
  <Rail d="M974 420 V493" f={f} color={AMBER} dashed active={.8}/>
  <path d="M966 484 L974 495 L982 484" fill="none" stroke={AMBER} strokeWidth="4"/>
- <Panel x={804} y={500} w={340} h={65} accent="#A78B4B"><Lock x={31} y={27} scale={.55} color={AMBER}/><text x="184" y="41" textAnchor="middle" fill={AMBER} fontSize="23" fontWeight="650">Observer: unreadable data</text></Panel>
+ <Panel x={804} y={500} w={340} h={65} accent="#A78B4B"><Lock x={31} y={27} scale={.55} color={AMBER}/><text x="184" y="41" textAnchor="middle" fill={AMBER} fontSize="20" fontWeight="650">Observer: unreadable data</text></Panel>
  </g>
  <g opacity={question}><rect x="1470" y="293" width="348" height="388" rx="20" fill="none" stroke={AMBER} strokeWidth="3"/><Label x={938} y={548} w={540} text="Who is on the other side?" color={AMBER} size={29}/></g>
  <g opacity={auth}>
@@ -128,17 +128,17 @@ export const Shot06GeneratedScene:React.FC<Props>=p=>{
  <text x="182" y="35" fontSize="26" fontWeight="700" textAnchor="middle" fill={WHITE}>Verify at client</text>
  {['Certificate trust','Hostname','Signature'].map((name,i)=>{const checked=i===2?f>=j+18:isVerified;return <g key={name}><circle cx="29" cy={66+i*38} r="10" fill={checked?GREEN:'#355466'}/>{checked&&<Mark x={29} y={66+i*38} color="#123341"/>}<text x="51" y={74+i*38} fontSize="24" fontWeight="600" fill={WHITE}>{name}</text>{!checked&&<text x="335" y={74+i*38} textAnchor="end" fontSize="21" fill={MUTED}>…</text>}</g>})}
  </Panel>
- <Rail d="M435 790 H353" f={f} color={isVerified?GREEN:AMBER} reverse active={valid}/>
+ <Rail d="M435 790 H353" f={f} color={isVerified?GREEN:AMBER} active={valid}/>
  <path d="M367 781 L353 790 L367 799" fill="none" stroke={isVerified?GREEN:AMBER} strokeWidth="4.5"/>
  <g opacity={signing}>
- <Panel x={1454} y={748} w={385} h={132} accent={AMBER}><Key x={54} y={59}/><text x="210" y="40" fontSize="26" fontWeight="650" textAnchor="middle" fill={OR}>Private signing key</text><text x="210" y="74" fontSize="22" fontWeight="550" textAnchor="middle" fill={MUTED}>Stays inside bank</text><text x="210" y="107" fontSize="21" textAnchor="middle" fill={WHITE}>{proof>.5?'Signature created':'Signing data …'}</text></Panel>
+ <Panel x={1454} y={748} w={385} h={132} accent={AMBER}><Key x={54} y={59}/><text x="210" y="40" fontSize="26" fontWeight="650" textAnchor="middle" fill={OR}>Private signing key</text><text x="210" y="74" fontSize="22" fontWeight="550" textAnchor="middle" fill={MUTED}>Stays inside bank</text><text x="210" y="107" fontSize="21" textAnchor="middle" fill={WHITE}>{f>=h+18?'Signature created':'Signing data …'}</text></Panel>
  </g>
  <g opacity={proof}>
- <Rail d="M1454 785 H799" f={f} color={isVerified?GREEN:VI} active={proofActive} reverse/>
+ <Rail d="M1454 785 H799" f={f} color={isVerified?GREEN:VI} active={proofActive}/>
  <path d="M813 775 L799 785 L813 795" fill="none" stroke={isVerified?GREEN:VI} strokeWidth="5"/>
  <Certificate x={1014} y={672} valid={isVerified}/>
  <Panel x={1014} y={812} w={220} h={70} accent={VI}><text x="110" y="29" fontSize="22" textAnchor="middle" fill={WHITE} fontWeight="650">Digital signature</text><text x="110" y="54" fontSize="19" textAnchor="middle" fill={VI}>Proof of possession</text></Panel>
- <g transform={`translate(${1373-485*((f-j)%90+90)%90/90} 785)`}><rect x="-65" y="-21" width="130" height="42" rx="10" fill="#1B3B4D" stroke={isVerified?GREEN:VI} strokeWidth="1.8"/><text y="7" fontSize="19" fontWeight="650" fill={WHITE} textAnchor="middle">Public proof</text></g>
+ <g transform={`translate(${1373-485*(((f-j)%90+90)%90/90)} 785)`}><rect x="-65" y="-21" width="130" height="42" rx="10" fill="#1B3B4D" stroke={isVerified?GREEN:VI} strokeWidth="1.8"/><text y="7" fontSize="19" fontWeight="650" fill={WHITE} textAnchor="middle">Public proof</text></g>
  <text x="1310" y="729" fontSize="23" fill={MUTED} textAnchor="middle">Public key</text>
  </g>
  </g>
