@@ -40,4 +40,16 @@ try{
   console.log('EP007_SHOT04_FRAME_SMOKE_PASS frame='+frame+' 1920x1080');
  }
  console.log('EP007_SHOT04_NATIVE_FRAME_SMOKE_PASS 15/15 synthetic delayed-example cue fixture; actual seam verified on production worker only');
+ const last4PNG=path.join(dir,'synthetic-shot04-v4.png');
+ await renderStill({...options,composition:composition4,inputProps:props4,frame:1349,output:last4PNG,imageFormat:'png'});
+ const props5={...common,shotKey:'SHOT05',durationInFrames:1350,cueFrames:{S05_B01:120,S05_B02:250,S05_B03:380,S05_B04:510,S05_B05:680,S05_B06:820,S05_B07:970,S05_B08:1100,S05_B09:1250},previousRenderId:'9e9acdd9-7250-4bfe-85b9-7dbd880de694',previousSourceCommit:'bfefc24ac2831558f87392a5fb5f33345ca7b1ea',previousVideoSha256:'e'.repeat(64),previousFrameCount:1350,previousLastEncodedFrame:1349,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(last4PNG)).toString('base64')};
+ const composition5=await selectComposition({...options,id:'EP007-SHOT05-RSA-SCALE-V1-VISUAL',inputProps:props5});
+ assert.equal(composition5.durationInFrames,1350);assert.equal(composition5.width,1920);assert.equal(composition5.height,1080);assert.equal(composition5.fps,30);
+ for(const frame of [0,12,30,60,150,280,410,550,710,850,1000,1130,1349]){
+  const output=path.join(dir,'shot05-'+frame+'.png');
+  await renderStill({...options,composition:composition5,inputProps:props5,frame,output,imageFormat:'png'});
+  const data=await readFile(output);assert.equal(data.readUInt32BE(16),1920);assert.equal(data.readUInt32BE(20),1080);
+  console.log('EP007_SHOT05_FRAME_SMOKE_PASS frame='+frame+' 1920x1080');
+ }
+ console.log('EP007_SHOT05_NATIVE_FRAME_SMOKE_PASS 13/13 synthetic fixture; actual seam verified on production worker only');
 }finally{await rm(dir,{recursive:true,force:true});}

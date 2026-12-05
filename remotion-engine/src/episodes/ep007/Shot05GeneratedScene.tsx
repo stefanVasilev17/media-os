@@ -89,14 +89,14 @@ export const Shot05GeneratedScene:React.FC<Props>=p=>{
  const active=compute*(.25+.65*(.5+.5*Math.sin(f*.075-i*1.6)))+(1-compute)*.35;
  const mid=946+i*12;
  return <g key={i} opacity={visible}>
- <Rail d={`M915 ${480+i*10} H${mid} Q${mid+14} ${480+i*10} ${mid+14} ${r.y} H1050`} f={f} active={active}/>
+ <Rail d={`M915 ${480+i*10} H${mid} Q${mid+14} ${480+i*10} ${mid+14} ${r.y} H1050`} f={f} active={active}/><path d={`M1038 ${r.y-7} L1049 ${r.y} L1038 ${r.y+7}`} fill="none" stroke={AMBER} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
  <Node x={1050} y={r.y} w={230} h={78} text={r.label} opacity={1} active={active}/>
  {r.subs.map((sub,si)=>{
  const sy=r.y+(si===0?-37:37),alpha=Math.min(tree,branch);
  return <g key={si} opacity={alpha}>
- <Rail d={`M1280 ${r.y} H1302 Q1323 ${r.y} 1323 ${sy} H1372`} f={f} active={active*.9}/>
+ <Rail d={`M1280 ${r.y} H1302 Q1323 ${r.y} 1323 ${sy} H1372`} f={f} active={active*.9}/><path d={`M1360 ${sy-6} L1371 ${sy} L1360 ${sy+6}`} fill="none" stroke={AMBER} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
  <Node x={1372} y={sy} w={165} h={57} text={sub} opacity={1} active={active*.7}/>
- <Rail d={`M1537 ${sy} H1602`} f={f} active={active*.8}/>
+ <Rail d={`M1537 ${sy} H1602`} f={f} active={active*.8}/><path d={`M1590 ${sy-6} L1601 ${sy} L1590 ${sy+6}`} fill="none" stroke={AMBER} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
  <Node x={1602} y={sy} w={139} h={57} text="…" opacity={1} active={active*.65}/>
  <text x="1784" y={sy+9} fill="#87AFC0" textAnchor="middle" fontSize="30" fontWeight="650">…</text>
  </g>})}
@@ -109,9 +109,9 @@ export const Shot05GeneratedScene:React.FC<Props>=p=>{
  <g opacity={methods}>
  <Panel x={72} y={743} w={398} h={144} accent={hypothetical>.5?OR:'#6594A5'}><Chip x={57} y={72}/><text x="112" y="54" fill={WHITE} fontSize="32" fontWeight="700">{hypothetical>.5?'Improved method':'Available methods'}</text><text x="112" y="94" fill={hypothetical>.5?OR:QUIET} fontSize="24">{hypothetical>.5?'HYPOTHETICAL':'Classical factoring'}</text></Panel>
  <Rail d="M470 815 H520" f={f} active={work} color={CY}/>
- <Panel x={520} y={743} w={395} h={144}><Servers x={25} y={72} f={f} active={later}/><text x="110" y="54" fill={WHITE} fontSize="31" fontWeight="700">Resources</text><text x="110" y="95" fill={AMBER} fontSize="25">{hypothetical>.5?'Cost could change':'High computational cost'}</text></Panel>
+ <Panel x={520} y={743} w={395} h={144}><Servers x={25} y={72} f={f} active={later}/><text x="110" y="54" fill={WHITE} fontSize="31" fontWeight="700">Resources</text><text x="110" y="95" fill={AMBER} fontSize="22">{hypothetical>.5?'Cost could change':'High computational cost'}</text></Panel>
  </g>
- <g opacity={compute*(1-payoff)}><Rail d="M1768 819 V853 H1275" f={f} active={work} reverse={false} opacity={tree}/><text x="1515" y="893" fontSize="27" fill={QUIET} textAnchor="middle" fontWeight="600">Factors remain unresolved</text></g>
+ <g opacity={compute*(1-payoff)}><Rail d="M1741 819 H1768 V853 H1275" f={f} active={work} reverse={false} opacity={tree}/><text x="1515" y="893" fontSize="27" fill={QUIET} textAnchor="middle" fontWeight="600">Factors remain unresolved</text></g>
  <g opacity={same}><rect x="75" y="306" width="420" height="388" rx="24" fill="none" stroke={CY} strokeWidth="4"/><text x="283" y="724" fontSize="29" fontWeight="680" fill={CY} textAnchor="middle">Same number</text></g>
  <g opacity={payoff}><rect x="72" y="934" width="1776" height="84" rx="18" fill="#102F3D" stroke={OR} strokeWidth="2"/><text x="960" y="987" fill={WHITE} textAnchor="middle" fontWeight="680" fontSize="38">Same mathematics. Different ability to solve the problem.</text></g>
  </g>
