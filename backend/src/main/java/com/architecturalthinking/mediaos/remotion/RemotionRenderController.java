@@ -57,6 +57,7 @@ public class RemotionRenderController {
             Map.entry("EP007-SHOT01-RSA-TRUST-V1-VISUAL",new CompositionProfile("EP007_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1050,true)),
             Map.entry("EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL",new CompositionProfile("EP007_SHOT02_APPROVED_VOICE_REVIEW",null,1920,1080,30,1200,true)),
             Map.entry("EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",new CompositionProfile("EP007_SHOT03_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
+            Map.entry("EP007-SHOT04-RSA-MATH-V1-VISUAL",new CompositionProfile("EP007_SHOT04_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
             Map.entry("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
                  new CompositionProfile("EP005_SHOT12_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
@@ -290,6 +291,7 @@ public class RemotionRenderController {
                 || "EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)
+                || "EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
@@ -535,6 +537,15 @@ public class RemotionRenderController {
                 ||!verifiedProps.containsKey("cueFrames")||!verifiedProps.containsKey("previousVideoSha256")||!verifiedProps.containsKey("previousRenderId"))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"EP007 exact approved input required.");
         return ensureVerifiedRender("EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp007Shot04Preview(Map<String,Object> verifiedProps) {
+        if(!Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                ||!Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                ||!verifiedProps.containsKey("voiceTakeId")||!verifiedProps.containsKey("audioSha256")
+                ||!verifiedProps.containsKey("cueFrames")||!verifiedProps.containsKey("previousVideoSha256")||!verifiedProps.containsKey("previousRenderId"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP007 exact approved input required.");
+        return ensureVerifiedRender("EP007-SHOT04-RSA-MATH-V1-VISUAL",new RenderRequest("REVIEW",verifiedProps));
     }
 
     public Map<String,Object> ensureVerifiedEp005Shot01Preview(Map<String,Object> verifiedProps) {
@@ -941,6 +952,7 @@ public class RemotionRenderController {
                 || "EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)
+                || "EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
@@ -1741,7 +1753,7 @@ public class RemotionRenderController {
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(row->{if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
+                .map(row->{if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1752,7 +1764,7 @@ public class RemotionRenderController {
             @RequestParam(defaultValue = "") String sourceCommit
     ) {
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP006 SHOT01 render status.");
-        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP007 SHOT01 render status.");
+        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP007 SHOT01 render status.");
         CompositionProfile composition = requireComposition(compositionId);
         String profileName = profile.trim().toUpperCase();
         requireOutputProfile(profileName, composition);
@@ -1855,7 +1867,7 @@ public class RemotionRenderController {
             requireEp006Owner(renderId);
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");
         }
-        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(artifact.compositionId())){
+        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(artifact.compositionId())){
             requireEp007Owner(renderId);
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP007 video is required.");
         }
