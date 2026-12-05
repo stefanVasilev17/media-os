@@ -74,7 +74,7 @@ export const Shot04GeneratedScene:React.FC<Props>=p=>{
  <g opacity={motion}>
  <Label x={960} y={68} w={330} scale={1.65} text="RSA key mathematics" opacity={fade(b,16)}/>
  <Label x={960} y={68} w={280} scale={1.65} text="Small example" color={CY} opacity={pVisible*fade(j,18)}/>
- <Label x={960} y={68} w={320} text="Integer factorization" opacity={factor}/>
+ <Label x={960} y={68} w={320} scale={1.65} text="Integer factorization" opacity={factor}/>
  <g opacity={pVisible}>
  <Track d="M485 285 H520 Q555 285 555 325 V410 Q555 440 590 440 H640" f={f} active={Math.min(1,activeInput+reversed+small*.35)} reverse={reversed>.5} color={reversed>.5||big>.5?OR:CY}/>
  <Track d="M485 600 H520 Q555 600 555 565 V505 Q555 480 590 480 H640" f={f} active={Math.min(1,activeInput+reversed+small*.35)} reverse={reversed>.5} color={reversed>.5||big>.5?OR:CY} opacity={qVisible}/>

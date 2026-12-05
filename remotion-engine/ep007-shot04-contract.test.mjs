@@ -34,11 +34,11 @@ test('SHOT04 exact locked source and native predecessor/voice gates',()=>{
  assert.throws(()=>requireSupportedTargetComposition('EP007-SHOT04-RSA-MATH-V1-VISUAL/extra'));
 });
 
-test('SHOT04 V2 Director corrections: larger opening labels only and no low-value search caption',()=>{
+test('SHOT04 V3 Director corrections: all three larger labels and no low-value search caption',()=>{
  assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{330\} scale=\{1\.65\} text="RSA key mathematics" opacity=\{fade\(b,16\)\}/);
  assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{280\} scale=\{1\.65\} text="Small example" color=\{CY\} opacity=\{pVisible\*fade\(j,18\)\}/);
  assert.match(scene,/translate\(\$\{x\} \$\{y\}\) scale\(\$\{scale\}\)/);
- assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{320\} text="Integer factorization" opacity=\{factor\}/);
+ assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{320\} scale=\{1\.65\} text="Integer factorization" opacity=\{factor\}/);
  assert.doesNotMatch(scene,/Illustrative search space/);
  assert.ok(68-23*1.65>24);
  assert.ok(68+23*1.65<150);
