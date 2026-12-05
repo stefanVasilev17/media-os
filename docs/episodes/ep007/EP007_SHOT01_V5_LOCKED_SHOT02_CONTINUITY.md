@@ -1,0 +1,3 @@
+# Director lock and SHOT02 continuation
+
+Director explicitly approved EP007 SHOT01 V5. Locked source cb2585de3de7fe518d855da2477dfbd83c154e21, real render 5938d36f-14c2-4baa-af4b-9127a9ddab14, 1133 frames. Preserve SHOT01 source. SHOT02 starts with the verified decoded encoded frame 1132 and smoothly reveals matching phone/TLS geography; approved voice and original nine cue anchors drive the teaching branch, local encryption, ciphertext observation and key-establishment question. Unprotected payload is a fictional isolated teaching branch, never live bank traffic. No automatic production render.

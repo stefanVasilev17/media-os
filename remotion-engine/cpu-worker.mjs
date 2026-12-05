@@ -1,3 +1,4 @@
+import {ep007Shot03FrameArgs} from './ep007-shot03-frame-extraction.mjs';
 import {extractShot12Predecessor,verifyShot12EncodedSeam} from './ep005-shot12-predecessor.mjs';
 import {extractShot11Predecessor,verifyShot11EncodedSeam} from './ep005-shot11-predecessor.mjs';
 import {extractShot10Predecessor,verifyShot10EncodedSeam} from './ep005-shot10-predecessor.mjs';
@@ -1691,6 +1692,317 @@ async function verifyEp005Shot02SeamAndMotion(job,outputPath,sourcePNG,directory
     ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
 }
 
+async function preflightEp007Shot02PreviousVideo(job,inputProps,directory){
+  if(job.compositionId!=='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL')throw Error('NOT_SHOT02');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+
+      '/ep007-shot02-previous-video',
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok)throw Error('SHOT02_PREDECESSOR_SOURCE_UNAVAILABLE_'+response.status+' '+(await response.text()).slice(0,220));
+  const announced=Number(response.headers.get('content-length')||0);
+  if(announced>33554432)throw Error('SHOT02_PREDECESSOR_EXCEEDS_SOURCE_BYTES_LIMIT');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<1024||bytes.length>33554432)
+    throw Error('SHOT02_PREDECESSOR_MP4_BYTES_UNSAFE');
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  if(sha!==inputProps.previousVideoSha256)
+    throw Error('SHOT02_PREDECESSOR_ACTUAL_SOURCE_SHA256_NOT_MATCHED');
+  const source=path.join(directory,'verified-shot01-1133-frames.mp4');
+  const last=path.join(directory,'source-last-real-encoded-frame-1132.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',[
+    '-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=nb_read_frames,width,height,r_frame_rate',
+    '-of','json',source]);
+  const tracks=JSON.parse(checked.stdout).streams;
+  const stream=tracks?.[0];
+  if(!stream||stream.width!==1920||stream.height!==1080
+     ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1133)
+    throw Error('SHOT02_PREDECESSOR_ACTUAL_1133_DECODED_FRAMES_OR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
+    '-i',source,'-vf','select=eq(n\\,1132)','-frames:v','1','-vsync','0','-y',last]);
+  const png=await fs.readFile(last);
+  if(png.length<10000||png.length>9000000)
+    throw Error('SHOT02_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
+  inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  console.log('EP007_SHOT02_REAL_SHOT01_FRAME1132_PRECPU_SHA_PASS renderId='+job.renderId+
+    ' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
+  return {last,source};
+}
+
+async function verifyEp007Shot02SeamAndMotion(job,outputPath,sourcePNG,directory){
+  if(job.compositionId!=='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL')return;
+  const first=path.join(directory,'shot03-first-encoded-frame0.png');
+  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
+    '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
+    '-vsync','0','-y',first]);
+  const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
+    '-i',first,'-filter_complex','[0:v][1:v]psnr',
+    '-f','null','-']);
+  const m=actual.stderr.match(/average:([0-9.]+)/);
+  const psnr=m?Number(m[1]):NaN;
+  if(!Number.isFinite(psnr)||psnr<34)
+    throw Error('EP007_SHOT02_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED');
+  const frames=await captureNative('ffmpeg',['-hide_banner','-loglevel','error',
+    '-i',outputPath,'-map','0:v:0','-an','-frames:v','30',
+    '-f','framemd5','-']);
+  const hashes=frames.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
+    .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
+  if(hashes.length!==30||new Set(hashes).size<5)
+    throw Error('EP007_SHOT02_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED');
+  console.log('EP007_SHOT02_ACTUAL_SEAM_PSNR='+psnr.toFixed(2)+
+    ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
+}
+
+async function preflightEp007Shot03PreviousVideo(job,inputProps,directory){
+  if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')throw Error('NOT_SHOT03');
+  const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
+  if(!Number.isSafeInteger(frameCount)||frameCount<600||frameCount>9000||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='c75e250899ecf8d6963bada1ea57a972d6b4ced5'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT03_LOCKED_SHOT02_V3_PROPS_INVALID');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+
+      '/ep007-shot03-previous-video',
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok)throw Error('SHOT03_PREDECESSOR_SOURCE_UNAVAILABLE_'+response.status+' '+(await response.text()).slice(0,220));
+  const announced=Number(response.headers.get('content-length')||0);
+  if(announced>33554432)throw Error('SHOT03_PREDECESSOR_EXCEEDS_SOURCE_BYTES_LIMIT');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<1024||bytes.length>33554432)
+    throw Error('SHOT03_PREDECESSOR_MP4_BYTES_UNSAFE');
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  if(sha!==inputProps.previousVideoSha256)
+    throw Error('SHOT03_PREDECESSOR_ACTUAL_SOURCE_SHA256_NOT_MATCHED');
+  const source=path.join(directory,'verified-shot02-v3.mp4');
+  const last=path.join(directory,'source-last-real-encoded-frame.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',[
+    '-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=nb_read_frames,width,height,r_frame_rate',
+    '-of','json',source]);
+  const tracks=JSON.parse(checked.stdout).streams;
+  const stream=tracks?.[0];
+  if(!stream||stream.width!==1920||stream.height!==1080
+     ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==frameCount)
+    throw Error('SHOT03_PREDECESSOR_ACTUAL_DECODED_FRAMES_OR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,lastEncoded,last));
+  const png=await fs.readFile(last);
+  if(png.length<10000||png.length>9000000)
+    throw Error('SHOT03_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
+  inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  console.log('EP007_SHOT03_REAL_SHOT02_LAST_FRAME_PRECPU_SHA_PASS renderId='+job.renderId+
+    ' previousRenderId='+inputProps.previousRenderId+' previousFrameCount='+frameCount+' lastEncoded='+lastEncoded+' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
+  return {last,source};
+}
+
+async function verifyEp007Shot03SeamAndMotion(job,outputPath,sourcePNG,directory){
+  if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')return;
+  const first=path.join(directory,'shot03-first-encoded-frame0.png');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
+  const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
+    '-i',first,'-filter_complex','[0:v][1:v]psnr',
+    '-f','null','-']);
+  const m=actual.stderr.match(/average:([0-9.]+)/);
+  const psnr=m?Number(m[1]):NaN;
+  if(!Number.isFinite(psnr)||psnr<34)
+    throw Error('EP007_SHOT03_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED');
+  const frames=await captureNative('ffmpeg',['-hide_banner','-loglevel','error',
+    '-i',outputPath,'-map','0:v:0','-an','-frames:v','30',
+    '-f','framemd5','-']);
+  const hashes=frames.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
+    .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
+  if(hashes.length!==30||new Set(hashes).size<5)
+    throw Error('EP007_SHOT03_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED');
+  console.log('EP007_SHOT03_ACTUAL_SEAM_PSNR='+psnr.toFixed(2)+
+    ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
+}
+
+async function preflightEp007Shot04PreviousVideo(job,inputProps,directory){
+  if(job.compositionId!=='EP007-SHOT04-RSA-MATH-V1-VISUAL')throw Error('NOT_SHOT04');
+  const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
+  if(!Number.isSafeInteger(frameCount)||frameCount!==1539||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='fd23437de4d2c0acaf7823c0062ee03f1ceb0f22'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT04_LOCKED_SHOT03_V5_PROPS_INVALID');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+
+      '/ep007-shot04-previous-video',
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok)throw Error('SHOT04_PREDECESSOR_SOURCE_UNAVAILABLE_'+response.status+' '+(await response.text()).slice(0,220));
+  const announced=Number(response.headers.get('content-length')||0);
+  if(announced>33554432)throw Error('SHOT04_PREDECESSOR_EXCEEDS_SOURCE_BYTES_LIMIT');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<1024||bytes.length>33554432)
+    throw Error('SHOT04_PREDECESSOR_MP4_BYTES_UNSAFE');
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  if(sha!==inputProps.previousVideoSha256)
+    throw Error('SHOT04_PREDECESSOR_ACTUAL_SOURCE_SHA256_NOT_MATCHED');
+  const source=path.join(directory,'verified-shot03-v5.mp4');
+  const last=path.join(directory,'source-last-real-encoded-frame.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',[
+    '-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=nb_read_frames,width,height,r_frame_rate',
+    '-of','json',source]);
+  const tracks=JSON.parse(checked.stdout).streams;
+  const stream=tracks?.[0];
+  if(!stream||stream.width!==1920||stream.height!==1080
+     ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==frameCount)
+    throw Error('SHOT04_PREDECESSOR_ACTUAL_DECODED_FRAMES_OR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,lastEncoded,last));
+  const png=await fs.readFile(last);
+  if(png.length<10000||png.length>9000000)
+    throw Error('SHOT04_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
+  inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  console.log('EP007_SHOT04_REAL_SHOT03_LAST_FRAME_PRECPU_SHA_PASS renderId='+job.renderId+
+    ' previousRenderId='+inputProps.previousRenderId+' previousFrameCount='+frameCount+' lastEncoded='+lastEncoded+' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
+  return {last,source};
+}
+
+async function verifyEp007Shot04SeamAndMotion(job,outputPath,sourcePNG,directory){
+  if(job.compositionId!=='EP007-SHOT04-RSA-MATH-V1-VISUAL')return;
+  const first=path.join(directory,'shot04-first-encoded-frame0.png');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
+  const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
+    '-i',first,'-filter_complex','[0:v][1:v]psnr',
+    '-f','null','-']);
+  const m=actual.stderr.match(/average:([0-9.]+)/);
+  const psnr=m?Number(m[1]):NaN;
+  if(!Number.isFinite(psnr)||psnr<34)
+    throw Error('EP007_SHOT04_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED');
+  const frames=await captureNative('ffmpeg',['-hide_banner','-loglevel','error',
+    '-i',outputPath,'-map','0:v:0','-an','-frames:v','30',
+    '-f','framemd5','-']);
+  const hashes=frames.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
+    .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
+  if(hashes.length!==30||new Set(hashes).size<5)
+    throw Error('EP007_SHOT04_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED');
+  console.log('EP007_SHOT04_ACTUAL_SEAM_PSNR='+psnr.toFixed(2)+
+    ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
+}
+
+async function preflightEp007Shot05PreviousVideo(job,inputProps,directory){
+  if(job.compositionId!=='EP007-SHOT05-RSA-SCALE-V1-VISUAL')throw Error('NOT_SHOT05');
+  const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
+  if(!Number.isSafeInteger(frameCount)||frameCount<600||frameCount>9000||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='bfefc24ac2831558f87392a5fb5f33345ca7b1ea'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT05_LOCKED_SHOT04_V4_PROPS_INVALID');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+
+      '/ep007-shot05-previous-video',
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok)throw Error('SHOT05_PREDECESSOR_SOURCE_UNAVAILABLE_'+response.status+' '+(await response.text()).slice(0,220));
+  const announced=Number(response.headers.get('content-length')||0);
+  if(announced>33554432)throw Error('SHOT05_PREDECESSOR_EXCEEDS_SOURCE_BYTES_LIMIT');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<1024||bytes.length>33554432)
+    throw Error('SHOT05_PREDECESSOR_MP4_BYTES_UNSAFE');
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  if(sha!==inputProps.previousVideoSha256)
+    throw Error('SHOT05_PREDECESSOR_ACTUAL_SOURCE_SHA256_NOT_MATCHED');
+  const source=path.join(directory,'verified-shot04-v4.mp4');
+  const last=path.join(directory,'source-last-real-encoded-frame.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',[
+    '-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=nb_read_frames,width,height,r_frame_rate',
+    '-of','json',source]);
+  const tracks=JSON.parse(checked.stdout).streams;
+  const stream=tracks?.[0];
+  if(!stream||stream.width!==1920||stream.height!==1080
+     ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==frameCount)
+    throw Error('SHOT05_PREDECESSOR_ACTUAL_DECODED_FRAMES_OR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,lastEncoded,last));
+  const png=await fs.readFile(last);
+  if(png.length<10000||png.length>9000000)
+    throw Error('SHOT05_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
+  inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  console.log('EP007_SHOT05_REAL_SHOT04_LAST_FRAME_PRECPU_SHA_PASS renderId='+job.renderId+
+    ' previousRenderId='+inputProps.previousRenderId+' previousFrameCount='+frameCount+' lastEncoded='+lastEncoded+' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
+  return {last,source};
+}
+
+async function verifyEp007Shot05SeamAndMotion(job,outputPath,sourcePNG,directory){
+  if(job.compositionId!=='EP007-SHOT05-RSA-SCALE-V1-VISUAL')return;
+  const first=path.join(directory,'shot05-first-encoded-frame0.png');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
+  const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
+    '-i',first,'-filter_complex','[0:v][1:v]psnr',
+    '-f','null','-']);
+  const m=actual.stderr.match(/average:([0-9.]+)/);
+  const psnr=m?Number(m[1]):NaN;
+  if(!Number.isFinite(psnr)||psnr<34)
+    throw Error('EP007_SHOT05_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED');
+  const frames=await captureNative('ffmpeg',['-hide_banner','-loglevel','error',
+    '-i',outputPath,'-map','0:v:0','-an','-frames:v','30',
+    '-f','framemd5','-']);
+  const hashes=frames.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
+    .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
+  if(hashes.length!==30||new Set(hashes).size<5)
+    throw Error('EP007_SHOT05_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED');
+  console.log('EP007_SHOT05_ACTUAL_SEAM_PSNR='+psnr.toFixed(2)+
+    ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
+}
+
+async function preflightEp007Shot06PreviousVideo(job,inputProps,directory){
+  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL')throw Error('NOT_SHOT06');
+  const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
+  if(!Number.isSafeInteger(frameCount)||frameCount<600||frameCount>9000||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='b20d9386b269049c673ac2051236d3ccc13f55f8'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT06_LOCKED_SHOT05_V2_PROPS_INVALID');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+
+      '/ep007-shot06-previous-video',
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok)throw Error('SHOT06_PREDECESSOR_SOURCE_UNAVAILABLE_'+response.status+' '+(await response.text()).slice(0,220));
+  const announced=Number(response.headers.get('content-length')||0);
+  if(announced>33554432)throw Error('SHOT06_PREDECESSOR_EXCEEDS_SOURCE_BYTES_LIMIT');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<1024||bytes.length>33554432)
+    throw Error('SHOT06_PREDECESSOR_MP4_BYTES_UNSAFE');
+  const sha=createHash('sha256').update(bytes).digest('hex');
+  if(sha!==inputProps.previousVideoSha256)
+    throw Error('SHOT06_PREDECESSOR_ACTUAL_SOURCE_SHA256_NOT_MATCHED');
+  const source=path.join(directory,'verified-shot05-v2.mp4');
+  const last=path.join(directory,'source-last-real-encoded-frame.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',[
+    '-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=nb_read_frames,width,height,r_frame_rate',
+    '-of','json',source]);
+  const tracks=JSON.parse(checked.stdout).streams;
+  const stream=tracks?.[0];
+  if(!stream||stream.width!==1920||stream.height!==1080
+     ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==frameCount)
+    throw Error('SHOT06_PREDECESSOR_ACTUAL_DECODED_FRAMES_OR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,lastEncoded,last));
+  const png=await fs.readFile(last);
+  if(png.length<10000||png.length>9000000)
+    throw Error('SHOT06_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
+  inputProps.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  console.log('EP007_SHOT06_REAL_SHOT05_LAST_FRAME_PRECPU_SHA_PASS renderId='+job.renderId+
+    ' previousRenderId='+inputProps.previousRenderId+' previousFrameCount='+frameCount+' lastEncoded='+lastEncoded+' sourceBytes='+bytes.length+' lastFrameBytes='+png.length);
+  return {last,source};
+}
+
+async function verifyEp007Shot06SeamAndMotion(job,outputPath,sourcePNG,directory){
+  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL')return;
+  const first=path.join(directory,'shot05-first-encoded-frame0.png');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
+  const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
+    '-i',first,'-filter_complex','[0:v][1:v]psnr',
+    '-f','null','-']);
+  const m=actual.stderr.match(/average:([0-9.]+)/);
+  const psnr=m?Number(m[1]):NaN;
+  if(!Number.isFinite(psnr)||psnr<34)
+    throw Error('EP007_SHOT06_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED');
+  const frames=await captureNative('ffmpeg',['-hide_banner','-loglevel','error',
+    '-i',outputPath,'-map','0:v:0','-an','-frames:v','30',
+    '-f','framemd5','-']);
+  const hashes=frames.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
+    .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
+  if(hashes.length!==30||new Set(hashes).size<5)
+    throw Error('EP007_SHOT06_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED');
+  console.log('EP007_SHOT06_ACTUAL_SEAM_PSNR='+psnr.toFixed(2)+
+    ' animatedUniqueFrames='+new Set(hashes).size+' renderId='+job.renderId);
+}
+
 async function muxEp006Shot01ApprovedVoice(job,videoPath,inputProps){
   if(job.compositionId!=='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL')return;
   if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
@@ -1740,6 +2052,312 @@ async function muxEp006Shot01ApprovedVoice(job,videoPath,inputProps){
     await fs.rm(output,{force:true}).catch(()=>undefined);
   }
 }
+
+async function muxEp007Shot01ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT01-RSA-TRUST-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==9
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='83b9d324e2c90f45021dc75901405653382f46fc075053d131eb37e6ae596622'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot01-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot01-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot01-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT01_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT01_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+async function muxEp007Shot02ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==9
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='2f63594b16b2f4b2622c240d70240aa472d03e9ae09dd0581ded2568fd598184'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot02-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot02-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot02-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT02_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT02_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+async function muxEp007Shot03ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==9
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='a6ca4c7f70799b04f101cd9518f7affd9b51e6b6a6b09cd2951635481893d068'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot03-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot03-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot03-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT03_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT03_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+async function muxEp007Shot04ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT04-RSA-MATH-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==9
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='c40a07df43a6d5c4dd27c3c070c961c3c67a0bc81d093ce77ecec499ef3a6c86'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot04-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot04-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot04-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT04_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT04_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+
+async function muxEp007Shot05ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT05-RSA-SCALE-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==9
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='82d486de6defb103ec16a02f24eff005a549a31be1e6119264ce280c15453303'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot05-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot05-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot05-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT05_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT05_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+
+
+async function muxEp007Shot06ApprovedVoice(job,videoPath,inputProps){
+  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL')return;
+  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+      ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
+      ||inputProps.previewOnly!==false
+      ||inputProps.directorCpuApproved!==true
+      ||Number(job.fps)!==30
+      ||Number(job.width)!==1920||Number(job.height)!==1080
+      ||Object.keys(inputProps.cueFrames??{}).length!==10
+      ||inputProps.sourceSha256!=='7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'
+      ||inputProps.narrationSha256!=='5b855a17bef6f26834f4a0fdd2a47bbb68f57af59bdd4dc3b56d58549dd343da'
+      ||!/^[a-f0-9]{64}$/.test(inputProps.audioSha256??''))
+    throw Error('EP007_APPROVED_CUE_SOURCE_OR_WORKER_MISMATCH');
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/ep007-shot06-selected-voice`,
+    {method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})});
+  if(!response.ok){
+    const failure=await response.text();
+    throw Error('EP007_SELECTED_TAKE_NOT_AVAILABLE '+response.status+' '+failure.slice(0,280));
+  }
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(bytes.length<512||bytes.length>24*1024*1024)
+    throw Error('EP007_SELECTED_TAKE_SIZE_INVALID');
+  if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP007_APPROVED_AUDIO_SHA_MISMATCH');
+  if(!videoPath)return;
+  const audioFile=path.join(os.tmpdir(),`ep007-shot06-${job.renderId}-take`);
+  const output=path.join(os.tmpdir(),`ep007-shot06-${job.renderId}-mux.mp4`);
+  try{
+    await fs.writeFile(audioFile,bytes);
+    const duration=Number(job.durationInFrames)/30;
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
+      '-nostdin','-i',videoPath,'-i',audioFile,
+      '-filter_complex',
+      '[1:a]aresample=48000,apad=whole_dur='+duration+'[approved]',
+      '-map','0:v:0','-map','[approved]',
+      '-c:v','copy','-c:a','aac','-b:a','192k','-ar','48000',
+      '-t',String(duration),'-movflags','+faststart','-y',output]);
+    const qa=await probeFactoryMedia(output);
+    if(qa.width!==1920||qa.height!==1080
+        ||Math.abs(qa.duration-duration)>0.55)
+      throw Error('EP007_SHOT06_FINAL_MP4_DIMENSION_OR_DURATION_QA_FAILED');
+    await fs.rename(output,videoPath);
+    console.log('EP007_SHOT06_REAL_APPROVED_TAKE_MUX_QA_PASS renderId='+job.renderId+
+      ' duration='+duration+' source='+FACTORY_SOURCE_SHA);
+  }finally{
+    await fs.rm(audioFile,{force:true}).catch(()=>undefined);
+    await fs.rm(output,{force:true}).catch(()=>undefined);
+  }
+}
+
+
+
 
 async function muxEp005Shot01ApprovedVoice(job,videoPath,inputProps){
   if(job.compositionId!=='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')return;
@@ -4076,6 +4694,16 @@ async function render(job) {
   let ep005Shot04Scratch=null;
   let ep005Shot03Scratch=null;
   let ep005Shot02Scratch=null;
+  let ep007Shot02Scratch=null;
+  let ep007Shot02Source=null;
+  let ep007Shot03Scratch=null;
+  let ep007Shot03Source=null;
+  let ep007Shot04Scratch=null;
+  let ep007Shot04Source=null;
+  let ep007Shot05Scratch=null;
+  let ep007Shot05Source=null;
+  let ep007Shot06Scratch=null;
+  let ep007Shot06Source=null;
   let ep005Shot12Source=null;
   let ep005Shot11Source=null;
   let ep005Shot10Source=null;
@@ -4350,6 +4978,32 @@ async function render(job) {
       ep005Shot02Source=await preflightEp005Shot02PreviousVideo(job,inputProps,ep005Shot02Scratch);
     }
     if(job.compositionId==='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL')await muxEp006Shot01ApprovedVoice(job,null,inputProps);
+    if(job.compositionId==='EP007-SHOT01-RSA-TRUST-V1-VISUAL')await muxEp007Shot01ApprovedVoice(job,null,inputProps);
+    if(job.compositionId==='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'){
+      await muxEp007Shot02ApprovedVoice(job,null,inputProps);
+      ep007Shot02Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot02-seam-'+job.renderId+'-'));
+      ep007Shot02Source=await preflightEp007Shot02PreviousVideo(job,inputProps,ep007Shot02Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'){
+      await muxEp007Shot03ApprovedVoice(job,null,inputProps);
+      ep007Shot03Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot03-seam-'+job.renderId+'-'));
+      ep007Shot03Source=await preflightEp007Shot03PreviousVideo(job,inputProps,ep007Shot03Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT04-RSA-MATH-V1-VISUAL'){
+      await muxEp007Shot04ApprovedVoice(job,null,inputProps);
+      ep007Shot04Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot04-seam-'+job.renderId+'-'));
+      ep007Shot04Source=await preflightEp007Shot04PreviousVideo(job,inputProps,ep007Shot04Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT05-RSA-SCALE-V1-VISUAL'){
+      await muxEp007Shot05ApprovedVoice(job,null,inputProps);
+      ep007Shot05Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot05-seam-'+job.renderId+'-'));
+      ep007Shot05Source=await preflightEp007Shot05PreviousVideo(job,inputProps,ep007Shot05Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'){
+      await muxEp007Shot06ApprovedVoice(job,null,inputProps);
+      ep007Shot06Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot06-seam-'+job.renderId+'-'));
+      ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
+    }
     if(job.compositionId==='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')await muxEp005Shot01ApprovedVoice(job,null,inputProps);
     const serveUrl = job.compositionId === 'AT-FACTORY-SHOT'
       ? await getFactoryServeUrl() : await getServeUrl();
@@ -4468,6 +5122,27 @@ async function render(job) {
       await verifyEp005Shot02SeamAndMotion(job,outputPath,ep005Shot02Source.last,ep005Shot02Scratch);
     }
     if(job.compositionId==='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL')await muxEp006Shot01ApprovedVoice(job,outputPath,inputProps);
+    if(job.compositionId==='EP007-SHOT01-RSA-TRUST-V1-VISUAL')await muxEp007Shot01ApprovedVoice(job,outputPath,inputProps);
+    if(job.compositionId==='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'){
+      await muxEp007Shot02ApprovedVoice(job,outputPath,inputProps);
+      await verifyEp007Shot02SeamAndMotion(job,outputPath,ep007Shot02Source.last,ep007Shot02Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'){
+      await muxEp007Shot03ApprovedVoice(job,outputPath,inputProps);
+      await verifyEp007Shot03SeamAndMotion(job,outputPath,ep007Shot03Source.last,ep007Shot03Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT04-RSA-MATH-V1-VISUAL'){
+      await muxEp007Shot04ApprovedVoice(job,outputPath,inputProps);
+      await verifyEp007Shot04SeamAndMotion(job,outputPath,ep007Shot04Source.last,ep007Shot04Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT05-RSA-SCALE-V1-VISUAL'){
+      await muxEp007Shot05ApprovedVoice(job,outputPath,inputProps);
+      await verifyEp007Shot05SeamAndMotion(job,outputPath,ep007Shot05Source.last,ep007Shot05Scratch);
+    }
+    if(job.compositionId==='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'){
+      await muxEp007Shot06ApprovedVoice(job,outputPath,inputProps);
+      await verifyEp007Shot06SeamAndMotion(job,outputPath,ep007Shot06Source.last,ep007Shot06Scratch);
+    }
     if (job.compositionId === 'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL') {
       await muxEp005Shot01ApprovedVoice(job,outputPath,inputProps);
     }
@@ -4568,6 +5243,11 @@ async function render(job) {
     if(ep005Shot04Scratch)await fs.rm(ep005Shot04Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep005Shot03Scratch)await fs.rm(ep005Shot03Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep005Shot02Scratch)await fs.rm(ep005Shot02Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep007Shot02Scratch)await fs.rm(ep007Shot02Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep007Shot03Scratch)await fs.rm(ep007Shot03Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep007Shot04Scratch)await fs.rm(ep007Shot04Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep007Shot05Scratch)await fs.rm(ep007Shot05Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep007Shot06Scratch)await fs.rm(ep007Shot06Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(shot03SourceScratch)await fs.rm(shot03SourceScratch,
       {recursive:true,force:true}).catch(()=>undefined);
     if(shot04SourceScratch)await fs.rm(shot04SourceScratch,

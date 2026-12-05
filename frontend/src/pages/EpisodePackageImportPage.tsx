@@ -4,6 +4,12 @@ import '../styles/episodePreparationQuiet.css';
 import '../styles/episodePackageImport.css';
 import {EpisodePackageVoiceStudioPanel} from '../components/EpisodePackageVoiceStudioPanel';
 import {Ep006Shot01RenderPanel} from '../components/Ep006Shot01RenderPanel';
+import {Ep007Shot01RenderPanel} from '../components/Ep007Shot01RenderPanel';
+import {Ep007Shot02RenderPanel} from '../components/Ep007Shot02RenderPanel';
+import {Ep007Shot03RenderPanel} from '../components/Ep007Shot03RenderPanel';
+import {Ep007Shot04RenderPanel} from '../components/Ep007Shot04RenderPanel';
+import {Ep007Shot05RenderPanel} from '../components/Ep007Shot05RenderPanel';
+import {Ep007Shot06RenderPanel} from '../components/Ep007Shot06RenderPanel';
 import {EpisodeVoiceReadinessPanel} from '../components/EpisodeVoiceReadinessPanel';
 import {EpisodeAiAuthorizationPanel} from '../components/EpisodeAiAuthorizationPanel';
 import {EpisodeMultiShotExecutionPanel} from '../components/EpisodeMultiShotExecutionPanel';
@@ -241,6 +247,12 @@ export function EpisodePackageImportPage(){
             onStatusChanged={()=>{void show(details.packageId,true);
               setReadinessRefresh(v=>v+1);}}/>}
         {details.episodeKey==='EP006'&&shot.shotKey==='SHOT01'&&<Ep006Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT01'&&<Ep007Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT02'&&<Ep007Shot02RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT03'&&<Ep007Shot03RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT04'&&<Ep007Shot04RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT05'&&<Ep007Shot05RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP007'&&shot.shotKey==='SHOT06'&&<Ep007Shot06RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         <details className="episode-package-visual-source"><summary>Original visual storyline</summary>
           <pre>{JSON.stringify(shot.visualStory,null,2)}</pre>
         </details>
