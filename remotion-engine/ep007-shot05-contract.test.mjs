@@ -12,7 +12,8 @@ test('SHOT05 preserves approved horizontal branching prototype and qualitative m
  assert.match(scene,/roots\.map/);
  assert.match(scene,/r\.subs\.map/);
  assert.match(scene,/strokeDashoffset=\{\(reverse\?1:-1\)\*f\*2\.7\}/);
- assert.doesNotMatch(scene,/password attack|100%|RSA broken|Years to crack/);
+ const visualContent=scene.replace('radial-gradient(ellipse at 68% 7%,#244B5D 0%,#123443 48%,#071F30 100%)','');
+ assert.doesNotMatch(visualContent,/password attack|100%|RSA broken|Years to crack/);
  assert.ok(72+423<565&&565+350<1050&&1050+230<1372&&1372+165<1602&&1602+139<1920);
  assert.ok(782+37+57/2<934&&934+84<1080);
 });
