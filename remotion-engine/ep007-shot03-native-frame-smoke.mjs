@@ -30,14 +30,14 @@ try{
  const locked3=await selectComposition({...options,id:'EP007-SHOT03-PUBLIC-KEY-V1-VISUAL',inputProps:lastProps3});
  const locked3PNG=path.join(dir,'synthetic-shot03-v5.png');
  await renderStill({...options,composition:locked3,inputProps:lastProps3,frame:1538,output:locked3PNG,imageFormat:'png'});
- const props4={...common,shotKey:'SHOT04',durationInFrames:1350,cueFrames:{S04_B01:30,S04_B02:180,S04_B03:310,S04_B04:420,S04_B05:600,S04_B06:770,S04_B07:970,S04_B08:1100,S04_B09:1250},previousRenderId:'9e9acdd9-7250-4bfe-85b9-7dbd880de694',previousSourceCommit:'fd23437de4d2c0acaf7823c0062ee03f1ceb0f22',previousVideoSha256:'d'.repeat(64),previousFrameCount:1539,previousLastEncodedFrame:1538,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(locked3PNG)).toString('base64')};
+ const props4={...common,shotKey:'SHOT04',durationInFrames:1350,cueFrames:{S04_B01:30,S04_B02:330,S04_B03:470,S04_B04:540,S04_B05:680,S04_B06:820,S04_B07:970,S04_B08:1100,S04_B09:1250},previousRenderId:'9e9acdd9-7250-4bfe-85b9-7dbd880de694',previousSourceCommit:'fd23437de4d2c0acaf7823c0062ee03f1ceb0f22',previousVideoSha256:'d'.repeat(64),previousFrameCount:1539,previousLastEncodedFrame:1538,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(locked3PNG)).toString('base64')};
  const composition4=await selectComposition({...options,id:'EP007-SHOT04-RSA-MATH-V1-VISUAL',inputProps:props4});
  assert.equal(composition4.durationInFrames,1350);assert.equal(composition4.width,1920);assert.equal(composition4.height,1080);assert.equal(composition4.fps,30);
- for(const frame of [0,12,30,120,240,350,460,650,810,1000,1130,1349]){
+ for(const frame of [0,12,30,45,90,180,300,350,490,580,720,850,1000,1130,1349]){
   const output=path.join(dir,'shot04-'+frame+'.png');
   await renderStill({...options,composition:composition4,inputProps:props4,frame,output,imageFormat:'png'});
   const data=await readFile(output);assert.equal(data.readUInt32BE(16),1920);assert.equal(data.readUInt32BE(20),1080);
   console.log('EP007_SHOT04_FRAME_SMOKE_PASS frame='+frame+' 1920x1080');
  }
- console.log('EP007_SHOT04_NATIVE_FRAME_SMOKE_PASS 12/12 synthetic cue fixture; actual seam verified on production worker only');
+ console.log('EP007_SHOT04_NATIVE_FRAME_SMOKE_PASS 15/15 synthetic delayed-example cue fixture; actual seam verified on production worker only');
 }finally{await rm(dir,{recursive:true,force:true});}

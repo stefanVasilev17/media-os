@@ -8,7 +8,7 @@ test('SHOT04 approved prototype and accurate factorization contrast',()=>{
  for(const term of ['Prime number (p)','Prime number (q)','Multiply the primes','Modulus (n)','Small example','Integer factorization','Hard at RSA scale','Hundreds of digits','17 × 23 ='])assert.ok(scene.includes(term),term);
  assert.equal(17*23,391);
  assert.match(scene,/const reversed=reverse\*\(1-resolved\)/);
- assert.match(scene,/const v1=big>\.5\?'\?':reversed>\.5\?'\?':'17'/);
+ assert.match(scene,/const v1=big>\.5\?'\?':reversed>\.5\?'\?':f<b\?'p':'17'/);
  assert.match(scene,/reverse=\{reversed>\.5\}/);
  assert.doesNotMatch(scene,/function (RotorGate|KeyDock|Distributor)\(/);
  assert.ok(85+400<640);assert.ok(640+675<1438);assert.ok(1438+390<1920);
@@ -44,4 +44,18 @@ test('SHOT04 V3 Director corrections: all three larger labels and no low-value s
  assert.ok(68+23*1.65<150);
  assert.ok(960-330*1.65/2>0&&960+330*1.65/2<1920);
  assert.ok(26*1.65>=42);
+});
+
+test('SHOT04 V4 opening has a living symbolic diagram before delayed example cue; numbers remain cue-gated',()=>{
+ assert.match(scene,/const architectureVisible=rise\(8,24\),opening=architectureVisible\*fade\(b,20\)/);
+ assert.match(scene,/const pBody=Math.max\(architectureVisible,pVisible\),qBody=Math.max\(architectureVisible,qVisible\)/);
+ assert.match(scene,/value=\{v1\} opacity=\{pBody\}/);
+ assert.match(scene,/value=\{v2\} opacity=\{qBody\}/);
+ assert.match(scene,/translate\(640 278\)" opacity=\{pBody\}/);
+ assert.match(scene,/f<qAt\?'q':'23'/);
+ assert.match(scene,/f<qAt\?'p × q =':'17 × 23 ='/);
+ assert.match(scene,/const modulusValue=big>\.5\|\|f<d\?'n':'391'/);
+ assert.match(scene,/opening\*\.48/);
+ assert.match(scene,/opening\*\.42/);
+ assert.match(scene,/value=\{modulusValue\} accent=\{OR\} opacity=\{Math.max\(architectureVisible,done\)\}/);
 });
