@@ -55,10 +55,10 @@ export const Shot04GeneratedScene:React.FC<Props>=p=>{
  const reverse=rise(g,18),resolved=rise(h,16),big=rise(j,24),factor=rise(k,20),end=rise(l,22);
  const reversed=reverse*(1-resolved);
  const small=resolved*(1-big);
- const activeInput=rise(b,12)*fade(d,14)+rise(e,10)*fade(e+36,14);
- const activeOutput=rise(d,8)*fade(d+38,12)+rise(e,8)*fade(e+36,14);
+ const activeInput=Math.min(1,rise(b,12)*fade(d,14)+rise(e,10)*fade(e+36,14));
+ const activeOutput=Math.min(1,rise(d,8)*fade(d+38,12)+rise(e,8)*fade(e+36,14));
  const v1=big>.5?'?':reversed>.5?'?':'17',v2=big>.5?'?':reversed>.5?'?':'23';
- const motion=rise(a,25);
+ const motion=rise(0,25);
  const pulse=rise(g,8)*fade(h,12);
  const modulusValue=big>.5?'n':'391';
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 68% 7%,#244B5D 0%,#123443 48%,#071F30 100%)',fontFamily:AT_FONT,overflow:'hidden'}}>
@@ -106,7 +106,7 @@ export const Shot04GeneratedScene:React.FC<Props>=p=>{
  <g opacity={big}><text x="1633" y="638" fontSize="26" fill={WHITE} textAnchor="middle" fontWeight="650">Hundreds of digits</text><path d="M1474 654 H1792" stroke={OR} opacity=".55" strokeWidth="2"/><text x="1633" y="687" fill="#A4C1CC" textAnchor="middle" fontSize="23" letterSpacing="3">… n = p × q …</text></g>
  <ValueNote x={162} y={802} w={760} hard={false} opacity={rise(e,20)} text1="Easy: Multiply two primes" text2="to get the modulus n."/>
  <ValueNote x={990} y={802} w={838} hard={true} opacity={reverse} text1={big>.5?'Hard at RSA scale':'Find the original primes'} text2={big>.5?'Recover the hidden factors of n.':resolved>.5?'Small example: 17 and 23.':'Given only the result 391.'}/>
- <g opacity={end}><path d="M1440 716 H1828" stroke={OR} strokeWidth="2" opacity=".6"/><text x="1634" y="753" textAnchor="middle" fill={OR} fontSize="25" fontWeight="680">RSA security at scale</text></g>
+ <g opacity={end}><text x="978" y="730" textAnchor="middle" fill={OR} fontSize="27" fontWeight="680">Hidden factors → private key</text><path d="M1440 716 H1828" stroke={OR} strokeWidth="2" opacity=".6"/><text x="1634" y="753" textAnchor="middle" fill={OR} fontSize="25" fontWeight="680">RSA security at scale</text></g>
  </g>
  </svg>
  {seamOpacity>0&&<Img src={p.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:1920,height:1080,opacity:seamOpacity,objectFit:'cover'}}/>}

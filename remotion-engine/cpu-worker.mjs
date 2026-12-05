@@ -1859,7 +1859,7 @@ async function preflightEp007Shot04PreviousVideo(job,inputProps,directory){
 
 async function verifyEp007Shot04SeamAndMotion(job,outputPath,sourcePNG,directory){
   if(job.compositionId!=='EP007-SHOT04-RSA-MATH-V1-VISUAL')return;
-  const first=path.join(directory,'shot03-first-encoded-frame0.png');
+  const first=path.join(directory,'shot04-first-encoded-frame0.png');
   await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
