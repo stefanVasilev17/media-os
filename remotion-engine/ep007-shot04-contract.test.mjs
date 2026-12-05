@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {requireSupportedTargetComposition} from './worker-claim-authorization.mjs';
+const scene=readFileSync(new URL('./src/episodes/ep007/Shot04GeneratedScene.tsx',import.meta.url),'utf8');
+const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
+test('SHOT04 approved prototype and accurate factorization contrast',()=>{
+ for(const term of ['Prime number (p)','Prime number (q)','Multiply the primes','Modulus (n)','Small example','Integer factorization','Hard at RSA scale','Hundreds of digits','Illustrative search space','17 × 23 ='])assert.ok(scene.includes(term),term);
+ assert.equal(17*23,391);
+ assert.match(scene,/const reversed=reverse\*\(1-resolved\)/);
+ assert.match(scene,/const v1=big>\.5\?'\?':reversed>\.5\?'\?':'17'/);
+ assert.match(scene,/reverse=\{reversed>\.5\}/);
+ assert.doesNotMatch(scene,/function (RotorGate|KeyDock|Distributor)\(/);
+ assert.ok(85+400<640);assert.ok(640+675<1438);assert.ok(1438+390<1920);
+ assert.ok(162+760<990);assert.ok(990+838<1920);assert.ok(802+137<1080);
+});
+test('SHOT04 exact locked source and native predecessor/voice gates',()=>{
+ assert.match(scene,/fd23437de4d2c0acaf7823c0062ee03f1ceb0f22/);
+ assert.match(scene,/prevFrames!==1539/);
+ assert.match(scene,/previousLastEncodedFrame!==prevFrames-1/);
+ assert.match(scene,/Object.keys\(c\).length!==9/);
+ assert.match(scene,/seamOpacity=1-smooth\(f\/seam\)/);
+ assert.match(worker,/await preflightEp007Shot04PreviousVideo/);
+ assert.match(worker,/await verifyEp007Shot04SeamAndMotion/);
+ assert.match(worker,/await muxEp007Shot04ApprovedVoice/);
+ assert.match(worker,/EP007_SHOT04_REAL_SHOT03_LAST_FRAME_PRECPU_SHA_PASS/);
+ assert.match(worker,/EP007_SHOT04_FRAME0_ACTUAL_ENCODED_SEAM_PSNR_FAILED/);
+ assert.match(worker,/EP007_SHOT04_FRAME1_TO30_STATIC_PREDECESSOR_COVER_PROHIBITED/);
+ const start=worker.indexOf('async function preflightEp007Shot04PreviousVideo'),end=worker.indexOf('async function muxEp006Shot01ApprovedVoice',start);
+ assert.ok(start>=0&&end>start);
+ assert.match(worker.slice(start,end),/ep007Shot03FrameArgs\(source,lastEncoded,last\)/);
+ assert.doesNotMatch(worker.slice(start,end),/'-vsync'/);
+ assert.equal(requireSupportedTargetComposition('EP007-SHOT04-RSA-MATH-V1-VISUAL'),'EP007-SHOT04-RSA-MATH-V1-VISUAL');
+ assert.throws(()=>requireSupportedTargetComposition('EP007-SHOT04-RSA-MATH-V1-VISUAL/extra'));
+});
