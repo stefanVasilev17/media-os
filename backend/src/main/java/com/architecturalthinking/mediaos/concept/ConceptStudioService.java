@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.*;
 
@@ -41,7 +42,7 @@ public class ConceptStudioService {
             .param("project",PROJECT).query((r,i)->Map.<String,Object>of("id",r.getObject("id",UUID.class),
                 "topic",r.getString("topic"),"revision",r.getInt("revision"),"approved",r.getObject("episode_id")!=null)).list();
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> get(UUID batch){
         actor(); Batch b=batch(batch,false);
         List<Map<String,Object>> history=jdbc.sql("select id,batch_revision,concept_key,payload::text,payload_hash from concept_revision where batch_id=:batch and batch_revision<=:rev order by batch_revision desc,concept_key")
@@ -94,7 +95,7 @@ public class ConceptStudioService {
         if(!selected.hash().equals(input.expectedHash())||!selected.hash().equals(ConceptContract.hash(mapper,selected.payload())))
             ConceptContract.conflict("Concept hash mismatch.");
         String brief=ConceptContract.brief(selected.payload(),selected.hash()), sources=ConceptContract.sources(selected.payload());
-        String title=selected.payload().path("title").asText();
+        String title=selected.payload().path("title").asText().strip();
         UUID episode;
         try{
             jdbc.sql("select id from project where id=:project for update").param("project",PROJECT).query(UUID.class).single();
@@ -158,7 +159,7 @@ public class ConceptStudioService {
         }
     }
     private Optional<Map<String,Object>> approval(UUID id){
-        return jdbc.sql("select a.*,e.episode_number,r.payload_hash from concept_approval a join episode e on e.id=a.episode_id join concept_revision r on r.id=a.concept_revision_id where a.batch_id=:id and e.project_id=:project")
+        return jdbc.sql("select a.*,e.episode_number,e.current_stage,r.payload_hash, s.status as research_status,s.current_revision as research_revision from concept_approval a join episode e on e.id=a.episode_id join concept_revision r on r.id=a.concept_revision_id left join production_stage s on s.episode_id=e.id and s.stage_key='RESEARCH' where a.batch_id=:id and e.project_id=:project")
             .param("id",id).param("project",PROJECT).query((r,i)->Map.<String,Object>ofEntries(
                 Map.entry("approvalId",r.getObject("id",UUID.class)),Map.entry("batchId",id),
                 Map.entry("conceptRevisionId",r.getObject("concept_revision_id",UUID.class)),Map.entry("conceptHash",r.getString("payload_hash")),
@@ -167,7 +168,7 @@ public class ConceptStudioService {
                 Map.entry("requestHash",r.getString("request_hash")),Map.entry("auditId",r.getObject("preflight_audit_id",UUID.class)),
                 Map.entry("approvedAt",r.getObject("created_at",java.time.OffsetDateTime.class).toString()),
                 Map.entry("directorNote",r.getString("director_note")),
-                Map.entry("approvalStatus","APPROVED"),Map.entry("nextAction","RESEARCH_READY"),Map.entry("paidWorkAuthorized",false))).optional();
+                Map.entry("approvalStatus","APPROVED"),Map.entry("nextAction","RESEARCH".equals(r.getString("current_stage"))&&"DRAFT".equals(r.getString("research_status"))&&r.getInt("research_revision")==0?"RESEARCH_READY":"OPEN_EPISODE_WORKSPACE"),Map.entry("paidWorkAuthorized",false))).optional();
     }
     private Batch batch(UUID id,boolean lock){
         return jdbc.sql("select topic,revision from concept_batch where project_id=:project and id=:id"+(lock?" for update":""))

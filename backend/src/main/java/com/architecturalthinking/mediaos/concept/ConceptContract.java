@@ -50,7 +50,7 @@ public final class ConceptContract {
                 strings(c,field,field.equals("storyOutline")||field.equals("ahaMoments")?3:field.equals("architectureNodes")?1:0);
             if(!Set.of("ENTRY","BRIDGE","DEPTH").contains(c.path("seriesRole").asText())) bad("Invalid series role.");
             JsonNode runtime=c.path("targetDurationSeconds");
-            if(!runtime.isIntegralNumber() || runtime.intValue()!=720) bad("V1 requires 720-second planning target; deviations require separate review.");
+            if(!runtime.isIntegralNumber() || !runtime.canConvertToInt() || runtime.intValue()!=720) bad("V1 requires 720-second planning target; deviations require separate review.");
             JsonNode shorts=array(c,"shorts",3);
             Set<String> kinds=new HashSet<>(), hooks=new HashSet<>();
             for(JsonNode s:shorts) {
@@ -61,7 +61,7 @@ public final class ConceptContract {
                 if(!Set.of("PARADOX","MECHANISM","TRADE_OFF").contains(kind)||!hooks.add(normal(s.path("hook").asText()))) bad("Shorts must have distinct hooks and supported types.");
                 kinds.add(kind);
             }
-            if(kinds.size()!=3) bad("Require paradox, mechanism and trade-off Shorts.");
+            if(kinds.size()!=3||shorts.size()!=3) bad("Require paradox, mechanism and trade-off Shorts.");
             for(JsonNode s:array(c,"sources",0)) {
                 keys(s,Set.of("reference","claim","status"));
                 required(s,"reference",1800); required(s,"claim",1200);

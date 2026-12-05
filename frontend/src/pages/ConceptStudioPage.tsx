@@ -5,7 +5,7 @@ import '../styles/conceptStudio.css';
 type Concept = { id:string; conceptKey:string; hash:string; revision:number; payload:Record<string,unknown> };
 type Summary = { id:string; topic:string; revision:number; approved:boolean };
 type Approval = { episodeId:string; episodeNumber:string; conceptRevisionId:string; nextAction:string; paidWorkAuthorized:false };
-type Batch = Summary & { concepts:Concept[]; history:Concept[]; approval:Approval|null };
+type Batch = Omit<Summary,'approved'> & { concepts:Concept[]; history:Concept[]; approval:Approval|null };
 const base='/api/v1/concept-batches';
 async function request<T>(path:string, body?:unknown):Promise<T>{
   const response=await fetch(base+path,{cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
@@ -15,7 +15,7 @@ async function request<T>(path:string, body?:unknown):Promise<T>{
 export async function conceptStudioEnabled():Promise<boolean>{
   try{return (await request<{enabled:boolean}>('/capability')).enabled;}catch{return false;}
 }
-const show=(v:unknown)=>typeof v==='string'?v:JSON.stringify(v,null,2);
+const show=(v:unknown)=>typeof v==='string'?v:JSON.stringify(v,null,2)??'';
 const template={schemaVersion:'mediaos.concept.v1',channelKey:'architectural-thinking',policyReference:'AT-ADP-v1.0/2026-12-05',title:'',hook:'',centralQuestion:'',viewerPromise:'',architecturalConflict:'',humanBusinessConsequence:'',storyOutline:['','',''],normalPath:'',failurePath:'',ahaMoments:['','',''],shorts:['PARADOX','MECHANISM','TRADE_OFF'].map(type=>({type,hook:'',mechanism:'',payoff:'',verticalIntent:''})),seriesRole:'ENTRY',relatedEpisodeReferences:[],architectureNodes:[''],sources:[{reference:'',claim:'',status:'PROVISIONAL'}],assumptions:[],openQuestions:[''],scores:{viewPotential:null,premiumAudienceFit:null,visualStorytelling:null,engineeringDepth:null,rationale:'',confidence:'UNKNOWN'},componentCandidates:[{name:'',status:'UNKNOWN'}],effort:'',risks:[],thumbnailConcept:'',targetDurationSeconds:720};
 export function ConceptStudioPage(){
   const [enabled,setEnabled]=useState<boolean|null>(null),[rows,setRows]=useState<Summary[]>([]),[batch,setBatch]=useState<Batch|null>(null);
@@ -65,7 +65,7 @@ export function ConceptStudioPage(){
       </article>)}</div>
       <details><summary>Immutable revision history ({batch.history.length})</summary>{batch.history.map(c=><p key={c.id}>v{c.revision} · {c.conceptKey} · {show(c.payload.title)} · {c.hash.slice(0,12)}</p>)}</details>
     </section>}
-    {batch?.approval?<section><h2>Approved — {batch.approval.episodeNumber}</h2><p>RESEARCH_READY: research handoff only. No paid work authorized.</p><a href={'#/episodes/'+batch.approval.episodeId+'/prepare'}>Open existing Research workspace</a></section>:
+    {batch?.approval?<section><h2>Approved — {batch.approval.episodeNumber}</h2><p>{batch.approval.nextAction==='RESEARCH_READY'?'RESEARCH_READY: research handoff only.':'The episode has advanced beyond initial Research handoff.'} This approval did not authorize paid work.</p><a href={'#/episodes/'+batch.approval.episodeId+'/prepare'}>Open existing episode workspace</a></section>:
     chosen&&<section><h2>Approve &amp; Start Development</h2><p>Selected: {show(chosen.payload.title)}. Exact revision {chosen.revision}.</p>
       <label>Target<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="NEW">New episode</option><option value="ATTACH">Attach exact matching untouched draft</option></select></label>
       <label>Episode number<input value={number} disabled={busy} onChange={e=>setNumber(e.target.value)} placeholder="EP007"/></label>
