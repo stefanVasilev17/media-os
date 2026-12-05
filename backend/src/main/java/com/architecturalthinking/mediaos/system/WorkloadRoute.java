@@ -78,6 +78,8 @@ public record WorkloadRoute(String scope, UUID jobId) {
                           || operation.equals("/ep007-shot04-previous-video")
                           || operation.equals("/ep007-shot05-selected-voice")
                           || operation.equals("/ep007-shot05-previous-video")
+                          || operation.equals("/ep007-shot06-selected-voice")
+                          || operation.equals("/ep007-shot06-previous-video")
                         || operation.equals("/ep005-shot01-selected-voice")
                         || operation.equals("/ep004-shot01-selected-voice")
                         || operation.equals("/ep004-shot02-selected-voice")
@@ -158,7 +160,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
         }
         String operation = remainder.substring(separator);
         if (!List.of("/progress", "/complete", "/fail", "/ep002-selected-voice",
-                "/factory-selected-voice", "/ep005-shot12-selected-voice", "/ep005-shot12-previous-video", "/ep005-shot11-selected-voice", "/ep005-shot11-previous-video", "/ep005-shot10-selected-voice", "/ep005-shot10-previous-video", "/ep005-shot09-selected-voice", "/ep005-shot09-previous-video", "/ep005-shot08-selected-voice", "/ep005-shot08-previous-video", "/ep005-shot07-selected-voice", "/ep005-shot07-previous-video", "/ep005-shot06-selected-voice", "/ep005-shot06-previous-video", "/ep005-shot05-selected-voice", "/ep005-shot05-previous-video", "/ep005-shot04-selected-voice", "/ep005-shot04-previous-video", "/ep005-shot03-selected-voice", "/ep005-shot03-previous-video", "/ep005-shot02-selected-voice", "/ep005-shot02-previous-video", "/ep006-shot01-selected-voice", "/ep007-shot01-selected-voice", "/ep007-shot02-selected-voice", "/ep007-shot02-previous-video", "/ep007-shot03-selected-voice", "/ep007-shot03-previous-video", "/ep007-shot04-selected-voice", "/ep007-shot04-previous-video", "/ep007-shot05-selected-voice", "/ep007-shot05-previous-video", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
+                "/factory-selected-voice", "/ep005-shot12-selected-voice", "/ep005-shot12-previous-video", "/ep005-shot11-selected-voice", "/ep005-shot11-previous-video", "/ep005-shot10-selected-voice", "/ep005-shot10-previous-video", "/ep005-shot09-selected-voice", "/ep005-shot09-previous-video", "/ep005-shot08-selected-voice", "/ep005-shot08-previous-video", "/ep005-shot07-selected-voice", "/ep005-shot07-previous-video", "/ep005-shot06-selected-voice", "/ep005-shot06-previous-video", "/ep005-shot05-selected-voice", "/ep005-shot05-previous-video", "/ep005-shot04-selected-voice", "/ep005-shot04-previous-video", "/ep005-shot03-selected-voice", "/ep005-shot03-previous-video", "/ep005-shot02-selected-voice", "/ep005-shot02-previous-video", "/ep006-shot01-selected-voice", "/ep007-shot01-selected-voice", "/ep007-shot02-selected-voice", "/ep007-shot02-previous-video", "/ep007-shot03-selected-voice", "/ep007-shot03-previous-video", "/ep007-shot04-selected-voice", "/ep007-shot04-previous-video", "/ep007-shot05-selected-voice", "/ep007-shot05-previous-video", "/ep007-shot06-selected-voice", "/ep007-shot06-previous-video", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
                 "/ep004-shot02-selected-voice", "/ep004-shot03-selected-voice",
                  "/ep004-shot03-previous-video",
                  "/ep004-shot04-selected-voice", "/ep004-shot04-previous-video",
