@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { conceptStudioEnabled } from './ConceptStudioPage';
 import { ArrowRight } from 'lucide-react';
 import { listEpisodeWorkspaces, type EpisodeSummary } from '../api/episodeWorkspaceApi';
 import { episodeDirectorRoute } from '../api/episodeDirectorApi';
@@ -7,6 +8,8 @@ import '../styles/episodeDirectorHub.css';
 import '../styles/episodeSelectorQuiet.css';
 
 export function EpisodeSelectorPage() {
+  const [conceptEnabled,setConceptEnabled]=useState(false);
+  useEffect(()=>{void conceptStudioEnabled().then(setConceptEnabled);},[]);
   const [episodes, setEpisodes] = useState<EpisodeSummary[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -30,6 +33,7 @@ export function EpisodeSelectorPage() {
       <header className="episode-selector-header">
         <h1>Episodes</h1>
         <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+          {conceptEnabled&&<button type="button" className="episode-selector-create" onClick={()=>{window.location.hash='#/concept-studio';}}>Concept Studio</button>}
           <button type="button" className="episode-selector-create"
             onClick={() => { window.location.hash = '#/episode-packages/import'; }}>Import Episode Package</button>
           <button type="button" className="episode-selector-create"

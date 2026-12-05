@@ -1,0 +1,11 @@
+
+.concept-studio{max-width:1280px;margin:auto;padding:24px;color:inherit}
+.concept-studio section{border:1px solid #536078;border-radius:12px;padding:18px;margin:18px 0}
+.concept-studio label{display:block;margin:10px 0}
+.concept-studio input:not([type=radio]),.concept-studio textarea,.concept-studio select{display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:6px;color:inherit;background:transparent;border:1px solid #64748b;border-radius:6px}
+.concept-studio button{padding:10px 14px;margin:4px;cursor:pointer}
+.concept-studio button:disabled{opacity:.55;cursor:not-allowed}
+.concept-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.concept-grid article{border:1px solid #536078;border-radius:10px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.concept-grid .concept-selected{outline:2px solid #34c5b7}
+.concept-studio pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:5px 0 12px}

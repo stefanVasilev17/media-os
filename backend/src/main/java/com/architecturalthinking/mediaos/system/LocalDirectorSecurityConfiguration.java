@@ -64,6 +64,9 @@ public class LocalDirectorSecurityConfiguration {
                                 "/api/v1/creative/episodes/EP002/shots/SHOT01/render-preview", "/api/v1/auth/logout").authenticated()
                         .requestMatchers("/api/v1/worker/**", "/api/v1/remotion/renders/worker/**",
                                 "/api/v1/remotion/gpu-renders/**", "/api/v1/spline/gpu-renders/**").denyAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/concept-batches", "/api/v1/concept-batches/**").hasRole("DIRECTOR")
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/concept-batches", "/api/v1/concept-batches/**").hasRole("DIRECTOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/concept-batches", "/api/v1/concept-batches/{id}/revisions", "/api/v1/concept-batches/{id}/approve").hasRole("DIRECTOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.POST, EpisodeFactoryDirectorRoutes.POST_PATHS)

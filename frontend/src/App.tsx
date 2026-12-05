@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { ConceptStudioPage } from './pages/ConceptStudioPage';
 import { EpisodeSelectorPage } from './pages/EpisodeSelectorPage';
 import { EpisodeProductionLibraryPage } from './pages/EpisodeProductionLibraryPage';
 import { EpisodeNewPage } from './pages/EpisodeNewPage';
@@ -82,7 +83,9 @@ export function App() {
   let page: ReactNode;
 
   const preparationRoute = /^#\/episodes\/([0-9a-fA-F-]{36})\/prepare(?:\?|$)/.exec(hash);
-  if (hash === '#/library/EP001' || hash === '#/library/EP002') {
+  if (hash === '#/concept-studio') {
+    page = <ConceptStudioPage />;
+  } else if (hash === '#/library/EP001' || hash === '#/library/EP002') {
     page = <EpisodeProductionLibraryPage episodeKey={hash.endsWith('EP001') ? 'EP001' : 'EP002'} />;
   } else if (hash === '#/episode-packages/import') {
     page = <EpisodePackageImportPage />;

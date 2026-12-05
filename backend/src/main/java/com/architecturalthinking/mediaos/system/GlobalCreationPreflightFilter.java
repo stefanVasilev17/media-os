@@ -290,7 +290,8 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
         // Creating a new episode is a project-level creation event. EP001 is
         // only the audit anchor; the new episode is not present in the DB yet.
-        if (path.equals("/api/v1/episodes")
+        if (path.equals("/api/v1/concept-batches") || path.startsWith("/api/v1/concept-batches/")
+                || path.equals("/api/v1/episodes")
                 || path.startsWith("/api/v1/episode-packages/")) {
             if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Episode catalog creation is project-scoped.");
