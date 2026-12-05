@@ -5,7 +5,7 @@ import {requireSupportedTargetComposition} from './worker-claim-authorization.mj
 const scene=readFileSync(new URL('./src/episodes/ep007/Shot04GeneratedScene.tsx',import.meta.url),'utf8');
 const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
 test('SHOT04 approved prototype and accurate factorization contrast',()=>{
- for(const term of ['Prime number (p)','Prime number (q)','Multiply the primes','Modulus (n)','Small example','Integer factorization','Hard at RSA scale','Hundreds of digits','Illustrative search space','17 × 23 ='])assert.ok(scene.includes(term),term);
+ for(const term of ['Prime number (p)','Prime number (q)','Multiply the primes','Modulus (n)','Small example','Integer factorization','Hard at RSA scale','Hundreds of digits','17 × 23 ='])assert.ok(scene.includes(term),term);
  assert.equal(17*23,391);
  assert.match(scene,/const reversed=reverse\*\(1-resolved\)/);
  assert.match(scene,/const v1=big>\.5\?'\?':reversed>\.5\?'\?':'17'/);
@@ -32,4 +32,16 @@ test('SHOT04 exact locked source and native predecessor/voice gates',()=>{
  assert.doesNotMatch(worker.slice(start,end),/'-vsync'/);
  assert.equal(requireSupportedTargetComposition('EP007-SHOT04-RSA-MATH-V1-VISUAL'),'EP007-SHOT04-RSA-MATH-V1-VISUAL');
  assert.throws(()=>requireSupportedTargetComposition('EP007-SHOT04-RSA-MATH-V1-VISUAL/extra'));
+});
+
+test('SHOT04 V2 Director corrections: larger opening labels only and no low-value search caption',()=>{
+ assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{330\} scale=\{1\.65\} text="RSA key mathematics" opacity=\{fade\(b,16\)\}/);
+ assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{280\} scale=\{1\.65\} text="Small example" color=\{CY\} opacity=\{pVisible\*fade\(j,18\)\}/);
+ assert.match(scene,/translate\(\$\{x\} \$\{y\}\) scale\(\$\{scale\}\)/);
+ assert.match(scene,/<Label x=\{960\} y=\{68\} w=\{320\} text="Integer factorization" opacity=\{factor\}/);
+ assert.doesNotMatch(scene,/Illustrative search space/);
+ assert.ok(68-23*1.65>24);
+ assert.ok(68+23*1.65<150);
+ assert.ok(960-330*1.65/2>0&&960+330*1.65/2<1920);
+ assert.ok(26*1.65>=42);
 });

@@ -12,8 +12,8 @@ const SHA=/^[a-f0-9]{64}$/;
 const CY='#3BD7CF',OR='#F49A44',WHITE='#F2F7F9',INK='#092235',GREEN='#4DD7AE';
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const smooth=(v:number)=>{const a=clamp(v);return a*a*(3-2*a)};
-function Label({x,y,w,text,color=OR,opacity=1}:{x:number;y:number;w:number;text:string;color?:string;opacity?:number}){
- return <g transform={`translate(${x} ${y})`} opacity={opacity}><rect x={-w/2} y="-23" width={w} height="46" rx="9" fill="#122636" stroke={color} strokeWidth="1.7"/><text y="8" textAnchor="middle" fill={color} fontSize="26" fontWeight="680">{text}</text></g>
+function Label({x,y,w,text,color=OR,opacity=1,scale=1}:{x:number;y:number;w:number;text:string;color?:string;opacity?:number;scale?:number}){
+ return <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}><rect x={-w/2} y="-23" width={w} height="46" rx="9" fill="#122636" stroke={color} strokeWidth="1.7"/><text y="8" textAnchor="middle" fill={color} fontSize="26" fontWeight="680">{text}</text></g>
 }
 function NumberCard({x,y,w,h,title,value,accent=CY,opacity=1,active=0,large=false}:{x:number;y:number;w:number;h:number;title:string;value:string;accent?:string;opacity?:number;active?:number;large?:boolean}){
  return <g transform={`translate(${x} ${y+12*(1-opacity)})`} opacity={opacity}>
@@ -72,8 +72,8 @@ export const Shot04GeneratedScene:React.FC<Props>=p=>{
  </defs>
  <path d="M1590 0 H1920 V188Z" fill="#256875" opacity=".3"/><path d="M0 950 L232 1080 H0Z" fill="#236779" opacity=".26"/>
  <g opacity={motion}>
- <Label x={960} y={68} w={330} text="RSA key mathematics" opacity={fade(b,16)}/>
- <Label x={960} y={68} w={280} text="Small example" color={CY} opacity={pVisible*fade(j,18)}/>
+ <Label x={960} y={68} w={330} scale={1.65} text="RSA key mathematics" opacity={fade(b,16)}/>
+ <Label x={960} y={68} w={280} scale={1.65} text="Small example" color={CY} opacity={pVisible*fade(j,18)}/>
  <Label x={960} y={68} w={320} text="Integer factorization" opacity={factor}/>
  <g opacity={pVisible}>
  <Track d="M485 285 H520 Q555 285 555 325 V410 Q555 440 590 440 H640" f={f} active={Math.min(1,activeInput+reversed+small*.35)} reverse={reversed>.5} color={reversed>.5||big>.5?OR:CY}/>
@@ -98,7 +98,6 @@ export const Shot04GeneratedScene:React.FC<Props>=p=>{
  <g opacity={big}>
  <text x="337" y="166" fill={INK} fontSize="34" fontWeight="700" textAnchor="middle">Unknown prime factors</text>
  {Array.from({length:48},(_,i)=><rect key={i} x={53+i%12*48} y={188+Math.floor(i/12)*24} width="36" height="14" rx="3" fill={i===Math.floor(f/7)%48?OR:'#7898A3'} opacity={i===Math.floor(f/7)%48 ? .95 : .40}/>)}
- <text x="337" y="320" fontSize="20" textAnchor="middle" fill="#466170">Illustrative search space</text>
  </g>
  <rect x="27" y="303" width={621*Math.max(0,forward*(1-reverse))} height="5" rx="2.5" fill={GREEN} opacity={1-big}/>
  </g>
