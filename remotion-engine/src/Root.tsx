@@ -27,6 +27,7 @@ import {Shot01GeneratedScene as Ep006Shot01,EP006_SHOT01_COMPOSITION} from './ep
 import {Shot01GeneratedScene as Ep007Shot01,EP007_SHOT01_COMPOSITION} from './episodes/ep007/Shot01GeneratedScene';
 import {Shot02GeneratedScene as Ep007Shot02,EP007_SHOT02_COMPOSITION} from './episodes/ep007/Shot02GeneratedScene';
 import {Shot03GeneratedScene as Ep007Shot03,EP007_SHOT03_COMPOSITION} from './episodes/ep007/Shot03GeneratedScene';
+import {Shot04GeneratedScene as Ep007Shot04,EP007_SHOT04_COMPOSITION} from './episodes/ep007/Shot04GeneratedScene';
 import {EpisodeShotQaPreview} from './episodes/shared/EpisodeShotQaPreview';
 import {Ep004Shot01OrdinaryWorkday} from './episodes/ep004/Shot01OrdinaryWorkday';
 import {Ep004Shot02ContinuityV1} from './episodes/ep004/Shot02ContinuityV1';
@@ -203,6 +204,9 @@ export const Root: React.FC = () => {
       <Composition id={EP007_SHOT03_COMPOSITION} component={Ep007Shot03}
         durationInFrames={dynamicDuration??1350} fps={30} width={1920} height={1080}
         defaultProps={{} as React.ComponentProps<typeof Ep007Shot03>}/>
+      <Composition id={EP007_SHOT04_COMPOSITION} component={Ep007Shot04}
+        durationInFrames={dynamicDuration??1350} fps={30} width={1920} height={1080}
+        defaultProps={{} as React.ComponentProps<typeof Ep007Shot04>}/>
       <Composition id={EP005_SHOT01_COMPOSITION} component={Ep005Shot01}
         durationInFrames={dynamicDuration??1800} fps={30} width={1920} height={1080}
         defaultProps={Ep005Shot01PreviewProps}/>
