@@ -40,7 +40,7 @@ public final class AgentDispatchEvidenceStore implements AgentTriggerDelivery.Pe
             if(current==null||current.status()!=Status.DISPATCHING||current.version()!=claim.version()
                 ||!Objects.equals(current.lease(),claim.leaseUntil())||!current.updated().equals(claim.updatedAt()))return false;
             Instant now=dbNow(c);
-            if(!now.isBefore(current.lease())||!now.isBefore(claim.plan().deadline())||!now.isBefore(grant.expiresAt()))return false;
+            if(now.isBefore(current.updated())||!now.isBefore(current.lease())||!now.isBefore(claim.plan().deadline())||!now.isBefore(grant.expiresAt()))return false;
             try(PreparedStatement p=c.prepareStatement("""
                 insert into agent_dispatch_permit(request_id,claim_version,fence,authorization_id,actor,consumed_at)
                 values(?,?,?,?,?,?) on conflict do nothing
