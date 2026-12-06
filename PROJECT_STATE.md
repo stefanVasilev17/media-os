@@ -1,5 +1,10 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-05G isolated review-only verification
+
+JAVA-05G evidence archive independently inspected: SHA-256 245801ef4117a2b3ca2ede30f47ce0cb3e4bd201af3c50b81c414af255b2cbb4, CRC clean, all 115 manifest hashes match. Exact parent 7481852ed84a28eb989359f0c746cba96879b054 tree bb820ef09505ecb38a1daeb16c4948732e1873e7 plus exact controller repair c77678d6ae988e9b8091010ae4b2c7db7c33604b -> 5d7e7c1ed23c49fe228147853f5a3aff30843e60 (independent Git blob calculation before commit). Prior isolated runner evidence: 48 unique focused methods pass after retrying 15 Mockito initialization errors with cached javaagent, 17 PostgreSQL checks pass, migration check pass, Flyway V1–V133, frontend build and 36 Vitest tests pass, Chromium synthetic component pass, local password/TOTP, fixture JWT and seeded Google OIDC loopback flows pass, flag-off route absence verified. External login, independent QA and Work delivery NOT VERIFIED. No approval or execution occurred. Flyway 11.7.2/PostgreSQL 18 warning and frontend bundle-size warning remain. Evidence is scoped to repaired parent only, not subsequent JAVA-05H code.
+
+
 ## 2026-12-06 — JAVA-05A business-first Concept Studio correction history
 
 JAVA-05A business-first: Director approved JAVA-04O live transport DEFERRED / NOT VERIFIED; no personal host/VM/Quick Tunnel, retain verifier and V130/Director/Work authority. Additive source candidate 07241529c9b375f205006613d4f15395d7211996: ConceptCorrectionHistory pure Java read model + EvidencePort, existing verified-result read adapter and default-off Director-only GET; 6 new files, no previous source modified. Exact core/smoke blobs match JDK21 20/20 actual new checks; evidence ZIP a7bf9596fe652f12eb1d6655df3655e8d6d96d88f258537bfe702621d5ba13a1. New Spring/Jackson integration NOT compiled/tested here (Maven/deps missing), 6 new controller tests prepared. Next isolated focused Codex test, then UI/history work. Item10 remains partial; 24 planned; no live transport/pilot/deployment or approval credit.

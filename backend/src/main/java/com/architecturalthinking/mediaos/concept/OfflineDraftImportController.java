@@ -16,6 +16,11 @@ import java.util.*;
 public class OfflineDraftImportController {
     private final OfflineDraftImportService service;
     public OfflineDraftImportController(OfflineDraftImportService service){this.service=service;}
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ProblemDetail> importRejected(ResponseStatusException failure) {
+        return ResponseEntity.status(failure.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(failure.getBody());
+    }
     @PostMapping public ResponseEntity<OfflineDraftImportService.Receipt> importDraft(@PathVariable UUID id,@PathVariable UUID packet,
             @RequestBody OfflineDraftImportService.Command input,HttpServletRequest request){
         DirectorIdentity.requireDirector();
