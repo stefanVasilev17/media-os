@@ -104,7 +104,7 @@ final class AgentResultProcessor {
                 var request = json.readTree(staged.bytes());
                 try {
                     var generated = json.readTree(bytes);
-                    if (!request.path("topic").isTextual()
+                    if (request == null || generated == null || !request.path("topic").isTextual()
                             || !request.path("topic").equals(generated.path("payload").path("topic")))
                         return settle(context, result, false, null);
                 } catch (IOException invalid) {

@@ -51,7 +51,8 @@ public class ConceptStudioService {
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("id",batch);result.put("topic",b.topic());result.put("revision",b.revision());
         result.put("concepts",history.stream().filter(v->v.get("revision").equals(b.revision())).toList());
-        result.put("history",history);result.put("approval",approval(batch).orElse(null));return result;
+        result.put("history",history);result.put("approval",approval(batch).orElse(null));
+        result.put("agentImport", agentImport(batch).orElse(null));return result;
     }
     @Transactional
     public Map<String,Object> create(ConceptContract.BatchInput input,UUID audit){
@@ -62,9 +63,138 @@ public class ConceptStudioService {
             .param("policy",ConceptContract.POLICY).param("actor",actor).update();
         append(id,1,input.concepts(),actor,audit);return get(id);
     }
+    /**
+     * Explicit Director import of the final pilot candidate. Raw bytes come only from the
+     * verified result reader, not the HTTP body. Keep existing batch/approval contracts.
+     */
+    @Transactional
+    public Map<String,Object> importAgentDraft(UUID agentBatch, UUID sourceRequest, byte[] sourceBytes,
+            UUID qaRequest, byte[] qaBytes, UUID audit) {
+        String actor = actor();
+        Objects.requireNonNull(audit);
+        var tasks = lockAgentChain(agentBatch, actor);
+        AgentTaskRow source = tasks.get("REVISE_CONCEPTS"), qa = tasks.get("REEVALUATE_CONCEPTS");
+        String sourceHash = rawHash(sourceBytes), qaHash = rawHash(qaBytes);
+        if (!source.requestId().equals(sourceRequest) || !qa.requestId().equals(qaRequest)
+                || !source.sha256().equals(sourceHash) || !qa.sha256().equals(qaHash)
+                || !qa.inputSha256().equals(sourceHash))
+            ConceptContract.conflict("Exact final agent result and QA identity required.");
+        JsonNode generated = parseAgent(sourceBytes), review = parseAgent(qaBytes);
+        JsonNode revisionPin = review.path("revisionArtifact");
+        if (!sourceRequest.toString().equals(generated.path("requestId").asText())
+                || !"REVISE_CONCEPTS".equals(generated.path("operation").asText())
+                || !qaRequest.toString().equals(review.path("requestId").asText())
+                || !"REEVALUATE_CONCEPTS".equals(review.path("operation").asText())
+                || !"PASS_ADVISORY".equals(review.path("recommendation").asText())
+                || !source.repository().equals(revisionPin.path("repository").asText())
+                || !source.commit().equals(revisionPin.path("commit").asText())
+                || !source.blob().equals(revisionPin.path("blob").asText())
+                || !source.path().equals(revisionPin.path("path").asText()))
+            ConceptContract.conflict("A current advisory-pass reevaluation of the exact revised result is required.");
+        var imported = jdbc.sql("""
+                select concept_batch_id from concept_agent_import
+                where agent_batch_id=:batch and source_request_id=:source and qa_request_id=:qa
+                    and source_sha256=:sourceHash and qa_sha256=:qaHash
+                """).param("batch",agentBatch).param("source",sourceRequest).param("qa",qaRequest)
+                .param("sourceHash",sourceHash).param("qaHash",qaHash).query(UUID.class).optional();
+        if (imported.isPresent()) return get(imported.get());
+        if (jdbc.sql("select exists(select 1 from concept_agent_import where agent_batch_id=:batch)")
+                .param("batch",agentBatch).query(Boolean.class).single())
+            ConceptContract.conflict("This agent batch already has a different immutable import.");
+        JsonNode payload = generated.path("payload");
+        List<JsonNode> concepts = new ArrayList<>();
+        if (!payload.path("concepts").isArray()) ConceptContract.bad("Invalid verified concept payload.");
+        payload.path("concepts").forEach(concepts::add);
+        var input = new ConceptContract.BatchInput(payload.path("topic").asText(),
+                payload.path("sourceOrigin").asText(), concepts);
+        Map<String,Object> created = create(input,audit);
+        UUID id = (UUID) created.get("id");
+        jdbc.sql("""
+                insert into concept_agent_import(concept_batch_id,agent_batch_id,source_request_id,
+                    source_sha256,qa_request_id,qa_sha256,director_actor,preflight_audit_id)
+                values (:id,:batch,:source,:sourceHash,:qa,:qaHash,:actor,:audit)
+                """).param("id",id).param("batch",agentBatch).param("source",sourceRequest)
+                .param("sourceHash",sourceHash).param("qa",qaRequest).param("qaHash",qaHash)
+                .param("actor",actor).param("audit",audit).update();
+        return get(id);
+    }
+
+    private record AgentTaskRow(UUID requestId,String operation,String status,String sha256,String inputSha256,
+                                String repository,String commit,String blob,String path,String actor) {}
+
+    /** Lock exact task rows before checking conflicts, so ingestion cannot change them during import/approval. */
+    private Map<String,AgentTaskRow> lockAgentChain(UUID batch,String actor) {
+        var rows=jdbc.sql("""
+                select t.* from agent_task t
+                join agent_dispatch_authorization a on a.request_id=t.request_id
+                where t.batch_id=:batch order by t.request_id for update of t
+                """).param("batch",batch).query((r,i)->new AgentTaskRow(
+                r.getObject("request_id",UUID.class),r.getString("operation"),r.getString("status"),
+                r.getString("result_sha256"),r.getString("input_sha256"),r.getString("result_repository"),
+                r.getString("result_commit"),r.getString("result_blob"),r.getString("result_path"),
+                r.getString("created_by"))).list();
+        if (rows.size()!=4 || rows.stream().anyMatch(t->!"CONTRACT_VALIDATED".equals(t.status())
+                || t.sha256()==null || !actor.equals(t.actor())))
+            ConceptContract.conflict("All four current, authorized agent results are required.");
+        if (jdbc.sql("""
+                select exists(select 1 from agent_result_conflict c join agent_task t using(request_id)
+                    where t.batch_id=:batch)
+                """).param("batch",batch).query(Boolean.class).single())
+            ConceptContract.conflict("Agent result conflict requires a new reviewed run.");
+        Map<String,AgentTaskRow> result=new HashMap<>();
+        rows.forEach(t->result.put(t.operation(),t));
+        var order=List.of("GENERATE_CONCEPTS","REVIEW_CONCEPTS","REVISE_CONCEPTS","REEVALUATE_CONCEPTS");
+        for (int i=0;i<order.size();i++) {
+            var task=result.get(order.get(i));
+            if (task==null || (i>0 && !task.inputSha256().equals(result.get(order.get(i-1)).sha256())))
+                ConceptContract.conflict("Agent result lineage mismatch.");
+        }
+        return result;
+    }
+
+    private Optional<Map<String,Object>> agentImport(UUID id) {
+        return jdbc.sql("select * from concept_agent_import where concept_batch_id=:id").param("id",id)
+                .query((r,i)->Map.<String,Object>of("agentBatchId",r.getObject("agent_batch_id",UUID.class),
+                    "sourceRequestId",r.getObject("source_request_id",UUID.class),
+                    "qaRequestId",r.getObject("qa_request_id",UUID.class),
+                    "sourceHash",r.getString("source_sha256"),"qaHash",r.getString("qa_sha256"),
+                    "actor",r.getString("director_actor"),"sourceRevision",2)).optional();
+    }
+
+    private void verifyAgentImportForApproval(UUID id,String actor) {
+        var imported=agentImport(id);
+        if (imported.isEmpty()) return;
+        var link=imported.get();
+        var tasks=lockAgentChain((UUID)link.get("agentBatchId"),actor);
+        var source=tasks.get("REVISE_CONCEPTS");var qa=tasks.get("REEVALUATE_CONCEPTS");
+        if (!actor.equals(link.get("actor")) || !source.requestId().equals(link.get("sourceRequestId"))
+                || !qa.requestId().equals(link.get("qaRequestId")) || !source.sha256().equals(link.get("sourceHash"))
+                || !qa.sha256().equals(link.get("qaHash")))
+            ConceptContract.conflict("Imported agent evidence changed. No episode approval.");
+    }
+
+    private JsonNode parseAgent(byte[] bytes) {
+        try {
+            var value=mapper.reader().with(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(bytes);
+            if (value==null || !value.isObject()) throw new IllegalArgumentException("Expected agent result object");
+            return value;
+        } catch (Exception invalid) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid verified result envelope.");
+        }
+    }
+
+    private static String rawHash(byte[] bytes) {
+        if (bytes==null || bytes.length==0 || bytes.length>AgentArtifactPin.MAX_BYTES)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid verified result size.");
+        try { return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)); }
+        catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+
     @Transactional
     public Map<String,Object> revise(UUID id,ConceptContract.RevisionInput input,UUID audit){
         String actor=actor();Batch b=batch(id,true);
+        if(agentImport(id).isPresent()) ConceptContract.conflict("Agent-imported draft is immutable; start a new reviewed agent run.");
         if(approval(id).isPresent()||b.revision()!=input.expectedRevision()||b.revision()>=20)
             ConceptContract.conflict("Approved, stale or revision limit reached. Refresh or create a new batch.");
         ConceptContract.validateConcepts(input.concepts());
@@ -86,6 +216,7 @@ public class ConceptStudioService {
             if(actor.equals(old.get("actor"))&&input.requestId().equals(old.get("requestId"))&&requestHash.equals(old.get("requestHash")))return old;
             ConceptContract.conflict("This batch already has an immutable approval.");
         }
+        verifyAgentImportForApproval(id,actor);
         if(!writesEnabled)ConceptContract.conflict("Existing episode write gate is disabled.");
         if(b.revision()!=input.expectedRevision())ConceptContract.conflict("Stale batch. Refresh and review.");
         Selected selected=jdbc.sql("select payload::text,payload_hash from concept_revision where batch_id=:batch and batch_revision=:rev and id=:id")

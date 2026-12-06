@@ -104,6 +104,10 @@ final class AgentDispatchService {
         }
     }
 
+    java.util.List<UUID> recentBatches() throws SQLException {
+        return ledger.recentAuthorizedBatches(DirectorIdentity.requireDirector().auditName());
+    }
+
     java.util.List<AgentTaskLedger.Authorized> list(UUID batch) throws SQLException {
         String actor = DirectorIdentity.requireDirector().auditName();
         return ledger.listAuthorized(batch, actor);

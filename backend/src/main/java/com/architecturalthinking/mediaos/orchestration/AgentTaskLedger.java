@@ -226,6 +226,22 @@ public final class AgentTaskLedger {
         }
     }
 
+    List<UUID> recentAuthorizedBatches(String actor) throws SQLException {
+        actor(actor);
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""
+                select t.batch_id from agent_task t
+                join agent_dispatch_authorization a on a.request_id=t.request_id
+                where a.director_actor=? group by t.batch_id order by max(t.created_at) desc limit 50
+                """)) {
+            p.setString(1,actor);
+            List<UUID> result = new ArrayList<>();
+            try (ResultSet rows = p.executeQuery()) {
+                while (rows.next()) result.add(rows.getObject(1,UUID.class));
+            }
+            return List.copyOf(result);
+        }
+    }
+
     List<Authorized> listAuthorized(UUID batch, String actor) throws SQLException {
         actor(actor);
         try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""

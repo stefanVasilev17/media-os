@@ -56,7 +56,8 @@ public class DirectorSecurityConfiguration {
                                 "/api/v1/remotion/gpu-renders/**", "/api/v1/spline/gpu-renders/**").denyAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/concept-batches", "/api/v1/concept-batches/**").hasRole("DIRECTOR")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/concept-batches", "/api/v1/concept-batches/**").hasRole("DIRECTOR")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/concept-batches", "/api/v1/concept-batches/{id}/revisions", "/api/v1/concept-batches/{id}/approve", "/api/v1/concept-batches/{id}/agent-tasks").hasRole("DIRECTOR")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/concept-batches", "/api/v1/concept-batches/{id}/revisions", "/api/v1/concept-batches/{id}/approve", "/api/v1/concept-batches/{id}/agent-tasks",
+                                "/api/v1/concept-batches/{id}/agent-tasks/import").hasRole("DIRECTOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.POST, EpisodeFactoryDirectorRoutes.POST_PATHS)
