@@ -203,7 +203,8 @@ public class ConceptStudioService {
     @Transactional
     public Map<String,Object> revise(UUID id,ConceptContract.RevisionInput input,UUID audit){
         String actor=actor();Batch b=batch(id,true);
-        if(agentImport(id).isPresent()||offlineImport(id).isPresent()) ConceptContract.conflict("Imported draft is immutable; start a new reviewed revision.");
+        if(agentImport(id).isPresent()) ConceptContract.conflict("Agent-imported draft is immutable; start a new reviewed agent run.");
+        if(offlineImport(id).isPresent()) ConceptContract.conflict("Offline draft is immutable; start a new reviewed revision.");
         if(approval(id).isPresent()||b.revision()!=input.expectedRevision()||b.revision()>=20)
             ConceptContract.conflict("Approved, stale or revision limit reached. Refresh or create a new batch.");
         ConceptContract.validateConcepts(input.concepts());
