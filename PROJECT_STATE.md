@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0 acceptance composition and conditional preview permission
+
+JAVA-04N A0 live fixture preparation: Director approved only conditional separate owner-auth preview mapping 3010 (no cost, no 3000 change, listener stopped). Verified exact integration ZIP and baseline. New overlay archive SHA-256 a03d7fab17809c175b2b915b2c5413c069bfb2cd9951d0848716bc6fe191e953: A0ReplayStore actual JDK21 13/13, 32 concurrent target reservations exactly one winner. A0AcceptanceGate and 28 focused tests prepared; full compile exit 1 due absent exact Jackson/BC paths, tests NOT RUN. No trusted live edge adapter or actual configured 3010; no callable Codex configuration tool here. Next same Codex task compile/test overlay and conditional mapping; no listener or live Work until separate exact approval. A0/A1/B NOT RUN; no source/production changes or gate credit.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0 integrated verifier evidence reviewed; isolated preview decision
 
 JAVA-04N A0 integration evidence ZIP SHA-256 7943d77a8a747e869a38c5e033c11b323073445938019dd6b4a62a3cd748a18c independently reviewed (30/30 manifest entries, exact originals/captured response); final 46/46 Codex checks and native Java HTTPS TLS1.3 HTTP/2 200, 3/3 SPKI/JWK fingerprints independently matched to archive. Narrow integrated RFC profile, not production-ready. New source has separate coverage/crypto/freshness and no integrated replay acceptance; compose same-label fail-closed gate before live verification. Port 3010 free at observation, no portal configured; 3000 owner-auth preview occupied and untouched. Next separate Director approval for isolated owner-auth mapping/preparation only, no listener/live request until exact fixture approval. A0/A1/B NOT RUN. No source/production changes or gate credit.
