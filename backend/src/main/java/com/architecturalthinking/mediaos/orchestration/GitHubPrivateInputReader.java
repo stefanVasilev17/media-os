@@ -44,6 +44,27 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         return new AgentDispatchAuthorization.ObservedInput(repository, true, expected.commit(), expected.path(), expected.blob(), bytes);
     }
 
+    /** Resolve a staged request from the trusted private base, never from caller-supplied pins. */
+    AgentRequestIntent.PrivateInput stagedRequest(String baseCommit, java.util.UUID requestId) throws IOException {
+        if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
+            throw new IllegalArgumentException("Invalid trusted private base");
+        }
+        String path = "requests/" + Objects.requireNonNull(requestId) + ".json";
+        String root = verifiedRepository(repository, repositoryId);
+        JsonNode pinned = commit(root, baseCommit);
+        String blob = fileBlob(root, pinned, path);
+        byte[] bytes = readBlob(root, blob);
+        return new AgentRequestIntent.PrivateInput(repository, baseCommit, path, blob,
+                AgentArtifactPin.verifyGitBlob(blob, bytes));
+    }
+
+    void verifyBase(String baseCommit) throws IOException {
+        if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
+            throw new IllegalArgumentException("Invalid trusted private base");
+        }
+        commit(verifiedRepository(repository, repositoryId), baseCommit);
+    }
+
     @Override
     public Optional<AgentResultProcessor.Artifact> observe(AgentTaskStateMachine.Target target,
             AgentTaskLedger.ResultScope scope) throws IOException {
@@ -105,12 +126,20 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
     }
 
     private byte[] readPinnedFile(String root, JsonNode commit, String path, String expectedBlob) throws IOException {
-        String[] segments = path.split("/");
-        String parentTree = entry(root, sha(commit.path("tree")), segments[0], "tree", "040000");
-        String blob = entry(root, parentTree, segments[1], "blob", "100644");
+        String blob = fileBlob(root, commit, path);
         if (!expectedBlob.equals(blob)) {
             throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub blob in pinned commit");
         }
+        return readBlob(root, blob);
+    }
+
+    private String fileBlob(String root, JsonNode commit, String path) throws IOException {
+        String[] segments = path.split("/");
+        String parentTree = entry(root, sha(commit.path("tree")), segments[0], "tree", "040000");
+        return entry(root, parentTree, segments[1], "blob", "100644");
+    }
+
+    private byte[] readBlob(String root, String blob) throws IOException {
         JsonNode object = transport.get(root + "/git/blobs/" + blob);
         JsonNode size = object.path("size");
         if (!blob.equals(sha(object)) || !"base64".equals(object.path("encoding").asText())

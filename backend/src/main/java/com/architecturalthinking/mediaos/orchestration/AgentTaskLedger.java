@@ -89,7 +89,11 @@ public final class AgentTaskLedger {
 
     Prepared prepare(Plan plan, String actor, AgentRequestIntent intent, ResultScope resultScope) throws SQLException {
         Objects.requireNonNull(intent).verifyPlan(plan);
-        return tx(c->{
+        return tx(c -> prepareInside(c, plan, actor, intent, resultScope));
+    }
+
+    private Prepared prepareInside(Connection c, Plan plan, String actor, AgentRequestIntent intent,
+                                     ResultScope resultScope) throws SQLException {
             Creation created=createInside(c,plan,actor);
             if(created.inserted()){
                 String insert = resultScope == null ? """
@@ -115,7 +119,101 @@ public final class AgentTaskLedger {
                 throw new Conflict("Missing or conflicting immutable result scope");
             }
             return prepared;
+    }
+
+    /**
+     * The only runtime admission path: task, immutable intent, expected result scope,
+     * passed Director preflight, and transition to PREFLIGHT_PASSED commit together.
+     */
+    Authorized prepareAuthorized(Plan plan, String actor, AgentRequestIntent intent,
+                                 ResultScope scope, UUID auditId) throws SQLException {
+        Objects.requireNonNull(scope);
+        Objects.requireNonNull(auditId);
+        Objects.requireNonNull(intent).verifyPlan(plan);
+        return tx(c -> {
+            Prepared prepared = prepareInside(c, plan, actor, intent, scope);
+            UUID id = plan.requestId();
+            // The locked row serializes approval with cancellation and concurrent admissions.
+            Snapshot current = requiredLocked(c, id);
+            var prior = loadAuthorized(c, current);
+            if (prior != null) return prior;
+            if (current.task().status() != Status.RECEIVED || current.task().version() != 0) {
+                throw new Conflict("Only a new, unclaimed request may be authorized");
+            }
+            String action = ("POST_/api/v1/concept-batches/" + plan.batchId() + "/agent-tasks")
+                    .replaceAll("[^A-Za-z0-9]+", "_").toUpperCase(java.util.Locale.ROOT);
+            try (PreparedStatement p = c.prepareStatement("""
+                insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at)
+                select ?, id, ?, clock_timestamp() from production_preflight_audit
+                where id = ? and passed = true and scope = 'ALL' and action_key = ?
+                  and created_at >= clock_timestamp() - interval '5 minutes'
+                  and created_at <= clock_timestamp()
+                """)) {
+                p.setObject(1,id);p.setString(2,actor);p.setObject(3,auditId);p.setString(4,action);
+                if (p.executeUpdate() != 1) throw new Conflict("Fresh passed Director preflight required");
+            }
+            Snapshot ready = persist(c, current, preflightPassed(current.task(), 0, now()), actor);
+            return new Authorized(new Prepared(ready, prepared.intent()), scope, auditId);
         });
+    }
+
+    record Authorized(Prepared prepared, ResultScope scope, UUID auditId) {
+        String actor() { return prepared.snapshot().createdBy(); }
+    }
+
+    Optional<Authorized> findAuthorized(UUID id) throws SQLException {
+        try (Connection c = source.getConnection()) {
+            Snapshot snapshot = load(c, id);
+            return snapshot == null ? Optional.empty() : Optional.ofNullable(loadAuthorized(c, snapshot));
+        }
+    }
+
+    private static Authorized loadAuthorized(Connection c, Snapshot snapshot) throws SQLException {
+        UUID id = snapshot.task().plan().requestId();
+        try (PreparedStatement p = c.prepareStatement("""
+            select a.preflight_audit_id,a.director_actor from agent_dispatch_authorization a
+            join production_preflight_audit audit on audit.id=a.preflight_audit_id and audit.passed=true
+            where a.request_id=?
+            """)) {
+            p.setObject(1,id);
+            try (ResultSet row = p.executeQuery()) {
+                if (!row.next()) return null;
+                if (!snapshot.createdBy().equals(row.getString("director_actor"))) {
+                    throw new Conflict("Director authorization identity mismatch");
+                }
+                AgentRequestIntent intent = loadIntent(c, snapshot.task().plan());
+                ResultScope scope = loadResultScope(c, id);
+                if (intent == null || scope == null) throw new Conflict("Missing authorized intent or result scope");
+                return new Authorized(new Prepared(snapshot,intent),scope,row.getObject("preflight_audit_id",UUID.class));
+            }
+        }
+    }
+
+    /** At most one eligible, durably authorized task. Caller advances a round-robin cursor. */
+    Optional<UUID> nextAuthorized(UUID after) throws SQLException {
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""
+            select t.request_id from agent_task t
+            join agent_dispatch_authorization a on a.request_id=t.request_id
+            where (cast(? as uuid) is null or t.request_id > cast(? as uuid))
+              and (t.status in ('PREFLIGHT_PASSED','DISPATCHED','RESULT_RECEIVED')
+                   or (t.status='DISPATCHING' and t.lease_until <= clock_timestamp())
+                   or (t.status='UNKNOWN' and exists (
+                       select 1 from agent_dispatch_permit permit where permit.request_id=t.request_id)))
+            order by t.request_id limit 1
+            """)) {
+            p.setObject(1,after);p.setObject(2,after);
+            try (ResultSet row = p.executeQuery()) {
+                return row.next() ? Optional.of(row.getObject(1,UUID.class)) : Optional.empty();
+            }
+        }
+    }
+
+    boolean hasConsumedPermit(UUID id) throws SQLException {
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement(
+                "select 1 from agent_dispatch_permit where request_id=?")) {
+            p.setObject(1,id);
+            try (ResultSet row = p.executeQuery()) { return row.next(); }
+        }
     }
 
     private static ResultScope loadResultScope(Connection c, UUID requestId) throws SQLException {

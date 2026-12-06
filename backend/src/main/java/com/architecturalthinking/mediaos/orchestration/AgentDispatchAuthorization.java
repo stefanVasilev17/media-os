@@ -85,7 +85,18 @@ public final class AgentDispatchAuthorization {
         if (!enabled) {
             throw new AgentTaskLedger.Conflict("Agent dispatch authorization is disabled");
         }
-        var director = DirectorIdentity.requireDirector();
+        return authorizeActor(prepared, expiresAt, DirectorIdentity.requireDirector().auditName());
+    }
+
+    /** Called only by the internal worker using the ledger's durable authorization. */
+    AgentDispatchEvidenceStore.Authority authorizePersisted(AgentTaskLedger.Authorized authorized, Instant expiresAt) {
+        if (!enabled) throw new AgentTaskLedger.Conflict("Agent dispatch authorization is disabled");
+        Objects.requireNonNull(authorized);
+        return authorizeActor(authorized.prepared(), expiresAt, authorized.actor());
+    }
+
+    private AgentDispatchEvidenceStore.Authority authorizeActor(AgentTaskLedger.Prepared prepared,
+            Instant expiresAt, String actor) {
         var claim = prepared.snapshot().task();
         var intent = prepared.intent();
         Objects.requireNonNull(expiresAt);
@@ -96,7 +107,7 @@ public final class AgentDispatchAuthorization {
             throw new AgentTaskLedger.Conflict("Agent dispatch authorization scope or expiry mismatch");
         }
 
-        var grant = new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(), director.auditName(), claim, intent, expiresAt);
+        var grant = new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(), actor, claim, intent, expiresAt);
         return (requestedClaim, requestedIntent) -> verify(grant, requestedClaim, requestedIntent);
     }
 
