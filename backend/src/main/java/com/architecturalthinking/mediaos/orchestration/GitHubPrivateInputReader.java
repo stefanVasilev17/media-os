@@ -81,8 +81,9 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         return read(expected);
     }
 
-    Optional<byte[]> readMailboxGrant(String base, AgentMailboxGrant.Slot slot) throws IOException {
-        String root = verifiedRepository(repository, repositoryId);
+    Optional<byte[]> readMailboxGrant(String expectedRepository, long expectedRepositoryId, String base,
+            AgentMailboxGrant.Slot slot) throws IOException {
+        String root = verifiedRepository(expectedRepository, expectedRepositoryId);
         var observed = addedFile(root, slot.branch(), base, slot.path(), true);
         if (observed.isEmpty()) return Optional.empty();
         var file = observed.get();
@@ -90,16 +91,18 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         return Optional.of(file.bytes().clone());
     }
 
-    byte[] readMailboxCandidate(String head, AgentMailboxGrant.Slot slot, String blob) throws IOException {
-        String root = verifiedRepository(repository, repositoryId);
+    byte[] readMailboxCandidate(String expectedRepository, long expectedRepositoryId, String head,
+            AgentMailboxGrant.Slot slot, String blob) throws IOException {
+        String root = verifiedRepository(expectedRepository, expectedRepositoryId);
         byte[] bytes = readPinnedFile(root, commit(root, head), slot.path(), blob);
         AgentArtifactPin.verifyGitBlob(blob, bytes);
         return bytes;
     }
 
     /** Ref/bytes are independently checked, but do not establish worker authentication. */
-    String verifiedMailboxClaim(String base, java.util.UUID request, java.util.UUID execution) throws IOException {
-        String root = verifiedRepository(repository, repositoryId);
+    String verifiedMailboxClaim(String expectedRepository, long expectedRepositoryId, String base,
+            java.util.UUID request, java.util.UUID execution) throws IOException {
+        String root = verifiedRepository(expectedRepository, expectedRepositoryId);
         var file = addedFile(root, "mailbox-claim/" + request, base, "mailbox-claims/" + request + ".json", true)
                 .orElseThrow(() -> new IOException("Private mailbox claim missing"));
         AgentArtifactPin.verifyGitBlob(file.blob(), file.bytes());

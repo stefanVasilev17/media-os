@@ -73,11 +73,12 @@ final class AgentMailboxV130Adapter {
                 || task.status() != Status.DISPATCHED || !clock.instant().isBefore(plan.deadline()))
             throw new AgentTaskLedger.Conflict("Mailbox task not eligible");
         var work = service.readWork(request, receipt.pullNumber());
-        if (!work.manifest().equals(authorized.manifest()) || !work.input().equals(authorized.prepared().intent().input())
+        if (!request.equals(work.requestId()) || plan.operation() != work.operation()
+                || !work.manifest().equals(authorized.manifest()) || !work.input().equals(authorized.prepared().intent().input())
                 || work.fence() != task.fence() || work.pullNumber() != receipt.pullNumber()
                 || !settings.privateBase().equals(work.privateBase()))
             throw new AgentTaskLedger.Conflict("Mailbox work changed");
-        String claim = reader.verifiedMailboxClaim(settings.privateBase(), request, execution);
+        String claim = reader.verifiedMailboxClaim(settings.privateRepository(), settings.privateRepositoryId(), settings.privateBase(), request, execution);
         if (!authenticatedClaim.equals(claim)) throw new AgentTaskLedger.Conflict("Authenticated mailbox claim changed");
         var manifest = authorized.manifest();
         return new Bound(authorized, receipt, new AgentMailboxGrant.Context(request, plan.batchId(), plan.operation().name(),

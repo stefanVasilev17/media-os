@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Only creates a new private request ref. Never modifies an existing ref or opens a PR. */
+/** Only creates exact private request or grant refs. Never modifies an existing ref or opens a PR. */
 final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port, AgentMailboxGrant.Port {
     interface Api {
         JsonNode get(String path) throws IOException;
@@ -52,7 +52,7 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port, Age
         createExact(branch, path, "Stage agent request " + request, bytes, (head, blob) -> {
             String digest = com.architecturalthinking.mediaos.concept.AgentArtifactPin.verifyGitBlob(blob, bytes);
             var pin = new AgentRequestIntent.PrivateInput(settings.privateRepository(), head, path, blob, digest);
-            var actual = reader.read(pin);
+            var actual = reader.readManifest(pin, settings.privateRepositoryId());
             if (!actual.privateRepository() || !pin.repository().equals(actual.repository())
                     || !pin.commit().equals(actual.commit()) || !pin.path().equals(actual.path()) || !pin.blob().equals(actual.blob()))
                 throw new IOException("Private request identity mismatch");
@@ -61,12 +61,12 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port, Age
     }
 
     @Override public Optional<byte[]> read(AgentMailboxGrant.Slot slot) throws IOException {
-        return reader.readMailboxGrant(settings.privateBase(), slot);
+        return reader.readMailboxGrant(settings.privateRepository(), settings.privateRepositoryId(), settings.privateBase(), slot);
     }
 
     @Override public void create(AgentMailboxGrant.Slot slot, byte[] bytes) throws IOException {
         createExact(slot.branch(), slot.path(), "Publish signed mailbox grant " + slot.requestId(), bytes,
-                (head, blob) -> reader.readMailboxCandidate(head, slot, blob));
+                (head, blob) -> reader.readMailboxCandidate(settings.privateRepository(), settings.privateRepositoryId(), head, slot, blob));
     }
 
     @FunctionalInterface private interface CandidateReader { byte[] read(String head, String blob) throws IOException; }

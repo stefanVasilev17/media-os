@@ -475,6 +475,74 @@ class AgentResultProcessorPostgresTest {
         assertThrows(SQLException.class,()->sql(scoped,"delete from agent_execution_claim"));
     }
 
+    @Test
+    void signedMailboxCandidateUsesActualV130ClaimAndDigestWithSyntheticAuthenticatedCallerAndGitPort() throws Exception {
+        UUID id=UUID.randomUUID(), credential=UUID.randomUUID(), execution=UUID.randomUUID();
+        var input=stagedInput(id);
+        var plan=dispatchPlan(id,input);
+        var intent=new AgentRequestIntent(id,plan.operation(),input,"example/public",BASE);
+        ledger.prepareAuthorized(plan,ACTOR,intent,SCOPE,createPreflight(batch,true),input,true);
+        Task claim=ledger.claimPrepared(id,1,ACTOR,Duration.ofMinutes(2),intent).snapshot().task();
+        var store=new AgentDispatchEvidenceStore(scoped,
+                (task,request)->new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(),ACTOR,task,request,task.leaseUntil()),true);
+        assertTrue(store.consume(claim,intent));
+        var transport=new AgentTriggerDelivery.Port() {
+            @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                byte[] marker=intent.publicMarker();
+                var evidence=new AgentTriggerDelivery.Pull(99,request.repository(),request.repository(),
+                        "main",BASE,request.branch(),HEAD,List.of(BASE),request.title(),"",true,true,
+                        false,List.of(new AgentTriggerDelivery.Change(request.path(),"added")),blob(marker),marker);
+                return new AgentTriggerDelivery.Observation(true,BASE,HEAD,List.of(evidence));
+            }
+            @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) { fail("Unexpected public write"); }
+        };
+        var delivery=new AgentTriggerDelivery("example/public",REPOSITORY,Clock.systemUTC(),transport,store);
+        assertEquals(AgentDispatchEvidenceStore.Binding.RECORDED,store.bind(claim,intent,delivery));
+        ledger.confirmPreparedDispatch(id,claim.version(),ACTOR,intent,delivery.reconcile(intent).receipt());
+        insertWorkCredential(credential,id,"a".repeat(64));
+        var identity=new com.architecturalthinking.mediaos.system.WorkloadCredentialService.Identity(credential,"synthetic","AGENT_WORK",id);
+        var foreign=new com.architecturalthinking.mediaos.system.WorkloadCredentialService.Identity(credential,"synthetic","AGENT_WORK",UUID.randomUUID());
+        var settings=new AgentDispatchSettings(REPOSITORY,123,BASE,"example/public",456,BASE,
+                new AgentResultContract.PolicyPins(BASE,BASE,BASE));
+        var reader=org.mockito.Mockito.mock(GitHubPrivateInputReader.class);
+        var service=org.mockito.Mockito.mock(AgentDispatchService.class);
+        var port=org.mockito.Mockito.mock(GitHubPrivateRequestPort.class);
+        String claimCommit="d".repeat(40);
+        org.mockito.Mockito.when(reader.verifiedMailboxClaim(REPOSITORY,123,BASE,id,execution)).thenReturn(claimCommit);
+        org.mockito.Mockito.when(service.readWork(id,99)).thenReturn(new AgentDispatchService.Work(id,plan.operation(),
+                claim.fence(),99,BASE,input,input,json.readTree(stagedBytes(id))));
+        Map<AgentMailboxGrant.Slot,byte[]> slots=new HashMap<>();
+        org.mockito.Mockito.when(port.read(org.mockito.ArgumentMatchers.any(AgentMailboxGrant.Slot.class)))
+                .thenAnswer(call->Optional.ofNullable(slots.get(call.getArgument(0))).map(byte[]::clone));
+        org.mockito.Mockito.doAnswer(call->{
+            AgentMailboxGrant.Slot slot=call.getArgument(0); byte[] signed=call.getArgument(1);
+            if(slots.putIfAbsent(slot,signed.clone())!=null) throw new IOException("Synthetic duplicate grant");
+            return null;
+        }).when(port).create(org.mockito.ArgumentMatchers.any(AgentMailboxGrant.Slot.class),org.mockito.ArgumentMatchers.any(byte[].class));
+        var keys=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var adapter=new AgentMailboxV130Adapter(ledger,service,settings,reader,port,keys.getPrivate(),keys.getPublic(),Clock.systemUTC());
+        output=validOutput(claim);
+        String digest=output.pin().verify(output.bytes());
+        assertThrows(AgentTaskLedger.Conflict.class,()->adapter.publish(id,execution,claimCommit,foreign,AgentMailboxGrant.Stage.EXECUTION,"-"));
+        assertThrows(AgentTaskLedger.Conflict.class,()->adapter.publish(id,execution,HEAD,identity,AgentMailboxGrant.Stage.EXECUTION,"-"));
+        assertEquals(AgentMailboxGrant.Outcome.DENIED,adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.RESULT,digest));
+        assertEquals(0,count("select count(*) from agent_execution_claim"));
+        assertTrue(slots.isEmpty());
+        assertEquals(AgentMailboxGrant.Outcome.PUBLISHED,adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.EXECUTION,"-"));
+        assertEquals(AgentMailboxGrant.Outcome.ALREADY_PRESENT,adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.EXECUTION,"-"));
+        assertEquals(1,count("select count(*) from agent_execution_claim"));
+        assertEquals(AgentResultProcessor.Outcome.DEFERRED,processor(ledger).process(id));
+        assertEquals(AgentMailboxGrant.Outcome.PUBLISHED,adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.RESULT,digest));
+        assertEquals(AgentMailboxGrant.Outcome.ALREADY_PRESENT,adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.RESULT,digest));
+        assertThrows(IOException.class,()->adapter.publish(id,execution,claimCommit,identity,AgentMailboxGrant.Stage.RESULT,"f".repeat(64)));
+        assertEquals(1,count("select count(*) from agent_execution_result"));
+        assertEquals(2,slots.size());
+        org.mockito.Mockito.verify(port,org.mockito.Mockito.times(2)).create(
+                org.mockito.ArgumentMatchers.any(AgentMailboxGrant.Slot.class),org.mockito.ArgumentMatchers.any(byte[].class));
+        assertEquals(AgentResultProcessor.Outcome.VALIDATED,processor(ledger).process(id));
+        assertEquals(AgentResultProcessor.Outcome.DUPLICATE,processor(ledger).process(id));
+    }
+
     private void insertWorkCredential(UUID credential,UUID request,String hash) throws SQLException {
         try(var c=scoped.getConnection();var p=c.prepareStatement("""
                 insert into mediaos_worker_credential(id,worker_id,token_hash,scope,job_id,active,expires_at)
