@@ -18,6 +18,17 @@ export function FeedbackAwarePreview({path,request,disabled}:{path:string;reques
     setIds(next);
     void perform(async n=>{setHandoff(null);const h=await request<Handoff>(path+'?'+new URLSearchParams(next));if(token.current===n)setHandoff(h);});
   }
+  function copy(text:string){void navigator.clipboard.writeText(text).catch(()=>setError('Clipboard unavailable.'));}
+  function revisionPrompt(){
+    if(!handoff)return;
+    const template={schemaVersion:'mediaos.feedback-aware-agent-revision.v2',binding:handoff.binding,concepts:(handoff.input.packet as {concepts:unknown[]}).concepts,changedPaths:[],journal:handoff.directives.map(d=>({feedbackId:d.feedbackId,path:d.path,disposition:d.editable?'RETAINED':'DEFERRED',reason:'Explain actual disposition',learningCandidate:null}))};
+    copy('Act as the Concept Revision Agent. Return ONLY the revision JSON object. Preserve the binding exactly. Change only selected editable top-level paths. Report all actual changed paths exactly once. Every feedback ID must have a journal entry. CHANGED iff its field changed; protected fields must be DEFERRED. Preserve all other concept fields. A learning candidate is optional, never approved. Use the private input and output template below; replace placeholders honestly.\nINPUT:\n'+JSON.stringify(handoff,null,2)+'\nOUTPUT TEMPLATE:\n'+JSON.stringify(template,null,2));
+  }
+  function qaPrompt(){
+    if(!handoff||!result?.revisionSha256)return;
+    const template={schemaVersion:'mediaos.feedback-aware-agent-qa.v2',binding:handoff.binding,revisionSha256:result.revisionSha256,reviews:handoff.directives.map(d=>({feedbackId:d.feedbackId,path:d.path,status:d.editable?'UNRESOLVED':'DEFERRED',evidence:'Explain observed evidence',nextAction:'State next action'})),unresolvedFeedbackIds:handoff.directives.map(d=>d.feedbackId),regressions:[],learningReviews:[],recommendation:'REVISION_REQUIRED',globalLearningStatus:'NOT_APPROVED'};
+    copy('Act as an independent Concept QA reviewer. Compare original input and exact revised concepts; return ONLY the QA JSON object. Preserve binding and revisionSha256. Review every feedback ID once. RESOLVED requires actual field change and justified evidence. Report every non-resolved ID in unresolvedFeedbackIds. Protected fields must be DEFERRED. Report regressions as {path,severity,evidence}, and review every non-null journal learning candidate as {feedbackId,candidate,recommendation,reason,regressionCheck}; recommendation is ACCEPT_CANDIDATE, REFINE or REJECT. Global learning remains NOT_APPROVED. PASS_ADVISORY only if no unresolved feedback and no reported regression; this is not research verification or approval.\nINPUT:\n'+JSON.stringify(handoff,null,2)+'\nREVISION:\n'+revision+'\nOUTPUT TEMPLATE:\n'+JSON.stringify(template,null,2));
+  }
   function validate(withQa:boolean){
     if(!ids||!handoff)return;
     void perform(async n=>{const r=await request<Result>(path+'/validate',{...ids,revisionJson:revision,qaJson:withQa?qa:null});if(token.current===n)setResult(r);});
@@ -31,8 +42,10 @@ export function FeedbackAwarePreview({path,request,disabled}:{path:string;reques
       <p>Editable fields are limited to selected feedback. Protected fields must be deferred.</p>
       {handoff.directives.map(d=><p key={d.feedbackId}><code>{d.path}</code> · {d.editable?'Editable':'Protected — defer'}</p>)}
       <button disabled={disabled||busy} onClick={()=>void navigator.clipboard.writeText(JSON.stringify(handoff,null,2)).catch(()=>setError('Clipboard unavailable.'))}>Copy private v2 input</button>
+      <button disabled={disabled||busy} onClick={revisionPrompt}>Copy revision agent prompt</button>
       <label>Revision JSON<textarea value={revision} maxLength={200000} disabled={disabled||busy} onChange={e=>{setRevision(e.target.value);setResult(null);}}/></label>
       <button disabled={disabled||busy||!revision.trim()} onClick={()=>validate(false)}>Validate revision and calculate QA digest</button>
+      {result?.revisionSha256&&<button disabled={disabled||busy} onClick={qaPrompt}>Copy independent QA prompt</button>}
       <label>Independent QA JSON<textarea value={qa} maxLength={200000} disabled={disabled||busy} onChange={e=>{setQa(e.target.value);setResult(null);}}/></label>
       <button disabled={disabled||busy||!revision.trim()||!qa.trim()} onClick={()=>validate(true)}>Validate offline revision and QA</button>
       {result&&<div role="status"><p>Canonical revision SHA-256: <code>{result.revisionSha256}</code></p>
