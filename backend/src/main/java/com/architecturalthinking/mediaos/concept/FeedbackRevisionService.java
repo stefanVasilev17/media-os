@@ -152,7 +152,7 @@ public class FeedbackRevisionService {
         String actor=actor();Batch b=batch(batchId,true);
         Packet p=rebuild(batchId,b,owned(batchId,packetId,actor),true);
         writeGate(batchId,audit);
-        if(b.revision()!=p.sourceRevision()||!p.sha256().equals(expectedHash)||qa==null||!targetRun.equals(qa.batchId())
+        if(b.revision()!=p.sourceRevision()||!p.sha256().equals(expectedHash)||qa==null||targetRun==null||!targetRun.equals(qa.batchId())
             ||!qa.advisoryOnly()||!"NOT_APPROVED".equals(qa.globalLearningStatus()))
             ConceptContract.conflict("Current packet and advisory QA identity required.");
         try{
@@ -181,6 +181,12 @@ public class FeedbackRevisionService {
                 ||jdbc.sql("select exists(select 1 from agent_result_conflict c join agent_task t using(request_id) where t.batch_id=:batch)")
                     .param("batch",targetRun).query(Boolean.class).single())
                 ConceptContract.conflict("Target QA evidence changed.");
+            if(jdbc.sql("""
+                    select exists(select 1 from agent_task t
+                      join concept_feedback_revision_packet p on p.batch_id=:source and p.id=:packet
+                      where t.batch_id=:target and t.created_at < p.created_at)
+                    """).param("source",batchId).param("packet",packetId).param("target",targetRun).query(Boolean.class).single())
+                ConceptContract.conflict("Target run predates the sealed feedback packet.");
             var evidence=json.createObjectNode().put("targetAgentRun",targetRun.toString()).put("packetSha256",p.sha256())
                 .put("recommendation",qa.recommendation()).put("advisoryOnly",true).put("globalLearningStatus","NOT_APPROVED")
                 .put("handoffDeliveryVerified",false);
