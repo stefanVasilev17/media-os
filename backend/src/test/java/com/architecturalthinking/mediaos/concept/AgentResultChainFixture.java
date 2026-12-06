@@ -51,7 +51,7 @@ public final class AgentResultChainFixture {
         SCORES.forEach((k,v)->{d.put(k,v);r.put(k,"Synthetic rubric explanation.");});
         return o;
     }
-    private static ObjectNode finding(String id,String path) {
+    static ObjectNode finding(String id,String path) {
         return M.createObjectNode().put("id",id).put("severity","MAJOR").put("fieldPath",path)
             .put("evidence","Synthetic evidence.").put("correction","Clarify state.");
     }

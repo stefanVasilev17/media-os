@@ -77,7 +77,7 @@ class AgentResultContractTest {
         rejects(4,n->((ObjectNode)n.path("sourceChecks").get(0)).put("claim","Different claim."));
     }
     @Test void rejectsNonexistentRegressionPath() throws Exception {
-        rejects(4,n->n.putArray("regressions").add(finding("REG-1","payload.concepts[0].doesNotExist")));
+        rejects(4,n->n.putArray("regressions").add(AgentResultChainFixture.finding("REG-1","payload.concepts[0].doesNotExist")));
     }
     @Test void rejectsTamperedBytes() throws Exception {
         var chain=build(0,n->{});
