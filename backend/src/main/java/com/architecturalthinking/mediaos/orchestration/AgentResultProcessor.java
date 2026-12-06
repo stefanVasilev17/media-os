@@ -39,6 +39,9 @@ final class AgentResultProcessor {
     interface Source {
         Optional<Artifact> observe(Target target, AgentTaskLedger.ResultScope scope) throws IOException;
         Artifact readPrior(AgentArtifactPin pin, long repositoryId) throws IOException;
+        default AgentDispatchAuthorization.ObservedInput readManifest(AgentRequestIntent.PrivateInput pin, long repositoryId) throws IOException {
+            throw new IOException("Private manifest reader unavailable");
+        }
     }
 
     static final class UnauthorizedResult extends IOException {
@@ -95,9 +98,11 @@ final class AgentResultProcessor {
             var authorized = ledger.findAuthorized(plan.requestId());
             if (authorized.isPresent()) {
                 var manifest = authorized.get().manifest();
-                var expected = new AgentArtifactPin(manifest.repository(), manifest.commit(), manifest.path(), manifest.blob());
-                var staged = source.readPrior(expected, context.scope().repositoryId());
-                if (!expected.equals(staged.pin()) || !manifest.sha256().equals(expected.verify(staged.bytes())))
+                var staged = source.readManifest(manifest, context.scope().repositoryId());
+                if (!staged.privateRepository() || !manifest.repository().equals(staged.repository())
+                        || !manifest.commit().equals(staged.commit()) || !manifest.path().equals(staged.path())
+                        || !manifest.blob().equals(staged.blob())
+                        || !manifest.sha256().equals(AgentArtifactPin.verifyGitBlob(manifest.blob(), staged.bytes())))
                     return Outcome.UNAUTHORIZED;
                 var json = new ObjectMapper().reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);

@@ -565,12 +565,13 @@ class AgentResultProcessorPostgresTest {
                 if (unavailable) throw new IOException("Synthetic fetch failure");
                 return Optional.ofNullable(output);
             }
+            @Override public AgentDispatchAuthorization.ObservedInput readManifest(AgentRequestIntent.PrivateInput pin, long repositoryId) {
+                assertEquals(SCOPE.repositoryId(), repositoryId);
+                UUID request = UUID.fromString(pin.path().substring(9, pin.path().length() - 5));
+                return new AgentDispatchAuthorization.ObservedInput(pin.repository(),true,pin.commit(),pin.path(),pin.blob(),stagedBytes(request));
+            }
             @Override public AgentResultProcessor.Artifact readPrior(AgentArtifactPin pin, long repositoryId) {
                 assertEquals(SCOPE.repositoryId(), repositoryId);
-                if (pin.path().startsWith("requests/")) {
-                    UUID request = UUID.fromString(pin.path().substring(9, pin.path().length() - 5));
-                    return new AgentResultProcessor.Artifact(pin, stagedBytes(request));
-                }
                 reads.add(pin);
                 var predecessor = predecessors.get(pin);
                 assertNotNull(predecessor, "Unexpected predecessor pin");

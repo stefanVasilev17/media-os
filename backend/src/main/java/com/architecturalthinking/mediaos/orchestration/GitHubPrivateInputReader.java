@@ -73,6 +73,43 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         return Optional.of(new StagedRequest(pin, file.bytes()));
     }
 
+    /** Separate request-manifest reader; a result pin must never accept a request path. */
+    @Override
+    public AgentDispatchAuthorization.ObservedInput readManifest(AgentRequestIntent.PrivateInput expected, long expectedRepositoryId) throws IOException {
+        verifiedRepository(expected.repository(), expectedRepositoryId);
+        if (!expected.path().startsWith("requests/")) throw new AgentResultProcessor.UnauthorizedResult("Expected request manifest");
+        return read(expected);
+    }
+
+    Optional<byte[]> readMailboxGrant(String base, AgentMailboxGrant.Slot slot) throws IOException {
+        String root = verifiedRepository(repository, repositoryId);
+        var observed = addedFile(root, slot.branch(), base, slot.path(), true);
+        if (observed.isEmpty()) return Optional.empty();
+        var file = observed.get();
+        AgentArtifactPin.verifyGitBlob(file.blob(), file.bytes());
+        return Optional.of(file.bytes().clone());
+    }
+
+    byte[] readMailboxCandidate(String head, AgentMailboxGrant.Slot slot, String blob) throws IOException {
+        String root = verifiedRepository(repository, repositoryId);
+        byte[] bytes = readPinnedFile(root, commit(root, head), slot.path(), blob);
+        AgentArtifactPin.verifyGitBlob(blob, bytes);
+        return bytes;
+    }
+
+    /** Ref/bytes are independently checked, but do not establish worker authentication. */
+    String verifiedMailboxClaim(String base, java.util.UUID request, java.util.UUID execution) throws IOException {
+        String root = verifiedRepository(repository, repositoryId);
+        var file = addedFile(root, "mailbox-claim/" + request, base, "mailbox-claims/" + request + ".json", true)
+                .orElseThrow(() -> new IOException("Private mailbox claim missing"));
+        AgentArtifactPin.verifyGitBlob(file.blob(), file.bytes());
+        byte[] expected = ("{\"requestId\":\"" + request + "\",\"executionId\":\"" + execution + "\"}\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        if (!java.util.Arrays.equals(expected, file.bytes()))
+            throw new AgentResultProcessor.UnauthorizedResult("Mailbox claim identity mismatch");
+        return file.commit();
+    }
+
     @Override
     public Optional<AgentResultProcessor.Artifact> observe(AgentTaskStateMachine.Target target,
             AgentTaskLedger.ResultScope scope) throws IOException {
@@ -86,6 +123,11 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
 
     /** Exact ref, base ancestry and one added regular file; shared by request and result reads. */
     private Optional<AddedFile> addedFile(String root, String branch, String base, String path) throws IOException {
+        return addedFile(root, branch, base, path, false);
+    }
+
+    private Optional<AddedFile> addedFile(String root, String branch, String base, String path, boolean strict) throws IOException {
+        if (base == null || !base.matches("[0-9a-f]{40}")) throw new IllegalArgumentException("Invalid trusted private base");
         JsonNode refs = transport.get(root + "/git/matching-refs/heads/" + branch);
         if (!refs.isArray() || refs.size() > 50) throw new IOException("Incomplete GitHub branch evidence");
         String head = null;
@@ -101,12 +143,16 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         }
         if (head == null) return Optional.empty();
         if (base.equals(head)) {
-            if (branch.startsWith("request/")) throw new IOException("Private request ref has no manifest");
+            if (strict || branch.startsWith("request/")) throw new IOException("Private ref has no artifact");
             return Optional.empty();
         }
         JsonNode pinned = commit(root, head);
         JsonNode diff = transport.get(root + "/compare/" + base + "..." + head);
         JsonNode files = diff.path("files");
+        JsonNode parents = pinned.path("parents");
+        if (strict && (!parents.isArray() || parents.size() != 1 || !base.equals(sha(parents.get(0)))
+                || diff.path("total_commits").asInt(-1) != 1))
+            throw new AgentResultProcessor.UnauthorizedResult("Mailbox artifact must have the exact sole parent");
         if (!"ahead".equals(diff.path("status").asText()) || !base.equals(sha(diff.path("merge_base_commit")))
                 || !base.equals(sha(diff.path("base_commit"))) || diff.path("behind_by").asInt(-1) != 0
                 || !files.isArray() || files.size() != 1 || !path.equals(files.get(0).path("filename").asText())

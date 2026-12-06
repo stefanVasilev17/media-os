@@ -30,8 +30,8 @@ class GitHubPrivateRequestPortTest {
     void verifiesExactPrivateDiffAndBytesBeforeCreatingOnlyRequestRef() throws Exception {
         var api=new Api(true,false);
         var reader=mock(GitHubPrivateInputReader.class);
-        var pin=new AgentArtifactPin(settings.privateRepository(),HEAD,path,blob());
-        when(reader.readPrior(pin,123)).thenReturn(new AgentResultProcessor.Artifact(pin,bytes));
+        var pin=new AgentRequestIntent.PrivateInput(settings.privateRepository(),HEAD,path,blob(),AgentArtifactPin.verifyGitBlob(blob(),bytes));
+        when(reader.read(pin)).thenReturn(new AgentDispatchAuthorization.ObservedInput(pin.repository(),true,pin.commit(),pin.path(),pin.blob(),bytes));
         new GitHubPrivateRequestPort(settings,reader,json,api).create(request,bytes);
         assertEquals(List.of("/git/trees","/git/commits","/git/refs"),api.writes);
         assertTrue(api.readbackBeforeRef);

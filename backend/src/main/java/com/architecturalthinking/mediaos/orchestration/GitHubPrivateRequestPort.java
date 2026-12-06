@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /** Only creates a new private request ref. Never modifies an existing ref or opens a PR. */
-final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
+final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port, AgentMailboxGrant.Port {
     interface Api {
         JsonNode get(String path) throws IOException;
         JsonNode post(String path, JsonNode body) throws IOException;
@@ -49,6 +49,32 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
 
     @Override public void create(UUID request, byte[] bytes) throws IOException {
         String branch = "request/" + request, path = "requests/" + request + ".json";
+        createExact(branch, path, "Stage agent request " + request, bytes, (head, blob) -> {
+            String digest = com.architecturalthinking.mediaos.concept.AgentArtifactPin.verifyGitBlob(blob, bytes);
+            var pin = new AgentRequestIntent.PrivateInput(settings.privateRepository(), head, path, blob, digest);
+            var actual = reader.read(pin);
+            if (!actual.privateRepository() || !pin.repository().equals(actual.repository())
+                    || !pin.commit().equals(actual.commit()) || !pin.path().equals(actual.path()) || !pin.blob().equals(actual.blob()))
+                throw new IOException("Private request identity mismatch");
+            return actual.bytes();
+        });
+    }
+
+    @Override public Optional<byte[]> read(AgentMailboxGrant.Slot slot) throws IOException {
+        return reader.readMailboxGrant(settings.privateBase(), slot);
+    }
+
+    @Override public void create(AgentMailboxGrant.Slot slot, byte[] bytes) throws IOException {
+        createExact(slot.branch(), slot.path(), "Publish signed mailbox grant " + slot.requestId(), bytes,
+                (head, blob) -> reader.readMailboxCandidate(head, slot, blob));
+    }
+
+    @FunctionalInterface private interface CandidateReader { byte[] read(String head, String blob) throws IOException; }
+
+    private void createExact(String branch, String path, String message, byte[] bytes, CandidateReader candidate) throws IOException {
+        if (bytes.length == 0 || bytes.length > 16_384
+                || !java.util.Arrays.equals(bytes, new String(bytes, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8)))
+            throw new IOException("Invalid private artifact bytes");
         verifyRepository();
         // An existing exact ref, including one at the base, is never overwritten.
         JsonNode refs = api.get(root + "/git/matching-refs/heads/" + branch);
@@ -64,7 +90,7 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
         treeBody.putArray("tree").addObject().put("path", path).put("mode", "100644")
                 .put("type", "blob").put("content", new String(bytes, StandardCharsets.UTF_8));
         String tree = sha(write("/git/trees", treeBody));
-        var commit = json.createObjectNode().put("tree", tree).put("message", "Stage agent request " + request);
+        var commit = json.createObjectNode().put("tree", tree).put("message", message);
         commit.putArray("parents").add(settings.privateBase());
         String head = sha(write("/git/commits", commit));
         // Before publishing any ref, prove the new commit adds exactly the requested file.
@@ -82,12 +108,12 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
                 || !"added".equals(files.get(0).path("status").asText()))
             throw new IOException("Unexpected private request commit diff");
         String blob=sha(files.get(0));
-        var pin=new com.architecturalthinking.mediaos.concept.AgentArtifactPin(settings.privateRepository(),head,path,blob);
-        var artifact=reader.readPrior(pin,settings.privateRepositoryId());
-        if (!pin.equals(artifact.pin()) || !java.util.Arrays.equals(bytes,artifact.bytes()))
-            throw new IOException("Private request bytes changed");
-        try { pin.verify(artifact.bytes()); }
-        catch (IllegalArgumentException invalid) { throw new IOException("Private request blob mismatch"); }
+        byte[] observed;
+        try {
+            observed = candidate.read(head, blob);
+            com.architecturalthinking.mediaos.concept.AgentArtifactPin.verifyGitBlob(blob, observed);
+        } catch (IllegalArgumentException invalid) { throw new IOException("Private artifact blob mismatch"); }
+        if (!java.util.Arrays.equals(bytes, observed)) throw new IOException("Private artifact bytes changed");
         // Recheck identity with write credential before the only visible ref creation.
         verifyRepository();
         var ref = write("/git/refs", json.createObjectNode()
