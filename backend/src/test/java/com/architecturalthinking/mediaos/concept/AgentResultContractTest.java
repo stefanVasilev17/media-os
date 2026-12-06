@@ -125,6 +125,14 @@ class AgentResultContractTest {
         assertEquals(1,e.changedPaths());assertEquals(1,e.findings());assertEquals(1,e.lessons());
         assertEquals(4,e.sha256().size());
     }
+    @Test void validatesCompletedPrefixes() throws Exception {
+        var c=build(0,n->{});
+        assertEquals(1,AgentResultContract.validatePrefix(POLICY,List.of(c.original())).sha256().size());
+        assertEquals(1,AgentResultContract.validatePrefix(POLICY,List.of(c.original(),c.review())).findings());
+        assertEquals(1,AgentResultContract.validatePrefix(POLICY,List.of(c.original(),c.review(),c.revision())).changedPaths());
+        assertThrows(IllegalArgumentException.class,()->AgentResultContract.validatePrefix(POLICY,List.of()));
+        assertThrows(IllegalArgumentException.class,()->AgentResultContract.validatePrefix(POLICY,List.of(c.original(),c.original())));
+    }
     @Test void rejectsWrongOriginalContract() throws Exception {
         var c=build(1,n->((ObjectNode)n.path("payload").path("concepts").get(0)).put("targetDurationSeconds",719));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,c::validate);
