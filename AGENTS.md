@@ -1,5 +1,9 @@
 # MediaOS — Agent Startup and Handoff Rules
 
+## Automation implementation tracking — 2026-12-06
+
+For concept-to-release automation, read the [34-item implementation roadmap and progress register](docs/engineering/MEDIAOS_AUTOMATION_IMPLEMENTATION_ROADMAP.md) on the actual working branch before starting work. After every completed step or meaningful partial/blocked milestone, update the row, totals and append-only evidence log in the authorized branch; update PROJECT_STATE.md at verified milestones. Record actual test commands/results, exact source revision, blockers and next action. Carry the register into subsequent branches. Never confuse written code, scoped pilot verification, runtime deployment or Director acceptance. This supplements the existing Director-LOCKED Roadmap v1 and update discipline; it does not change approvals, protected sources, cost or infrastructure policies. No autonomous background updates or unapproved merge/deploy. Keep private evidence out of the public repository.
+
 ## 2026-12-04 DIRECTOR P0 — EP006+ GROWTH, ~12 MINUTES AND NEW VALUE EVERY MINUTE
 
 **MANDATORY FIRST READ for EP006 and every future episode's editorial/production/publishing work:** [Architectural Thinking — Director Growth & Retention Policy v1.0](docs/engineering/AT_DIRECTOR_GROWTH_AND_RETENTION_POLICY_V1_20261204.md). The Director explicitly corrected the former duration default: **approximately 12 minutes actual final runtime, with a meaningful new architectural event or insight in EVERY minute**. Supersedes older 14–18 minute default for new plans, not locked historical episodes. Before Script Lock prepare a minute-level Value Map (viewer question, new causal insight, visible action, payoff, SHOT/voice anchor). No filler or cosmetic motion as value; preserve accurate aligned voice, readability and live continuity. Three distinct Aha Moments and standalone Shorts minimum.
