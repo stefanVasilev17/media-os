@@ -23,10 +23,12 @@ public class ConceptStudioService {
     private final EpisodeWorkspaceService workspace;
     private final boolean enabled;
     private final boolean writesEnabled;
+    private final DirectorAcceptanceStore acceptance;
     public ConceptStudioService(JdbcClient jdbc,ObjectMapper mapper,EpisodeWorkspaceService workspace,Environment env){
         this.jdbc=jdbc;this.mapper=mapper;this.workspace=workspace;
         this.enabled=env.getProperty("mediaos.concept-studio.enabled",Boolean.class,false);
         this.writesEnabled=env.getProperty("mediaos.episodes.writes-enabled",Boolean.class,false);
+        this.acceptance=new DirectorAcceptanceStore(jdbc,mapper,env);
     }
     public Map<String,Object> capability(){
         DirectorIdentity.requireDirector();return Map.of("enabled",enabled,"policyReference",ConceptContract.POLICY,"paidWorkAuthorized",false);
@@ -212,10 +214,17 @@ public class ConceptStudioService {
         jdbc.sql("update concept_batch set revision=:rev where id=:id").param("rev",rev).param("id",id).update();
         return get(id);
     }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public DirectorAcceptanceStore.View acceptanceView(UUID id){return acceptance.view(id,actor());}
+    @Transactional
+    public DirectorAcceptanceStore.Decision decideAcceptance(UUID id,DirectorAcceptanceStore.Command command,UUID audit){
+        String actor=actor();
+        return acceptance.decide(id,command,audit,actor,source->verifyAgentImportForApproval(source,actor));
+    }
     @Transactional
     public Map<String,Object> approve(UUID id,ConceptContract.ApprovalInput input,UUID audit){
         String actor=actor(); Batch b=batch(id,true);
-        if(offlineImport(id).isPresent()) ConceptContract.conflict("Offline unattested draft is review-only; separate acceptance required before episode approval.");
+        if(offlineImport(id).isPresent()) acceptance.requireApproval(id,input,audit,actor,source->verifyAgentImportForApproval(source,actor));
         if(input.requestId()==null||input.conceptRevisionId()==null||!"DIRECTOR_APPROVE".equals(input.decision())
             ||input.expectedHash()==null||!input.expectedHash().matches("[a-f0-9]{64}"))
             ConceptContract.bad("Exact revision, hash, request ID and Director decision required.");

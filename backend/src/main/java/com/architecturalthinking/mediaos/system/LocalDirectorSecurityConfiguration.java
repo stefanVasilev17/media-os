@@ -71,7 +71,8 @@ public class LocalDirectorSecurityConfiguration {
                                 "/api/v1/concept-batches/{id}/feedback/review", "/api/v1/concept-batches/{id}/feedback-revision",
                                 "/api/v1/concept-batches/{id}/feedback-revision/{packet}/link",
                                 "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/validate",
-                                "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/import").hasRole("DIRECTOR")
+                                "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/import",
+                                "/api/v1/concept-batches/{id}/director-acceptance").hasRole("DIRECTOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.POST, EpisodeFactoryDirectorRoutes.POST_PATHS)
