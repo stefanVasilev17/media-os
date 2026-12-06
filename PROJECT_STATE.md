@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0 integrated verifier evidence reviewed; isolated preview decision
+
+JAVA-04N A0 integration evidence ZIP SHA-256 7943d77a8a747e869a38c5e033c11b323073445938019dd6b4a62a3cd748a18c independently reviewed (30/30 manifest entries, exact originals/captured response); final 46/46 Codex checks and native Java HTTPS TLS1.3 HTTP/2 200, 3/3 SPKI/JWK fingerprints independently matched to archive. Narrow integrated RFC profile, not production-ready. New source has separate coverage/crypto/freshness and no integrated replay acceptance; compose same-label fail-closed gate before live verification. Port 3010 free at observation, no portal configured; 3000 owner-auth preview occupied and untouched. Next separate Director approval for isolated owner-auth mapping/preparation only, no listener/live request until exact fixture approval. A0/A1/B NOT RUN. No source/production changes or gate credit.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0 official directory evidence reviewed; live browser blocked
 
 JAVA-04N A0 directory evidence: supplied 31,836-byte ZIP SHA-256 7f42414f7afb821b072403b379d642e7afe58c1fcc787cef22f751796d2bff75 independently verified CRC/32 manifest entries/original Java bytes. Codex recorded official HTTPS HTTP/2 200, TLS verify 0, no redirects and loader 32/32; independently matched content digest, 3/3 JWK IDs/SPKI fingerprints, validity at capture, and newly verified 3/3 archived directory response Ed25519 signatures using same-response keys (consistency, not independent trust bootstrap). Loader uses separate Python/curl transport, optional metadata, no full RFC parser integration; local loader not rerun. Actual owner-auth preview port 3000 occupied; no approved isolated fixture or header preservation proof. A0/A1/B NOT RUN. Next offline standards-compatible integration and isolated preview feasibility, no exposure without specific approval. No production/source changes or gate credit.
