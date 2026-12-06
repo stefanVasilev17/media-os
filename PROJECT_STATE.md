@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04A continuation: four-operation regression candidate
+
+Source `3d7324dc8dcfa1e3dbdddabc785ac5f56972f398` (preceding test commit `72e23587ac48d33f2bd2b0762c4f298eafe769f9`). Extracted the existing synthetic contract-chain builder into a shared test fixture; added a positive four-operation PostgreSQL integration test with exact prior Git commit/blob/SHA-256, revision and request/batch/fence binding, all predecessor reads, duplicate wake-ups after ledger restart and eight expected result audits. Added a narrow processor fix for ConceptContract HTTP 400 and a rejection/replay regression test. Source committed and separately read back; new Maven compilation, unit/DB tests and Spring/Flyway verification NOT RUN (current container has JDK 21.0.12.1, no Maven/PostgreSQL/Docker/dependency jars; direct GitHub DNS fails). Prior checkpoint evidence remains historical. No runtime credential, live trigger, merge, deployment, paid operation or Actions run requested.
+
+**Resume:** verify the new tests using the dedicated local ledger PostgreSQL database and Maven test runner, then complete trusted scope preparation, authenticated wake-ups and bounded runtime dispatch. Roadmap counts remain 7/34 verified or pilot-verified (20.6%), 2/34 partial (5.9%), 25/34 planned; 9/34 started or verified (26.5%). This is not production acceptance.
+
 ## 2026-12-06 — JAVA-04A result ingestion checkpoint
 
 Working branch `feature/agent-result-ingestion-java-04a`. Tested source commit `d7c6f467cb3b8a82b234eeccfcfef6f61084e23e` and tree `23f7298b1e16669a99a59cc0c566fa7adfe81862`, based on the verified JAVA-03F checkpoint `90e100cf9a3401b24b8cc1e0c02ccd0d3ac0fc9f`. V125 stores the immutable expected private repository ID and base commit alongside prepared dispatch and retains the first conflicting result. The internal result processor binds a wake-up to the exact receipt-backed request, checks repository scope, verifies the pinned path and artifact bytes, and settles the contract decision and audit in one transaction. Replays retain the accepted result and conflicting evidence excludes it from predecessor selection. The GitHub adapter was exercised against synthetic responses. The service remains an internal component pending application wiring and live activation.
