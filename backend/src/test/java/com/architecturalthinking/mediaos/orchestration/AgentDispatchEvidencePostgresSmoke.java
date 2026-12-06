@@ -38,6 +38,7 @@ public final class AgentDispatchEvidencePostgresSmoke {
                 DataSource ds=new LocalDataSource(user,password,schema);
                 try(Connection d=ds.getConnection();Statement st=d.createStatement()){for(String path:args)st.execute(Files.readString(Path.of(path)));}
                 run(ds);
+                runReceiptBackedLedger(ds);
             }finally{s.execute("drop schema "+schema+" cascade");}
         }
     }
@@ -83,6 +84,139 @@ public final class AgentDispatchEvidencePostgresSmoke {
         }
         equal(2L,count(ds,"agent_dispatch_permit"));equal(1L,count(ds,"agent_trigger_receipt"));pass("append-only permit and receipt DML protection");
         System.out.println("TOTAL "+passed+"/12 PostgreSQL checks");
+    }
+
+    private static void runReceiptBackedLedger(DataSource ds) throws Exception {
+        int originalChecks = passed;
+        var ledger = new AgentTaskLedger(ds, Clock.systemUTC());
+        var store = new AgentDispatchEvidenceStore(ds,
+                (task, intent) -> new Grant(UUID.randomUUID(), ACTOR, task, intent, task.leaseUntil()), true);
+        Fixture prepared = claimThroughLedger(ledger);
+        Task claim = prepared.task();
+        UUID id = claim.plan().requestId();
+        var intent = prepared.intent();
+        var remote = delivery(prepared, 100);
+        Receipt receipt = remote.reconcile(intent).receipt();
+        Result result = resultFor(claim);
+
+        rejected(() -> ledger.confirmDispatch(id, claim.version(), claim.fence(), ACTOR));
+        rejected(() -> ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, receipt));
+        equal(true, store.consume(claim, intent));
+        rejected(() -> ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, receipt));
+        equal(claim, ledger.find(id).orElseThrow().task());
+        pass("prepared dispatch requires both the permit and the receipt");
+
+        equal(Binding.RECORDED, store.bind(claim, intent, remote));
+        Receipt different = delivery(prepared, 101).reconcile(intent).receipt();
+        rejected(() -> ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, different));
+        rejected(() -> ledger.confirmPreparedDispatch(id, claim.version() - 1, ACTOR, intent, receipt));
+        var otherIntent = new AgentRequestIntent(id, intent.operation(), intent.input(),
+                intent.publicRepository(), HEAD);
+        rejected(() -> ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, otherIntent, receipt));
+        pass("prepared dispatch rejects mismatched receipt, claim version and immutable intent");
+
+        try (Connection connection = ds.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    create function reject_dispatch_audit_test() returns trigger language plpgsql as $$
+                    begin
+                        if new.to_status = 'DISPATCHED' then raise exception 'test audit rejection'; end if;
+                        return new;
+                    end;
+                    $$;
+                    create trigger reject_dispatch_audit_test before insert on agent_task_audit
+                        for each row execute function reject_dispatch_audit_test()
+                    """);
+            try {
+                ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, receipt);
+                throw new AssertionError("Audit failure was not surfaced");
+            } catch (SQLException failure) {
+                equal("P0001", failure.getSQLState());
+            }
+            equal(claim, ledger.find(id).orElseThrow().task());
+            statement.execute("drop trigger reject_dispatch_audit_test on agent_task_audit");
+        }
+        equal(Binding.REPLAY, store.bind(claim, intent, remote));
+        pass("audit failure rolls back dispatch and preserves receipt for recovery");
+
+        var recovered = new AgentTaskLedger(ds, Clock.systemUTC());
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            var confirmations = new java.util.ArrayList<Future<AgentTaskLedger.Snapshot>>();
+            for (int i = 0; i < 16; i++) {
+                confirmations.add(pool.submit(() ->
+                        recovered.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, receipt)));
+            }
+            for (var confirmation : confirmations) {
+                Task task = confirmation.get(20, TimeUnit.SECONDS).task();
+                equal(Status.DISPATCHED, task.status());
+                equal(claim.version() + 1, task.version());
+            }
+        }
+        pass("fresh ledger recovers receipt and concurrent confirmations share one transition");
+
+        long dispatchedVersion = claim.version() + 1;
+        rejected(() -> recovered.acceptResult(id, dispatchedVersion, ACTOR, result));
+        rejected(() -> recovered.acceptPreparedResult(id, dispatchedVersion, ACTOR, intent, different, result));
+        Task received = recovered.acceptPreparedResult(id, dispatchedVersion, ACTOR, intent, receipt, result).task();
+        equal(Status.RESULT_RECEIVED, received.status());
+        equal(received, ledger.acceptPreparedResult(id, dispatchedVersion, ACTOR, intent, receipt, result).task());
+        equal(received, ledger.confirmPreparedDispatch(id, claim.version(), ACTOR, intent, receipt).task());
+        var conflictingResult = new Result(id, result.operation(), result.attempt(), result.fence(),
+                result.target(), BASE, result.blob(), result.sha256());
+        rejected(() -> ledger.acceptPreparedResult(id, dispatchedVersion, ACTOR, intent, receipt, conflictingResult));
+        pass("prepared result requires exact receipt and rejects conflicting result replay");
+
+        Fixture late = claimThroughLedger(ledger);
+        UUID lateId = late.task().plan().requestId();
+        var lateRemote = delivery(late, 102);
+        var lateReceipt = lateRemote.reconcile(late.intent()).receipt();
+        equal(true, store.consume(late.task(), late.intent()));
+        Task unknown = ledger.markUnknown(lateId, late.task().version(), late.task().fence(),
+                ACTOR, Failure.DISPATCH_UNCERTAIN).task();
+        Result lateResult = resultFor(unknown);
+        rejected(() -> ledger.acceptResult(lateId, unknown.version(), ACTOR, lateResult));
+        rejected(() -> ledger.acceptPreparedResult(lateId, unknown.version(), ACTOR,
+                late.intent(), lateReceipt, lateResult));
+        equal(false, store.consume(unknown, late.intent()));
+        equal(Binding.RECORDED, store.bind(unknown, late.intent(), lateRemote));
+        rejected(() -> ledger.confirmNoDispatch(lateId, unknown.version(), ACTOR));
+        equal(Status.RESULT_RECEIVED, recovered.acceptPreparedResult(lateId, unknown.version(), ACTOR,
+                late.intent(), lateReceipt, lateResult).task().status());
+        pass("UNKNOWN accepts late verified result without another permit or dispatch");
+        System.out.println("TOTAL " + (passed - originalChecks) + "/6 receipt-backed ledger checks");
+    }
+
+    private static Fixture claimThroughLedger(AgentTaskLedger ledger) throws SQLException {
+        UUID id = UUID.randomUUID();
+        Plan plan = new Plan(id, id, Operation.GENERATE_CONCEPTS, 1, SHA, BASE, BASE, BASE,
+                new Target("example/private", "test/synthetic", "results/" + id + ".json"),
+                Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(600));
+        var intent = new AgentRequestIntent(id, plan.operation(),
+                new AgentRequestIntent.PrivateInput(plan.target().repository(), BASE, "requests/" + id + ".json",
+                        HEAD, SHA), "example/public", BASE);
+        ledger.prepare(plan, ACTOR, intent);
+        var ready = ledger.preflight(id, 0, ACTOR, true);
+        var claimed = ledger.claimPrepared(id, ready.task().version(), ACTOR, Duration.ofMinutes(2), intent);
+        return new Fixture(claimed.snapshot().task(), intent);
+    }
+
+    private static Result resultFor(Task task) {
+        Plan plan = task.plan();
+        return new Result(plan.requestId(), plan.operation(), plan.attempt(), task.fence(), plan.target(),
+                HEAD, BASE, SHA);
+    }
+
+    private static void rejected(CheckedAction action) throws Exception {
+        try {
+            action.run();
+            throw new AssertionError("Invalid transition was accepted");
+        } catch (AgentTaskLedger.Conflict expected) {
+            // Expected fail-closed ledger boundary.
+        }
+    }
+
+    @FunctionalInterface
+    private interface CheckedAction {
+        void run() throws Exception;
     }
     private static Fixture fixture(DataSource ds,boolean expired)throws Exception{
         Instant now;try(Connection c=ds.getConnection();Statement s=c.createStatement();ResultSet r=s.executeQuery("select clock_timestamp()")){r.next();now=r.getObject(1,OffsetDateTime.class).toInstant().truncatedTo(ChronoUnit.MICROS);}

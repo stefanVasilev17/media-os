@@ -40,11 +40,11 @@ public final class AgentTaskLedger {
         Snapshot existing=load(c,plan.requestId());
         if(existing!=null)return new Creation(replay(existing,plan,actor),false);
         Task initial=receive(plan,now());
+        Savepoint beforeInsert = c.setSavepoint();
         try(PreparedStatement p=c.prepareStatement("""
             insert into agent_task(request_id,batch_id,operation,attempt,input_sha256,knowledge_commit,
             contract_commit,pack_commit,result_repository,result_branch,result_path,deadline,created_by,
             status,version,fence,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,'RECEIVED',0,0,?,?)
-            on conflict(request_id) do nothing
             """)) {
             int i=1;p.setObject(i++,plan.requestId());p.setObject(i++,plan.batchId());
             p.setString(i++,plan.operation().name());p.setInt(i++,plan.attempt());
@@ -53,8 +53,22 @@ public final class AgentTaskLedger {
             p.setString(i++,plan.target().repository());p.setString(i++,plan.target().branch());
             p.setString(i++,plan.target().path());time(p,i++,plan.deadline());p.setString(i++,actor);
             time(p,i++,initial.updatedAt());time(p,i,initial.updatedAt());
-            if(p.executeUpdate()==0)return new Creation(replay(required(c,plan.requestId()),plan,actor),false);
+            if (p.executeUpdate() != 1) {
+                throw new SQLException("Task insert failed");
+            }
+        } catch (SQLException failure) {
+            if (!"23505".equals(failure.getSQLState())) {
+                throw failure;
+            }
+            // A concurrent identical insert can hit any unique index before the request primary key.
+            c.rollback(beforeInsert);
+            Snapshot winner = load(c, plan.requestId());
+            if (winner == null) {
+                throw failure;
+            }
+            return new Creation(replay(winner, plan, actor), false);
         }
+        c.releaseSavepoint(beforeInsert);
         audit(c,null,initial,actor);return new Creation(new Snapshot(initial,actor),true);
     }
     public record Prepared(Snapshot snapshot,AgentRequestIntent intent) {}
@@ -125,7 +139,33 @@ public final class AgentTaskLedger {
         if(lease==null||lease.getNano()%1000!=0)throw new Conflict("Microsecond lease required");
     }
     public Snapshot confirmDispatch(UUID id,long version,long fence,String actor) throws SQLException {
-        return change(id,actor,(t,n)->dispatched(t,version,fence,n));
+        actor(actor);
+        return tx(c -> {
+            Snapshot old = requiredLocked(c, id);
+            requireLegacy(c, old);
+            return persist(c, old, dispatched(old.task(), version, fence, now()), actor);
+        });
+    }
+
+    /**
+     * Advance a prepared task using a receipt already committed by the evidence store.
+     * After an ambiguous commit, replay the same intent, receipt and claim version.
+     */
+    public Snapshot confirmPreparedDispatch(UUID id, long claimVersion, String actor,
+            AgentRequestIntent intent, AgentTriggerDelivery.Receipt receipt) throws SQLException {
+        actor(actor);
+        return tx(c -> {
+            Snapshot old = requiredLocked(c, id);
+            Task task = old.task();
+            requireReceipt(c, old, intent, receipt);
+            if (claimVersion != task.fence()) {
+                throw new Conflict("Dispatch receipt belongs to a different claim");
+            }
+            if (dispatchWasConfirmed(c, task)) {
+                return old;
+            }
+            return persist(c, old, dispatched(task, claimVersion, task.fence(), now()), actor);
+        });
     }
     public Snapshot markUnknown(UUID id,long version,long fence,String actor,Failure reason) throws SQLException {
         return change(id,actor,(t,n)->uncertain(t,version,fence,n,reason));
@@ -133,16 +173,91 @@ public final class AgentTaskLedger {
     /** Caller must verify transport evidence independently. An exact replay is a no-op, not approval. */
     public Snapshot acceptResult(UUID id,long version,String actor,Result result) throws SQLException {
         Objects.requireNonNull(result);actor(actor);
-        return tx(c->{
-            Snapshot old=required(c,id);Task t=old.task();
-            if(t.result()!=null){
-                if(t.result().equals(result))return old;
-                throw new Conflict("Conflicting immutable result; quarantine externally");
-            }
-            Instant n=now();
-            Task next=t.status()==Status.UNKNOWN?reconcileResult(t,version,n,result):receiveResult(t,version,n,result);
-            return persist(c,old,next,actor);
+        return tx(c -> {
+            Snapshot old = requiredLocked(c, id);
+            requireLegacy(c, old);
+            return persistResult(c, old, version, actor, result);
         });
+    }
+
+    /** Caller must independently verify the private result and supply the exact stored trigger identity. */
+    public Snapshot acceptPreparedResult(UUID id, long version, String actor, AgentRequestIntent intent,
+            AgentTriggerDelivery.Receipt receipt, Result result) throws SQLException {
+        Objects.requireNonNull(result);
+        actor(actor);
+        return tx(c -> {
+            Snapshot old = requiredLocked(c, id);
+            requireReceipt(c, old, intent, receipt);
+            return persistResult(c, old, version, actor, result);
+        });
+    }
+
+    private Snapshot persistResult(Connection c, Snapshot old, long version, String actor, Result result)
+            throws SQLException {
+        Task task = old.task();
+        if (task.result() != null) {
+            if (task.result().equals(result)) {
+                return old;
+            }
+            throw new Conflict("Conflicting immutable result; quarantine externally");
+        }
+        Instant timestamp = now();
+        Task next = task.status() == Status.UNKNOWN
+                ? reconcileResult(task, version, timestamp, result)
+                : receiveResult(task, version, timestamp, result);
+        return persist(c, old, next, actor);
+    }
+
+    private static void requireLegacy(Connection c, Snapshot snapshot) throws SQLException {
+        if (loadIntent(c, snapshot.task().plan()) != null) {
+            throw new Conflict("Prepared task requires receipt-backed progression");
+        }
+    }
+
+    private static void requireReceipt(Connection c, Snapshot snapshot, AgentRequestIntent intent,
+            AgentTriggerDelivery.Receipt receipt) throws SQLException {
+        requirePrepared(c, snapshot, Objects.requireNonNull(intent));
+        Objects.requireNonNull(receipt);
+        Task task = snapshot.task();
+        try (PreparedStatement query = c.prepareStatement("""
+                select 1
+                from agent_dispatch_permit permit
+                join agent_trigger_receipt receipt on receipt.request_id = permit.request_id
+                join agent_task_audit claim on claim.request_id = permit.request_id
+                    and claim.version = permit.claim_version and claim.fence = permit.fence
+                where permit.request_id = ? and permit.claim_version = ? and permit.fence = ?
+                    and claim.to_status = 'DISPATCHING'
+                    and receipt.public_repository = ? and receipt.pull_number = ?
+                    and receipt.head_commit = ? and receipt.marker_blob = ?
+                """)) {
+            query.setObject(1, task.plan().requestId());
+            query.setLong(2, task.fence());
+            query.setLong(3, task.fence());
+            query.setString(4, intent.publicRepository());
+            query.setLong(5, receipt.pullNumber());
+            query.setString(6, receipt.headCommit());
+            query.setString(7, receipt.markerBlob());
+            try (ResultSet row = query.executeQuery()) {
+                if (!row.next()) {
+                    throw new Conflict("Missing or conflicting durable trigger receipt");
+                }
+            }
+        }
+    }
+
+    private static boolean dispatchWasConfirmed(Connection c, Task task) throws SQLException {
+        try (PreparedStatement query = c.prepareStatement("""
+                select 1 from agent_task_audit
+                where request_id = ? and version = ? and fence = ?
+                    and from_status = 'DISPATCHING' and to_status = 'DISPATCHED'
+                """)) {
+            query.setObject(1, task.plan().requestId());
+            query.setLong(2, Math.incrementExact(task.fence()));
+            query.setLong(3, task.fence());
+            try (ResultSet row = query.executeQuery()) {
+                return row.next();
+            }
+        }
     }
     /** Only trusted actual deterministic validation may call this boundary. */
     public Snapshot validate(UUID id,long version,String actor,String verifiedSha256) throws SQLException {
@@ -155,7 +270,20 @@ public final class AgentTaskLedger {
         return change(id,actor,(t,n)->blockConflict(t,version,n));
     }
     public Snapshot confirmNoDispatch(UUID id,long version,String actor) throws SQLException {
-        return change(id,actor,(t,n)->confirmedNotDispatched(t,version,n));
+        actor(actor);
+        return tx(c -> {
+            Snapshot old = requiredLocked(c, id);
+            try (PreparedStatement query = c.prepareStatement(
+                    "select 1 from agent_trigger_receipt where request_id = ?")) {
+                query.setObject(1, id);
+                try (ResultSet row = query.executeQuery()) {
+                    if (row.next()) {
+                        throw new Conflict("A durable trigger receipt already exists");
+                    }
+                }
+            }
+            return persist(c, old, confirmedNotDispatched(old.task(), version, now()), actor);
+        });
     }
     public Snapshot cancel(UUID id,long version,String actor) throws SQLException {
         return change(id,actor,(t,n)->cancelBeforeDispatch(t,version,n));
@@ -196,9 +324,19 @@ public final class AgentTaskLedger {
     private static Snapshot required(Connection c,UUID id) throws SQLException {
         Snapshot s=load(c,id);if(s==null)throw new Conflict("Unknown request");return s;
     }
+    private static Snapshot requiredLocked(Connection c, UUID id) throws SQLException {
+        Snapshot snapshot = load(c, id, true);
+        if (snapshot == null) {
+            throw new Conflict("Unknown request");
+        }
+        return snapshot;
+    }
     private static Snapshot load(Connection c,UUID id) throws SQLException {
+        return load(c, id, false);
+    }
+    private static Snapshot load(Connection c, UUID id, boolean lock) throws SQLException {
         Objects.requireNonNull(id);
-        try(PreparedStatement p=c.prepareStatement("select * from agent_task where request_id=?")){
+        try(PreparedStatement p=c.prepareStatement("select * from agent_task where request_id=?" + (lock ? " for update" : ""))){
             p.setObject(1,id);try(ResultSet r=p.executeQuery()){
                 if(!r.next())return null;
                 Target target=new Target(r.getString("result_repository"),r.getString("result_branch"),r.getString("result_path"));
