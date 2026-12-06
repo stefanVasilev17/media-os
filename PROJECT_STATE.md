@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0 acceptance evidence reviewed; preview mapping pending
+
+JAVA-04N A0 acceptance evidence ZIP SHA-256 93a19443b372a1671ea81f3b353a078ee9da9c114af623ca86149999b976160e: CRC/32 manifest entries and all 8 Java sources independently matched original preparation, 4 baseline matched integration. User-pasted missing-file report contradicted by actual archive: Codex JDK21 compile/test exit 0, 28/28 offline acceptance tests, 16 concurrent full checks exactly one test-only winner; no source changes or local rerun. Actual edge provenance and live origin NOT RUN. Preview status before/after unchanged, 3000 occupied, 3010 unused/unmapped. Conditional mapping via owner UI only if no restart/cost/public exposure/3000 change; otherwise stop. No listener or live Work until separate exact approval. Counts unchanged.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0 acceptance composition and conditional preview permission
 
 JAVA-04N A0 live fixture preparation: Director approved only conditional separate owner-auth preview mapping 3010 (no cost, no 3000 change, listener stopped). Verified exact integration ZIP and baseline. New overlay archive SHA-256 a03d7fab17809c175b2b915b2c5413c069bfb2cd9951d0848716bc6fe191e953: A0ReplayStore actual JDK21 13/13, 32 concurrent target reservations exactly one winner. A0AcceptanceGate and 28 focused tests prepared; full compile exit 1 due absent exact Jackson/BC paths, tests NOT RUN. No trusted live edge adapter or actual configured 3010; no callable Codex configuration tool here. Next same Codex task compile/test overlay and conditional mapping; no listener or live Work until separate exact approval. A0/A1/B NOT RUN; no source/production changes or gate credit.
