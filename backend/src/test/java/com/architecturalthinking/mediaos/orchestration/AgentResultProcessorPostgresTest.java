@@ -366,6 +366,38 @@ class AgentResultProcessorPostgresTest {
         assertEquals(2, resultAudits());
     }
 
+    @Test
+    void authorizedGenerationCannotSettleResultForDifferentTopic() throws Exception {
+        UUID id=UUID.randomUUID();
+        var input=stagedInput(id);
+        var plan=dispatchPlan(id,input);
+        var intent=new AgentRequestIntent(id,plan.operation(),input,"example/public",BASE);
+        ledger.prepareAuthorized(plan,ACTOR,intent,SCOPE,createPreflight(batch,true),input);
+        Task claim=ledger.claimPrepared(id,1,ACTOR,Duration.ofMinutes(2),intent).snapshot().task();
+        var store=new AgentDispatchEvidenceStore(scoped,
+                (task,request)->new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(),ACTOR,task,request,task.leaseUntil()),true);
+        assertTrue(store.consume(claim,intent));
+        var delivery=new AgentTriggerDelivery("example/public",REPOSITORY,Clock.systemUTC(),
+                new AgentTriggerDelivery.Port() {
+                    @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                        byte[] marker=intent.publicMarker();
+                        var evidence=new AgentTriggerDelivery.Pull(99,request.repository(),request.repository(),
+                                "main",BASE,request.branch(),HEAD,List.of(BASE),request.title(),"",true,true,false,
+                                List.of(new AgentTriggerDelivery.Change(request.path(),"added")),blob(marker),marker);
+                        return new AgentTriggerDelivery.Observation(true,BASE,HEAD,List.of(evidence));
+                    }
+                    @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) { fail("Unexpected write"); }
+                },(task,request)->fail("Unexpected permit"));
+        assertEquals(AgentDispatchEvidenceStore.Binding.RECORDED,store.bind(claim,intent,delivery));
+        ledger.confirmPreparedDispatch(id,claim.version(),ACTOR,intent,delivery.reconcile(intent).receipt());
+        var wrong=json.readTree(validOutput(claim).bytes());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)wrong.path("payload")).put("topic","Different synthetic topic");
+        output=artifact(claim,HEAD,json.writeValueAsBytes(wrong));
+        assertEquals(AgentResultProcessor.Outcome.CONTRACT_INVALID,processor(ledger).process(id));
+        assertEquals(Status.BLOCKED,ledger.find(id).orElseThrow().task().status());
+        assertTrue(ledger.validatedBatch(batch).isEmpty());
+    }
+
     private UUID createPreflight(UUID targetBatch, boolean passed) throws SQLException {
         UUID id = UUID.randomUUID();
         // Mirrors the production HTTP filter action-key construction, including the double underscore.

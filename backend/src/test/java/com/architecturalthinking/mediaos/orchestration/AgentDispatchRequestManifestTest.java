@@ -22,6 +22,24 @@ class AgentDispatchRequestManifestTest {
     private final UUID batch = UUID.randomUUID(), request = UUID.randomUUID();
 
     @Test
+    void producerEncodingIsDeterministicAndKeepsTopicPrivate() throws Exception {
+        byte[] a=AgentDispatchRequestManifest.encode(json,batch,request,Operation.GENERATE_CONCEPTS,settings,
+                "  Synthetic queue  ",null);
+        byte[] b=AgentDispatchRequestManifest.encode(json,batch,request,Operation.GENERATE_CONCEPTS,settings,
+                "Synthetic queue",null);
+        assertArrayEquals(a,b);
+        assertEquals("Synthetic queue",json.readTree(a).path("topic").asText());
+        assertThrows(AgentTaskLedger.Conflict.class,()->AgentDispatchRequestManifest.encode(json,batch,request,
+                Operation.GENERATE_CONCEPTS,settings," ",null));
+        assertThrows(AgentTaskLedger.Conflict.class,()->AgentDispatchRequestManifest.encode(json,batch,request,
+                Operation.GENERATE_CONCEPTS,settings,"Synthetic\nqueue",null));
+        var pin=new AgentRequestIntent.PrivateInput(settings.privateRepository(),"b".repeat(40),
+                "requests/"+request+".json","c".repeat(40),"d".repeat(64));
+        var intent=new AgentRequestIntent(request,Operation.GENERATE_CONCEPTS,pin,settings.publicRepository(),settings.publicBase());
+        assertFalse(new String(intent.publicMarker(),StandardCharsets.UTF_8).contains("Synthetic queue"));
+    }
+
+    @Test
     void generationManifestBindsExactPrivateRequestAndRejectsChangedBatchOrTopic() throws Exception {
         var node = envelope(Operation.GENERATE_CONCEPTS).put("topic", "Synthetic bounded queue");
         assertDoesNotThrow(() -> validate(node, Operation.GENERATE_CONCEPTS, null));
