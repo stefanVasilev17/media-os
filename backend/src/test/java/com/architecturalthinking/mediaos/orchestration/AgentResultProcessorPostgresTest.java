@@ -380,8 +380,8 @@ class AgentResultProcessorPostgresTest {
     }
 
     private static byte[] stagedBytes(UUID id) {
-        return ("{\"requestId\":\"" + id + "\",\"operation\":\"GENERATE_CONCEPTS\"}")
-                .getBytes(StandardCharsets.UTF_8);
+        return ("{\"requestId\":\"" + id + "\",\"operation\":\"GENERATE_CONCEPTS\","
+                + "\"topic\":\"Synthetic processing\"}").getBytes(StandardCharsets.UTF_8);
     }
 
     private static AgentRequestIntent.PrivateInput stagedInput(UUID id) {
@@ -449,6 +449,10 @@ class AgentResultProcessorPostgresTest {
             }
             @Override public AgentResultProcessor.Artifact readPrior(AgentArtifactPin pin, long repositoryId) {
                 assertEquals(SCOPE.repositoryId(), repositoryId);
+                if (pin.path().startsWith("requests/")) {
+                    UUID request = UUID.fromString(pin.path().substring(9, pin.path().length() - 5));
+                    return new AgentResultProcessor.Artifact(pin, stagedBytes(request));
+                }
                 reads.add(pin);
                 var predecessor = predecessors.get(pin);
                 assertNotNull(predecessor, "Unexpected predecessor pin");

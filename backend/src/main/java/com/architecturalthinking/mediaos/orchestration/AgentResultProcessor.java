@@ -2,6 +2,9 @@ package com.architecturalthinking.mediaos.orchestration;
 
 import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
 import com.architecturalthinking.mediaos.concept.AgentResultContract;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
@@ -84,6 +87,30 @@ final class AgentResultProcessor {
                 pin.commit(), pin.blob(), digest);
         if (task.result() != null && (!task.result().equals(result) || task.status() != Status.RESULT_RECEIVED)) {
             return settle(context, result, false, null);
+        }
+
+        // For runtime-admitted generation, a syntactically valid result for another
+        // topic must not be accepted. Legacy isolated ledger fixtures have no authorization.
+        if (plan.operation() == Operation.GENERATE_CONCEPTS) {
+            var authorized = ledger.findAuthorized(plan.requestId());
+            if (authorized.isPresent()) {
+                var manifest = authorized.get().manifest();
+                var expected = new AgentArtifactPin(manifest.repository(), manifest.commit(), manifest.path(), manifest.blob());
+                var staged = source.readPrior(expected, context.scope().repositoryId());
+                if (!expected.equals(staged.pin()) || !manifest.sha256().equals(expected.verify(staged.bytes())))
+                    return Outcome.UNAUTHORIZED;
+                var json = new ObjectMapper().reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+                var request = json.readTree(staged.bytes());
+                try {
+                    var generated = json.readTree(bytes);
+                    if (!request.path("topic").isTextual()
+                            || !request.path("topic").equals(generated.path("payload").path("topic")))
+                        return settle(context, result, false, null);
+                } catch (IOException invalid) {
+                    return settle(context, result, false, null);
+                }
+            }
         }
 
         var policy = policy(plan);

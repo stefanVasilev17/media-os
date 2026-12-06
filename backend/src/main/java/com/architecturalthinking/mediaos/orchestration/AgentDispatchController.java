@@ -65,6 +65,17 @@ public class AgentDispatchController {
         }
     }
 
+    @GetMapping
+    public java.util.List<TaskView> list(@PathVariable UUID batchId) {
+        try {
+            var result = new java.util.ArrayList<TaskView>();
+            for (var task : service.list(batchId)) result.add(view(task));
+            return java.util.List.copyOf(result);
+        } catch (SQLException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Agent tasks unavailable.");
+        }
+    }
+
     @GetMapping("/{requestId}")
     public TaskView get(@PathVariable UUID batchId, @PathVariable UUID requestId) {
         try {

@@ -226,6 +226,27 @@ public final class AgentTaskLedger {
         }
     }
 
+    List<Authorized> listAuthorized(UUID batch, String actor) throws SQLException {
+        actor(actor);
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""
+                select t.* from agent_task t
+                join agent_dispatch_authorization a on a.request_id=t.request_id
+                where t.batch_id=? and a.director_actor=? order by t.created_at limit 4
+                """)) {
+            p.setObject(1,batch); p.setString(2,actor);
+            List<Snapshot> snapshots = new ArrayList<>();
+            try (ResultSet rows = p.executeQuery()) {
+                while (rows.next()) snapshots.add(readSnapshot(rows));
+            }
+            List<Authorized> result = new ArrayList<>();
+            for (Snapshot snapshot : snapshots) {
+                var value = loadAuthorized(c, snapshot);
+                if (value != null) result.add(value);
+            }
+            return List.copyOf(result);
+        }
+    }
+
     /** At most one eligible, durably authorized task. Caller advances a round-robin cursor. */
     Optional<UUID> nextAuthorized(UUID after) throws SQLException {
         try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""

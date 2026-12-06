@@ -104,6 +104,11 @@ final class AgentDispatchService {
         }
     }
 
+    java.util.List<AgentTaskLedger.Authorized> list(UUID batch) throws SQLException {
+        String actor = DirectorIdentity.requireDirector().auditName();
+        return ledger.listAuthorized(batch, actor);
+    }
+
     record Work(UUID requestId, Operation operation, long fence, long pullNumber,
                 String privateBase, AgentRequestIntent.PrivateInput manifest,
                 AgentRequestIntent.PrivateInput input, com.fasterxml.jackson.databind.JsonNode instructions) {}
@@ -134,7 +139,8 @@ final class AgentDispatchService {
                     .orElseThrow(() -> new AgentTaskLedger.Conflict("Agent predecessor changed"));
         }
         AgentDispatchRequestManifest.validate(json, staged, plan.batchId(), request, plan.operation(), settings, previous);
-        if (!authorized.equals(ledger.findAuthorized(request).orElse(null)))
+        if (!authorized.equals(ledger.findAuthorized(request).orElse(null))
+                || ledger.hasResultConflict(request) || !clock.instant().isBefore(task.plan().deadline()))
             throw new AgentTaskLedger.Conflict("Agent work changed during read");
         return new Work(request, plan.operation(), task.fence(), pullNumber, authorized.scope().baseCommit(),
                 authorized.manifest(), prepared.intent().input(), json.readTree(staged.bytes()));
