@@ -78,7 +78,7 @@ class AgentDispatchControllerTest {
     void serviceRequiresVerifiedDirectorBeforeAnyLedgerOrPrivateRead() {
         var ledger = mock(AgentTaskLedger.class);
         var reader = mock(GitHubPrivateInputReader.class);
-        var service = new AgentDispatchService(ledger, reader, SETTINGS, Clock.systemUTC());
+        var service = new AgentDispatchService(ledger, reader, SETTINGS, Clock.systemUTC(), new com.fasterxml.jackson.databind.ObjectMapper());
         UUID batch = UUID.randomUUID(), request = UUID.randomUUID();
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
                 () -> service.prepare(batch, request, Operation.GENERATE_CONCEPTS, UUID.randomUUID())).getStatusCode());
@@ -93,7 +93,7 @@ class AgentDispatchControllerTest {
         authenticate("ROLE_DIRECTOR");
         var ledger = mock(AgentTaskLedger.class);
         var reader = mock(GitHubPrivateInputReader.class);
-        var service = new AgentDispatchService(ledger, reader, SETTINGS, Clock.systemUTC());
+        var service = new AgentDispatchService(ledger, reader, SETTINGS, Clock.systemUTC(), new com.fasterxml.jackson.databind.ObjectMapper());
         var authorized = validated();
         var task = authorized.prepared().snapshot().task();
         UUID id = task.plan().requestId(), batch = task.plan().batchId();

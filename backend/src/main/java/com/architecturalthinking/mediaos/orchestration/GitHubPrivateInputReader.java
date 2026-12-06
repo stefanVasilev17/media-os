@@ -45,7 +45,15 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
     }
 
     /** Resolve a staged request from the trusted private base, never from caller-supplied pins. */
-    AgentRequestIntent.PrivateInput stagedRequest(String baseCommit, java.util.UUID requestId) throws IOException {
+    record StagedRequest(AgentRequestIntent.PrivateInput pin, byte[] bytes) {
+        StagedRequest {
+            Objects.requireNonNull(pin);
+            bytes = bytes.clone();
+        }
+        @Override public byte[] bytes() { return bytes.clone(); }
+    }
+
+    StagedRequest stagedRequest(String baseCommit, java.util.UUID requestId) throws IOException {
         if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
             throw new IllegalArgumentException("Invalid trusted private base");
         }
@@ -54,8 +62,9 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         JsonNode pinned = commit(root, baseCommit);
         String blob = fileBlob(root, pinned, path);
         byte[] bytes = readBlob(root, blob);
-        return new AgentRequestIntent.PrivateInput(repository, baseCommit, path, blob,
+        var pin = new AgentRequestIntent.PrivateInput(repository, baseCommit, path, blob,
                 AgentArtifactPin.verifyGitBlob(blob, bytes));
+        return new StagedRequest(pin, bytes);
     }
 
     void verifyBase(String baseCommit) throws IOException {

@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.orchestration;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
 import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -17,13 +18,15 @@ final class AgentDispatchService {
     private final GitHubPrivateInputReader reader;
     private final AgentDispatchSettings settings;
     private final Clock clock;
+    private final ObjectMapper json;
 
     AgentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
-            AgentDispatchSettings settings, Clock clock) {
+            AgentDispatchSettings settings, Clock clock, ObjectMapper json) {
         this.ledger = ledger;
         this.reader = reader;
         this.settings = settings;
         this.clock = clock;
+        this.json = json;
     }
 
     AgentTaskLedger.Authorized prepare(UUID batch, UUID request, Operation operation, UUID audit)
@@ -36,17 +39,18 @@ final class AgentDispatchService {
         var existing = ledger.findAuthorized(request);
         if (existing.isPresent()) return requireReplay(existing.get(), batch, operation, actor);
 
-        AgentRequestIntent.PrivateInput input;
-        if (operation == Operation.GENERATE_CONCEPTS) {
-            input = reader.stagedRequest(settings.privateBase(), request);
-        } else {
-            reader.verifyBase(settings.privateBase());
-            var pins = settings.pins();
-            input = AgentDispatchWorkPolicy.predecessor(ledger.validatedBatch(batch), batch, operation,
+        var pins = settings.pins();
+        AgentRequestIntent.PrivateInput predecessor = null;
+        if (operation != Operation.GENERATE_CONCEPTS) {
+            predecessor = AgentDispatchWorkPolicy.predecessor(ledger.validatedBatch(batch), batch, operation,
                     settings.privateRepository(), pins.knowledgeCommit(), pins.contractCommit(), pins.packCommit())
                     .orElseThrow(() -> new AgentTaskLedger.Conflict("Exact validated predecessor chain required"));
         }
-        var pins = settings.pins();
+        // Every operation must have its exact private rendezvous manifest in the pinned base.
+        // The worker may only dispatch against this immutable base and the exact ledger predecessor.
+        var staged = reader.stagedRequest(settings.privateBase(), request);
+        AgentDispatchRequestManifest.validate(json, staged, batch, request, operation, settings, predecessor);
+        AgentRequestIntent.PrivateInput input = predecessor == null ? staged.pin() : predecessor;
         var plan = new Plan(request, batch, operation, 1, input.sha256(), pins.knowledgeCommit(),
                 pins.contractCommit(), pins.packCommit(),
                 new Target(settings.privateRepository(), "result/" + request, "results/" + request + ".json"),

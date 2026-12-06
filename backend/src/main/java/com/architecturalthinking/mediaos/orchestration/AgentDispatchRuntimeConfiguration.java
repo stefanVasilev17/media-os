@@ -46,8 +46,8 @@ class AgentDispatchRuntimeConfiguration {
 
     @Bean
     AgentDispatchService agentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
-            AgentDispatchSettings settings) {
-        return new AgentDispatchService(ledger, reader, settings, Clock.systemUTC());
+            AgentDispatchSettings settings, ObjectMapper json) {
+        return new AgentDispatchService(ledger, reader, settings, Clock.systemUTC(), json);
     }
 
     @Bean(defaultCandidate = false)
