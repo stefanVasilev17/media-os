@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DirectorCorrectionHistory } from './DirectorCorrectionHistory';
 
 const operations = ['GENERATE_CONCEPTS','REVIEW_CONCEPTS','REVISE_CONCEPTS','REEVALUATE_CONCEPTS'] as const;
 type Operation = typeof operations[number];
@@ -121,6 +122,9 @@ export function ConceptAgentRunPanel<T>({request,onImported}:Props<T>) {
       </article>)}</div>}
       <details><summary>Full verified artifact</summary><pre>{JSON.stringify(result,null,2)}</pre></details>
     </div>}
+    {run&&<DirectorCorrectionHistory batchId={run} request={request}
+      eligible={loadedRun===run&&tasks.length===4&&operations.every(op=>taskFor(op)?.status==='CONTRACT_VALIDATED'&&valid(taskFor(op)))}
+      snapshot={JSON.stringify(tasks.map(t=>[t.requestId,t.version,t.status,t.contractValidated,t.resultConflict]))}/>}
     {valid(source)&&valid(qa)&&<p>Final pilot import requires a current PASS_ADVISORY reevaluation. Review the final QA artifact first.</p>}
     <button disabled={busy||!finalPass} onClick={()=>void perform(importDraft)}>Import verified draft into Concept Studio</button>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}

@@ -9,3 +9,9 @@
 .concept-grid article{border:1px solid #536078;border-radius:10px;padding:16px;min-width:0;overflow-wrap:anywhere}
 .concept-grid .concept-selected{outline:2px solid #34c5b7}
 .concept-studio pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:5px 0 12px}
+
+.correction-history{overflow-wrap:anywhere;min-width:0}
+.correction-history-entry{border:1px solid #536078;border-radius:8px;padding:12px;margin:12px 0;overflow-wrap:anywhere}
+.correction-history h5{font-size:1rem;margin:14px 0 6px}
+.correction-history code{white-space:normal;overflow-wrap:anywhere}
+.correction-history details{margin:12px 0}

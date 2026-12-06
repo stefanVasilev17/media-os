@@ -1,0 +1,17 @@
+import {describe,expect,it} from 'vitest';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {CorrectionHistoryDetails,DirectorCorrectionHistory} from './DirectorCorrectionHistory';
+import {parseCorrectionHistory,correctionHistoryError} from './conceptCorrectionHistory';
+const id='11111111-1111-4111-8111-111111111111';
+const fixture=()=>({batchId:id,artifacts:['GENERATE_CONCEPTS','REVIEW_CONCEPTS','REVISE_CONCEPTS','REEVALUATE_CONCEPTS'].map((operation,i)=>({operation,requestId:'00000000-0000-4000-8000-00000000000'+i,sha256:'a'.repeat(64)})),entries:[{finding:{id:'F1',fieldPath:'concepts[0].hook',severity:'MAJOR',evidence:'Weak hook',correction:'Explain the conflict'},correction:{findingId:'F1',originalFieldPath:'concepts[0].hook',disposition:'CHANGED',reason:'Stronger conflict',changedPaths:['concepts[0].hook'],scope:'CONCEPT',proposedLearning:'Lead with a conflict'},reevaluation:{findingId:'F1',fieldPath:'concepts[0].hook',status:'PARTIAL',evidence:'Needs evidence',nextAction:'Verify source'},learningReview:{findingId:'F1',proposedLearning:'Lead with a conflict',recommendation:'REFINE',reason:'Scope narrowly',regressionCheck:'Check opening'}}],regressions:[{id:'F2',fieldPath:'concepts[0].title',severity:'MINOR',evidence:'New ambiguity',correction:'Clarify title'}],unresolvedClaims:['Unverified claim'],recommendation:'REVISION_REQUIRED',advisoryOnly:true,globalLearningStatus:'NOT_APPROVED'});
+describe('JAVA-05B correction history',()=>{
+  it('accepts current advisory response',()=>expect(parseCorrectionHistory(fixture(),id).entries).toHaveLength(1));
+  it('rejects wrong batch',()=>expect(()=>parseCorrectionHistory(fixture(),'22222222-2222-4222-8222-222222222222')).toThrow());
+  it('rejects approval or learning promotion',()=>{expect(()=>parseCorrectionHistory({...fixture(),advisoryOnly:false},id)).toThrow();expect(()=>parseCorrectionHistory({...fixture(),globalLearningStatus:'APPROVED'},id)).toThrow();});
+  it('rejects malformed or mismatched finding lineage',()=>{const v=fixture();v.entries[0].reevaluation.findingId='different';expect(()=>parseCorrectionHistory(v,id)).toThrow();expect(()=>parseCorrectionHistory(null,id)).toThrow();});
+  it('rejects duplicate artifact requests',()=>{const v=fixture();v.artifacts[1].requestId=v.artifacts[0].requestId;expect(()=>parseCorrectionHistory(v,id)).toThrow();});
+  it('retains unresolved claims, regressions, learning and advisory status in rendered view',()=>{const html=renderToStaticMarkup(createElement(CorrectionHistoryDetails,{history:parseCorrectionHistory(fixture(),id)}));for(const s of ['F1','PARTIAL','New ambiguity','Unverified claim','REFINE','NOT_APPROVED','Verify source','SHA-256'])expect(html).toContain(s);});
+  it('does not request data or enable load for an incomplete run',()=>{const html=renderToStaticMarkup(createElement(DirectorCorrectionHistory,{batchId:id,eligible:false,request:async <R,>():Promise<R>=>{throw new Error('Unexpected request');}}));expect(html).toContain('Available after all four');expect(html).not.toContain('Load correction history');});
+  it('maps HTTP failures without displaying private response text',()=>{for(const status of [401,403,404,409,503,500])expect(correctionHistoryError(new Error('HTTP '+status+' — private detail'))).not.toContain('private detail');expect(correctionHistoryError(new Error('HTTP 409'))).toContain('conflicting');});
+});

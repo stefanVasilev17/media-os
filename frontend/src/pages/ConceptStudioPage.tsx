@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import '../styles/conceptStudio.css';
 import { ConceptAgentRunPanel } from './ConceptAgentRunPanel';
+import { DirectorCorrectionHistory } from './DirectorCorrectionHistory';
 
 type Concept = { id:string; conceptKey:string; hash:string; revision:number; payload:Record<string,unknown> };
 type Summary = { id:string; topic:string; revision:number; approved:boolean };
@@ -53,6 +54,7 @@ export function ConceptStudioPage(){
     {rows.map(r=><button key={r.id} disabled={busy} onClick={()=>void perform(async()=>install(await request<Batch>('/'+r.id)))}>{r.topic} · v{r.revision} · {r.approved?'Approved':'Draft'}</button>)}</section>
     <ConceptAgentRunPanel<Batch> request={request} onImported={async saved=>{install(saved);await refresh();}}/>
     {batch?.agentImport&&<section><h2>Verified agent provenance</h2><p>Imported source v{batch.agentImport.sourceRevision} from run {batch.agentImport.agentBatchId}. This draft cannot be manually overwritten; the existing Director approval still applies.</p></section>}
+    {batch?.agentImport&&<DirectorCorrectionHistory batchId={batch.agentImport.agentBatchId} request={request} snapshot={batch.id+':'+batch.revision}/>}
     {!batch?.approval&&!batch?.agentImport&&<section><h2>{batch?'Request changes / new revision':'Import concepts'}</h2><label>Topic<input value={topic} disabled={!!batch||busy} onChange={e=>setTopic(e.target.value)}/></label>
     {!batch&&<label>Source origin<select value={origin} onChange={e=>setOrigin(e.target.value)}><option>CHATGPT</option><option>MANUAL</option></select></label>}
     <button disabled={busy||!topic.trim()} onClick={()=>void perform(async()=>{await navigator.clipboard.writeText(prompt);setMessage('Prompt copied. Generate in ChatGPT and paste the JSON array below.');})}>Copy concept-generation prompt</button>
