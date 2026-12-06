@@ -2,6 +2,8 @@ package com.architecturalthinking.mediaos.orchestration;
 
 import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
 import com.architecturalthinking.mediaos.concept.ConceptFixture;
+import com.architecturalthinking.mediaos.concept.AgentResultChainFixture;
+import com.architecturalthinking.mediaos.concept.AgentResultContract;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -159,8 +163,75 @@ class AgentResultProcessorPostgresTest {
         assertEquals(Status.DISPATCHED, ledger.find(review.plan().requestId()).orElseThrow().task().status());
     }
 
+    @Test
+    void acceptsFourOperationChainWithExactPredecessorsAndReplayAfterRestart() throws Exception {
+        var ids = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var policy = new AgentResultContract.PolicyPins(BASE, BASE, BASE);
+        var chain = AgentResultChainFixture.build(policy, ids.stream().map(UUID::toString).toList(),
+                REPOSITORY, List.of("1".repeat(40), "2".repeat(40), "3".repeat(40), "4".repeat(40)),
+                0, ignored -> {});
+        var inputs = List.of(chain.original(), chain.review(), chain.revision(), chain.reevaluation());
+        var expectedOutcomes = List.of(AgentResultProcessor.Outcome.VALIDATED,
+                AgentResultProcessor.Outcome.REVISION_REQUIRED, AgentResultProcessor.Outcome.VALIDATED,
+                AgentResultProcessor.Outcome.REVISION_REQUIRED);
+        var expectedVersions = List.of(1, 1, 2, 2);
+        var operations = Operation.values();
+        Map<AgentArtifactPin, AgentResultProcessor.Artifact> predecessors = new HashMap<>();
+        List<AgentArtifactPin> reads = new ArrayList<>();
+        var previousInput = defaultInput();
+
+        for (int i = 0; i < inputs.size(); i++) {
+            UUID id = ids.get(i);
+            var expected = inputs.get(i);
+            Task claim = start(id, operations[i], previousInput, true);
+            assertEquals(expectedVersions.get(i).intValue(), claim.plan().operation().revision());
+            assertEquals(previousInput, ledger.findPrepared(id).orElseThrow().intent().input());
+            assertEquals(previousInput.sha256(), claim.plan().inputSha256());
+            assertEquals(Status.DISPATCHED, ledger.find(id).orElseThrow().task().status());
+
+            output = new AgentResultProcessor.Artifact(expected.pin(), expected.bytes());
+            reads.clear();
+            var fresh = new AgentTaskLedger(scoped, Clock.systemUTC());
+            var processor = processor(fresh, predecessors, reads);
+            assertEquals(expectedOutcomes.get(i), processor.process(id));
+            assertEquals(inputs.subList(0, i).stream().map(AgentResultContract.Input::pin).toList(), reads);
+
+            Task accepted = fresh.find(id).orElseThrow().task();
+            assertEquals(Status.CONTRACT_VALIDATED, accepted.status());
+            assertEquals(batch, accepted.plan().batchId());
+            assertEquals(operations[i], accepted.result().operation());
+            assertEquals(id, accepted.result().requestId());
+            assertEquals(claim.fence(), accepted.result().fence());
+            assertEquals(claim.plan().target(), accepted.result().target());
+            assertEquals(expected.pin().commit(), accepted.result().commit());
+            assertEquals(expected.pin().blob(), accepted.result().blob());
+            assertEquals(expected.pin().verify(expected.bytes()), accepted.result().sha256());
+            assertEquals(i + 1, fresh.validatedBatch(batch).size());
+            assertEquals(2 * (i + 1), resultAudits());
+
+            reads.clear();
+            var restarted = new AgentTaskLedger(scoped, Clock.systemUTC());
+            assertEquals(AgentResultProcessor.Outcome.DUPLICATE,
+                    processor(restarted, predecessors, reads).process(id));
+            assertTrue(reads.isEmpty(), "Exact replay must not re-read predecessors");
+            assertEquals(accepted, restarted.find(id).orElseThrow().task());
+            assertEquals(2 * (i + 1), resultAudits());
+            predecessors.put(expected.pin(), output);
+            previousInput = new AgentRequestIntent.PrivateInput(expected.pin().repository(),
+                    accepted.result().commit(), expected.pin().path(), accepted.result().blob(),
+                    accepted.result().sha256());
+        }
+        assertEquals(4, ledger.validatedBatch(batch).size());
+        assertEquals(8, resultAudits());
+        assertEquals(0, count("select count(*) from agent_result_conflict"));
+    }
+
     private Task start(Operation operation, AgentRequestIntent.PrivateInput input, boolean confirm) throws SQLException, IOException {
-        UUID id = UUID.randomUUID();
+        return start(UUID.randomUUID(), operation, input, confirm);
+    }
+
+    private Task start(UUID id, Operation operation, AgentRequestIntent.PrivateInput input, boolean confirm)
+            throws SQLException, IOException {
         var plan = new Plan(id, batch, operation, 1, input.sha256(), BASE, BASE, BASE,
                 new Target(REPOSITORY, "result/" + id, "results/" + id + ".json"),
                 Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(300));
@@ -193,6 +264,11 @@ class AgentResultProcessorPostgresTest {
     }
 
     private AgentResultProcessor processor(AgentTaskLedger instance) {
+        return processor(instance, Map.of(), new ArrayList<>());
+    }
+
+    private AgentResultProcessor processor(AgentTaskLedger instance,
+            Map<AgentArtifactPin, AgentResultProcessor.Artifact> predecessors, List<AgentArtifactPin> reads) {
         return new AgentResultProcessor(instance, new AgentResultProcessor.Source() {
             @Override public Optional<AgentResultProcessor.Artifact> observe(Target target, AgentTaskLedger.ResultScope scope)
                     throws IOException {
@@ -201,7 +277,11 @@ class AgentResultProcessorPostgresTest {
                 return Optional.ofNullable(output);
             }
             @Override public AgentResultProcessor.Artifact readPrior(AgentArtifactPin pin, long repositoryId) {
-                return fail("Unexpected predecessor fetch");
+                assertEquals(SCOPE.repositoryId(), repositoryId);
+                reads.add(pin);
+                var predecessor = predecessors.get(pin);
+                assertNotNull(predecessor, "Unexpected predecessor pin");
+                return predecessor;
             }
         }, ACTOR);
     }
