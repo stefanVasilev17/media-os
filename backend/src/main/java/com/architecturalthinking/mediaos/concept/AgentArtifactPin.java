@@ -24,13 +24,21 @@ public record AgentArtifactPin(String repository, String commit, String path, St
 
     /** Verify exact Git blob bytes; return independently computed SHA-256 for audit. */
     public String verify(byte[] bytes) {
+        return verifyGitBlob(blob, bytes);
+    }
+
+    /** Shared byte verification for pinned private requests and results. */
+    public static String verifyGitBlob(String expectedBlob, byte[] bytes) {
+        if (expectedBlob == null || !expectedBlob.matches("[0-9a-f]{40}")) {
+            throw new IllegalArgumentException("Invalid trusted Git blob");
+        }
         Objects.requireNonNull(bytes, "Artifact bytes required");
         if (bytes.length == 0 || bytes.length > MAX_BYTES) {
             throw new IllegalArgumentException("Invalid artifact size");
         }
         MessageDigest git = digest("SHA-1");
         git.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
-        if (!MessageDigest.isEqual(HexFormat.of().parseHex(blob), git.digest(bytes))) {
+        if (!MessageDigest.isEqual(HexFormat.of().parseHex(expectedBlob), git.digest(bytes))) {
             throw new IllegalArgumentException("Artifact blob mismatch");
         }
         return HexFormat.of().formatHex(digest("SHA-256").digest(bytes));
