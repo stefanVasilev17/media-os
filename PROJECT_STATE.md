@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N scoped trust approved for isolated pilot; probe prepared
+
+JAVA-04N: Director explicitly approved Scoped Workload Identity solely for isolated synthetic pilot; not exact run attestation or production authorization. Read-only Railway inventory found only production MediaOS environment (backend, render worker, Postgres); no approved isolated HTTPS fixture. Rechecked Cloud Browser/Web Bot Auth docs; official key directory inaccessible through current web retrieval, no key verified. Staged protocol A0 signed public GET without credentials, A1 restricted session persistence, B separately authorized actual event test. All NOT RUN; next prepare offline Java A0 fixture and inspect preview feasibility, no endpoint exposure without approval. V130/Director/request gates retained. No credentials/automation/deployment/paid operation/code changes or repeated tests.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). JAVA-04K local backend evidence retained. 7/34 verified or pilot-verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04M Cloud Browser / Web Bot Auth candidate, capability unverified
 
 JAVA-04M: official OpenAI Cloud Browser sign-in/session persistence and event tasks documented separately; NEW Web Bot Auth RFC 9421 signed outbound request origin documented, actual event-browser signature coverage/session reuse/POST not verified. Pinned Java source shows local login grants ROLE_DIRECTOR and worker chain is stateless/CSRF-disabled; proposed separate default-off least-privilege portal with signed platform origin, dedicated session, CSRF, Director-bound real AGENT_WORK credential and existing V130. Prefer direct browser authority or exclusive mailbox mode, never both. Platform origin + workload principal does not attest exact event run; Director must explicitly select scoped-workload trust or keep strict gate. Proposed isolated interactive then separately approved event capability probe, NOT RUN; no endpoint/credentials/automation/source changes/deployment/paid ops. Counts unchanged.
