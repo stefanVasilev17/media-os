@@ -1,0 +1,43 @@
+"""Local synthetic UI fixture; actual backend/authentication is separately required."""
+import os
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright, expect
+
+base = os.environ.get("MEDIAOS_LOCAL_VITE_URL", "http://127.0.0.1:4173")
+u = urlparse(base)
+if u.scheme != "http" or u.hostname not in ("127.0.0.1", "localhost") or u.username or u.password or u.path not in ("", "/") or u.query or u.fragment:
+    raise SystemExit("Local loopback Vite origin required")
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"])
+    page = browser.new_page()
+    page.route("**/*", lambda route: route.continue_() if urlparse(route.request.url).hostname in ("127.0.0.1", "localhost") else route.abort())
+    page.goto(base.rstrip("/") + "/tests/director-acceptance-browser.html")
+    page.get_by_role("button", name="Load / refresh acceptance evidence").click()
+    expect(page.get_by_text("Original hook", exact=True)).to_be_visible()
+    expect(page.get_by_text("Revised hook", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Accept concept", exact=True)).to_be_disabled()
+    save = page.get_by_role("button", name="Accept with editorial override")
+    expect(save).to_be_disabled()
+    page.get_by_label("Category for feedback:synthetic").select_option("EDITORIAL_DISCRETION")
+    page.get_by_label("Individual justification for feedback:synthetic").fill("The wording choice is acceptable for this synthetic audience.")
+    page.get_by_label("Director decision note").fill("Reviewed all exact synthetic evidence.")
+    page.get_by_role("checkbox", name="I confirm this exact finding", exact=False).check()
+    page.get_by_role("checkbox", name="I reviewed technical accuracy", exact=False).check()
+    page.get_by_role("checkbox", name="I acknowledge the consequences", exact=False).check()
+    page.get_by_role("checkbox", name="I explicitly confirm my decision", exact=False).check()
+    expect(save).to_be_disabled()
+    page.get_by_role("checkbox", name="Additional MAJOR risk confirmation").check()
+    page.get_by_role("checkbox", name="I acknowledge the consequences", exact=False).check()
+    page.get_by_role("checkbox", name="I explicitly confirm my decision", exact=False).check()
+    expect(save).to_be_enabled()
+    save.click()
+    expect(page.get_by_text("Immutable Director decision — ACCEPTED_WITH_OVERRIDE")).to_be_visible()
+    expect(page.get_by_label("Separate approval eligibility")).to_have_text("eligible")
+    expect(page.locator("body")).to_have_attribute("data-decisions", "1")
+    page.get_by_role("button", name="Change selected concept").click()
+    expect(page.get_by_label("Separate approval eligibility")).to_have_text("blocked")
+    page.get_by_role("button", name="Load / refresh acceptance evidence").click()
+    expect(page.get_by_text("Episode approval unavailable for this selection or stale context.")).to_be_visible()
+    expect(page.get_by_label("Separate approval eligibility")).to_have_text("blocked")
+    browser.close()
+print("PASS: synthetic Director dashboard MAJOR confirmation and separate approval selection")

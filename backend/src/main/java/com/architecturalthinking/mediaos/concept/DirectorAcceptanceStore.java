@@ -161,8 +161,7 @@ public final class DirectorAcceptanceStore {
         if(!v.contextHash().equals(c.expectedContextHash())||approved(id))ConceptContract.conflict("Exact unapproved draft context required.");
         boolean reject="REJECTED".equals(c.decision());
         if(!reject)lineage(ctx,actor,verifiedV1);
-        List<Risk> risks;
-        try{risks=DirectorAcceptanceContract.decide(c.decision(),v.qa().path("recommendation").asText(),
+        try{DirectorAcceptanceContract.decide(c.decision(),v.qa().path("recommendation").asText(),
             v.outstanding().stream().map(Outstanding::finding).toList(),c.overrides(),v.current()&&c.mandatoryReviewed(),
             c.confirmed(),c.consequencesAcknowledged(),c.note());}
         catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.CONFLICT,"Director acceptance policy conditions not met.");}
@@ -171,7 +170,7 @@ public final class DirectorAcceptanceStore {
             .put("packetId",v.packetId().toString()).put("sourceRevision",v.sourceRevision()).put("note",c.note())
             .put("confirmed",c.confirmed()).put("mandatoryReviewed",c.mandatoryReviewed()).put("consequencesAcknowledged",c.consequencesAcknowledged());
         data.set("identity",ctx.offline().identity());
-        var records=data.putArray("overrides");for(var r:risks){var n=json.valueToTree(r);((ObjectNode)n).put("disposition","ACCEPTED_RISK");records.add(n);}
+        var records=data.putArray("overrides");for(var r:c.overrides()){var n=json.valueToTree(r);((ObjectNode)n).put("disposition","ACCEPTED_RISK");records.add(n);}
         int inserted=jdbc.sql("""
             insert into concept_director_acceptance(draft_batch_id,id,request_id,request_hash,concept_revision_id,concept_hash,context_hash,
                 decision,policy_version,decision_data,director_actor,preflight_audit_id)
@@ -198,8 +197,12 @@ public final class DirectorAcceptanceStore {
                 require(n.isObject()&&"ACCEPTED_RISK".equals(n.path("disposition").asText()));
                 ObjectNode risk=n.deepCopy();risk.remove("disposition");risks.add(json.treeToValue(risk,Risk.class));
             }
-            require(ctx.offline().identity().equals(d.data().path("identity"))&&"OFFLINE_UNATTESTED_V2".equals(d.data().path("provenance"))
+            require(d.data().path("overrides").isArray()&&ctx.offline().identity().equals(d.data().path("identity"))&&"OFFLINE_UNATTESTED_V2".equals(d.data().path("provenance"))
                 &&"NOT_APPROVED".equals(d.data().path("globalLearningStatus"))&&v.qa().path("recommendation").equals(d.data().path("qaRecommendation")));
+            var command=new Command(d.requestId(),d.conceptRevisionId(),d.conceptHash(),d.contextHash(),d.decision(),
+                d.data().path("note").asText(),d.data().path("confirmed").asBoolean(false),d.data().path("mandatoryReviewed").asBoolean(false),
+                d.data().path("consequencesAcknowledged").asBoolean(false),risks);
+            require(d.requestHash().equals(ConceptContract.hash(json,json.valueToTree(command))));
             DirectorAcceptanceContract.decide(d.decision(),v.qa().path("recommendation").asText(),
                 v.outstanding().stream().map(Outstanding::finding).toList(),risks,v.current()&&d.data().path("mandatoryReviewed").asBoolean(false),
                 d.data().path("confirmed").asBoolean(false),d.data().path("consequencesAcknowledged").asBoolean(false),d.data().path("note").asText());

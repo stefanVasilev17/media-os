@@ -14,23 +14,27 @@ export function DirectorAcceptancePanel({batchId,concept,request,disabled,approv
   const [view,setView]=useState<View|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [note,setNote]=useState(''),[confirmed,setConfirmed]=useState(false),[mandatoryReviewed,setMandatoryReviewed]=useState(false),[consequences,setConsequences]=useState(false);
   const [risks,setRisks]=useState<Record<string,RiskInput>>({});
+  const lastContext=useRef('');
   const active=useRef(0),working=useRef(false),pending=useRef<{fingerprint:string;requestId:string}|null>(null);
   const path='/'+batchId+'/director-acceptance';
   useEffect(()=>()=>{active.current++;working.current=false;},[]);
   const locked=busy||disabled||approved||!!view?.decision;
   const eligible=!!view&&view.current&&accepted(view.decision)&&view.decision?.conceptRevisionId===concept.id&&view.decision.conceptHash===concept.hash&&view.decision.contextHash===view.contextHash&&view.decision.policyVersion==='mediaos.director-acceptance.v1.1';
-  useEffect(()=>{onEligibility(eligible);},[eligible,onEligibility]);
+  useEffect(()=>{onEligibility(eligible&&!busy&&!error&&!disabled);},[eligible,busy,error,disabled,onEligibility]);
   function resetConfirmation(){setConfirmed(false);setMandatoryReviewed(false);setConsequences(false);}
   async function perform(action:(token:number)=>Promise<void>){
     if(working.current)return;
     const token=++active.current;working.current=true;setBusy(true);setError('');onEligibility(false);
-    try{await action(token);}catch{if(active.current===token){setError('Director acceptance unavailable or conflicting. Refresh the exact evidence and retry.');resetConfirmation();}}
+    try{await action(token);}catch{if(active.current===token){setError('Director acceptance unavailable or conflicting. Refresh the exact evidence and retry.');setView(null);resetConfirmation();}}
     finally{if(active.current===token){setBusy(false);working.current=false;}}
   }
   async function load(token:number,clear:boolean){
     const v=await request<View>(path);
     if(v.draftBatchId!==batchId||v.provenance!=='OFFLINE_UNATTESTED_V2'||v.qa.globalLearningStatus!=='NOT_APPROVED'||!v.revised.some(c=>c.id===concept.id&&c.hash===concept.hash)||!(/^[a-f0-9]{64}$/.test(v.contextHash)))throw Error('Mismatched acceptance context');
-    if(active.current===token){setView(v);if(clear){resetConfirmation();setRisks({});setNote('');}}
+    if(active.current===token){
+      if(clear||lastContext.current!==v.contextHash){setRisks({});setNote('');pending.current=null;}
+      lastContext.current=v.contextHash;resetConfirmation();setView(v);
+    }
   }
   function changeRisk(id:string,patch:Partial<RiskInput>){
     setRisks(old=>({...old,[id]:{...(old[id]??emptyRisk),...patch}}));setConfirmed(false);setConsequences(false);
@@ -70,7 +74,7 @@ export function DirectorAcceptancePanel({batchId,concept,request,disabled,approv
       <h3>Original / revised comparison</h3>
       {view.revised.map((c,i)=><details key={c.id} open={c.id===concept.id}><summary>Concept {c.key} · {pretty(c.payload.title)}</summary>
         {Object.keys(c.payload).map(k=>{
-          const before=view.original[i]?.[k],after=c.payload[k],changed=JSON.stringify(before)!==JSON.stringify(after);
+          const before=view.original[i]?.[k],after=c.payload[k],paths=view.revisionMetadata.changedPaths,changed=Array.isArray(paths)&&paths.includes('payload.concepts['+i+'].'+k);
           return <div className="correction-history-entry" key={k}><strong>{k} {changed?'— changed':''}</strong><div className="concept-grid">
             <article><h4>Original</h4><pre>{pretty(before)}</pre></article><article><h4>Revised</h4><pre>{pretty(after)}</pre></article>
           </div></div>;
