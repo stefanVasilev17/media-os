@@ -32,7 +32,10 @@ public record AgentRequestIntent(UUID requestId, Operation operation, PrivateInp
     public String publicPath(){return "docs/engineering/agent-requests/"+requestId+".json";}
     public String publicTitle(){return "MEDIAOS-AGENT "+requestId;}
     public byte[] publicMarker(){
-        return ("{\"requestId\":\""+requestId+"\",\"operation\":\""+operation.name()+"\"}\n").getBytes(StandardCharsets.UTF_8);
+        return publicMarker(requestId, operation).getBytes(StandardCharsets.UTF_8);
+    }
+    static String publicMarker(UUID requestId, Operation operation) {
+        return "{\"requestId\":\"" + requestId + "\",\"operation\":\"" + operation.name() + "\"}\n";
     }
     private static boolean repo(String s){return s!=null && s.length()<=256 && s.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$");}
     private static boolean hex(String s,int size){return s!=null&&s.length()==size&&s.matches("[0-9a-f]+");}

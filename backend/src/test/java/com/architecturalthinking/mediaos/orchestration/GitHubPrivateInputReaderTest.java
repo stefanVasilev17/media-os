@@ -117,7 +117,7 @@ class GitHubPrivateInputReaderTest {
 
     @Test
     void cancelsStreamWhenResponseExceedsBound() {
-        var subscriber = GitHubPrivateInputReader.boundedBody();
+        var subscriber = AgentGitHubJsonClient.boundedBody();
         var cancelled = new AtomicBoolean();
         subscriber.onSubscribe(new Flow.Subscription() {
             @Override public void request(long amount) {}

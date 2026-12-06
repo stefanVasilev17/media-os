@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import static com.architecturalthinking.mediaos.orchestration.AgentTaskStateMachine.*;
 
-/** Internal transport-neutral pilot. No live adapter, durable permit implementation or state writes. */
+/** Internal trigger delivery policy. Transport and durable permit consumption are delegated. */
 public final class AgentTriggerDelivery {
     private final String publicRepo, privateRepo;
     private final Clock clock;
@@ -46,11 +46,14 @@ public final class AgentTriggerDelivery {
     }
     public interface Port {
         Observation inspect(PublicRequest request) throws IOException;
-        /** One bounded create sequence, no retries. Abort on any uncertainty. No live implementation here. */
+        /** One bounded create sequence, no retries. Abort on any uncertainty. */
         void createDraft(PublicRequest request) throws IOException;
+        default void createDraft(PublicRequest request, Instant leaseUntil) throws IOException {
+            createDraft(request);
+        }
     }
     public interface PermitGate {
-        /** Future implementation must atomically consume a durable single-use permit for this exact
+        /** Implementations must atomically consume a durable single-use permit for this exact
          * committed claim and intent; verify authorization, input bytes, lease/deadline and pins.
          * False or exception never grants permission. Never reset a consumed permit on timeout. */
         boolean consume(Task claim,AgentRequestIntent intent) throws IOException;
@@ -77,7 +80,7 @@ public final class AgentTriggerDelivery {
             if(!eligible(claim,intent)||!gate.consume(claim,intent))return decision(Outcome.NO_WRITE,Reason.PERMIT_UNAVAILABLE);
         } catch(IOException|RuntimeException e){return decision(Outcome.UNKNOWN,Reason.PERMIT_UNAVAILABLE);}
         if(!eligible(claim,intent))return decision(Outcome.UNKNOWN,Reason.NOT_ELIGIBLE);
-        try { port.createDraft(request); }
+        try { port.createDraft(request,claim.leaseUntil()); }
         catch(IOException|RuntimeException e) { /* Remote side effect may have happened. Never retry. */ }
         return inspect(request);
     }
