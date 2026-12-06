@@ -27,7 +27,17 @@ public class AgentDispatchController {
         this.service = service;
     }
 
-    public record DispatchInput(UUID requestId, Operation operation, boolean confirmDispatch) {}
+    public record DispatchInput(UUID requestId, Operation operation, boolean confirmDispatch, String topic) {
+        public DispatchInput(UUID requestId, Operation operation, boolean confirmDispatch) {
+            this(requestId, operation, confirmDispatch, null);
+        }
+    }
+
+    @GetMapping("/capability")
+    public Map<String, Boolean> capability() {
+        com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector();
+        return Map.of("automaticStaging", service.automaticStagingEnabled());
+    }
     public record TaskView(UUID requestId, UUID batchId, Operation operation, Status status, long version,
                            Failure failure, boolean contractValidated, boolean resultConflict) {}
 
@@ -42,7 +52,7 @@ public class AgentDispatchController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Audited Director preflight required.");
         }
         try {
-            return view(service.prepare(batchId, input.requestId(), input.operation(), auditId));
+            return view(service.prepare(batchId, input.requestId(), input.operation(), auditId, input.topic()));
         } catch (AgentTaskLedger.Conflict conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Agent task or predecessor identity conflict.");
         } catch (IOException unavailable) {

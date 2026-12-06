@@ -97,7 +97,11 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
                 head = sha(ref.path("object"));
             }
         }
-        if (head == null || base.equals(head)) return Optional.empty();
+        if (head == null) return Optional.empty();
+        if (base.equals(head)) {
+            if (branch.startsWith("request/")) throw new IOException("Private request ref has no manifest");
+            return Optional.empty();
+        }
         JsonNode pinned = commit(root, head);
         JsonNode diff = transport.get(root + "/compare/" + base + "..." + head);
         JsonNode files = diff.path("files");

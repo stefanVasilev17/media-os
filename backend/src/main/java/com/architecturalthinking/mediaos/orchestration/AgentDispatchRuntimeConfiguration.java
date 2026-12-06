@@ -46,8 +46,16 @@ class AgentDispatchRuntimeConfiguration {
 
     @Bean
     AgentDispatchService agentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
-            AgentDispatchSettings settings, ObjectMapper json) {
-        return new AgentDispatchService(ledger, reader, settings, Clock.systemUTC(), json);
+            AgentDispatchSettings settings, ObjectMapper json, Environment environment) {
+        PrivateRequestProducer producer = null;
+        if (environment.getProperty("mediaos.agent-dispatch.private-producer-enabled", Boolean.class, false)) {
+            String token = requiredToken(environment, "mediaos.agent-dispatch.private-write-token");
+            if (token.equals(requiredToken(environment, "mediaos.agent-dispatch.public-write-token"))
+                    || token.equals(requiredToken(environment, "mediaos.agent-result.private-read-token")))
+                throw new IllegalStateException("Private write credential must be distinct.");
+            producer = new PrivateRequestProducer(new GitHubPrivateRequestPort(settings, reader, json, () -> token));
+        }
+        return new AgentDispatchService(ledger, reader, settings, Clock.systemUTC(), json, producer);
     }
 
     @Bean(defaultCandidate = false)

@@ -19,9 +19,16 @@ final class AgentDispatchService {
     private final AgentDispatchSettings settings;
     private final Clock clock;
     private final ObjectMapper json;
+    private final PrivateRequestProducer producer;
 
     AgentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
             AgentDispatchSettings settings, Clock clock, ObjectMapper json) {
+        this(ledger, reader, settings, clock, json, null);
+    }
+
+    AgentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
+            AgentDispatchSettings settings, Clock clock, ObjectMapper json, PrivateRequestProducer producer) {
+        this.producer = producer;
         this.ledger = ledger;
         this.reader = reader;
         this.settings = settings;
@@ -31,13 +38,33 @@ final class AgentDispatchService {
 
     AgentTaskLedger.Authorized prepare(UUID batch, UUID request, Operation operation, UUID audit)
             throws IOException, SQLException {
+        return prepare(batch, request, operation, audit, null);
+    }
+
+    boolean automaticStagingEnabled() { return producer != null; }
+
+    AgentTaskLedger.Authorized prepare(UUID batch, UUID request, Operation operation, UUID audit, String topic)
+            throws IOException, SQLException {
         Objects.requireNonNull(batch);
         Objects.requireNonNull(request);
         Objects.requireNonNull(operation);
         Objects.requireNonNull(audit);
         String actor = DirectorIdentity.requireDirector().auditName();
         var existing = ledger.findAuthorized(request);
-        if (existing.isPresent()) return requireReplay(existing.get(), batch, operation, actor);
+        if (existing.isPresent()) {
+            var replay = requireReplay(existing.get(), batch, operation, actor);
+            if (producer != null) {
+                var prior = operation == Operation.GENERATE_CONCEPTS ? null : replay.prepared().intent().input();
+                byte[] expected = AgentDispatchRequestManifest.encode(json, batch, request, operation, settings, topic, prior);
+                var actual = reader.read(replay.manifest());
+                if (!replay.manifest().sha256().equals(AgentArtifactPin.verifyGitBlob(replay.manifest().blob(), actual.bytes()))
+                        || !java.util.Arrays.equals(expected, actual.bytes()))
+                    throw new AgentTaskLedger.Conflict("Private request replay mismatch");
+            } else if (topic != null) {
+                throw new AgentTaskLedger.Conflict("Automatic private staging is disabled");
+            }
+            return replay;
+        }
 
         var pins = settings.pins();
         AgentRequestIntent.PrivateInput predecessor = null;
@@ -48,7 +75,15 @@ final class AgentDispatchService {
         }
         // Every operation must have an exact immutable private rendezvous branch above the pinned base.
         // The worker may only dispatch against this immutable base and the exact ledger predecessor.
-        var staged = reader.stagedRequest(settings.privateBase(), request);
+        GitHubPrivateInputReader.StagedRequest staged;
+        if (producer != null) {
+            byte[] expected = AgentDispatchRequestManifest.encode(json, batch, request, operation, settings, topic, predecessor);
+            ledger.requireFreshDispatchAudit(batch, audit);
+            staged = producer.stage(request, expected);
+        } else {
+            if (topic != null) throw new AgentTaskLedger.Conflict("Automatic private staging is disabled");
+            staged = reader.stagedRequest(settings.privateBase(), request);
+        }
         AgentDispatchRequestManifest.validate(json, staged, batch, request, operation, settings, predecessor);
         AgentRequestIntent.PrivateInput input = predecessor == null ? staged.pin() : predecessor;
         var plan = new Plan(request, batch, operation, 1, input.sha256(), pins.knowledgeCommit(),
