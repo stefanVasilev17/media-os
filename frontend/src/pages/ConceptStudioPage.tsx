@@ -1,11 +1,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import '../styles/conceptStudio.css';
+import { ConceptAgentRunPanel } from './ConceptAgentRunPanel';
 
 type Concept = { id:string; conceptKey:string; hash:string; revision:number; payload:Record<string,unknown> };
 type Summary = { id:string; topic:string; revision:number; approved:boolean };
 type Approval = { episodeId:string; episodeNumber:string; conceptRevisionId:string; nextAction:string; paidWorkAuthorized:false };
-type Batch = Omit<Summary,'approved'> & { concepts:Concept[]; history:Concept[]; approval:Approval|null };
+type Batch = Omit<Summary,'approved'> & { concepts:Concept[]; history:Concept[]; approval:Approval|null; agentImport?:{agentBatchId:string;sourceRequestId:string;qaRequestId:string;sourceRevision:number}|null };
 const base='/api/v1/concept-batches';
 async function request<T>(path:string, body?:unknown):Promise<T>{
   const response=await fetch(base+path,{cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
@@ -50,7 +51,9 @@ export function ConceptStudioPage(){
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     <section><h2>Saved batches</h2><button disabled={busy} onClick={()=>{setBatch(null);setTopic('');setRaw('');setSelected('');setNote('');}}>New batch</button>
     {rows.map(r=><button key={r.id} disabled={busy} onClick={()=>void perform(async()=>install(await request<Batch>('/'+r.id)))}>{r.topic} · v{r.revision} · {r.approved?'Approved':'Draft'}</button>)}</section>
-    {!batch?.approval&&<section><h2>{batch?'Request changes / new revision':'Import concepts'}</h2><label>Topic<input value={topic} disabled={!!batch||busy} onChange={e=>setTopic(e.target.value)}/></label>
+    <ConceptAgentRunPanel<Batch> request={request} onImported={async saved=>{install(saved);await refresh();}}/>
+    {batch?.agentImport&&<section><h2>Verified agent provenance</h2><p>Imported source v{batch.agentImport.sourceRevision} from run {batch.agentImport.agentBatchId}. This draft cannot be manually overwritten; the existing Director approval still applies.</p></section>}
+    {!batch?.approval&&!batch?.agentImport&&<section><h2>{batch?'Request changes / new revision':'Import concepts'}</h2><label>Topic<input value={topic} disabled={!!batch||busy} onChange={e=>setTopic(e.target.value)}/></label>
     {!batch&&<label>Source origin<select value={origin} onChange={e=>setOrigin(e.target.value)}><option>CHATGPT</option><option>MANUAL</option></select></label>}
     <button disabled={busy||!topic.trim()} onClick={()=>void perform(async()=>{await navigator.clipboard.writeText(prompt);setMessage('Prompt copied. Generate in ChatGPT and paste the JSON array below.');})}>Copy concept-generation prompt</button>
     <label>Three concept objects (JSON)<textarea rows={9} value={raw} onChange={e=>setRaw(e.target.value)} disabled={busy}/></label>
