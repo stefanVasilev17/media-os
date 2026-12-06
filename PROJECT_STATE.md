@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N resume: offline A0 capture preparation
+
+JAVA-04N resume: completed read-only Railway domain/fork inventory (production only, no forks/staged changes, backend production domain, no render-worker public domain). Prepared standalone offline A0 capture collector, source SHA-256 8b62fa17f225512122a6782c2e62733af8a9ca79180eb89dd210a23bd79f2bed; JDK21 javac exit 0, self-test 16/16 exit 0; ZIP evidence delivered in conversation, not in Git. Capture-only, no live listener, no HTTP signature verification or key retrieval. No isolated approved endpoint. A0/A1/B NOT RUN. Next offline verifier and preview feasibility; separate explicit approval required for exposure, credentials or event setup. No production/source changes or gate credit.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N scoped trust approved for isolated pilot; probe prepared
 
 JAVA-04N: Director explicitly approved Scoped Workload Identity solely for isolated synthetic pilot; not exact run attestation or production authorization. Read-only Railway inventory found only production MediaOS environment (backend, render worker, Postgres); no approved isolated HTTPS fixture. Rechecked Cloud Browser/Web Bot Auth docs; official key directory inaccessible through current web retrieval, no key verified. Staged protocol A0 signed public GET without credentials, A1 restricted session persistence, B separately authorized actual event test. All NOT RUN; next prepare offline Java A0 fixture and inspect preview feasibility, no endpoint exposure without approval. V130/Director/request gates retained. No credentials/automation/deployment/paid operation/code changes or repeated tests.
