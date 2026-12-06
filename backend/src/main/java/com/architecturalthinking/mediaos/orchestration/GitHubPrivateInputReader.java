@@ -54,17 +54,23 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
     }
 
     StagedRequest stagedRequest(String baseCommit, java.util.UUID requestId) throws IOException {
+        return findStagedRequest(baseCommit, requestId)
+                .orElseThrow(() -> new IOException("Private request manifest not found"));
+    }
+
+    Optional<StagedRequest> findStagedRequest(String baseCommit, java.util.UUID requestId) throws IOException {
         if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
             throw new IllegalArgumentException("Invalid trusted private base");
         }
         String id = Objects.requireNonNull(requestId).toString();
         String path = "requests/" + id + ".json";
         String root = verifiedRepository(repository, repositoryId);
-        var file = addedFile(root, "request/" + id, baseCommit, path)
-                .orElseThrow(() -> new IOException("Private request manifest not found"));
+        var observed = addedFile(root, "request/" + id, baseCommit, path);
+        if (observed.isEmpty()) return Optional.empty();
+        var file = observed.get();
         var pin = new AgentRequestIntent.PrivateInput(repository, file.commit(), path, file.blob(),
                 AgentArtifactPin.verifyGitBlob(file.blob(), file.bytes()));
-        return new StagedRequest(pin, file.bytes());
+        return Optional.of(new StagedRequest(pin, file.bytes()));
     }
 
     @Override

@@ -125,6 +125,28 @@ public final class AgentTaskLedger {
      * The only runtime admission path: task, immutable intent, expected result scope,
      * passed Director preflight, and transition to PREFLIGHT_PASSED commit together.
      */
+    /** Read-only preflight check before a private staging side effect. Admission rechecks transactionally. */
+    void requireFreshDispatchAudit(UUID batch, UUID audit) throws SQLException {
+        String action = dispatchAction(batch);
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""
+                select 1 from production_preflight_audit
+                where id=? and passed=true and scope='ALL' and action_key=?
+                  and created_at >= clock_timestamp() - interval '5 minutes'
+                  and created_at <= clock_timestamp()
+                  and not exists (select 1 from agent_dispatch_authorization a where a.preflight_audit_id=?)
+                """)) {
+            p.setObject(1,audit); p.setString(2,action); p.setObject(3,audit);
+            try (ResultSet row = p.executeQuery()) {
+                if (!row.next()) throw new Conflict("Fresh unused Director preflight required");
+            }
+        }
+    }
+
+    private static String dispatchAction(UUID batch) {
+        String path = "/api/v1/concept-batches/" + batch + "/agent-tasks";
+        return ("POST_" + path.replaceAll("[^A-Za-z0-9]+", "_")).toUpperCase(java.util.Locale.ROOT);
+    }
+
     Authorized prepareAuthorized(Plan plan, String actor, AgentRequestIntent intent,
                                  ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) throws SQLException {
         Objects.requireNonNull(scope);
@@ -150,9 +172,7 @@ public final class AgentTaskLedger {
             if (current.task().status() != Status.RECEIVED || current.task().version() != 0) {
                 throw new Conflict("Only a new, unclaimed request may be authorized");
             }
-            String path = "/api/v1/concept-batches/" + plan.batchId() + "/agent-tasks";
-            String action = ("POST_" + path.replaceAll("[^A-Za-z0-9]+", "_"))
-                    .toUpperCase(java.util.Locale.ROOT);
+            String action = dispatchAction(plan.batchId());
             try (PreparedStatement p = c.prepareStatement("""
                 insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at,
                     manifest_commit,manifest_blob,manifest_sha256)

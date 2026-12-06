@@ -18,6 +18,30 @@ final class AgentDispatchRequestManifest {
     private static final Set<String> COMMON = Set.of("schemaVersion", "requestId", "batchId", "operation",
             "knowledgeCommit", "contractCommit", "packCommit", "resultBranch", "resultPath");
 
+    static byte[] encode(ObjectMapper json, UUID batch, UUID request, Operation operation,
+            AgentDispatchSettings settings, String topic, AgentRequestIntent.PrivateInput predecessor) throws IOException {
+        var node = json.createObjectNode().put("schemaVersion", "mediaos.agent-request.v1")
+                .put("requestId", request.toString()).put("batchId", batch.toString())
+                .put("operation", operation.name()).put("knowledgeCommit", settings.pins().knowledgeCommit())
+                .put("contractCommit", settings.pins().contractCommit()).put("packCommit", settings.pins().packCommit())
+                .put("resultBranch", "result/" + request).put("resultPath", "results/" + request + ".json");
+        if (operation == Operation.GENERATE_CONCEPTS) {
+            require(predecessor == null && validTopic(topic));
+            node.put("topic", topic.strip());
+        } else {
+            require(topic == null && predecessor != null);
+            node.set("inputArtifact", json.valueToTree(predecessor));
+        }
+        return json.writeValueAsBytes(node);
+    }
+
+    private static boolean validTopic(String topic) {
+        return topic != null && topic.strip().length() >= 3 && topic.length() <= 260
+                && topic.codePoints().noneMatch(Character::isISOControl)
+                && !topic.matches("(?is).*data:[^\\s]*;base64,.*")
+                && !topic.matches("(?is).*-----BEGIN [A-Z ]*PRIVATE KEY-----.*");
+    }
+
     static void validate(ObjectMapper json, GitHubPrivateInputReader.StagedRequest staged, UUID batch,
             UUID request, Operation operation, AgentDispatchSettings settings,
             AgentRequestIntent.PrivateInput predecessor) throws IOException {
@@ -44,9 +68,7 @@ final class AgentDispatchRequestManifest {
         if (operation == Operation.GENERATE_CONCEPTS) {
             require(predecessor == null && node.path("topic").isTextual());
             String topic = node.path("topic").textValue();
-            require(topic.strip().length() >= 3 && topic.length() <= 260
-                    && !topic.matches("(?is).*data:[^\\s]*;base64,.*")
-                    && !topic.matches("(?is).*-----BEGIN [A-Z ]*PRIVATE KEY-----.*"));
+            require(validTopic(topic));
         } else {
             require(predecessor != null);
             JsonNode input = node.path("inputArtifact");
