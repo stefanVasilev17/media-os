@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.orchestration;
 
 import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
 import com.architecturalthinking.mediaos.concept.AgentResultContract;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -119,6 +120,11 @@ final class AgentResultProcessor {
         try {
             evidence = AgentResultContract.validatePrefix(policy, inputs);
         } catch (IllegalArgumentException | IOException invalid) {
+            return settle(context, result, false, null);
+        } catch (ResponseStatusException invalid) {
+            // ConceptContract is also used by the HTTP API and reports invalid metadata as 400.
+            // Do not turn unexpected server errors into an authoritative contract rejection.
+            if (invalid.getStatusCode().value() != 400) throw invalid;
             return settle(context, result, false, null);
         }
         if (!digest.equals(evidence.sha256().get(id))) return Outcome.UNAUTHORIZED;

@@ -134,6 +134,26 @@ class AgentResultProcessorPostgresTest {
     }
 
     @Test
+    void invalidConceptMetadataIsSettledAsContractRejectionNotAnHttpException() throws Exception {
+        Task claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        UUID id = claim.plan().requestId();
+        var envelope = json.readTree(validOutput(claim).bytes());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) envelope.path("payload").path("concepts").get(0))
+                .put("targetDurationSeconds", 719);
+        output = artifact(claim, HEAD, json.writeValueAsBytes(envelope));
+        assertEquals(AgentResultProcessor.Outcome.CONTRACT_INVALID, processor(ledger).process(id));
+        Task rejected = ledger.find(id).orElseThrow().task();
+        assertEquals(Status.BLOCKED, rejected.status());
+        assertEquals(Failure.CONTRACT_INVALID, rejected.failure());
+        assertEquals(output.pin().verify(output.bytes()), rejected.result().sha256());
+        assertEquals(2, resultAudits());
+        assertEquals(AgentResultProcessor.Outcome.DUPLICATE, processor(ledger).process(id));
+        assertEquals(rejected, ledger.find(id).orElseThrow().task());
+        assertEquals(2, resultAudits());
+        assertTrue(ledger.validatedBatch(batch).isEmpty());
+    }
+
+    @Test
     void auditFailureRollsBackResultAndStaleSnapshotCannotAdvance() throws Exception {
         Task claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
         UUID id = claim.plan().requestId();
