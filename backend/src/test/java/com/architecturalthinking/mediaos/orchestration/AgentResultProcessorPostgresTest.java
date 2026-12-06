@@ -60,8 +60,16 @@ class AgentResultProcessorPostgresTest {
         }
         scoped.setCurrentSchema(schema);
         sql(database, "create schema " + schema);
+        // Minimal synthetic preflight table for the dedicated orchestration schema.
+        // Full production migration compatibility is covered separately by Flyway.
+        sql(scoped, """
+                create table production_preflight_audit (
+                    id uuid primary key, scope varchar(40) not null, action_key varchar(100) not null,
+                    passed boolean not null, created_at timestamptz not null default now())
+                """);
         for (String file : List.of("V122__agent_task_ledger.sql", "V123__agent_dispatch_intent.sql",
-                "V124__agent_dispatch_evidence.sql", "V125__agent_result_ingestion_scope.sql")) {
+                "V124__agent_dispatch_evidence.sql", "V125__agent_result_ingestion_scope.sql",
+                "V127__agent_director_dispatch_authorization.sql")) {
             try (var resource = getClass().getResourceAsStream("/db/migration/" + file)) {
                 sql(scoped, new String(resource.readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -244,6 +252,106 @@ class AgentResultProcessorPostgresTest {
         assertEquals(4, ledger.validatedBatch(batch).size());
         assertEquals(8, resultAudits());
         assertEquals(0, count("select count(*) from agent_result_conflict"));
+    }
+
+    @Test
+    void directorAdmissionRollsBackOnWrongAuditAndReplaysExactAuthorization() throws Exception {
+        UUID id = UUID.randomUUID();
+        var input = stagedInput(id);
+        var plan = dispatchPlan(id, input);
+        var intent = new AgentRequestIntent(id, plan.operation(), input, "example/public", BASE);
+        UUID denied = createPreflight(batch, false);
+        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, denied));
+        assertTrue(ledger.find(id).isEmpty());
+        assertEquals(0, count("select count(*) from agent_dispatch_intent"));
+        UUID wrongBatch = createPreflight(UUID.randomUUID(), true);
+        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, wrongBatch));
+        assertTrue(ledger.find(id).isEmpty());
+        UUID approved = createPreflight(batch, true);
+        var ready = ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, approved);
+        assertEquals(Status.PREFLIGHT_PASSED, ready.prepared().snapshot().task().status());
+        assertEquals(approved, ready.auditId());
+        var restarted = new AgentTaskLedger(scoped, Clock.systemUTC());
+        assertEquals(ready, restarted.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true)));
+        assertEquals(1, count("select count(*) from agent_dispatch_authorization"));
+        assertEquals(Optional.of(id), restarted.nextAuthorized(null));
+        assertThrows(SQLException.class, () -> sql(scoped, "delete from agent_dispatch_authorization"));
+    }
+
+    @Test
+    void boundedWorkerDispatchesOnceAndPollsLostWakeupAfterRestart() throws Exception {
+        UUID id = UUID.randomUUID();
+        var input = stagedInput(id);
+        var plan = dispatchPlan(id, input);
+        var intent = new AgentRequestIntent(id, plan.operation(), input, "example/public", BASE);
+        ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true));
+        var settings = new AgentDispatchSettings(REPOSITORY, SCOPE.repositoryId(), BASE,
+                "example/public", 456, BASE, new AgentResultContract.PolicyPins(BASE, BASE, BASE));
+        var authorization = new AgentDispatchAuthorization(true, settings.authorizationScope(),
+                expected -> new AgentDispatchAuthorization.ObservedInput(REPOSITORY, true, BASE,
+                        expected.path(), expected.blob(), stagedBytes(id)), Clock.systemUTC());
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var transport = new AgentTriggerDelivery.Port() {
+            @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                if (writes.get() == 0) return new AgentTriggerDelivery.Observation(true, BASE, null, List.of());
+                byte[] marker = intent.publicMarker();
+                var evidence = new AgentTriggerDelivery.Pull(99, request.repository(), request.repository(),
+                        "main", BASE, request.branch(), HEAD, List.of(BASE), request.title(), "", true, true,
+                        false, List.of(new AgentTriggerDelivery.Change(request.path(), "added")), blob(marker), marker);
+                return new AgentTriggerDelivery.Observation(true, BASE, HEAD, List.of(evidence));
+            }
+            @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) {
+                assertEquals(1, writes.incrementAndGet());
+            }
+        };
+        var results = new AgentResultWakeupService((request, actor) -> processor(ledger).process(request));
+        var worker = new AgentDispatchWorker(ledger, scoped, settings, authorization, transport,
+                results, Clock.systemUTC(), () -> {});
+        worker.poll();
+        assertEquals(Status.DISPATCHED, ledger.find(id).orElseThrow().task().status());
+        assertEquals(1, writes.get());
+        assertEquals(1, count("select count(*) from agent_dispatch_permit"));
+        assertEquals(1, count("select count(*) from agent_trigger_receipt"));
+        var task = ledger.find(id).orElseThrow().task();
+        output = validOutput(task);
+        var restarted = new AgentTaskLedger(scoped, Clock.systemUTC());
+        new AgentDispatchWorker(restarted, scoped, settings, authorization, transport, results,
+                Clock.systemUTC(), () -> fail("Reconciliation must not re-authorize")).poll();
+        assertEquals(Status.CONTRACT_VALIDATED, restarted.find(id).orElseThrow().task().status());
+        assertEquals(1, writes.get());
+        assertEquals(2, resultAudits());
+        assertTrue(restarted.nextAuthorized(null).isEmpty());
+    }
+
+    private UUID createPreflight(UUID targetBatch, boolean passed) throws SQLException {
+        UUID id = UUID.randomUUID();
+        // Mirrors the production HTTP filter action-key construction, including the double underscore.
+        String action = ("POST_" + ("/api/v1/concept-batches/" + targetBatch + "/agent-tasks")
+                .replaceAll("[^A-Za-z0-9]+", "_")).toUpperCase(java.util.Locale.ROOT);
+        try (var connection = scoped.getConnection(); var p = connection.prepareStatement(
+                "insert into production_preflight_audit(id,scope,action_key,passed) values (?,'ALL',?,?)")) {
+            p.setObject(1, id); p.setString(2, action); p.setBoolean(3, passed);
+            p.executeUpdate();
+        }
+        return id;
+    }
+
+    private static byte[] stagedBytes(UUID id) {
+        return ("{\"requestId\":\"" + id + "\",\"operation\":\"GENERATE_CONCEPTS\"}")
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static AgentRequestIntent.PrivateInput stagedInput(UUID id) {
+        byte[] bytes = stagedBytes(id);
+        String gitBlob = blob(bytes);
+        return new AgentRequestIntent.PrivateInput(REPOSITORY, BASE, "requests/" + id + ".json", gitBlob,
+                AgentArtifactPin.verifyGitBlob(gitBlob, bytes));
+    }
+
+    private Plan dispatchPlan(UUID id, AgentRequestIntent.PrivateInput input) {
+        return new Plan(id, batch, Operation.GENERATE_CONCEPTS, 1, input.sha256(), BASE, BASE, BASE,
+                new Target(REPOSITORY, "result/" + id, "results/" + id + ".json"),
+                Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(600));
     }
 
     private Task start(Operation operation, AgentRequestIntent.PrivateInput input, boolean confirm) throws SQLException, IOException {

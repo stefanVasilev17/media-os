@@ -69,6 +69,10 @@ final class AgentDispatchService {
         return requireReplay(value, batch, value.prepared().snapshot().task().plan().operation(), actor);
     }
 
+    boolean hasResultConflict(UUID request) throws SQLException {
+        return ledger.hasResultConflict(request);
+    }
+
     private static AgentTaskLedger.Authorized requireReplay(AgentTaskLedger.Authorized value, UUID batch,
             Operation operation, String actor) {
         Plan plan = value.prepared().snapshot().task().plan();

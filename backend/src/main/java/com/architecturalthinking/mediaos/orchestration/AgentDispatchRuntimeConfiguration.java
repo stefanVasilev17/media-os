@@ -50,7 +50,7 @@ class AgentDispatchRuntimeConfiguration {
         return new AgentDispatchService(ledger, reader, settings, Clock.systemUTC());
     }
 
-    @Bean
+    @Bean(defaultCandidate = false)
     ThreadPoolTaskScheduler agentDispatchScheduler() {
         var scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);

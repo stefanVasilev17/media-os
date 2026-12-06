@@ -140,8 +140,9 @@ public final class AgentTaskLedger {
             if (current.task().status() != Status.RECEIVED || current.task().version() != 0) {
                 throw new Conflict("Only a new, unclaimed request may be authorized");
             }
-            String action = ("POST_/api/v1/concept-batches/" + plan.batchId() + "/agent-tasks")
-                    .replaceAll("[^A-Za-z0-9]+", "_").toUpperCase(java.util.Locale.ROOT);
+            String path = "/api/v1/concept-batches/" + plan.batchId() + "/agent-tasks";
+            String action = ("POST_" + path.replaceAll("[^A-Za-z0-9]+", "_"))
+                    .toUpperCase(java.util.Locale.ROOT);
             try (PreparedStatement p = c.prepareStatement("""
                 insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at)
                 select ?, id, ?, clock_timestamp() from production_preflight_audit
@@ -205,6 +206,14 @@ public final class AgentTaskLedger {
             try (ResultSet row = p.executeQuery()) {
                 return row.next() ? Optional.of(row.getObject(1,UUID.class)) : Optional.empty();
             }
+        }
+    }
+
+    boolean hasResultConflict(UUID id) throws SQLException {
+        try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement(
+                "select 1 from agent_result_conflict where request_id=?")) {
+            p.setObject(1,id);
+            try (ResultSet row = p.executeQuery()) { return row.next(); }
         }
     }
 

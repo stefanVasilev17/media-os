@@ -26,7 +26,7 @@ public class AgentDispatchController {
 
     public record DispatchInput(UUID requestId, Operation operation, boolean confirmDispatch) {}
     public record TaskView(UUID requestId, UUID batchId, Operation operation, Status status, long version,
-                           Failure failure, boolean contractValidated) {}
+                           Failure failure, boolean contractValidated, boolean resultConflict) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -63,10 +63,11 @@ public class AgentDispatchController {
         }
     }
 
-    private static TaskView view(AgentTaskLedger.Authorized authorized) {
+    private TaskView view(AgentTaskLedger.Authorized authorized) throws SQLException {
         Task task = authorized.prepared().snapshot().task();
         Plan plan = task.plan();
+        boolean conflict = service.hasResultConflict(plan.requestId());
         return new TaskView(plan.requestId(), plan.batchId(), plan.operation(), task.status(),
-                task.version(), task.failure(), task.status() == Status.CONTRACT_VALIDATED);
+                task.version(), task.failure(), task.status() == Status.CONTRACT_VALIDATED && !conflict, conflict);
     }
 }

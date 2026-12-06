@@ -103,7 +103,13 @@ final class AgentDispatchWorker {
             return;
         }
         // Re-load current canonical production context before the external operation.
-        executionPreflight.run();
+        try {
+            executionPreflight.run();
+        } catch (org.springframework.web.server.ResponseStatusException denied) {
+            if (denied.getStatusCode().value() != 409) throw denied;
+            ledger.preflight(id, queued.version(), ACTOR, false);
+            return;
+        }
         var lease = AgentDispatchWorkPolicy.lease(queued.plan(), clock.instant());
         if (lease.isEmpty()) {
             ledger.cancel(id, queued.version(), ACTOR);
