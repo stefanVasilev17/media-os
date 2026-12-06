@@ -1,6 +1,7 @@
 package com.architecturalthinking.mediaos.orchestration;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -67,6 +68,30 @@ final class AgentDispatchService {
         String actor = DirectorIdentity.requireDirector().auditName();
         var value = ledger.findAuthorized(request).orElseThrow(() -> new AgentTaskLedger.Conflict("Unknown agent task"));
         return requireReplay(value, batch, value.prepared().snapshot().task().plan().operation(), actor);
+    }
+
+    byte[] readResult(UUID batch, UUID request) throws SQLException, IOException {
+        var authorized = read(batch, request);
+        Task task = authorized.prepared().snapshot().task();
+        if (task.status() != Status.CONTRACT_VALIDATED || task.result() == null || ledger.hasResultConflict(request)) {
+            throw new AgentTaskLedger.Conflict("No current contract-validated result");
+        }
+        Result result = task.result();
+        var expected = new AgentArtifactPin(result.target().repository(), result.commit(), result.target().path(), result.blob());
+        var artifact = reader.readPrior(expected, authorized.scope().repositoryId());
+        byte[] bytes = artifact.bytes();
+        try {
+            if (!expected.equals(artifact.pin()) || !result.sha256().equals(expected.verify(bytes))) {
+                throw new AgentTaskLedger.Conflict("Result artifact identity mismatch");
+            }
+        } catch (IllegalArgumentException invalid) {
+            throw new AgentTaskLedger.Conflict("Result artifact identity mismatch");
+        }
+        var latest = read(batch, request);
+        if (!authorized.equals(latest) || ledger.hasResultConflict(request)) {
+            throw new AgentTaskLedger.Conflict("Result changed during review");
+        }
+        return bytes;
     }
 
     boolean hasResultConflict(UUID request) throws SQLException {

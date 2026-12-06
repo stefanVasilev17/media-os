@@ -3,6 +3,9 @@ package com.architecturalthinking.mediaos.orchestration;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -60,6 +63,18 @@ public class AgentDispatchController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Agent task not found.");
         } catch (SQLException unavailable) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Agent task read unavailable.");
+        }
+    }
+
+    @GetMapping(value = "/{requestId}/result", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<byte[]> result(@PathVariable UUID batchId, @PathVariable UUID requestId) {
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .contentType(MediaType.APPLICATION_JSON).body(service.readResult(batchId, requestId));
+        } catch (AgentTaskLedger.Conflict conflict) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No current verified result for this task.");
+        } catch (IOException | SQLException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Verified result read unavailable.");
         }
     }
 
