@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04O alternative ingress feasibility
+
+JAVA-04O read-only feasibility completed: live Railway inventory still only production, no forks, actual billing unknown; exact Java acceptance and fixture source reopened, CRC/hash matched. Conditional first choice Cloudflare Quick Tunnel on a new isolated user-controlled local VM/host (accountless free tunnel, host availability/egress/edge preservation unverified), not Codex or production. Railway standalone project fallback only with specific budget approval. No host provisioned, tunnel, listener, public URL, credential, service, deployment or Work request. Separate offline adapter/host preflight, then explicit limited public fixture creation and exact URL Work approval; capture-only until trusted edge and real signature coverage proven. A0/A1/B NOT RUN; counts unchanged.
+
+**Resume:** [JAVA-04O investigation](docs/engineering/MEDIAOS_JAVA_04O_ALTERNATIVE_TRUSTED_HTTPS_INGRESS_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0-R reported authentication boundary
 
 JAVA-04N A0-R: user-reported Codex preflight READY 20:13:56Z (rev2, 3010 unbound, 3000 PID19412 unchanged); Codex workspace-only browser 20:14:59Z zero attempts; actual interactive Work report 20:17:29Z one intentional navigation, security review denied auth.openai.com beyond scope. AUTHENTICATION_BLOCKED reported, single approval consumed. No status/body or endpoint reachability, no signed request or live A0/A1/B. Text reports only, not independent browser/network attestation. No retry/login/bypass. Next read-only feasibility of separate explicitly approved isolated HTTPS origin; no resource/exposure/paid operation until specific approval. V130/Director gates retained; counts unchanged.
