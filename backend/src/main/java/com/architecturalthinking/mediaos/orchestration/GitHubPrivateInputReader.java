@@ -44,7 +44,7 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         return new AgentDispatchAuthorization.ObservedInput(repository, true, expected.commit(), expected.path(), expected.blob(), bytes);
     }
 
-    /** Resolve a staged request from the trusted private base, never from caller-supplied pins. */
+    /** Resolve the exact private request branch, based on the trusted result base. */
     record StagedRequest(AgentRequestIntent.PrivateInput pin, byte[] bytes) {
         StagedRequest {
             Objects.requireNonNull(pin);
@@ -57,51 +57,52 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
             throw new IllegalArgumentException("Invalid trusted private base");
         }
-        String path = "requests/" + Objects.requireNonNull(requestId) + ".json";
+        String id = Objects.requireNonNull(requestId).toString();
+        String path = "requests/" + id + ".json";
         String root = verifiedRepository(repository, repositoryId);
-        JsonNode pinned = commit(root, baseCommit);
-        String blob = fileBlob(root, pinned, path);
-        byte[] bytes = readBlob(root, blob);
-        var pin = new AgentRequestIntent.PrivateInput(repository, baseCommit, path, blob,
-                AgentArtifactPin.verifyGitBlob(blob, bytes));
-        return new StagedRequest(pin, bytes);
-    }
-
-    void verifyBase(String baseCommit) throws IOException {
-        if (baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
-            throw new IllegalArgumentException("Invalid trusted private base");
-        }
-        commit(verifiedRepository(repository, repositoryId), baseCommit);
+        var file = addedFile(root, "request/" + id, baseCommit, path)
+                .orElseThrow(() -> new IOException("Private request manifest not found"));
+        var pin = new AgentRequestIntent.PrivateInput(repository, file.commit(), path, file.blob(),
+                AgentArtifactPin.verifyGitBlob(file.blob(), file.bytes()));
+        return new StagedRequest(pin, file.bytes());
     }
 
     @Override
     public Optional<AgentResultProcessor.Artifact> observe(AgentTaskStateMachine.Target target,
             AgentTaskLedger.ResultScope scope) throws IOException {
         String root = verifiedRepository(target.repository(), scope.repositoryId());
-        JsonNode refs = transport.get(root + "/git/matching-refs/heads/" + target.branch());
+        return addedFile(root, target.branch(), scope.baseCommit(), target.path())
+                .map(file -> new AgentResultProcessor.Artifact(new AgentArtifactPin(repository,
+                        file.commit(), target.path(), file.blob()), file.bytes()));
+    }
+
+    private record AddedFile(String commit, String blob, byte[] bytes) {}
+
+    /** Exact ref, base ancestry and one added regular file; shared by request and result reads. */
+    private Optional<AddedFile> addedFile(String root, String branch, String base, String path) throws IOException {
+        JsonNode refs = transport.get(root + "/git/matching-refs/heads/" + branch);
         if (!refs.isArray() || refs.size() > 50) throw new IOException("Incomplete GitHub branch evidence");
         String head = null;
         for (JsonNode ref : refs) {
-            if (("refs/heads/" + target.branch()).equals(ref.path("ref").asText())) {
+            if (("refs/heads/" + branch).equals(ref.path("ref").asText())) {
                 if (head != null || !"commit".equals(ref.path("object").path("type").asText())) {
                     throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub branch reference");
                 }
                 head = sha(ref.path("object"));
             }
         }
-        if (head == null || scope.baseCommit().equals(head)) return Optional.empty();
-        JsonNode commit = commit(root, head);
-        JsonNode diff = transport.get(root + "/compare/" + scope.baseCommit() + "..." + head);
+        if (head == null || base.equals(head)) return Optional.empty();
+        JsonNode pinned = commit(root, head);
+        JsonNode diff = transport.get(root + "/compare/" + base + "..." + head);
         JsonNode files = diff.path("files");
-        if (!"ahead".equals(diff.path("status").asText()) || !scope.baseCommit().equals(sha(diff.path("merge_base_commit")))
-                || !scope.baseCommit().equals(sha(diff.path("base_commit"))) || diff.path("behind_by").asInt(-1) != 0
-                || !files.isArray() || files.size() != 1 || !target.path().equals(files.get(0).path("filename").asText())
+        if (!"ahead".equals(diff.path("status").asText()) || !base.equals(sha(diff.path("merge_base_commit")))
+                || !base.equals(sha(diff.path("base_commit"))) || diff.path("behind_by").asInt(-1) != 0
+                || !files.isArray() || files.size() != 1 || !path.equals(files.get(0).path("filename").asText())
                 || !"added".equals(files.get(0).path("status").asText())) {
-            throw new AgentResultProcessor.UnauthorizedResult("Unexpected private result commit diff");
+            throw new AgentResultProcessor.UnauthorizedResult("Unexpected private artifact commit diff");
         }
         String blob = sha(files.get(0));
-        byte[] bytes = readPinnedFile(root, commit, target.path(), blob);
-        return Optional.of(new AgentResultProcessor.Artifact(new AgentArtifactPin(repository, head, target.path(), blob), bytes));
+        return Optional.of(new AddedFile(head, blob, readPinnedFile(root, pinned, path, blob)));
     }
 
     @Override

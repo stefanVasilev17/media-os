@@ -25,12 +25,16 @@ final class AgentDispatchWorker {
     private final AgentResultWakeupService results;
     private final Clock clock;
     private final Runnable executionPreflight;
+    private final ManifestVerifier manifests;
+
+    @FunctionalInterface
+    interface ManifestVerifier { boolean verifies(AgentTaskLedger.Authorized value) throws IOException; }
     private final AtomicBoolean running = new AtomicBoolean();
     private UUID cursor;
 
     AgentDispatchWorker(AgentTaskLedger ledger, DataSource database, AgentDispatchSettings settings,
             AgentDispatchAuthorization authorization, AgentTriggerDelivery.Port port,
-            AgentResultWakeupService results, Clock clock, Runnable executionPreflight) {
+            AgentResultWakeupService results, Clock clock, Runnable executionPreflight, ManifestVerifier manifests) {
         this.ledger = ledger;
         this.database = database;
         this.settings = settings;
@@ -39,6 +43,7 @@ final class AgentDispatchWorker {
         this.results = results;
         this.clock = clock;
         this.executionPreflight = executionPreflight;
+        this.manifests = manifests;
     }
 
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000, scheduler = "agentDispatchScheduler")
@@ -98,7 +103,7 @@ final class AgentDispatchWorker {
     private void dispatch(AgentTaskLedger.Authorized authorized) throws SQLException, IOException {
         Task queued = authorized.prepared().snapshot().task();
         UUID id = queued.plan().requestId();
-        if (!lineageMatches(authorized)) {
+        if (!lineageMatches(authorized) || !manifests.verifies(authorized)) {
             ledger.preflight(id, queued.version(), ACTOR, false);
             return;
         }
@@ -125,7 +130,7 @@ final class AgentDispatchWorker {
         var grant = authorization.authorizePersisted(persisted, task.leaseUntil());
         var store = new AgentDispatchEvidenceStore(database, (requested, intent) -> {
             try {
-                if (!lineageMatches(persisted)) return null;
+                if (!lineageMatches(persisted) || !manifests.verifies(persisted)) return null;
                 return grant.verify(requested, intent);
             } catch (SQLException unavailable) {
                 throw new IOException("Cannot verify current predecessor authority", unavailable);

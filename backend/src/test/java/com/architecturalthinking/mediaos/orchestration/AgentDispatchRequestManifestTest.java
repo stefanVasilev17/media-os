@@ -58,7 +58,7 @@ class AgentDispatchRequestManifestTest {
         var sha = MessageDigest.getInstance("SHA-1");
         sha.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
         String blob = HexFormat.of().formatHex(sha.digest(bytes));
-        var pin = new AgentRequestIntent.PrivateInput(settings.privateRepository(), settings.privateBase(),
+        var pin = new AgentRequestIntent.PrivateInput(settings.privateRepository(), "b".repeat(40),
                 "requests/" + request + ".json", blob, AgentArtifactPin.verifyGitBlob(blob, bytes));
         AgentDispatchRequestManifest.validate(json, new GitHubPrivateInputReader.StagedRequest(pin, bytes),
                 batch, request, operation, settings, prior);

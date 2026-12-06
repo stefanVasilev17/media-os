@@ -261,18 +261,18 @@ class AgentResultProcessorPostgresTest {
         var plan = dispatchPlan(id, input);
         var intent = new AgentRequestIntent(id, plan.operation(), input, "example/public", BASE);
         UUID denied = createPreflight(batch, false);
-        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, denied));
+        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, denied, input));
         assertTrue(ledger.find(id).isEmpty());
         assertEquals(0, count("select count(*) from agent_dispatch_intent"));
         UUID wrongBatch = createPreflight(UUID.randomUUID(), true);
-        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, wrongBatch));
+        assertThrows(AgentTaskLedger.Conflict.class, () -> ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, wrongBatch, input));
         assertTrue(ledger.find(id).isEmpty());
         UUID approved = createPreflight(batch, true);
-        var ready = ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, approved);
+        var ready = ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, approved, input);
         assertEquals(Status.PREFLIGHT_PASSED, ready.prepared().snapshot().task().status());
         assertEquals(approved, ready.auditId());
         var restarted = new AgentTaskLedger(scoped, Clock.systemUTC());
-        assertEquals(ready, restarted.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true)));
+        assertEquals(ready, restarted.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true), input));
         assertEquals(1, count("select count(*) from agent_dispatch_authorization"));
         assertEquals(Optional.of(id), restarted.nextAuthorized(null));
         assertThrows(SQLException.class, () -> sql(scoped, "delete from agent_dispatch_authorization"));
@@ -284,11 +284,11 @@ class AgentResultProcessorPostgresTest {
         var input = stagedInput(id);
         var plan = dispatchPlan(id, input);
         var intent = new AgentRequestIntent(id, plan.operation(), input, "example/public", BASE);
-        ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true));
+        ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true), input);
         var settings = new AgentDispatchSettings(REPOSITORY, SCOPE.repositoryId(), BASE,
                 "example/public", 456, BASE, new AgentResultContract.PolicyPins(BASE, BASE, BASE));
         var authorization = new AgentDispatchAuthorization(true, settings.authorizationScope(),
-                expected -> new AgentDispatchAuthorization.ObservedInput(REPOSITORY, true, BASE,
+                expected -> new AgentDispatchAuthorization.ObservedInput(REPOSITORY, true, input.commit(),
                         expected.path(), expected.blob(), stagedBytes(id)), Clock.systemUTC());
         var writes = new java.util.concurrent.atomic.AtomicInteger();
         var transport = new AgentTriggerDelivery.Port() {
@@ -306,7 +306,7 @@ class AgentResultProcessorPostgresTest {
         };
         var results = new AgentResultWakeupService((request, actor) -> processor(ledger).process(request));
         var worker = new AgentDispatchWorker(ledger, scoped, settings, authorization, transport,
-                results, Clock.systemUTC(), () -> {});
+                results, Clock.systemUTC(), () -> {}, value -> input.equals(value.manifest()));
         worker.poll();
         assertEquals(Status.DISPATCHED, ledger.find(id).orElseThrow().task().status());
         assertEquals(1, writes.get());
@@ -316,7 +316,8 @@ class AgentResultProcessorPostgresTest {
         output = validOutput(task);
         var restarted = new AgentTaskLedger(scoped, Clock.systemUTC());
         new AgentDispatchWorker(restarted, scoped, settings, authorization, transport, results,
-                Clock.systemUTC(), () -> fail("Reconciliation must not re-authorize")).poll();
+                Clock.systemUTC(), () -> fail("Reconciliation must not re-authorize"),
+                value -> fail("Recovery must not re-authorize the manifest")).poll();
         assertEquals(Status.CONTRACT_VALIDATED, restarted.find(id).orElseThrow().task().status());
         assertEquals(1, writes.get());
         assertEquals(2, resultAudits());
@@ -344,7 +345,7 @@ class AgentResultProcessorPostgresTest {
     private static AgentRequestIntent.PrivateInput stagedInput(UUID id) {
         byte[] bytes = stagedBytes(id);
         String gitBlob = blob(bytes);
-        return new AgentRequestIntent.PrivateInput(REPOSITORY, BASE, "requests/" + id + ".json", gitBlob,
+        return new AgentRequestIntent.PrivateInput(REPOSITORY, HEAD, "requests/" + id + ".json", gitBlob,
                 AgentArtifactPin.verifyGitBlob(gitBlob, bytes));
     }
 

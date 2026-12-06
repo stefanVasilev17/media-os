@@ -45,8 +45,10 @@ record AgentDispatchSettings(String privateRepository, long privateRepositoryId,
                 && pins.knowledgeCommit().equals(plan.knowledgeCommit())
                 && pins.contractCommit().equals(plan.contractCommit())
                 && pins.packCommit().equals(plan.packCommit())
+                && privateRepository.equals(authorized.manifest().repository())
+                && !privateBase.equals(authorized.manifest().commit())
+                && ("requests/" + plan.requestId() + ".json").equals(authorized.manifest().path())
                 && (plan.operation() != Operation.GENERATE_CONCEPTS
-                    || (privateBase.equals(intent.input().commit())
-                        && ("requests/" + plan.requestId() + ".json").equals(intent.input().path())));
+                    || authorized.manifest().equals(intent.input()));
     }
 }

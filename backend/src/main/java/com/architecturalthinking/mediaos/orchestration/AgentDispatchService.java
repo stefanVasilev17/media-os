@@ -46,7 +46,7 @@ final class AgentDispatchService {
                     settings.privateRepository(), pins.knowledgeCommit(), pins.contractCommit(), pins.packCommit())
                     .orElseThrow(() -> new AgentTaskLedger.Conflict("Exact validated predecessor chain required"));
         }
-        // Every operation must have its exact private rendezvous manifest in the pinned base.
+        // Every operation must have an exact immutable private rendezvous branch above the pinned base.
         // The worker may only dispatch against this immutable base and the exact ledger predecessor.
         var staged = reader.stagedRequest(settings.privateBase(), request);
         AgentDispatchRequestManifest.validate(json, staged, batch, request, operation, settings, predecessor);
@@ -57,13 +57,14 @@ final class AgentDispatchService {
                 clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(1800));
         var intent = new AgentRequestIntent(request, operation, input, settings.publicRepository(), settings.publicBase());
         try {
-            return ledger.prepareAuthorized(plan, actor, intent, settings.resultScope(), audit);
+            return ledger.prepareAuthorized(plan, actor, intent, settings.resultScope(), audit, staged.pin());
         } catch (AgentTaskLedger.Conflict concurrent) {
             // An identical admission may have won with a slightly different server timestamp.
             var winner = ledger.findAuthorized(request);
             if (winner.isEmpty()) throw concurrent;
             var replay = requireReplay(winner.get(), batch, operation, actor);
-            if (!intent.equals(replay.prepared().intent()) || !settings.matches(replay)) throw concurrent;
+            if (!intent.equals(replay.prepared().intent()) || !staged.pin().equals(replay.manifest())
+                    || !settings.matches(replay)) throw concurrent;
             return replay;
         }
     }

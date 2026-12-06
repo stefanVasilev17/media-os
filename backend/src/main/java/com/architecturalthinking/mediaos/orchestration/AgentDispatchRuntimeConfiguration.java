@@ -72,7 +72,9 @@ class AgentDispatchRuntimeConfiguration {
         var authorization = new AgentDispatchAuthorization(true, settings.authorizationScope(), reader, clock);
         var port = new GitHubTriggerPort(settings.publicRepository(), settings.publicRepositoryId(), json, () -> token);
         return new AgentDispatchWorker(ledger, database, settings, authorization, port, results, clock,
-                () -> memory.preflight("ALL", "AGENT_DISPATCH_EXECUTION", ProductionOverviewService.EPISODE_ID));
+                () -> memory.preflight("ALL", "AGENT_DISPATCH_EXECUTION", ProductionOverviewService.EPISODE_ID),
+                value -> reader.stagedRequest(settings.privateBase(),
+                        value.prepared().snapshot().task().plan().requestId()).pin().equals(value.manifest()));
     }
 
     private static String requiredToken(Environment environment, String name) {

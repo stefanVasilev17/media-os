@@ -126,8 +126,15 @@ public final class AgentTaskLedger {
      * passed Director preflight, and transition to PREFLIGHT_PASSED commit together.
      */
     Authorized prepareAuthorized(Plan plan, String actor, AgentRequestIntent intent,
-                                 ResultScope scope, UUID auditId) throws SQLException {
+                                 ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) throws SQLException {
         Objects.requireNonNull(scope);
+        Objects.requireNonNull(manifest);
+        if (!plan.target().repository().equals(manifest.repository())
+                || !("requests/" + plan.requestId() + ".json").equals(manifest.path())
+                || scope.baseCommit().equals(manifest.commit())
+                || (plan.operation() == Operation.GENERATE_CONCEPTS && !manifest.equals(intent.input()))) {
+            throw new Conflict("Private request manifest identity mismatch");
+        }
         Objects.requireNonNull(auditId);
         Objects.requireNonNull(intent).verifyPlan(plan);
         return tx(c -> {
@@ -136,7 +143,10 @@ public final class AgentTaskLedger {
             // The locked row serializes approval with cancellation and concurrent admissions.
             Snapshot current = requiredLocked(c, id);
             var prior = loadAuthorized(c, current);
-            if (prior != null) return prior;
+            if (prior != null) {
+                if (!manifest.equals(prior.manifest())) throw new Conflict("Private manifest replay mismatch");
+                return prior;
+            }
             if (current.task().status() != Status.RECEIVED || current.task().version() != 0) {
                 throw new Conflict("Only a new, unclaimed request may be authorized");
             }
@@ -144,21 +154,23 @@ public final class AgentTaskLedger {
             String action = ("POST_" + path.replaceAll("[^A-Za-z0-9]+", "_"))
                     .toUpperCase(java.util.Locale.ROOT);
             try (PreparedStatement p = c.prepareStatement("""
-                insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at)
-                select ?, id, ?, clock_timestamp() from production_preflight_audit
+                insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at,
+                    manifest_commit,manifest_blob,manifest_sha256)
+                select ?, id, ?, clock_timestamp(), ?, ?, ? from production_preflight_audit
                 where id = ? and passed = true and scope = 'ALL' and action_key = ?
                   and created_at >= clock_timestamp() - interval '5 minutes'
                   and created_at <= clock_timestamp()
                 """)) {
-                p.setObject(1,id);p.setString(2,actor);p.setObject(3,auditId);p.setString(4,action);
+                p.setObject(1,id);p.setString(2,actor);p.setString(3,manifest.commit());
+                p.setString(4,manifest.blob());p.setString(5,manifest.sha256());p.setObject(6,auditId);p.setString(7,action);
                 if (p.executeUpdate() != 1) throw new Conflict("Fresh passed Director preflight required");
             }
             Snapshot ready = persist(c, current, preflightPassed(current.task(), 0, now()), actor);
-            return new Authorized(new Prepared(ready, prepared.intent()), scope, auditId);
+            return new Authorized(new Prepared(ready, prepared.intent()), scope, auditId, manifest);
         });
     }
 
-    record Authorized(Prepared prepared, ResultScope scope, UUID auditId) {
+    record Authorized(Prepared prepared, ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) {
         String actor() { return prepared.snapshot().createdBy(); }
     }
 
@@ -172,7 +184,8 @@ public final class AgentTaskLedger {
     private static Authorized loadAuthorized(Connection c, Snapshot snapshot) throws SQLException {
         UUID id = snapshot.task().plan().requestId();
         try (PreparedStatement p = c.prepareStatement("""
-            select a.preflight_audit_id,a.director_actor from agent_dispatch_authorization a
+            select a.preflight_audit_id,a.director_actor,a.manifest_commit,a.manifest_blob,a.manifest_sha256
+            from agent_dispatch_authorization a
             join production_preflight_audit audit on audit.id=a.preflight_audit_id and audit.passed=true
             where a.request_id=?
             """)) {
@@ -185,7 +198,10 @@ public final class AgentTaskLedger {
                 AgentRequestIntent intent = loadIntent(c, snapshot.task().plan());
                 ResultScope scope = loadResultScope(c, id);
                 if (intent == null || scope == null) throw new Conflict("Missing authorized intent or result scope");
-                return new Authorized(new Prepared(snapshot,intent),scope,row.getObject("preflight_audit_id",UUID.class));
+                var manifest = new AgentRequestIntent.PrivateInput(snapshot.task().plan().target().repository(),
+                        row.getString("manifest_commit"), "requests/" + id + ".json",
+                        row.getString("manifest_blob"), row.getString("manifest_sha256"));
+                return new Authorized(new Prepared(snapshot,intent),scope,row.getObject("preflight_audit_id",UUID.class),manifest);
             }
         }
     }

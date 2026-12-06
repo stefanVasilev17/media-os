@@ -23,7 +23,7 @@ final class AgentDispatchRequestManifest {
             AgentRequestIntent.PrivateInput predecessor) throws IOException {
         var pin = staged.pin();
         require(settings.privateRepository().equals(pin.repository())
-                && settings.privateBase().equals(pin.commit())
+                && !settings.privateBase().equals(pin.commit())
                 && ("requests/" + request + ".json").equals(pin.path())
                 && pin.sha256().equals(com.architecturalthinking.mediaos.concept.AgentArtifactPin
                     .verifyGitBlob(pin.blob(), staged.bytes())));

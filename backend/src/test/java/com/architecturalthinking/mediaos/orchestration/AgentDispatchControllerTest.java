@@ -123,7 +123,7 @@ class AgentDispatchControllerTest {
         String blob = HexFormat.of().formatHex(sha.digest(BYTES));
         String digest = AgentArtifactPin.verifyGitBlob(blob, BYTES);
         Instant now = Instant.now();
-        var input = new AgentRequestIntent.PrivateInput(PRIVATE, PIN, "requests/" + id + ".json", blob, digest);
+        var input = new AgentRequestIntent.PrivateInput(PRIVATE, "b".repeat(40), "requests/" + id + ".json", blob, digest);
         var plan = new Plan(id, UUID.randomUUID(), Operation.GENERATE_CONCEPTS, 1, digest,
                 PIN, PIN, PIN, new Target(PRIVATE, "result/" + id, "results/" + id + ".json"), now.plusSeconds(600));
         var claim = claimDispatch(preflightPassed(receive(plan, now), 0, now), 1, now, Duration.ofMinutes(2));
@@ -134,7 +134,7 @@ class AgentDispatchControllerTest {
         var intent = new AgentRequestIntent(id, plan.operation(), input, PUBLIC, PIN);
         var prepared = new AgentTaskLedger.Prepared(new AgentTaskLedger.Snapshot(accepted,
                 DirectorIdentity.requireDirector().auditName()), intent);
-        return new AgentTaskLedger.Authorized(prepared, SETTINGS.resultScope(), UUID.randomUUID());
+        return new AgentTaskLedger.Authorized(prepared, SETTINGS.resultScope(), UUID.randomUUID(), input);
     }
 
     private static void authenticate(String role) {
