@@ -30,37 +30,99 @@ public final class AgentTaskLedger {
         try(Connection c=source.getConnection()){return Optional.ofNullable(load(c,request));}
     }
     public Snapshot create(Plan plan,String actor) throws SQLException {
+        return tx(c->createInside(c,plan,actor).snapshot());
+    }
+    private record Creation(Snapshot snapshot,boolean inserted) {}
+    private Creation createInside(Connection c,Plan plan,String actor) throws SQLException {
         Objects.requireNonNull(plan); actor(actor);
         if(plan.attempt()!=1 || !plan.deadline().equals(plan.deadline().truncatedTo(ChronoUnit.MICROS)))
             throw new Conflict("Pilot accepts attempt one and microsecond timestamps only");
+        Snapshot existing=load(c,plan.requestId());
+        if(existing!=null)return new Creation(replay(existing,plan,actor),false);
+        Task initial=receive(plan,now());
+        try(PreparedStatement p=c.prepareStatement("""
+            insert into agent_task(request_id,batch_id,operation,attempt,input_sha256,knowledge_commit,
+            contract_commit,pack_commit,result_repository,result_branch,result_path,deadline,created_by,
+            status,version,fence,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,'RECEIVED',0,0,?,?)
+            on conflict(request_id) do nothing
+            """)) {
+            int i=1;p.setObject(i++,plan.requestId());p.setObject(i++,plan.batchId());
+            p.setString(i++,plan.operation().name());p.setInt(i++,plan.attempt());
+            p.setString(i++,plan.inputSha256());p.setString(i++,plan.knowledgeCommit());
+            p.setString(i++,plan.contractCommit());p.setString(i++,plan.packCommit());
+            p.setString(i++,plan.target().repository());p.setString(i++,plan.target().branch());
+            p.setString(i++,plan.target().path());time(p,i++,plan.deadline());p.setString(i++,actor);
+            time(p,i++,initial.updatedAt());time(p,i,initial.updatedAt());
+            if(p.executeUpdate()==0)return new Creation(replay(required(c,plan.requestId()),plan,actor),false);
+        }
+        audit(c,null,initial,actor);return new Creation(new Snapshot(initial,actor),true);
+    }
+    public record Prepared(Snapshot snapshot,AgentRequestIntent intent) {}
+    /** Atomically create task + initial audit + immutable outbox intent. Still RECEIVED, not authorized. */
+    public Prepared prepare(Plan plan,String actor,AgentRequestIntent intent) throws SQLException {
+        Objects.requireNonNull(intent).verifyPlan(plan);
         return tx(c->{
-            Snapshot existing=load(c,plan.requestId());
-            if(existing!=null)return replay(existing,plan,actor);
-            Task initial=receive(plan,now());
-            try(PreparedStatement p=c.prepareStatement("""
-                insert into agent_task(request_id,batch_id,operation,attempt,input_sha256,knowledge_commit,
-                contract_commit,pack_commit,result_repository,result_branch,result_path,deadline,created_by,
-                status,version,fence,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,'RECEIVED',0,0,?,?)
-                on conflict(request_id) do nothing
-                """)) {
-                int i=1;p.setObject(i++,plan.requestId());p.setObject(i++,plan.batchId());
-                p.setString(i++,plan.operation().name());p.setInt(i++,plan.attempt());
-                p.setString(i++,plan.inputSha256());p.setString(i++,plan.knowledgeCommit());
-                p.setString(i++,plan.contractCommit());p.setString(i++,plan.packCommit());
-                p.setString(i++,plan.target().repository());p.setString(i++,plan.target().branch());
-                p.setString(i++,plan.target().path());time(p,i++,plan.deadline());p.setString(i++,actor);
-                time(p,i++,initial.updatedAt());time(p,i,initial.updatedAt());
-                if(p.executeUpdate()==0)return replay(required(c,plan.requestId()),plan,actor);
+            Creation created=createInside(c,plan,actor);
+            if(created.inserted()){
+                try(PreparedStatement p=c.prepareStatement("""
+                    insert into agent_dispatch_intent(request_id,input_repository,input_commit,input_path,input_blob,
+                    public_repository,public_base_commit) values(?,?,?,?,?,?,?)
+                    """)){
+                    p.setObject(1,plan.requestId());p.setString(2,intent.input().repository());
+                    p.setString(3,intent.input().commit());p.setString(4,intent.input().path());p.setString(5,intent.input().blob());
+                    p.setString(6,intent.publicRepository());p.setString(7,intent.publicBaseCommit());
+                    if(p.executeUpdate()!=1)throw new SQLException("Dispatch intent insert failed");
+                }
             }
-            audit(c,null,initial,actor);return new Snapshot(initial,actor);
+            return requirePrepared(c,created.snapshot(),intent);
         });
+    }
+    public Optional<Prepared> findPrepared(UUID id) throws SQLException {
+        try(Connection c=source.getConnection()){
+            Snapshot snapshot=load(c,id);
+            if(snapshot==null)return Optional.empty();
+            AgentRequestIntent intent=loadIntent(c,snapshot.task().plan());
+            return intent==null?Optional.empty():Optional.of(new Prepared(snapshot,intent));
+        }
+    }
+    /** Local claim only; future transport must revalidate authorization and reconcile ambiguity. */
+    public Prepared claimPrepared(UUID id,long version,String actor,Duration lease,AgentRequestIntent expected) throws SQLException {
+        actor(actor);checkLease(lease);Objects.requireNonNull(expected);
+        return tx(c->{
+            Prepared ready=requirePrepared(c,required(c,id),expected);
+            Snapshot claimed=persist(c,ready.snapshot(),claimDispatch(ready.snapshot().task(),version,now(),lease),actor);
+            return new Prepared(claimed,ready.intent());
+        });
+    }
+    private static Prepared requirePrepared(Connection c,Snapshot snapshot,AgentRequestIntent expected) throws SQLException {
+        AgentRequestIntent stored=loadIntent(c,snapshot.task().plan());
+        if(!expected.equals(stored))throw new Conflict("Missing or conflicting immutable dispatch intent");
+        return new Prepared(snapshot,stored);
+    }
+    private static AgentRequestIntent loadIntent(Connection c,Plan plan) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("select * from agent_dispatch_intent where request_id=?")){
+            p.setObject(1,plan.requestId());try(ResultSet r=p.executeQuery()){
+                if(!r.next())return null;
+                var input=new AgentRequestIntent.PrivateInput(r.getString("input_repository"),r.getString("input_commit"),
+                    r.getString("input_path"),r.getString("input_blob"),plan.inputSha256());
+                var intent=new AgentRequestIntent(plan.requestId(),plan.operation(),input,r.getString("public_repository"),r.getString("public_base_commit"));
+                intent.verifyPlan(plan);return intent;
+            }
+        }
     }
     public Snapshot preflight(UUID id,long version,String actor,boolean passed) throws SQLException {
         return change(id,actor,(t,n)->passed?preflightPassed(t,version,n):preflightDenied(t,version,n));
     }
     public Snapshot claim(UUID id,long version,String actor,Duration lease) throws SQLException {
+        actor(actor);checkLease(lease);
+        return tx(c->{
+            Snapshot old=required(c,id);
+            if(loadIntent(c,old.task().plan())!=null)throw new Conflict("Prepared task requires claimPrepared");
+            return persist(c,old,claimDispatch(old.task(),version,now(),lease),actor);
+        });
+    }
+    private static void checkLease(Duration lease){
         if(lease==null||lease.getNano()%1000!=0)throw new Conflict("Microsecond lease required");
-        return change(id,actor,(t,n)->claimDispatch(t,version,n,lease));
     }
     public Snapshot confirmDispatch(UUID id,long version,long fence,String actor) throws SQLException {
         return change(id,actor,(t,n)->dispatched(t,version,fence,n));
