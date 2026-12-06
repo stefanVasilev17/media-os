@@ -13,7 +13,7 @@ import java.util.UUID;
 public final class WorkloadCredentialOfflineAdmin {
     private static final Set<String> SCOPES = Set.of(
             "RUNNER", "SPLINE", "SPLINE_SHOT", "SPLINE_SNAPSHOT",
-            "REMOTION_CPU", "REMOTION_GPU", "SPLINE_GPU", "AGENT_RESULT");
+            "REMOTION_CPU", "REMOTION_GPU", "SPLINE_GPU", "AGENT_RESULT", "AGENT_WORK");
     private final JdbcClient jdbc;
 
     public WorkloadCredentialOfflineAdmin(JdbcClient jdbc) {
@@ -27,8 +27,8 @@ public final class WorkloadCredentialOfflineAdmin {
             throw new IllegalArgumentException("Invalid worker identifier.");
         if (!SCOPES.contains(scope))
             throw new IllegalArgumentException("Unknown worker scope.");
-        if (("REMOTION_GPU".equals(scope) || "SPLINE_GPU".equals(scope)) != (jobId != null))
-            throw new IllegalArgumentException("Only GPU credentials are job-bound.");
+        if (("REMOTION_GPU".equals(scope) || "SPLINE_GPU".equals(scope) || "AGENT_WORK".equals(scope)) != (jobId != null))
+            throw new IllegalArgumentException("GPU and agent work credentials must be job-bound; other scopes must not.");
         if (lifetime == null || lifetime.compareTo(Duration.ofMinutes(5)) < 0
                 || lifetime.compareTo(Duration.ofDays(1)) > 0)
             throw new IllegalArgumentException("Worker credential lifetime must be 5 minutes to 24 hours.");

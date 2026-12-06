@@ -104,6 +104,42 @@ final class AgentDispatchService {
         }
     }
 
+    record Work(UUID requestId, Operation operation, long fence, long pullNumber,
+                String privateBase, AgentRequestIntent.PrivateInput manifest,
+                AgentRequestIntent.PrivateInput input, com.fasterxml.jackson.databind.JsonNode instructions) {}
+
+    /** Read-only handoff for an authenticated request-bound worker after exact receipt confirmation. */
+    Work readWork(UUID request, long pullNumber) throws SQLException, IOException {
+        var authorized = ledger.findAuthorized(request)
+                .orElseThrow(() -> new AgentTaskLedger.Conflict("Agent work unavailable"));
+        var prepared = authorized.prepared();
+        Task task = prepared.snapshot().task();
+        if (task.status() != Status.DISPATCHED || !clock.instant().isBefore(task.plan().deadline())
+                || !settings.matches(authorized) || ledger.hasResultConflict(request))
+            throw new AgentTaskLedger.Conflict("Agent work unavailable");
+        var context = ledger.resultContext(request)
+                .orElseThrow(() -> new AgentTaskLedger.Conflict("Agent work receipt missing"));
+        if (!prepared.equals(context.prepared()) || !authorized.scope().equals(context.scope())
+                || pullNumber != context.receipt().pullNumber())
+            throw new AgentTaskLedger.Conflict("Agent work receipt mismatch");
+        var staged = reader.stagedRequest(authorized.scope().baseCommit(), request);
+        if (!authorized.manifest().equals(staged.pin()))
+            throw new AgentTaskLedger.Conflict("Agent work manifest changed");
+        Plan plan = task.plan();
+        AgentRequestIntent.PrivateInput previous = null;
+        if (plan.operation() != Operation.GENERATE_CONCEPTS) {
+            previous = AgentDispatchWorkPolicy.predecessor(ledger.validatedBatch(plan.batchId()), plan.batchId(),
+                    plan.operation(), plan.target().repository(), plan.knowledgeCommit(), plan.contractCommit(), plan.packCommit())
+                    .filter(prepared.intent().input()::equals)
+                    .orElseThrow(() -> new AgentTaskLedger.Conflict("Agent predecessor changed"));
+        }
+        AgentDispatchRequestManifest.validate(json, staged, plan.batchId(), request, plan.operation(), settings, previous);
+        if (!authorized.equals(ledger.findAuthorized(request).orElse(null)))
+            throw new AgentTaskLedger.Conflict("Agent work changed during read");
+        return new Work(request, plan.operation(), task.fence(), pullNumber, authorized.scope().baseCommit(),
+                authorized.manifest(), prepared.intent().input(), json.readTree(staged.bytes()));
+    }
+
     AgentTaskLedger.Authorized read(UUID batch, UUID request) throws SQLException {
         String actor = DirectorIdentity.requireDirector().auditName();
         var value = ledger.findAuthorized(request).orElseThrow(() -> new AgentTaskLedger.Conflict("Unknown agent task"));

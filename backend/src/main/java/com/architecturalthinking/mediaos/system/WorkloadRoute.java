@@ -6,9 +6,15 @@ import java.util.UUID;
 public record WorkloadRoute(String scope, UUID jobId) {
     private static final String AGENT_RESULT_PREFIX = "/api/v1/worker/agent-results/";
     private static final String AGENT_RESULT_SUFFIX = "/wake-up";
+    private static final String AGENT_WORK_PREFIX = "/api/v1/worker/agent-tasks/";
+    private static final String AGENT_WORK_SUFFIX = "/work";
 
     public static WorkloadRoute resolve(String path) {
         if (path == null) return null;
+        if (path.startsWith(AGENT_WORK_PREFIX)) {
+            UUID id = exactUuid(path, AGENT_WORK_PREFIX, AGENT_WORK_SUFFIX);
+            return id == null ? null : new WorkloadRoute("AGENT_WORK", id);
+        }
         if (path.startsWith(AGENT_RESULT_PREFIX))
             return agentResultRequestId(path) != null ? new WorkloadRoute("AGENT_RESULT", null) : null;
         if (path.startsWith("/api/v1/worker/spline/snapshot/"))
@@ -30,6 +36,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     public static WorkloadRoute resolve(String method, String path) {
         if (method == null || path == null) return null;
+        if (path.startsWith(AGENT_WORK_PREFIX)) return "GET".equals(method) ? resolve(path) : null;
         if (path.startsWith(AGENT_RESULT_PREFIX))
             return "POST".equals(method) ? resolve(path) : null;
 
@@ -70,10 +77,13 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     /** Exact signal-only route; the service-scoped credential cannot access other worker operations. */
     public static UUID agentResultRequestId(String path) {
-        if (path == null || path.length() != AGENT_RESULT_PREFIX.length() + 36 + AGENT_RESULT_SUFFIX.length()
-                || !path.startsWith(AGENT_RESULT_PREFIX) || !path.endsWith(AGENT_RESULT_SUFFIX))
-            return null;
-        String raw = path.substring(AGENT_RESULT_PREFIX.length(), path.length() - AGENT_RESULT_SUFFIX.length());
+        return exactUuid(path, AGENT_RESULT_PREFIX, AGENT_RESULT_SUFFIX);
+    }
+
+    private static UUID exactUuid(String path, String prefix, String suffix) {
+        if (path == null || path.length() != prefix.length() + 36 + suffix.length()
+                || !path.startsWith(prefix) || !path.endsWith(suffix)) return null;
+        String raw = path.substring(prefix.length(), path.length() - suffix.length());
         try {
             UUID id = UUID.fromString(raw);
             return id.toString().equalsIgnoreCase(raw) ? id : null;
