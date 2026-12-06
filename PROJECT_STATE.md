@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0 official directory evidence reviewed; live browser blocked
+
+JAVA-04N A0 directory evidence: supplied 31,836-byte ZIP SHA-256 7f42414f7afb821b072403b379d642e7afe58c1fcc787cef22f751796d2bff75 independently verified CRC/32 manifest entries/original Java bytes. Codex recorded official HTTPS HTTP/2 200, TLS verify 0, no redirects and loader 32/32; independently matched content digest, 3/3 JWK IDs/SPKI fingerprints, validity at capture, and newly verified 3/3 archived directory response Ed25519 signatures using same-response keys (consistency, not independent trust bootstrap). Loader uses separate Python/curl transport, optional metadata, no full RFC parser integration; local loader not rerun. Actual owner-auth preview port 3000 occupied; no approved isolated fixture or header preservation proof. A0/A1/B NOT RUN. Next offline standards-compatible integration and isolated preview feasibility, no exposure without specific approval. No production/source changes or gate credit.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0 offline cryptographic verifier candidate
 
 JAVA-04N A0 verifier: independently inspected previous ZIP/source; unchanged collector. Standalone Java21 restricted RFC 9421 Ed25519 subset and synthetic .invalid profile; final 57/57 offline assertions, compile/test exit 0, published RFC B.2.6 and B.4 signatures verified, fail-closed coverage/freshness/replay and concurrency checks. Evidence ZIP SHA-256 b7dbdf704a719bf6ba152d68f0162657af69877f0db6ba39e3477d7b732fa099. Not full RFC parser or production verifier. Actual OpenAI directory web inaccessible, local DNS/curl exit 2/6; no public keys obtained, no real signature. Codex preview documented generally but no approved cross-runtime HTTPS ingress established or exposed. A0/A1/B NOT RUN. Next read-only directory retrieval/actual Codex preview feasibility; no listener or exposure without separate approval. No credentials, automations, services, paid operations, V130 or production changes. Counts unchanged.
