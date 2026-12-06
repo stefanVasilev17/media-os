@@ -1,0 +1,80 @@
+package com.architecturalthinking.mediaos.orchestration;
+
+import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
+import java.util.UUID;
+
+import static com.architecturalthinking.mediaos.orchestration.AgentTaskStateMachine.*;
+
+/** Director admission for the staged private-input pilot. Does not perform public writes. */
+final class AgentDispatchService {
+    private final AgentTaskLedger ledger;
+    private final GitHubPrivateInputReader reader;
+    private final AgentDispatchSettings settings;
+    private final Clock clock;
+
+    AgentDispatchService(AgentTaskLedger ledger, GitHubPrivateInputReader reader,
+            AgentDispatchSettings settings, Clock clock) {
+        this.ledger = ledger;
+        this.reader = reader;
+        this.settings = settings;
+        this.clock = clock;
+    }
+
+    AgentTaskLedger.Authorized prepare(UUID batch, UUID request, Operation operation, UUID audit)
+            throws IOException, SQLException {
+        Objects.requireNonNull(batch);
+        Objects.requireNonNull(request);
+        Objects.requireNonNull(operation);
+        Objects.requireNonNull(audit);
+        String actor = DirectorIdentity.requireDirector().auditName();
+        var existing = ledger.findAuthorized(request);
+        if (existing.isPresent()) return requireReplay(existing.get(), batch, operation, actor);
+
+        AgentRequestIntent.PrivateInput input;
+        if (operation == Operation.GENERATE_CONCEPTS) {
+            input = reader.stagedRequest(settings.privateBase(), request);
+        } else {
+            reader.verifyBase(settings.privateBase());
+            var pins = settings.pins();
+            input = AgentDispatchWorkPolicy.predecessor(ledger.validatedBatch(batch), batch, operation,
+                    settings.privateRepository(), pins.knowledgeCommit(), pins.contractCommit(), pins.packCommit())
+                    .orElseThrow(() -> new AgentTaskLedger.Conflict("Exact validated predecessor chain required"));
+        }
+        var pins = settings.pins();
+        var plan = new Plan(request, batch, operation, 1, input.sha256(), pins.knowledgeCommit(),
+                pins.contractCommit(), pins.packCommit(),
+                new Target(settings.privateRepository(), "result/" + request, "results/" + request + ".json"),
+                clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(1800));
+        var intent = new AgentRequestIntent(request, operation, input, settings.publicRepository(), settings.publicBase());
+        try {
+            return ledger.prepareAuthorized(plan, actor, intent, settings.resultScope(), audit);
+        } catch (AgentTaskLedger.Conflict concurrent) {
+            // An identical admission may have won with a slightly different server timestamp.
+            var winner = ledger.findAuthorized(request);
+            if (winner.isEmpty()) throw concurrent;
+            var replay = requireReplay(winner.get(), batch, operation, actor);
+            if (!intent.equals(replay.prepared().intent()) || !settings.matches(replay)) throw concurrent;
+            return replay;
+        }
+    }
+
+    AgentTaskLedger.Authorized read(UUID batch, UUID request) throws SQLException {
+        String actor = DirectorIdentity.requireDirector().auditName();
+        var value = ledger.findAuthorized(request).orElseThrow(() -> new AgentTaskLedger.Conflict("Unknown agent task"));
+        return requireReplay(value, batch, value.prepared().snapshot().task().plan().operation(), actor);
+    }
+
+    private static AgentTaskLedger.Authorized requireReplay(AgentTaskLedger.Authorized value, UUID batch,
+            Operation operation, String actor) {
+        Plan plan = value.prepared().snapshot().task().plan();
+        if (!batch.equals(plan.batchId()) || operation != plan.operation() || !actor.equals(value.actor())) {
+            throw new AgentTaskLedger.Conflict("Agent task identity conflict");
+        }
+        return value;
+    }
+}
