@@ -144,6 +144,47 @@ class GitHubPrivateInputReaderTest {
         assertEquals(BLOB, observed.pin().blob());
     }
 
+    @Test
+    void stagedRequestRequiresExactBranchBasePathAndCryptographicBytes() throws Exception {
+        String base = "a".repeat(40);
+        java.util.UUID id = java.util.UUID.randomUUID();
+        String path = "requests/" + id + ".json";
+        String branch = "request/" + id;
+        byte[] bytes = "{\"synthetic\":true}".getBytes(StandardCharsets.UTF_8);
+        var sha = java.security.MessageDigest.getInstance("SHA-1");
+        sha.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+        String blob = java.util.HexFormat.of().formatHex(sha.digest(bytes));
+        String refs = "/git/matching-refs/heads/" + branch;
+        responds(refs, """
+                [{"ref":"refs/heads/%s-other","object":{"type":"commit","sha":"%s"}}]
+                """.formatted(branch, COMMIT));
+        assertThrows(IOException.class, () -> reader.stagedRequest(base, id));
+        responds(refs, """
+                [{"ref":"refs/heads/%s","object":{"type":"commit","sha":"%s"}}]
+                """.formatted(branch, COMMIT));
+        String compare = "/compare/" + base + "..." + COMMIT;
+        String valid = """
+                {"status":"ahead","behind_by":0,"base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"},
+                 "files":[{"filename":"%s","status":"added","sha":"%s"}]}
+                """.formatted(base, base, path, blob);
+        responds(compare, valid.replace(path, "requests/wrong.json"));
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class, () -> reader.stagedRequest(base, id));
+        responds(compare, valid);
+        responds("/git/trees/" + CHILD_TREE, """
+                {"sha":"%s","truncated":false,"tree":[{"path":"%s.json","mode":"100644","type":"blob","sha":"%s"}]}
+                """.formatted(CHILD_TREE, id, blob));
+        responds("/git/blobs/" + blob, """
+                {"sha":"%s","size":%s,"encoding":"base64","content":"%s"}
+                """.formatted(blob, bytes.length, java.util.Base64.getEncoder().encodeToString(bytes)));
+        var staged = reader.stagedRequest(base, id);
+        assertEquals(COMMIT, staged.pin().commit());
+        assertEquals(path, staged.pin().path());
+        assertEquals(blob, staged.pin().blob());
+        assertEquals(com.architecturalthinking.mediaos.concept.AgentArtifactPin.verifyGitBlob(blob, bytes),
+                staged.pin().sha256());
+        assertArrayEquals(bytes, staged.bytes());
+    }
+
     private static String resultDiff(String base, String mergeBase) {
         return """
                 {"status":"ahead","behind_by":0,"base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"},

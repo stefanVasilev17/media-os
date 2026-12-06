@@ -324,6 +324,48 @@ class AgentResultProcessorPostgresTest {
         assertTrue(restarted.nextAuthorized(null).isEmpty());
     }
 
+    @Test
+    void ambiguousDispatchWithConsumedPermitRecoversWithoutAnotherPublicWrite() throws Exception {
+        UUID id = UUID.randomUUID();
+        var input = stagedInput(id);
+        var plan = dispatchPlan(id, input);
+        var intent = new AgentRequestIntent(id, plan.operation(), input, "example/public", BASE);
+        ledger.prepareAuthorized(plan, ACTOR, intent, SCOPE, createPreflight(batch, true), input);
+        Task claim = ledger.claimPrepared(id, 1, ACTOR, Duration.ofMinutes(2), intent).snapshot().task();
+        var store = new AgentDispatchEvidenceStore(scoped,
+                (task, request) -> new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(), ACTOR,
+                        task, request, task.leaseUntil()), true);
+        assertTrue(store.consume(claim, intent));
+        ledger.markUnknown(id, claim.version(), claim.fence(), ACTOR, Failure.DISPATCH_UNCERTAIN);
+        assertTrue(ledger.resultContext(id).isEmpty());
+
+        var settings = new AgentDispatchSettings(REPOSITORY, SCOPE.repositoryId(), BASE,
+                "example/public", 456, BASE, new AgentResultContract.PolicyPins(BASE, BASE, BASE));
+        var transport = new AgentTriggerDelivery.Port() {
+            @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                byte[] marker = intent.publicMarker();
+                var evidence = new AgentTriggerDelivery.Pull(99, request.repository(), request.repository(),
+                        "main", BASE, request.branch(), HEAD, List.of(BASE), request.title(), "", true, true,
+                        false, List.of(new AgentTriggerDelivery.Change(request.path(), "added")), blob(marker), marker);
+                return new AgentTriggerDelivery.Observation(true, BASE, HEAD, List.of(evidence));
+            }
+            @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) {
+                fail("Recovery cannot create another PR");
+            }
+        };
+        output = validOutput(claim);
+        var fresh = new AgentTaskLedger(scoped, Clock.systemUTC());
+        var auth = new AgentDispatchAuthorization(true, settings.authorizationScope(),
+                expected -> fail("Recovery cannot acquire another permit"), Clock.systemUTC());
+        var results = new AgentResultWakeupService((request, actor) -> processor(fresh).process(request));
+        new AgentDispatchWorker(fresh, scoped, settings, auth, transport, results, Clock.systemUTC(),
+                () -> fail("Recovery cannot re-authorize"), value -> fail("Recovery cannot stage another manifest")).poll();
+        assertEquals(Status.CONTRACT_VALIDATED, fresh.find(id).orElseThrow().task().status());
+        assertEquals(1, count("select count(*) from agent_dispatch_permit"));
+        assertEquals(1, count("select count(*) from agent_trigger_receipt"));
+        assertEquals(2, resultAudits());
+    }
+
     private UUID createPreflight(UUID targetBatch, boolean passed) throws SQLException {
         UUID id = UUID.randomUUID();
         // Mirrors the production HTTP filter action-key construction, including the double underscore.
