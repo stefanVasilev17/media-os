@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04O-P offline capture fixture prepared
+
+JAVA-04O-P offline fixture ZIP SHA256 ac22f6536501ebcbdab0c946672ce92a95759a937d930089ad1e502452110a83: 31/31 manifest, 9 exact original Java files unchanged. New JDK21 capture-only launcher/policy/window/diagnostic parser compile exit 0, 44/44 pure checks, 16 concurrent in-memory attempts one capture; no listener or child executed. Fail-closed actual TrustedIngress bridge always empty; full bridge compile exit 1 absent exact Jackson/BC paths, 4 prepared assertions NOT RUN. 870s local deadline plus mandatory independent 900s host cutoff, runtime cleanup untested. VM/cloudflared/egress/cost/edge not established. Next read-only actual VM preflight and focused bridge, separate E route and exact R approval; no public endpoint/credentials/deploy/paid ops. A0/A1/B NOT RUN; counts unchanged.
+
+**Resume:** [JAVA-04O investigation and preparation](docs/engineering/MEDIAOS_JAVA_04O_ALTERNATIVE_TRUSTED_HTTPS_INGRESS_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04O alternative ingress feasibility
 
 JAVA-04O read-only feasibility completed: live Railway inventory still only production, no forks, actual billing unknown; exact Java acceptance and fixture source reopened, CRC/hash matched. Conditional first choice Cloudflare Quick Tunnel on a new isolated user-controlled local VM/host (accountless free tunnel, host availability/egress/edge preservation unverified), not Codex or production. Railway standalone project fallback only with specific budget approval. No host provisioned, tunnel, listener, public URL, credential, service, deployment or Work request. Separate offline adapter/host preflight, then explicit limited public fixture creation and exact URL Work approval; capture-only until trusted edge and real signature coverage proven. A0/A1/B NOT RUN; counts unchanged.
