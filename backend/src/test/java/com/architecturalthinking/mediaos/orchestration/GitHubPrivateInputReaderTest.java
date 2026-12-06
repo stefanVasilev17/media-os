@@ -116,6 +116,42 @@ class GitHubPrivateInputReaderTest {
     }
 
     @Test
+    void observesOnlyExactBranchAndResultDescendedFromPinnedBase() throws Exception {
+        String base = "a".repeat(40);
+        var target = new AgentTaskStateMachine.Target(REPOSITORY, "result/task", "results/pinned.json");
+        var scope = new AgentTaskLedger.ResultScope(123, base);
+        responds("/git/matching-refs/heads/result/task", """
+                [{"ref":"refs/heads/result/task-other","object":{"type":"commit","sha":"%s"}}]
+                """.formatted(COMMIT));
+        assertTrue(reader.observe(target, scope).isEmpty());
+        responds("/git/matching-refs/heads/result/task", """
+                [{"ref":"refs/heads/result/task","object":{"type":"commit","sha":"%s"}}]
+                """.formatted(COMMIT));
+        String comparePath = "/compare/" + base + "..." + COMMIT;
+        responds(comparePath, resultDiff(base, COMMIT));
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class, () -> reader.observe(target, scope));
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class,
+                () -> reader.observe(target, new AgentTaskLedger.ResultScope(999, base)));
+        responds(comparePath, resultDiff(base, base).replace("results/pinned.json", "results/unexpected.json"));
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class, () -> reader.observe(target, scope));
+        responds(comparePath, resultDiff(base, base));
+        responds("/git/trees/" + ROOT_TREE, """
+                {"sha":"%s","truncated":false,"tree":[{"path":"results","mode":"040000","type":"tree","sha":"%s"}]}
+                """.formatted(ROOT_TREE, CHILD_TREE));
+        var observed = reader.observe(target, scope).orElseThrow();
+        assertEquals(COMMIT, observed.pin().commit());
+        assertEquals(target.path(), observed.pin().path());
+        assertEquals(BLOB, observed.pin().blob());
+    }
+
+    private static String resultDiff(String base, String mergeBase) {
+        return """
+                {"status":"ahead","behind_by":0,"base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"},
+                 "files":[{"filename":"results/pinned.json","status":"added","sha":"%s"}]}
+                """.formatted(base, mergeBase, BLOB);
+    }
+
+    @Test
     void cancelsStreamWhenResponseExceedsBound() {
         var subscriber = AgentGitHubJsonClient.boundedBody();
         var cancelled = new AtomicBoolean();

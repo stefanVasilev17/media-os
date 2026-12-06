@@ -25,7 +25,12 @@ public final class AgentResultContract {
                 require(p.matches("[0-9a-f]{40}"),"Invalid trusted policy pin");
         }
     }
-    public record Evidence(Map<String,String> sha256, int changedPaths, int findings, int lessons) {}
+    public record Evidence(Map<String,String> sha256, int changedPaths, int findings, int lessons,
+                           String recommendation) {
+        public Evidence(Map<String,String> sha256, int changedPaths, int findings, int lessons) {
+            this(sha256, changedPaths, findings, lessons, null);
+        }
+    }
 
     /** Validates exact input bytes against externally trusted pins before parsing. */
     public static Evidence validateChain(PolicyPins policy, Input original, Input review,
@@ -60,13 +65,14 @@ public final class AgentResultContract {
         if(inputs.size()==1)return new Evidence(Map.copyOf(hashes),0,0,0);
         JsonNode qa=nodes.get(1);
         Map<String,JsonNode> findings=review(qa,inputs.get(1),inputs.get(0),policy,v1);
-        if(inputs.size()==2)return new Evidence(Map.copyOf(hashes),0,findings.size(),0);
+        if(inputs.size()==2)return new Evidence(Map.copyOf(hashes),0,findings.size(),0,qa.path("recommendation").textValue());
         JsonNode v2=nodes.get(2);
         Set<String> changes=revision(v2,inputs.get(2),inputs.get(0),inputs.get(1),policy,v1,qa,findings);
         int lessons=0;
         for(JsonNode j:v2.get("correctionJournal"))if(!j.get("proposedLearning").isNull())lessons++;
         if(inputs.size()==4)lessons=reevaluation(nodes.get(3),inputs.get(3),inputs.get(0),inputs.get(1),inputs.get(2),policy,v1,qa,v2,findings);
-        return new Evidence(Map.copyOf(hashes),changes.size(),findings.size(),lessons);
+        String recommendation = inputs.size()==4 ? nodes.get(3).path("recommendation").textValue() : null;
+        return new Evidence(Map.copyOf(hashes),changes.size(),findings.size(),lessons,recommendation);
     }
 
     private static Map<String,JsonNode> review(JsonNode q,Input input,Input original,PolicyPins p,JsonNode v1) {

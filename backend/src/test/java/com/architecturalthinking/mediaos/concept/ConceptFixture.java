@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 
-final class ConceptFixture {
-    static ObjectNode concept(ObjectMapper m,String suffix) {
+public final class ConceptFixture {
+    public static ObjectNode concept(ObjectMapper m,String suffix) {
         ObjectNode c=m.createObjectNode();
         c.put("schemaVersion","mediaos.concept.v1").put("channelKey","architectural-thinking")
           .put("policyReference",ConceptContract.POLICY).put("title","Payment conflict "+suffix)

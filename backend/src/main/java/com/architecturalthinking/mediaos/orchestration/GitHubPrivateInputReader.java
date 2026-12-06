@@ -7,10 +7,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /** Read-only GitHub transport for one configured private repository. No application wiring. */
-public final class GitHubPrivateInputReader implements AgentDispatchAuthorization.PrivateInputReader {
+public final class GitHubPrivateInputReader implements AgentDispatchAuthorization.PrivateInputReader, AgentResultProcessor.Source {
     private final String repository;
     private final long repositoryId;
     private final JsonGet transport;
@@ -37,8 +38,51 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
 
     @Override
     public AgentDispatchAuthorization.ObservedInput read(AgentRequestIntent.PrivateInput expected) throws IOException {
-        if (!repository.equals(expected.repository())) {
-            throw new IOException("Private repository outside the configured scope");
+        String root = verifiedRepository(expected.repository(), repositoryId);
+        JsonNode commit = commit(root, expected.commit());
+        byte[] bytes = readPinnedFile(root, commit, expected.path(), expected.blob());
+        return new AgentDispatchAuthorization.ObservedInput(repository, true, expected.commit(), expected.path(), expected.blob(), bytes);
+    }
+
+    @Override
+    public Optional<AgentResultProcessor.Artifact> observe(AgentTaskStateMachine.Target target,
+            AgentTaskLedger.ResultScope scope) throws IOException {
+        String root = verifiedRepository(target.repository(), scope.repositoryId());
+        JsonNode refs = transport.get(root + "/git/matching-refs/heads/" + target.branch());
+        if (!refs.isArray() || refs.size() > 50) throw new IOException("Incomplete GitHub branch evidence");
+        String head = null;
+        for (JsonNode ref : refs) {
+            if (("refs/heads/" + target.branch()).equals(ref.path("ref").asText())) {
+                if (head != null || !"commit".equals(ref.path("object").path("type").asText())) {
+                    throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub branch reference");
+                }
+                head = sha(ref.path("object"));
+            }
+        }
+        if (head == null || scope.baseCommit().equals(head)) return Optional.empty();
+        JsonNode commit = commit(root, head);
+        JsonNode diff = transport.get(root + "/compare/" + scope.baseCommit() + "..." + head);
+        JsonNode files = diff.path("files");
+        if (!"ahead".equals(diff.path("status").asText()) || !scope.baseCommit().equals(sha(diff.path("merge_base_commit")))
+                || !scope.baseCommit().equals(sha(diff.path("base_commit"))) || diff.path("behind_by").asInt(-1) != 0
+                || !files.isArray() || files.size() != 1 || !target.path().equals(files.get(0).path("filename").asText())
+                || !"added".equals(files.get(0).path("status").asText())) {
+            throw new AgentResultProcessor.UnauthorizedResult("Unexpected private result commit diff");
+        }
+        String blob = sha(files.get(0));
+        byte[] bytes = readPinnedFile(root, commit, target.path(), blob);
+        return Optional.of(new AgentResultProcessor.Artifact(new AgentArtifactPin(repository, head, target.path(), blob), bytes));
+    }
+
+    @Override
+    public AgentResultProcessor.Artifact readPrior(AgentArtifactPin pin, long expectedRepositoryId) throws IOException {
+        String root = verifiedRepository(pin.repository(), expectedRepositoryId);
+        return new AgentResultProcessor.Artifact(pin, readPinnedFile(root, commit(root, pin.commit()), pin.path(), pin.blob()));
+    }
+
+    private String verifiedRepository(String expectedRepository, long expectedRepositoryId) throws IOException {
+        if (!repository.equals(expectedRepository) || repositoryId != expectedRepositoryId) {
+            throw new AgentResultProcessor.UnauthorizedResult("Private repository outside the configured scope");
         }
         String root = "/repos/" + repository;
         JsonNode metadata = transport.get(root);
@@ -47,17 +91,25 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
                 || metadata.path("id").longValue() != repositoryId
                 || !"private".equals(metadata.path("visibility").asText())
                 || !metadata.path("private").isBoolean() || !metadata.path("private").booleanValue()) {
-            throw new IOException("Unexpected GitHub repository identity or visibility");
+            throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub repository identity or visibility");
         }
-        JsonNode commit = transport.get(root + "/git/commits/" + expected.commit());
-        if (!expected.commit().equals(sha(commit))) {
+        return root;
+    }
+
+    private JsonNode commit(String root, String id) throws IOException {
+        JsonNode commit = transport.get(root + "/git/commits/" + id);
+        if (!id.equals(sha(commit))) {
             throw new IOException("Unexpected GitHub commit identity");
         }
-        String[] segments = expected.path().split("/");
+        return commit;
+    }
+
+    private byte[] readPinnedFile(String root, JsonNode commit, String path, String expectedBlob) throws IOException {
+        String[] segments = path.split("/");
         String parentTree = entry(root, sha(commit.path("tree")), segments[0], "tree", "040000");
         String blob = entry(root, parentTree, segments[1], "blob", "100644");
-        if (!expected.blob().equals(blob)) {
-            throw new IOException("Unexpected GitHub blob in pinned commit");
+        if (!expectedBlob.equals(blob)) {
+            throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub blob in pinned commit");
         }
         JsonNode object = transport.get(root + "/git/blobs/" + blob);
         JsonNode size = object.path("size");
@@ -75,7 +127,7 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         if (bytes.length != size.intValue()) {
             throw new IOException("GitHub blob size mismatch");
         }
-        return new AgentDispatchAuthorization.ObservedInput(repository, true, expected.commit(), expected.path(), blob, bytes);
+        return bytes;
     }
 
     private String entry(String root, String treeId, String name, String type, String mode) throws IOException {

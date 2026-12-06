@@ -1,0 +1,259 @@
+package com.architecturalthinking.mediaos.orchestration;
+
+import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
+import com.architecturalthinking.mediaos.concept.ConceptFixture;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.postgresql.ds.PGSimpleDataSource;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static com.architecturalthinking.mediaos.orchestration.AgentTaskStateMachine.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledIfEnvironmentVariable(named = "MEDIAOS_AGENT_LEDGER_TEST_ENABLE", matches = "true")
+@EnabledIfEnvironmentVariable(named = "MEDIAOS_AGENT_LEDGER_TEST_URL",
+        matches = "jdbc:postgresql://localhost:5432/mediaos_agent_ledger_test")
+class AgentResultProcessorPostgresTest {
+    private static final String ACTOR = "result-worker";
+    private static final String BASE = "b".repeat(40), HEAD = "c".repeat(40), REPOSITORY = "example/private";
+    private static final AgentTaskLedger.ResultScope SCOPE = new AgentTaskLedger.ResultScope(123, BASE);
+    private final ObjectMapper json = new ObjectMapper();
+    private final UUID batch = UUID.randomUUID();
+    private final String schema = "test_result_" + UUID.randomUUID().toString().replace("-", "");
+    private final PGSimpleDataSource database = new PGSimpleDataSource();
+    private final PGSimpleDataSource scoped = new PGSimpleDataSource();
+    private AgentTaskLedger ledger;
+    private AgentResultProcessor.Artifact output;
+    private boolean unavailable;
+    private long pulls = 10;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        for (var ds : List.of(database, scoped)) {
+            ds.setURL(System.getenv("MEDIAOS_AGENT_LEDGER_TEST_URL"));
+            ds.setUser(System.getenv("MEDIAOS_AGENT_LEDGER_TEST_USER"));
+            ds.setPassword(System.getenv("MEDIAOS_AGENT_LEDGER_TEST_PASSWORD"));
+        }
+        scoped.setCurrentSchema(schema);
+        sql(database, "create schema " + schema);
+        for (String file : List.of("V122__agent_task_ledger.sql", "V123__agent_dispatch_intent.sql",
+                "V124__agent_dispatch_evidence.sql", "V125__agent_result_ingestion_scope.sql")) {
+            try (var resource = getClass().getResourceAsStream("/db/migration/" + file)) {
+                sql(scoped, new String(resource.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        ledger = new AgentTaskLedger(scoped, Clock.systemUTC());
+    }
+
+    @AfterEach
+    void dropSchema() throws SQLException {
+        sql(database, "drop schema if exists " + schema + " cascade");
+    }
+
+    @Test
+    void concurrentWakeupsSettleOnceAndKeepFirstResultWhenAnotherArrives() throws Exception {
+        var claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        output = validOutput(claim);
+        var processor = processor(ledger);
+        try (var workers = Executors.newFixedThreadPool(8)) {
+            var start = new CountDownLatch(1);
+            var jobs = new ArrayList<java.util.concurrent.Future<AgentResultProcessor.Outcome>>();
+            for (int i = 0; i < 16; i++) jobs.add(workers.submit(() -> {
+                start.await();
+                return processor.process(claim.plan().requestId());
+            }));
+            start.countDown();
+            var outcomes = new ArrayList<AgentResultProcessor.Outcome>();
+            for (var job : jobs) outcomes.add(job.get(20, TimeUnit.SECONDS));
+            assertEquals(1, outcomes.stream().filter(AgentResultProcessor.Outcome.VALIDATED::equals).count());
+            assertEquals(15, outcomes.stream().filter(AgentResultProcessor.Outcome.DUPLICATE::equals).count());
+        }
+        assertEquals(2, resultAudits());
+        Task validated = ledger.find(claim.plan().requestId()).orElseThrow().task();
+        assertEquals(Status.CONTRACT_VALIDATED, validated.status());
+        var restarted = processor(new AgentTaskLedger(scoped, Clock.systemUTC()));
+        assertEquals(AgentResultProcessor.Outcome.DUPLICATE, restarted.process(claim.plan().requestId()));
+        output = artifact(claim, "d".repeat(40), output.bytes());
+        assertEquals(AgentResultProcessor.Outcome.CONFLICT, restarted.process(claim.plan().requestId()));
+        assertEquals(AgentResultProcessor.Outcome.CONFLICT, restarted.process(claim.plan().requestId()));
+        assertEquals(1, count("select count(*) from agent_result_conflict"));
+        assertEquals(validated, ledger.find(claim.plan().requestId()).orElseThrow().task());
+        assertTrue(ledger.validatedBatch(batch).isEmpty());
+    }
+
+    @Test
+    void missingTransportAndTamperedResponsesDoNotAdvanceState() throws Exception {
+        var claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        var processor = processor(ledger);
+        assertEquals(AgentResultProcessor.Outcome.DEFERRED, processor.process(UUID.randomUUID()));
+        assertEquals(AgentResultProcessor.Outcome.MISSING, processor.process(claim.plan().requestId()));
+        unavailable = true;
+        assertEquals(AgentResultProcessor.Outcome.TRANSPORT_FAILURE, processor.process(claim.plan().requestId()));
+        unavailable = false;
+        output = new AgentResultProcessor.Artifact(validOutput(claim).pin(), "{}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(AgentResultProcessor.Outcome.UNAUTHORIZED, processor.process(claim.plan().requestId()));
+        assertEquals(0, resultAudits());
+    }
+
+    @Test
+    void invalidJsonIsAuditedAndLateDispatchCanStillSettle() throws Exception {
+        Task claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        Instant late = claim.plan().deadline().plusSeconds(1);
+        var restarted = new AgentTaskLedger(scoped, Clock.fixed(late, ZoneOffset.UTC));
+        output = artifact(claim, HEAD, "{".getBytes(StandardCharsets.UTF_8));
+        assertEquals(AgentResultProcessor.Outcome.CONTRACT_INVALID, processor(restarted).process(claim.plan().requestId()));
+        Task rejected = ledger.find(claim.plan().requestId()).orElseThrow().task();
+        assertEquals(Status.BLOCKED, rejected.status());
+        assertEquals(Failure.CONTRACT_INVALID, rejected.failure());
+        assertEquals(2, resultAudits());
+        assertEquals(1, count("select count(*) from agent_task_audit where to_status = 'UNKNOWN'"));
+    }
+
+    @Test
+    void auditFailureRollsBackResultAndStaleSnapshotCannotAdvance() throws Exception {
+        Task claim = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        UUID id = claim.plan().requestId();
+        output = validOutput(claim);
+        var context = ledger.resultContext(id).orElseThrow();
+        sql(scoped, "alter table agent_task_audit add constraint reject_validation check (to_status <> 'CONTRACT_VALIDATED')");
+        assertThrows(SQLException.class, () -> processor(ledger).process(id));
+        assertEquals(0, resultAudits());
+        assertNull(ledger.find(id).orElseThrow().task().result());
+        sql(scoped, "alter table agent_task_audit drop constraint reject_validation");
+        Task dispatched = ledger.find(id).orElseThrow().task();
+        ledger.markUnknown(id, dispatched.version(), dispatched.fence(), ACTOR, Failure.DISPATCH_UNCERTAIN);
+        Result result = new Result(id, claim.plan().operation(), 1, claim.fence(), claim.plan().target(),
+                output.pin().commit(), output.pin().blob(), output.pin().verify(output.bytes()));
+        assertEquals(AgentTaskLedger.ResultDisposition.DEFERRED, ledger.settleResult(context, result, true, ACTOR));
+        assertEquals(AgentResultProcessor.Outcome.VALIDATED, processor(ledger).process(id));
+    }
+
+    @Test
+    void refusesReviewWithoutExactValidatedInputLineage() throws Exception {
+        Task original = start(Operation.GENERATE_CONCEPTS, defaultInput(), true);
+        output = validOutput(original);
+        assertEquals(AgentResultProcessor.Outcome.VALIDATED, processor(ledger).process(original.plan().requestId()));
+        Task review = start(Operation.REVIEW_CONCEPTS, defaultInput(), true);
+        output = artifact(review, HEAD, "{}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(AgentResultProcessor.Outcome.UNAUTHORIZED, processor(ledger).process(review.plan().requestId()));
+        assertEquals(Status.DISPATCHED, ledger.find(review.plan().requestId()).orElseThrow().task().status());
+    }
+
+    private Task start(Operation operation, AgentRequestIntent.PrivateInput input, boolean confirm) throws SQLException, IOException {
+        UUID id = UUID.randomUUID();
+        var plan = new Plan(id, batch, operation, 1, input.sha256(), BASE, BASE, BASE,
+                new Target(REPOSITORY, "result/" + id, "results/" + id + ".json"),
+                Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(300));
+        var intent = new AgentRequestIntent(id, operation, input, "example/public", BASE);
+        ledger.prepare(plan, ACTOR, intent, SCOPE);
+        ledger.preflight(id, 0, ACTOR, true);
+        Task task = ledger.claimPrepared(id, 1, ACTOR, Duration.ofMinutes(2), intent).snapshot().task();
+        var store = new AgentDispatchEvidenceStore(scoped,
+                (claim, request) -> new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(), ACTOR, claim, request, claim.leaseUntil()), true);
+        assertTrue(store.consume(task, intent));
+        long pull = pulls++;
+        var trigger = new AgentTriggerDelivery("example/public", REPOSITORY, Clock.systemUTC(),
+                new AgentTriggerDelivery.Port() {
+                    @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                        byte[] marker = intent.publicMarker();
+                        var evidence = new AgentTriggerDelivery.Pull(pull, request.repository(), request.repository(),
+                                "main", BASE, request.branch(), HEAD, List.of(BASE), request.title(), "", true, true,
+                                false, List.of(new AgentTriggerDelivery.Change(request.path(), "added")), blob(marker), marker);
+                        return new AgentTriggerDelivery.Observation(true, BASE, HEAD, List.of(evidence));
+                    }
+                    @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) { fail("Unexpected write"); }
+                }, (claim, request) -> fail("Unexpected dispatch"));
+        assertEquals(AgentDispatchEvidenceStore.Binding.RECORDED, store.bind(task, intent, trigger));
+        if (confirm) ledger.confirmPreparedDispatch(id, task.version(), ACTOR, intent, trigger.reconcile(intent).receipt());
+        return task;
+    }
+
+    private static AgentRequestIntent.PrivateInput defaultInput() {
+        return new AgentRequestIntent.PrivateInput(REPOSITORY, BASE, "requests/source.json", HEAD, "a".repeat(64));
+    }
+
+    private AgentResultProcessor processor(AgentTaskLedger instance) {
+        return new AgentResultProcessor(instance, new AgentResultProcessor.Source() {
+            @Override public Optional<AgentResultProcessor.Artifact> observe(Target target, AgentTaskLedger.ResultScope scope)
+                    throws IOException {
+                assertEquals(SCOPE, scope);
+                if (unavailable) throw new IOException("Synthetic fetch failure");
+                return Optional.ofNullable(output);
+            }
+            @Override public AgentResultProcessor.Artifact readPrior(AgentArtifactPin pin, long repositoryId) {
+                return fail("Unexpected predecessor fetch");
+            }
+        }, ACTOR);
+    }
+
+    private AgentResultProcessor.Artifact validOutput(Task task) throws IOException {
+        var envelope = json.createObjectNode().put("requestId", task.plan().requestId().toString())
+                .put("operation", task.plan().operation().name()).put("status", "SUCCESS")
+                .put("knowledgeCommit", BASE).put("contractCommit", BASE);
+        var concepts = envelope.putObject("payload").put("topic", "Synthetic processing")
+                .put("sourceOrigin", "CHATGPT").putArray("concepts");
+        List<String> roles = List.of("ENTRY", "BRIDGE", "DEPTH");
+        for (int i = 0; i < roles.size(); i++) {
+            var concept = ConceptFixture.concept(json, " " + i).put("seriesRole", roles.get(i));
+            var beats = concept.putArray("storyOutline");
+            for (int j = 0; j < 12; j++) beats.add("Synthetic beat " + j);
+            concept.putArray("sources").addObject().put("reference", "https://example.invalid/synthetic")
+                    .put("claim", "Synthetic claim.").put("status", "UNVERIFIED");
+            concepts.add(concept);
+        }
+        return artifact(task, HEAD, json.writeValueAsBytes(envelope));
+    }
+
+    private static AgentResultProcessor.Artifact artifact(Task task, String commit, byte[] bytes) {
+        return new AgentResultProcessor.Artifact(new AgentArtifactPin(REPOSITORY, commit,
+                task.plan().target().path(), blob(bytes)), bytes);
+    }
+
+    private static String blob(byte[] bytes) {
+        try {
+            var sha = MessageDigest.getInstance("SHA-1");
+            sha.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+            return HexFormat.of().formatHex(sha.digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private int resultAudits() throws SQLException {
+        return count("select count(*) from agent_task_audit where to_status in ('RESULT_RECEIVED','CONTRACT_VALIDATED','BLOCKED')");
+    }
+
+    private int count(String query) throws SQLException {
+        try (var connection = scoped.getConnection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery(query)) {
+            assertTrue(rows.next());
+            return rows.getInt(1);
+        }
+    }
+
+    private static void sql(PGSimpleDataSource source, String command) throws SQLException {
+        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
+            statement.execute(command);
+        }
+    }
+}

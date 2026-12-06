@@ -6,6 +6,8 @@ import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import static com.architecturalthinking.mediaos.orchestration.AgentTaskStateMachine.*;
@@ -74,22 +76,64 @@ public final class AgentTaskLedger {
     public record Prepared(Snapshot snapshot,AgentRequestIntent intent) {}
     /** Atomically create task + initial audit + immutable outbox intent. Still RECEIVED, not authorized. */
     public Prepared prepare(Plan plan,String actor,AgentRequestIntent intent) throws SQLException {
+        return prepare(plan, actor, intent, null);
+    }
+
+    record ResultScope(long repositoryId, String baseCommit) {
+        ResultScope {
+            if (repositoryId <= 0 || baseCommit == null || !baseCommit.matches("[0-9a-f]{40}")) {
+                throw new IllegalArgumentException("Invalid trusted result scope");
+            }
+        }
+    }
+
+    Prepared prepare(Plan plan, String actor, AgentRequestIntent intent, ResultScope resultScope) throws SQLException {
         Objects.requireNonNull(intent).verifyPlan(plan);
         return tx(c->{
             Creation created=createInside(c,plan,actor);
             if(created.inserted()){
-                try(PreparedStatement p=c.prepareStatement("""
+                String insert = resultScope == null ? """
                     insert into agent_dispatch_intent(request_id,input_repository,input_commit,input_path,input_blob,
                     public_repository,public_base_commit) values(?,?,?,?,?,?,?)
-                    """)){
+                    """ : """
+                    insert into agent_dispatch_intent(request_id,input_repository,input_commit,input_path,input_blob,
+                    public_repository,public_base_commit,result_repository_id,result_base_commit) values(?,?,?,?,?,?,?,?,?)
+                    """;
+                try(PreparedStatement p=c.prepareStatement(insert)){
                     p.setObject(1,plan.requestId());p.setString(2,intent.input().repository());
                     p.setString(3,intent.input().commit());p.setString(4,intent.input().path());p.setString(5,intent.input().blob());
                     p.setString(6,intent.publicRepository());p.setString(7,intent.publicBaseCommit());
+                    if (resultScope != null) {
+                        p.setLong(8, resultScope.repositoryId());
+                        p.setString(9, resultScope.baseCommit());
+                    }
                     if(p.executeUpdate()!=1)throw new SQLException("Dispatch intent insert failed");
                 }
             }
-            return requirePrepared(c,created.snapshot(),intent);
+            Prepared prepared = requirePrepared(c,created.snapshot(),intent);
+            if (!Objects.equals(resultScope, loadResultScope(c, plan.requestId()))) {
+                throw new Conflict("Missing or conflicting immutable result scope");
+            }
+            return prepared;
         });
+    }
+
+    private static ResultScope loadResultScope(Connection c, UUID requestId) throws SQLException {
+        try (PreparedStatement query = c.prepareStatement("select * from agent_dispatch_intent where request_id = ?")) {
+            query.setObject(1, requestId);
+            try (ResultSet row = query.executeQuery()) {
+                // Older local test harnesses deliberately run against only V122–V124.
+                if (!row.next()) return null;
+                var metadata = row.getMetaData();
+                for (int i = 1; i <= metadata.getColumnCount(); i++) {
+                    if ("result_repository_id".equals(metadata.getColumnName(i))) {
+                        Long id = row.getObject(i, Long.class);
+                        return id == null ? null : new ResultScope(id, row.getString("result_base_commit"));
+                    }
+                }
+                return null;
+            }
+        }
     }
     public Optional<Prepared> findPrepared(UUID id) throws SQLException {
         try(Connection c=source.getConnection()){
@@ -97,6 +141,51 @@ public final class AgentTaskLedger {
             if(snapshot==null)return Optional.empty();
             AgentRequestIntent intent=loadIntent(c,snapshot.task().plan());
             return intent==null?Optional.empty():Optional.of(new Prepared(snapshot,intent));
+        }
+    }
+
+    record ResultContext(Prepared prepared, ResultScope scope, AgentTriggerDelivery.Receipt receipt) {}
+
+    Optional<ResultContext> resultContext(UUID id) throws SQLException {
+        try (Connection c = source.getConnection()) {
+            Snapshot snapshot = load(c, id);
+            if (snapshot == null) return Optional.empty();
+            AgentRequestIntent intent = loadIntent(c, snapshot.task().plan());
+            if (intent == null) return Optional.empty();
+            ResultScope scope = loadResultScope(c, id);
+            if (scope == null) return Optional.empty();
+            try (PreparedStatement query = c.prepareStatement("""
+                    select receipt.pull_number, receipt.head_commit, receipt.marker_blob
+                    from agent_trigger_receipt receipt
+                    join agent_dispatch_permit permit using (request_id)
+                    where receipt.request_id = ? and receipt.public_repository = ?
+                        and permit.claim_version = ? and permit.fence = ?
+                    """)) {
+                query.setObject(1, id);
+                query.setString(2, intent.publicRepository());
+                query.setLong(3, snapshot.task().fence());
+                query.setLong(4, snapshot.task().fence());
+                try (ResultSet row = query.executeQuery()) {
+                    if (!row.next()) return Optional.empty();
+                    var receipt = new AgentTriggerDelivery.Receipt(row.getLong(1), row.getString(2), row.getString(3));
+                    return Optional.of(new ResultContext(new Prepared(snapshot, intent), scope, receipt));
+                }
+            }
+        }
+    }
+
+    List<Task> validatedBatch(UUID batchId) throws SQLException {
+        try (Connection c = source.getConnection(); PreparedStatement query = c.prepareStatement("""
+                select task.* from agent_task task
+                where batch_id = ? and status = 'CONTRACT_VALIDATED'
+                    and not exists (select 1 from agent_result_conflict conflict where conflict.request_id = task.request_id)
+                """)) {
+            query.setObject(1, batchId);
+            try (ResultSet rows = query.executeQuery()) {
+                List<Task> tasks = new ArrayList<>();
+                while (rows.next()) tasks.add(readSnapshot(rows).task());
+                return tasks;
+            }
         }
     }
     /** Local claim only; future transport must revalidate authorization and reconcile ambiguity. */
@@ -192,7 +281,75 @@ public final class AgentTaskLedger {
         });
     }
 
+    enum ResultDisposition { VALIDATED, REJECTED, DUPLICATE, CONFLICT, DEFERRED }
+
+    /** Persist the received result, final contract decision and audit records as one transaction. */
+    ResultDisposition settleResult(ResultContext context, Result result, boolean contractValid, String actor) throws SQLException {
+        actor(actor);
+        Task expected = context.prepared().snapshot().task();
+        Plan plan = expected.plan();
+        UUID id = plan.requestId();
+        if (!id.equals(result.requestId()) || plan.operation() != result.operation()
+                || plan.attempt() != result.attempt() || expected.fence() != result.fence()
+                || !plan.target().equals(result.target())) {
+            throw new Conflict("Result identity does not match the prepared claim");
+        }
+        return tx(c -> {
+            Snapshot current = requiredLocked(c, id);
+            Task task = current.task();
+            if (task.fence() != expected.fence() || !task.plan().equals(plan)
+                    || !context.scope().equals(loadResultScope(c, id))) {
+                return ResultDisposition.DEFERRED;
+            }
+            requireReceipt(c, current, context.prepared().intent(), context.receipt());
+            Instant timestamp = now();
+            if (task.result() != null) {
+                if (!task.result().equals(result)) {
+                    recordResultConflict(c, result, actor, timestamp);
+                    return ResultDisposition.CONFLICT;
+                }
+                if (task.status() != Status.RESULT_RECEIVED) return ResultDisposition.DUPLICATE;
+            } else {
+                if (task.version() != expected.version()) return ResultDisposition.DEFERRED;
+                if (task.status() == Status.DISPATCHING) {
+                    if (timestamp.isBefore(task.leaseUntil())) return ResultDisposition.DEFERRED;
+                    current = persist(c, current, uncertain(task, task.version(), task.fence(), timestamp, Failure.LEASE_EXPIRED), actor);
+                } else if (task.status() == Status.DISPATCHED && !timestamp.isBefore(plan.deadline())) {
+                    current = persist(c, current, uncertain(task, task.version(), task.fence(), timestamp, Failure.DEADLINE_EXPIRED), actor);
+                } else if (task.status() != Status.DISPATCHED && task.status() != Status.UNKNOWN) {
+                    return ResultDisposition.DEFERRED;
+                }
+                current = persistResult(c, current, current.task().version(), actor, result, timestamp);
+            }
+            Task received = current.task();
+            Task next = contractValid ? contractValidated(received, received.version(), timestamp, result.sha256())
+                    : contractRejected(received, received.version(), timestamp);
+            persist(c, current, next, actor);
+            return contractValid ? ResultDisposition.VALIDATED : ResultDisposition.REJECTED;
+        });
+    }
+
+    private static void recordResultConflict(Connection c, Result result, String actor, Instant now) throws SQLException {
+        try (PreparedStatement query = c.prepareStatement("""
+                insert into agent_result_conflict(request_id,result_commit,result_blob,result_sha256,observed_at,actor)
+                values (?,?,?,?,?,?) on conflict (request_id) do nothing
+                """)) {
+            query.setObject(1, result.requestId());
+            query.setString(2, result.commit());
+            query.setString(3, result.blob());
+            query.setString(4, result.sha256());
+            time(query, 5, now);
+            query.setString(6, actor);
+            query.executeUpdate();
+        }
+    }
+
     private Snapshot persistResult(Connection c, Snapshot old, long version, String actor, Result result)
+            throws SQLException {
+        return persistResult(c, old, version, actor, result, now());
+    }
+
+    private Snapshot persistResult(Connection c, Snapshot old, long version, String actor, Result result, Instant timestamp)
             throws SQLException {
         Task task = old.task();
         if (task.result() != null) {
@@ -201,7 +358,6 @@ public final class AgentTaskLedger {
             }
             throw new Conflict("Conflicting immutable result; quarantine externally");
         }
-        Instant timestamp = now();
         Task next = task.status() == Status.UNKNOWN
                 ? reconcileResult(task, version, timestamp, result)
                 : receiveResult(task, version, timestamp, result);
@@ -339,15 +495,24 @@ public final class AgentTaskLedger {
         try(PreparedStatement p=c.prepareStatement("select * from agent_task where request_id=?" + (lock ? " for update" : ""))){
             p.setObject(1,id);try(ResultSet r=p.executeQuery()){
                 if(!r.next())return null;
-                Target target=new Target(r.getString("result_repository"),r.getString("result_branch"),r.getString("result_path"));
-                Plan plan=new Plan(id,r.getObject("batch_id",UUID.class),Operation.valueOf(r.getString("operation")),r.getInt("attempt"),
-                    r.getString("input_sha256"),r.getString("knowledge_commit"),r.getString("contract_commit"),r.getString("pack_commit"),target,instant(r,"deadline"));
-                long fence=r.getLong("fence");String commit=r.getString("result_commit"),failure=r.getString("failure");
-                Result result=commit==null?null:new Result(id,plan.operation(),plan.attempt(),fence,target,commit,r.getString("result_blob"),r.getString("result_sha256"));
-                Task task=new Task(plan,Status.valueOf(r.getString("status")),r.getLong("version"),fence,instant(r,"updated_at"),instant(r,"lease_until"),result,failure==null?null:Failure.valueOf(failure));
-                return new Snapshot(task,r.getString("created_by"));
+                return readSnapshot(r);
             }
         }
+    }
+    private static Snapshot readSnapshot(ResultSet row) throws SQLException {
+        UUID id = row.getObject("request_id", UUID.class);
+        Target target = new Target(row.getString("result_repository"), row.getString("result_branch"), row.getString("result_path"));
+        Plan plan = new Plan(id, row.getObject("batch_id", UUID.class), Operation.valueOf(row.getString("operation")),
+                row.getInt("attempt"), row.getString("input_sha256"), row.getString("knowledge_commit"),
+                row.getString("contract_commit"), row.getString("pack_commit"), target, instant(row, "deadline"));
+        long fence = row.getLong("fence");
+        String commit = row.getString("result_commit");
+        String failure = row.getString("failure");
+        Result result = commit == null ? null : new Result(id, plan.operation(), plan.attempt(), fence, target,
+                commit, row.getString("result_blob"), row.getString("result_sha256"));
+        Task task = new Task(plan, Status.valueOf(row.getString("status")), row.getLong("version"), fence,
+                instant(row, "updated_at"), instant(row, "lease_until"), result, failure == null ? null : Failure.valueOf(failure));
+        return new Snapshot(task, row.getString("created_by"));
     }
     private Instant now(){return clock.instant().truncatedTo(ChronoUnit.MICROS);}
     private static void actor(String actor){if(actor==null||!actor.matches("[A-Za-z0-9_.:@-]{1,100}"))throw new Conflict("Invalid trusted actor");}
