@@ -428,6 +428,13 @@ class AgentResultProcessorPostgresTest {
         output=validOutput(claim);
         assertEquals(AgentResultProcessor.Outcome.DEFERRED,processor(ledger).process(id));
 
+        var directResult=new Result(id,plan.operation(),plan.attempt(),claim.fence(),plan.target(),
+                output.pin().commit(),output.pin().blob(),output.pin().verify(output.bytes()));
+        // The pre-V130 ledger entry point must not bypass the execution guard.
+        assertThrows(SQLException.class,()->ledger.acceptPreparedResult(id,
+                context.prepared().snapshot().task().version(),ACTOR,intent,context.receipt(),directResult));
+        assertEquals(Status.DISPATCHED,ledger.find(id).orElseThrow().task().status());
+
         insertWorkCredential(credential,id,"a".repeat(64));
         insertWorkCredential(foreign,UUID.randomUUID(),"b".repeat(64));
         assertThrows(AgentTaskLedger.Conflict.class,()->ledger.claimExecution(authorized,context.receipt(),foreign,UUID.randomUUID()));
