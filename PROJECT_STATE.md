@@ -1,5 +1,9 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — Automation implementation progress register (isolated branch, not deployed)
+
+[MediaOS Automation — Implementation Roadmap & Progress Register](docs/engineering/MEDIAOS_AUTOMATION_IMPLEMENTATION_ROADMAP.md) records 34 work items under eight milestones. Five items are pilot-verified, two partially implemented and 27 planned. JAVA-01 has recorded JDK-only artifact checks but full Maven/JUnit and private fixture execution remains NOT RUN; JAVA-02A has recorded JDK lifecycle smoke verification (36/36, including in-memory CAS), not a persistent ledger or DB concurrency proof. See [JAVA-01 handoff](docs/engineering/MEDIAOS_JAVA_01_VALIDATION_FOUNDATION_20261206.md) and [JAVA-02A handoff](docs/engineering/MEDIAOS_JAVA_02A_TASK_STATE_MACHINE_20261206.md). The documentation update did not rerun tests. Code baseline: `1e8c010cc87f90672faee8414dec8f5a9ee9f978`. NEXT: actual Maven/private-fixture validation and isolated JAVA-02B durable task ledger + PostgreSQL concurrency/recovery testing. No dispatch until gates pass. This is separate automation development, not a change to any current episode or production deployment. Preserve older Director-LOCKED roadmap and all existing policies.
+
 ## 2026-11-21 — EP004 SHOT03 real voice + exact SHOT02 MP4 frame-2123 60-frame silent Director render pipeline — SOURCE DEPLOYED, NO MP4 CPU SPEND
 
 **DIRECTOR ORDER:** Director said “Генерирах voice shot 03. Искам готов шот за рендеринг. Не забравяй че трябва да започва с края на shot 02. Също така voice-a да не започва веднага при старт на shot 03!”. Executor implemented the direct authenticated in-app render path, not an additional storyboard. **The generated original SHOT03 Take is not regenerated or altered**, and only Director may approve it/current revision and give explicit CPU spend consent. Do not treat generating a Take as equivalent to its Director approval.
