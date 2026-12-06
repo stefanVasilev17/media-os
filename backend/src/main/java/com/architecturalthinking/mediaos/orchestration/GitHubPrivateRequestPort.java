@@ -67,6 +67,27 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
         var commit = json.createObjectNode().put("tree", tree).put("message", "Stage agent request " + request);
         commit.putArray("parents").add(settings.privateBase());
         String head = sha(api.post(root + "/git/commits", commit));
+        // Before publishing any ref, prove the new commit adds exactly the requested file.
+        JsonNode persisted = api.get(root + "/git/commits/" + head);
+        JsonNode parents = persisted.path("parents");
+        JsonNode diff = api.get(root + "/compare/" + settings.privateBase() + "..." + head);
+        JsonNode files = diff.path("files");
+        if (!head.equals(sha(persisted)) || !tree.equals(sha(persisted.path("tree")))
+                || !parents.isArray() || parents.size()!=1 || !settings.privateBase().equals(sha(parents.get(0)))
+                || !"ahead".equals(diff.path("status").asText())
+                || diff.path("total_commits").asInt(-1)!=1 || diff.path("behind_by").asInt(-1)!=0
+                || !settings.privateBase().equals(sha(diff.path("base_commit")))
+                || !settings.privateBase().equals(sha(diff.path("merge_base_commit")))
+                || !files.isArray() || files.size()!=1 || !path.equals(files.get(0).path("filename").asText())
+                || !"added".equals(files.get(0).path("status").asText()))
+            throw new IOException("Unexpected private request commit diff");
+        String blob=sha(files.get(0));
+        var pin=new com.architecturalthinking.mediaos.concept.AgentArtifactPin(settings.privateRepository(),head,path,blob);
+        var artifact=reader.readPrior(pin,settings.privateRepositoryId());
+        if (!pin.equals(artifact.pin()) || !java.util.Arrays.equals(bytes,artifact.bytes()))
+            throw new IOException("Private request bytes changed");
+        try { pin.verify(artifact.bytes()); }
+        catch (IllegalArgumentException invalid) { throw new IOException("Private request blob mismatch"); }
         // Recheck identity with write credential before the only visible ref creation.
         verifyRepository();
         var ref = api.post(root + "/git/refs", json.createObjectNode()

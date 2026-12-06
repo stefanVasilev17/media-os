@@ -53,6 +53,9 @@ class WorkloadHttpAuthorizationTest {
         @GetMapping("/api/v1/remotion/gpu-renders/{renderId}/work")
         String gpu() { return "job"; }
 
+        @GetMapping("/api/v1/worker/agent-tasks/{requestId}/work")
+        String agentWork() { return "request-bound"; }
+
         @PostMapping("/api/v1/worker/agent-results/{requestId}/wake-up")
         String agentResult() { return "signal-only"; }
 
@@ -106,6 +109,36 @@ class WorkloadHttpAuthorizationTest {
         if(credential!=null)
             jdbc.sql("delete from mediaos_worker_credential where id=:id")
                     .param("id",credential).update();
+    }
+
+    @Test
+    void agentWorkCredentialCannotReadAnotherRequestOrSendWakeup() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("jdbc:postgresql://localhost:5432/media_os".equals(System.getenv("CI_POSTGRES_URL")));
+        UUID id=UUID.randomUUID(), job=UUID.randomUUID();
+        String worker="ci-agent-work:"+id, secret="abcdefghijklmnopABCDEFGHIJKLMNOP0123456789-_A";
+        String path="/api/v1/worker/agent-tasks/"+job+"/work";
+        jdbc.sql("""
+                insert into mediaos_worker_credential(id,worker_id,token_hash,scope,job_id,active,expires_at)
+                values (:id,:worker,:hash,'AGENT_WORK',:job,true,now()+interval '30 minutes')
+                """).param("id",id).param("worker",worker).param("hash",WorkloadCredentialService.sha256(secret))
+                .param("job",job).update();
+        try {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("X-Worker-Id",workerId).header("X-MediaOS-Workload-Token",token))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(get(path).header("X-Worker-Id",worker).header("X-MediaOS-Workload-Token",secret))
+                    .andExpect(status().isOk()).andExpect(content().string("request-bound"));
+            mvc.perform(get("/api/v1/worker/agent-tasks/"+UUID.randomUUID()+"/work")
+                    .header("X-Worker-Id",worker).header("X-MediaOS-Workload-Token",secret))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(post(path).header("X-Worker-Id",worker).header("X-MediaOS-Workload-Token",secret))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/worker/agent-results/"+job+"/wake-up")
+                    .header("X-Worker-Id",worker).header("X-MediaOS-Workload-Token",secret))
+                    .andExpect(status().isUnauthorized());
+        } finally {
+            jdbc.sql("delete from mediaos_worker_credential where id=:id").param("id",id).update();
+        }
     }
 
     @Test

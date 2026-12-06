@@ -126,7 +126,9 @@ public class ConceptStudioService {
     private Map<String,AgentTaskRow> lockAgentChain(UUID batch,String actor) {
         var rows=jdbc.sql("""
                 select t.* from agent_task t
-                join agent_dispatch_authorization a on a.request_id=t.request_id
+                join agent_dispatch_authorization a on a.request_id=t.request_id and a.director_actor=t.created_by
+                join agent_dispatch_permit permit on permit.request_id=t.request_id and permit.fence=t.fence
+                join agent_trigger_receipt receipt on receipt.request_id=permit.request_id
                 where t.batch_id=:batch order by t.request_id for update of t
                 """).param("batch",batch).query((r,i)->new AgentTaskRow(
                 r.getObject("request_id",UUID.class),r.getString("operation"),r.getString("status"),

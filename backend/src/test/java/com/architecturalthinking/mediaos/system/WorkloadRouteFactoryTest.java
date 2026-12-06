@@ -12,6 +12,18 @@ class WorkloadRouteFactoryTest {
     private static final WorkloadRoute CPU = new WorkloadRoute("REMOTION_CPU", null);
 
     @Test
+    void agentWorkIsExactGetOnlyAndRequestBound() {
+        String path="/api/v1/worker/agent-tasks/"+RENDER+"/work";
+        assertEquals(new WorkloadRoute("AGENT_WORK",java.util.UUID.fromString(RENDER)),WorkloadRoute.resolve("GET",path));
+        assertNull(WorkloadRoute.resolve("POST",path));
+        assertNull(WorkloadRoute.resolve("PUT",path));
+        assertNull(WorkloadRoute.resolve("HEAD",path));
+        assertNull(WorkloadRoute.resolve("GET",path+"/extra"));
+        assertNull(WorkloadRoute.resolve("GET","/api/v1/worker/agent-tasks/1-1-1-1-1/work"));
+        assertNull(WorkloadRoute.resolve("GET","/api/v1/worker/agent-tasks/"+RENDER+"/wake-up"));
+    }
+
+    @Test
     void agentResultWakeupIsExactPostOnlyAndHasDedicatedScope() {
         String path = "/api/v1/worker/agent-results/" + RENDER + "/wake-up";
         assertEquals(new WorkloadRoute("AGENT_RESULT", null), WorkloadRoute.resolve("POST", path));

@@ -21,10 +21,11 @@ export function ConceptAgentRunPanel<T>({request,onImported}:Props<T>) {
   const [available,setAvailable]=useState(false),[runs,setRuns]=useState<string[]>([]),[run,setRun]=useState('');
   const [topic,setTopic]=useState(''),[tasks,setTasks]=useState<Task[]>([]),[result,setResult]=useState<Result|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [loadedRun,setLoadedRun]=useState('');
   const busyRef=useRef(false), currentRun=useRef('');
   const path=(id:string)=>'/'+id+'/agent-tasks';
   function select(id:string) {
-    currentRun.current=id;setRun(id);setTasks([]);setTopic('');setResult(null);setMessage('');setError('');
+    currentRun.current=id;setRun(id);setLoadedRun('');setTasks([]);setTopic('');setResult(null);setMessage('');setError('');
   }
   useEffect(()=>{
     let cancelled=false;
@@ -35,25 +36,25 @@ export function ConceptAgentRunPanel<T>({request,onImported}:Props<T>) {
     return ()=>{cancelled=true;};
   },[request]);
 
+  const hasActiveTask=tasks.some(v=>!['CONTRACT_VALIDATED','BLOCKED','FAILED','CANCELLED'].includes(v.status));
   useEffect(()=>{
     if(!available||!run)return;
-    let cancelled=false,inFlight=false,active=true;
+    let cancelled=false,inFlight=false;
     async function poll() {
-      if(cancelled||inFlight||!active||busyRef.current)return;
+      if(cancelled||inFlight||busyRef.current)return;
       inFlight=true;
       try{
         const values=await request<Task[]>(path(run));
-        if(!cancelled&&currentRun.current===run) {
-          setTasks(values);
-          active=values.some(v=>!['CONTRACT_VALIDATED','BLOCKED','FAILED','CANCELLED'].includes(v.status));
+        if(!cancelled&&!busyRef.current&&currentRun.current===run) {
+          setTasks(values);setLoadedRun(run);
         }
       }catch{ /* Explicit refresh surfaces failures; do not loop aggressively. */ }
       finally{inFlight=false;}
     }
     void poll();
-    const timer=window.setInterval(()=>void poll(),5000);
-    return ()=>{cancelled=true;window.clearInterval(timer);};
-  },[available,run,request]);
+    const timer=hasActiveTask?window.setInterval(()=>void poll(),5000):undefined;
+    return ()=>{cancelled=true;if(timer!==undefined)window.clearInterval(timer);};
+  },[available,run,request,hasActiveTask]);
 
   async function perform(action:()=>Promise<void>) {
     if(busyRef.current)return;
@@ -62,14 +63,14 @@ export function ConceptAgentRunPanel<T>({request,onImported}:Props<T>) {
   }
   async function refresh(id:string) {
     const values=await request<Task[]>(path(id));
-    if(currentRun.current===id)setTasks(values);
+    if(currentRun.current===id){setTasks(values);setLoadedRun(id);}
     setRuns(await request<string[]>('/agent-runs'));
   }
   const taskFor=(operation:Operation)=>tasks.find(t=>t.operation===operation);
   const valid=(t:Task|undefined)=>!!t?.contractValidated&&!t.resultConflict;
   const next=operations.findIndex(op=>!taskFor(op));
   const nextOperation=next>=0?operations[next]:null;
-  const ready=!!nextOperation&&operations.slice(0,next).every(op=>valid(taskFor(op)));
+  const ready=loadedRun===run&&!!nextOperation&&operations.slice(0,next).every(op=>valid(taskFor(op)));
   async function dispatch(operation:Operation) {
     const id=run;
     const requestId=await agentOperationRequestId(id,operation);
