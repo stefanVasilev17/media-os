@@ -24,13 +24,24 @@ class AgentResultWakeupTest {
         var runner = new ApplicationContextRunner().withUserConfiguration(
                 AgentResultRuntimeConfiguration.class, AgentResultWakeupController.class);
         runner.run(context -> {
-            assertFalse(context.containsBean("agentResultWakeupService"));
-            assertFalse(context.containsBean("agentResultWakeupController"));
+            assertTrue(context.getBeansOfType(AgentResultWakeupService.class).isEmpty());
+            assertTrue(context.getBeansOfType(AgentResultWakeupController.class).isEmpty());
         });
         runner.withPropertyValues("mediaos.agent-result.enabled=true").run(context -> {
-            assertFalse(context.containsBean("agentResultWakeupService"));
-            assertFalse(context.containsBean("agentResultWakeupController"));
+            assertTrue(context.getBeansOfType(AgentResultWakeupService.class).isEmpty());
+            assertTrue(context.getBeansOfType(AgentResultWakeupController.class).isEmpty());
         });
+        runner.withBean(javax.sql.DataSource.class, () -> org.mockito.Mockito.mock(javax.sql.DataSource.class))
+                .withBean(com.fasterxml.jackson.databind.ObjectMapper.class, com.fasterxml.jackson.databind.ObjectMapper::new)
+                .withPropertyValues("mediaos.agent-result.enabled=true", "mediaos.worker-auth.enabled=true",
+                        "mediaos.agent-result.private-repository=example/synthetic",
+                        "mediaos.agent-result.private-repository-id=123",
+                        "mediaos.agent-result.private-read-token=synthetic-test-only")
+                .run(context -> {
+                    assertNull(context.getStartupFailure());
+                    assertEquals(1, context.getBeansOfType(AgentResultWakeupService.class).size());
+                    assertEquals(1, context.getBeansOfType(AgentResultWakeupController.class).size());
+                });
     }
 
     @Test

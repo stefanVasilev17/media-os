@@ -53,6 +53,9 @@ class WorkloadHttpAuthorizationTest {
         @GetMapping("/api/v1/remotion/gpu-renders/{renderId}/work")
         String gpu() { return "job"; }
 
+        @PostMapping("/api/v1/worker/agent-results/{requestId}/wake-up")
+        String agentResult() { return "signal-only"; }
+
         @PostMapping("/api/v1/worker/runner/heartbeat")
         String heartbeat() { return "heartbeat"; }
 
@@ -103,6 +106,38 @@ class WorkloadHttpAuthorizationTest {
         if(credential!=null)
             jdbc.sql("delete from mediaos_worker_credential where id=:id")
                     .param("id",credential).update();
+    }
+
+    @Test
+    void agentResultSignalAcceptsOnlyDedicatedWorkloadCredentialAndExactPost() throws Exception {
+        UUID signalId = UUID.randomUUID();
+        String signalWorker = "agent-result-qa:" + signalId;
+        String signalToken = "abcdefghijklmnopABCDEFGHIJKLMNOP0123456789-_S";
+        String path = "/api/v1/worker/agent-results/" + UUID.randomUUID() + "/wake-up";
+        jdbc.sql("""
+                insert into mediaos_worker_credential
+                    (id,worker_id,token_hash,scope,job_id,active,expires_at)
+                values (:id,:worker,:hash,'AGENT_RESULT',null,true,now()+interval '30 minutes')
+                """)
+                .param("id", signalId).param("worker", signalWorker)
+                .param("hash", WorkloadCredentialService.sha256(signalToken)).update();
+        try {
+            mvc.perform(post(path)).andExpect(status().isUnauthorized());
+            mvc.perform(post(path).header("X-Worker-Id", workerId)
+                            .header("X-MediaOS-Workload-Token", token))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(post(path).header("X-Worker-Id", signalWorker)
+                            .header("X-MediaOS-Workload-Token", signalToken))
+                    .andExpect(status().isOk()).andExpect(content().string("signal-only"));
+            mvc.perform(get(path).header("X-Worker-Id", signalWorker)
+                            .header("X-MediaOS-Workload-Token", signalToken))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/api/v1/worker/runner/heartbeat").header("X-Worker-Id", signalWorker)
+                            .header("X-MediaOS-Workload-Token", signalToken))
+                    .andExpect(status().isUnauthorized());
+        } finally {
+            jdbc.sql("delete from mediaos_worker_credential where id=:id").param("id", signalId).update();
+        }
     }
 
     @Test

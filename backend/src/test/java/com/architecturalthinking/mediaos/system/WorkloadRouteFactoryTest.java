@@ -19,6 +19,8 @@ class WorkloadRouteFactoryTest {
         assertNull(WorkloadRoute.resolve("GET", path));
         assertNull(WorkloadRoute.resolve("PUT", path));
         assertNull(WorkloadRoute.resolve("POST", path + "/extra"));
+        assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/wake-up"));
+        assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results//wake-up"));
         assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/1-1-1-1-1/wake-up"));
         assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/not-a-uuid/wake-up"));
         assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/" + RENDER + "/dispatch"));

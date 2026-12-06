@@ -70,7 +70,8 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     /** Exact signal-only route; the service-scoped credential cannot access other worker operations. */
     public static UUID agentResultRequestId(String path) {
-        if (path == null || !path.startsWith(AGENT_RESULT_PREFIX) || !path.endsWith(AGENT_RESULT_SUFFIX))
+        if (path == null || path.length() != AGENT_RESULT_PREFIX.length() + 36 + AGENT_RESULT_SUFFIX.length()
+                || !path.startsWith(AGENT_RESULT_PREFIX) || !path.endsWith(AGENT_RESULT_SUFFIX))
             return null;
         String raw = path.substring(AGENT_RESULT_PREFIX.length(), path.length() - AGENT_RESULT_SUFFIX.length());
         try {
