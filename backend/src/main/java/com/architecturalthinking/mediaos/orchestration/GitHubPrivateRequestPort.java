@@ -63,10 +63,10 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
         var treeBody = json.createObjectNode().put("base_tree", sha(base.path("tree")));
         treeBody.putArray("tree").addObject().put("path", path).put("mode", "100644")
                 .put("type", "blob").put("content", new String(bytes, StandardCharsets.UTF_8));
-        String tree = sha(api.post(root + "/git/trees", treeBody));
+        String tree = sha(write("/git/trees", treeBody));
         var commit = json.createObjectNode().put("tree", tree).put("message", "Stage agent request " + request);
         commit.putArray("parents").add(settings.privateBase());
-        String head = sha(api.post(root + "/git/commits", commit));
+        String head = sha(write("/git/commits", commit));
         // Before publishing any ref, prove the new commit adds exactly the requested file.
         JsonNode persisted = api.get(root + "/git/commits/" + head);
         JsonNode parents = persisted.path("parents");
@@ -90,10 +90,15 @@ final class GitHubPrivateRequestPort implements PrivateRequestProducer.Port {
         catch (IllegalArgumentException invalid) { throw new IOException("Private request blob mismatch"); }
         // Recheck identity with write credential before the only visible ref creation.
         verifyRepository();
-        var ref = api.post(root + "/git/refs", json.createObjectNode()
+        var ref = write("/git/refs", json.createObjectNode()
                 .put("ref", "refs/heads/" + branch).put("sha", head));
         if (!("refs/heads/" + branch).equals(ref.path("ref").asText())
                 || !head.equals(sha(ref.path("object")))) throw new IOException("Private ref creation uncertain");
+    }
+
+    private JsonNode write(String path, JsonNode body) throws IOException {
+        verifyRepository();
+        return api.post(root + path,body);
     }
 
     private void verifyRepository() throws IOException {

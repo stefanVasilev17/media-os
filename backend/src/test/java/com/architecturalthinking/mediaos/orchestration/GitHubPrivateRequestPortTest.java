@@ -1,0 +1,99 @@
+package com.architecturalthinking.mediaos.orchestration;
+
+import com.architecturalthinking.mediaos.concept.AgentArtifactPin;
+import com.architecturalthinking.mediaos.concept.AgentResultContract.PolicyPins;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class GitHubPrivateRequestPortTest {
+    private static final String BASE="a".repeat(40),HEAD="b".repeat(40),TREE="c".repeat(40);
+    private final ObjectMapper json=new ObjectMapper();
+    private final UUID request=UUID.randomUUID();
+    private final String path="requests/"+request+".json",branch="request/"+request;
+    private final AgentDispatchSettings settings=new AgentDispatchSettings("example/private",123,BASE,
+            "example/public",456,BASE,new PolicyPins(BASE,BASE,BASE));
+    private final byte[] bytes="{\"synthetic\":true}".getBytes(StandardCharsets.UTF_8);
+
+    @Test
+    void verifiesExactPrivateDiffAndBytesBeforeCreatingOnlyRequestRef() throws Exception {
+        var api=new Api(true,false);
+        var reader=mock(GitHubPrivateInputReader.class);
+        var pin=new AgentArtifactPin(settings.privateRepository(),HEAD,path,blob());
+        when(reader.readPrior(pin,123)).thenReturn(new AgentResultProcessor.Artifact(pin,bytes));
+        new GitHubPrivateRequestPort(settings,reader,json,api).create(request,bytes);
+        assertEquals(List.of("/git/trees","/git/commits","/git/refs"),api.writes);
+        assertTrue(api.readbackBeforeRef);
+    }
+
+    @Test
+    void publicRepositoryOrWrongDiffCannotPublishRequestRef() throws Exception {
+        var reader=mock(GitHubPrivateInputReader.class);
+        var publicRepo=new Api(false,false);
+        assertThrows(IOException.class,()->new GitHubPrivateRequestPort(settings,reader,json,publicRepo).create(request,bytes));
+        assertTrue(publicRepo.writes.isEmpty());
+        var wrongDiff=new Api(true,true);
+        assertThrows(IOException.class,()->new GitHubPrivateRequestPort(settings,reader,json,wrongDiff).create(request,bytes));
+        assertEquals(List.of("/git/trees","/git/commits"),wrongDiff.writes);
+        verifyNoInteractions(reader);
+    }
+
+    private String blob() throws Exception {
+        var sha=MessageDigest.getInstance("SHA-1");
+        sha.update(("blob "+bytes.length+"\0").getBytes(StandardCharsets.US_ASCII));
+        return HexFormat.of().formatHex(sha.digest(bytes));
+    }
+
+    private final class Api implements GitHubPrivateRequestPort.Api {
+        final boolean privateRepo,wrongDiff;
+        final List<String> writes=new ArrayList<>();
+        boolean readbackBeforeRef;
+        Api(boolean privateRepo,boolean wrongDiff){this.privateRepo=privateRepo;this.wrongDiff=wrongDiff;}
+        @Override public JsonNode get(String full) throws IOException {
+            String route=full.substring("/repos/example/private".length());
+            if(route.isEmpty())return json.createObjectNode().put("full_name","example/private")
+                    .put("id",123).put("private",privateRepo).put("visibility",privateRepo?"private":"public");
+            if(route.equals("/git/matching-refs/heads/"+branch))return json.createArrayNode();
+            if(route.equals("/git/commits/"+BASE)){
+                var result=json.createObjectNode().put("sha",BASE);result.putObject("tree").put("sha",TREE);return result;
+            }
+            if(route.equals("/git/commits/"+HEAD)){
+                var result=json.createObjectNode().put("sha",HEAD);result.putObject("tree").put("sha",TREE);
+                result.putArray("parents").addObject().put("sha",BASE);return result;
+            }
+            if(route.equals("/compare/"+BASE+"..."+HEAD)){
+                readbackBeforeRef=true;
+                var result=json.createObjectNode().put("status","ahead").put("total_commits",1).put("behind_by",0);
+                result.putObject("base_commit").put("sha",BASE);result.putObject("merge_base_commit").put("sha",BASE);
+                try {result.putArray("files").addObject().put("filename",wrongDiff?"requests/wrong.json":path)
+                            .put("status","added").put("sha",blob());}
+                catch(Exception e){throw new IOException(e);}
+                return result;
+            }
+            throw new IOException("Unexpected synthetic read");
+        }
+        @Override public JsonNode post(String full,JsonNode body) throws IOException {
+            String route=full.substring("/repos/example/private".length());writes.add(route);
+            return switch(route){
+                case "/git/trees" -> {assertEquals(path,body.path("tree").get(0).path("path").asText());yield json.createObjectNode().put("sha",TREE);}
+                case "/git/commits" -> json.createObjectNode().put("sha",HEAD);
+                case "/git/refs" -> {
+                    assertTrue(readbackBeforeRef);assertEquals("refs/heads/"+branch,body.path("ref").asText());
+                    var ref=json.createObjectNode().put("ref","refs/heads/"+branch);ref.putObject("object").put("sha",HEAD);yield ref;
+                }
+                default -> throw new IOException("Unexpected synthetic write");
+            };
+        }
+    }
+}

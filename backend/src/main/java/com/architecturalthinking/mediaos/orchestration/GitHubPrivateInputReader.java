@@ -90,6 +90,8 @@ public final class GitHubPrivateInputReader implements AgentDispatchAuthorizatio
         if (!refs.isArray() || refs.size() > 50) throw new IOException("Incomplete GitHub branch evidence");
         String head = null;
         for (JsonNode ref : refs) {
+            if (!ref.path("ref").isTextual() || !ref.path("ref").asText().startsWith("refs/heads/" + branch)
+                    || !ref.path("object").isObject()) throw new IOException("Incomplete GitHub ref metadata");
             if (("refs/heads/" + branch).equals(ref.path("ref").asText())) {
                 if (head != null || !"commit".equals(ref.path("object").path("type").asText())) {
                     throw new AgentResultProcessor.UnauthorizedResult("Unexpected GitHub branch reference");
