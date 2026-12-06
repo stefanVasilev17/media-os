@@ -77,6 +77,11 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         // A scoped result wake-up is a hint, not a new creative operation. The result
         // processor independently loads the existing receipt and immutable result scope,
         // verifies private bytes and records the settlement in the task audit.
+        if (isVerifiedAgentExecution(request, path)) {
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT", Map.of("continuation", "AGENT_WORK_RECEIPT_BOUND"));
+            chain.doFilter(request, response);
+            return;
+        }
         if (isVerifiedAgentResultWakeup(request, path)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
                     Map.of("continuation", "AGENT_RESULT_RECEIPT_BOUND"));
@@ -118,6 +123,16 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT", result);
         response.setHeader("X-MediaOS-Preflight", String.valueOf(result.get("auditId")));
         chain.doFilter(request, response);
+    }
+
+    private static boolean isVerifiedAgentExecution(HttpServletRequest request, String path) {
+        if (!"POST".equals(request.getMethod()) || request.getHeader("X-MediaOS-Episode-Id") != null)
+            return false;
+        WorkloadRoute route = WorkloadRoute.resolve("POST", path);
+        return route != null && "AGENT_WORK".equals(route.scope()) && route.jobId()!=null
+                && request.getAttribute(WorkloadIdentityFilter.VERIFIED_WORKER)
+                    instanceof WorkloadCredentialService.Identity identity
+                && "AGENT_WORK".equals(identity.scope()) && route.jobId().equals(identity.jobId());
     }
 
     private static boolean isVerifiedAgentResultWakeup(HttpServletRequest request, String path) {

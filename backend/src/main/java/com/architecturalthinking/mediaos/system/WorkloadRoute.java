@@ -12,7 +12,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
     public static WorkloadRoute resolve(String path) {
         if (path == null) return null;
         if (path.startsWith(AGENT_WORK_PREFIX)) {
-            UUID id = exactUuid(path, AGENT_WORK_PREFIX, AGENT_WORK_SUFFIX);
+            UUID id = agentWorkRequestId(path);
             return id == null ? null : new WorkloadRoute("AGENT_WORK", id);
         }
         if (path.startsWith(AGENT_RESULT_PREFIX))
@@ -36,7 +36,11 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     public static WorkloadRoute resolve(String method, String path) {
         if (method == null || path == null) return null;
-        if (path.startsWith(AGENT_WORK_PREFIX)) return "GET".equals(method) ? resolve(path) : null;
+        if (path.startsWith(AGENT_WORK_PREFIX)) {
+            boolean allowed = ("GET".equals(method) && path.endsWith(AGENT_WORK_SUFFIX))
+                    || ("POST".equals(method) && (path.endsWith("/claim") || path.endsWith("/result-authorization")));
+            return allowed ? resolve(path) : null;
+        }
         if (path.startsWith(AGENT_RESULT_PREFIX))
             return "POST".equals(method) ? resolve(path) : null;
 
@@ -78,6 +82,15 @@ public record WorkloadRoute(String scope, UUID jobId) {
     /** Exact signal-only route; the service-scoped credential cannot access other worker operations. */
     public static UUID agentResultRequestId(String path) {
         return exactUuid(path, AGENT_RESULT_PREFIX, AGENT_RESULT_SUFFIX);
+    }
+
+    public static UUID agentWorkRequestId(String path) {
+        if (path == null) return null;
+        for (String suffix : List.of(AGENT_WORK_SUFFIX, "/claim", "/result-authorization")) {
+            UUID id = exactUuid(path, AGENT_WORK_PREFIX, suffix);
+            if (id != null) return id;
+        }
+        return null;
     }
 
     private static UUID exactUuid(String path, String prefix, String suffix) {
