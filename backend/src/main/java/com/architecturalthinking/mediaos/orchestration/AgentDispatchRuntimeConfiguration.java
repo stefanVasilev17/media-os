@@ -49,6 +49,8 @@ class AgentDispatchRuntimeConfiguration {
             AgentDispatchSettings settings, ObjectMapper json, Environment environment) {
         PrivateRequestProducer producer = null;
         if (environment.getProperty("mediaos.agent-dispatch.private-producer-enabled", Boolean.class, false)) {
+            if (!environment.getProperty("mediaos.agent-dispatch.work-execution-enabled",Boolean.class,false))
+                throw new IllegalStateException("Automatic private staging requires explicitly enabled Work execution claims.");
             String token = requiredToken(environment, "mediaos.agent-dispatch.private-write-token");
             if (token.equals(requiredToken(environment, "mediaos.agent-dispatch.public-write-token"))
                     || token.equals(requiredToken(environment, "mediaos.agent-result.private-read-token")))

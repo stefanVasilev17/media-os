@@ -149,6 +149,12 @@ public final class AgentTaskLedger {
 
     Authorized prepareAuthorized(Plan plan, String actor, AgentRequestIntent intent,
                                  ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) throws SQLException {
+        return prepareAuthorized(plan, actor, intent, scope, auditId, manifest, false);
+    }
+
+    Authorized prepareAuthorized(Plan plan, String actor, AgentRequestIntent intent,
+            ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest,
+            boolean executionRequired) throws SQLException {
         Objects.requireNonNull(scope);
         Objects.requireNonNull(manifest);
         if (!plan.target().repository().equals(manifest.repository())
@@ -166,7 +172,8 @@ public final class AgentTaskLedger {
             Snapshot current = requiredLocked(c, id);
             var prior = loadAuthorized(c, current);
             if (prior != null) {
-                if (!manifest.equals(prior.manifest())) throw new Conflict("Private manifest replay mismatch");
+                if (!manifest.equals(prior.manifest()) || executionRequired != prior.executionRequired())
+                    throw new Conflict("Private manifest or execution mode replay mismatch");
                 return prior;
             }
             if (current.task().status() != Status.RECEIVED || current.task().version() != 0) {
@@ -175,22 +182,27 @@ public final class AgentTaskLedger {
             String action = dispatchAction(plan.batchId());
             try (PreparedStatement p = c.prepareStatement("""
                 insert into agent_dispatch_authorization(request_id,preflight_audit_id,director_actor,authorized_at,
-                    manifest_commit,manifest_blob,manifest_sha256)
-                select ?, id, ?, clock_timestamp(), ?, ?, ? from production_preflight_audit
+                    manifest_commit,manifest_blob,manifest_sha256,execution_required)
+                select ?, id, ?, clock_timestamp(), ?, ?, ?, ? from production_preflight_audit
                 where id = ? and passed = true and scope = 'ALL' and action_key = ?
                   and created_at >= clock_timestamp() - interval '5 minutes'
                   and created_at <= clock_timestamp()
                 """)) {
                 p.setObject(1,id);p.setString(2,actor);p.setString(3,manifest.commit());
-                p.setString(4,manifest.blob());p.setString(5,manifest.sha256());p.setObject(6,auditId);p.setString(7,action);
+                p.setString(4,manifest.blob());p.setString(5,manifest.sha256());p.setBoolean(6,executionRequired);
+                p.setObject(7,auditId);p.setString(8,action);
                 if (p.executeUpdate() != 1) throw new Conflict("Fresh passed Director preflight required");
             }
             Snapshot ready = persist(c, current, preflightPassed(current.task(), 0, now()), actor);
-            return new Authorized(new Prepared(ready, prepared.intent()), scope, auditId, manifest);
+            return new Authorized(new Prepared(ready, prepared.intent()), scope, auditId, manifest, executionRequired);
         });
     }
 
-    record Authorized(Prepared prepared, ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) {
+    record Authorized(Prepared prepared, ResultScope scope, UUID auditId,
+                      AgentRequestIntent.PrivateInput manifest, boolean executionRequired) {
+        Authorized(Prepared prepared, ResultScope scope, UUID auditId, AgentRequestIntent.PrivateInput manifest) {
+            this(prepared, scope, auditId, manifest, false);
+        }
         String actor() { return prepared.snapshot().createdBy(); }
     }
 
@@ -204,7 +216,7 @@ public final class AgentTaskLedger {
     private static Authorized loadAuthorized(Connection c, Snapshot snapshot) throws SQLException {
         UUID id = snapshot.task().plan().requestId();
         try (PreparedStatement p = c.prepareStatement("""
-            select a.preflight_audit_id,a.director_actor,a.manifest_commit,a.manifest_blob,a.manifest_sha256
+            select a.preflight_audit_id,a.director_actor,a.manifest_commit,a.manifest_blob,a.manifest_sha256,a.execution_required
             from agent_dispatch_authorization a
             join production_preflight_audit audit on audit.id=a.preflight_audit_id and audit.passed=true
             where a.request_id=?
@@ -221,7 +233,114 @@ public final class AgentTaskLedger {
                 var manifest = new AgentRequestIntent.PrivateInput(snapshot.task().plan().target().repository(),
                         row.getString("manifest_commit"), "requests/" + id + ".json",
                         row.getString("manifest_blob"), row.getString("manifest_sha256"));
-                return new Authorized(new Prepared(snapshot,intent),scope,row.getObject("preflight_audit_id",UUID.class),manifest);
+                return new Authorized(new Prepared(snapshot,intent),scope,row.getObject("preflight_audit_id",UUID.class),manifest,row.getBoolean("execution_required"));
+            }
+        }
+    }
+
+    /** A committed insertion, not a read or a repeated claim, authorizes one execution. */
+    boolean claimExecution(Authorized expected, AgentTriggerDelivery.Receipt receipt,
+            UUID credential, UUID execution) throws SQLException {
+        Objects.requireNonNull(credential); Objects.requireNonNull(execution);
+        UUID id = expected.prepared().snapshot().task().plan().requestId();
+        return tx(c -> {
+            Snapshot current = requiredLocked(c, id);
+            var authorized = loadAuthorized(c, current);
+            Task task = current.task();
+            if (!expected.equals(authorized) || !authorized.executionRequired()
+                    || task.status() != Status.DISPATCHED || !now().isBefore(task.plan().deadline()))
+                throw new Conflict("Execution claim not eligible");
+            requireReceipt(c, current, expected.prepared().intent(), receipt);
+            requireExecutionCredential(c, id, credential);
+            if (hasConflict(c,id)) throw new Conflict("Conflicted agent result");
+            try (PreparedStatement p = c.prepareStatement("""
+                    insert into agent_execution_claim(request_id,execution_id,credential_id,fence,pull_number,claimed_at)
+                    values(?,?,?,?,?,clock_timestamp()) on conflict (request_id) do nothing
+                    """)) {
+                p.setObject(1,id);p.setObject(2,execution);p.setObject(3,credential);
+                p.setLong(4,task.fence());p.setLong(5,receipt.pullNumber());
+                return p.executeUpdate()==1;
+            }
+        });
+    }
+
+    /** Bind the one permitted result digest before any external result write. */
+    boolean authorizeExecutionResult(UUID id, UUID credential, UUID execution, String sha256) throws SQLException {
+        Objects.requireNonNull(credential); Objects.requireNonNull(execution);
+        if (sha256==null || !sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid result digest");
+        return tx(c -> {
+            Snapshot current=requiredLocked(c,id);
+            Task task=current.task();
+            var authorized=loadAuthorized(c,current);
+            if (authorized==null || !authorized.executionRequired() || hasConflict(c,id))
+                throw new Conflict("Execution result unavailable");
+            requireExecutionCredential(c,id,credential);
+            try (PreparedStatement p=c.prepareStatement("""
+                    select e.execution_id,e.credential_id,e.fence,e.pull_number,r.result_sha256
+                    from agent_execution_claim e
+                    join agent_trigger_receipt receipt on receipt.request_id=e.request_id and receipt.pull_number=e.pull_number
+                    left join agent_execution_result r on r.request_id=e.request_id
+                    where e.request_id=?
+                    """)) {
+                p.setObject(1,id);
+                try(ResultSet row=p.executeQuery()) {
+                    if (!row.next() || !execution.equals(row.getObject("execution_id",UUID.class))
+                            || !credential.equals(row.getObject("credential_id",UUID.class))
+                            || task.fence()!=row.getLong("fence"))
+                        throw new Conflict("Execution result identity mismatch");
+                    String previous=row.getString("result_sha256");
+                    if(previous!=null) {
+                        if(!previous.equals(sha256)) throw new Conflict("Execution result digest conflict");
+                        // Existing result permission is never a new execution grant.
+                        return false;
+                    }
+                }
+            }
+            if(task.status()!=Status.DISPATCHED || !now().isBefore(task.plan().deadline()))
+                throw new Conflict("Execution result deadline or state changed");
+            try(PreparedStatement p=c.prepareStatement("""
+                    insert into agent_execution_result(request_id,result_sha256,authorized_at)
+                    values(?,?,clock_timestamp())
+                    """)) {
+                p.setObject(1,id);p.setString(2,sha256);p.executeUpdate();
+            }
+            return true;
+        });
+    }
+
+    private static void requireExecutionCredential(Connection c,UUID id,UUID credential) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("""
+                select 1 from mediaos_worker_credential where id=? and scope='AGENT_WORK'
+                    and job_id=? and active=true and expires_at>clock_timestamp() for share
+                """)) {
+            p.setObject(1,credential);p.setObject(2,id);
+            try(ResultSet row=p.executeQuery()) {
+                if(!row.next()) throw new Conflict("Request-bound execution credential unavailable");
+            }
+        }
+    }
+
+    private static boolean hasConflict(Connection c,UUID id) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("select 1 from agent_result_conflict where request_id=?")) {
+            p.setObject(1,id);
+            try(ResultSet row=p.executeQuery()) { return row.next(); }
+        }
+    }
+
+    private static boolean executionResultAuthorized(Connection c, Task task,
+            AgentTriggerDelivery.Receipt receipt, String sha256) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("""
+                select a.execution_required,e.fence,e.pull_number,r.result_sha256
+                from agent_dispatch_authorization a
+                left join agent_execution_claim e using(request_id)
+                left join agent_execution_result r using(request_id)
+                where a.request_id=?
+                """)) {
+            p.setObject(1,task.plan().requestId());
+            try(ResultSet row=p.executeQuery()) {
+                if(!row.next() || !row.getBoolean("execution_required")) return true;
+                return task.fence()==row.getLong("fence") && receipt.pullNumber()==row.getLong("pull_number")
+                        && sha256.equals(row.getString("result_sha256"));
             }
         }
     }
@@ -490,6 +609,8 @@ public final class AgentTaskLedger {
                 }
                 if (task.status() != Status.RESULT_RECEIVED) return ResultDisposition.DUPLICATE;
             } else {
+                if (!executionResultAuthorized(c,task,context.receipt(),result.sha256()))
+                    return ResultDisposition.DEFERRED;
                 if (task.version() != expected.version()) return ResultDisposition.DEFERRED;
                 if (task.status() == Status.DISPATCHING) {
                     if (timestamp.isBefore(task.leaseUntil())) return ResultDisposition.DEFERRED;

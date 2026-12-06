@@ -53,6 +53,8 @@ final class AgentDispatchService {
         var existing = ledger.findAuthorized(request);
         if (existing.isPresent()) {
             var replay = requireReplay(existing.get(), batch, operation, actor);
+            if (replay.executionRequired() != (producer != null))
+                throw new AgentTaskLedger.Conflict("Execution mode changed");
             if (producer != null) {
                 var prior = operation == Operation.GENERATE_CONCEPTS ? null : replay.prepared().intent().input();
                 byte[] expected = AgentDispatchRequestManifest.encode(json, batch, request, operation, settings, topic, prior);
@@ -92,13 +94,14 @@ final class AgentDispatchService {
                 clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(1800));
         var intent = new AgentRequestIntent(request, operation, input, settings.publicRepository(), settings.publicBase());
         try {
-            return ledger.prepareAuthorized(plan, actor, intent, settings.resultScope(), audit, staged.pin());
+            return ledger.prepareAuthorized(plan, actor, intent, settings.resultScope(), audit, staged.pin(), producer != null);
         } catch (AgentTaskLedger.Conflict concurrent) {
             // An identical admission may have won with a slightly different server timestamp.
             var winner = ledger.findAuthorized(request);
             if (winner.isEmpty()) throw concurrent;
             var replay = requireReplay(winner.get(), batch, operation, actor);
-            if (!intent.equals(replay.prepared().intent()) || !staged.pin().equals(replay.manifest())
+            if (replay.executionRequired() != (producer != null)
+                    || !intent.equals(replay.prepared().intent()) || !staged.pin().equals(replay.manifest())
                     || !settings.matches(replay)) throw concurrent;
             return replay;
         }
@@ -148,6 +151,27 @@ final class AgentDispatchService {
             throw new AgentTaskLedger.Conflict("Agent work changed during read");
         return new Work(request, plan.operation(), task.fence(), pullNumber, authorized.scope().baseCommit(),
                 authorized.manifest(), prepared.intent().input(), json.readTree(staged.bytes()));
+    }
+
+    record ExecutionGrant(boolean acquired, UUID executionId, Work work) {}
+
+    ExecutionGrant claimWork(UUID request, long pullNumber, UUID credential, UUID execution)
+            throws SQLException, IOException {
+        Work work=readWork(request,pullNumber);
+        var authorized=ledger.findAuthorized(request)
+                .orElseThrow(()->new AgentTaskLedger.Conflict("Execution unavailable"));
+        var context=ledger.resultContext(request)
+                .orElseThrow(()->new AgentTaskLedger.Conflict("Execution receipt missing"));
+        if (!authorized.prepared().equals(context.prepared()) || !authorized.scope().equals(context.scope())
+                || !work.manifest().equals(authorized.manifest()) || work.fence()!=context.prepared().snapshot().task().fence()
+                || work.pullNumber()!=context.receipt().pullNumber())
+            throw new AgentTaskLedger.Conflict("Execution identity changed");
+        boolean acquired=ledger.claimExecution(authorized,context.receipt(),credential,execution);
+        return new ExecutionGrant(acquired,execution,acquired?work:null);
+    }
+
+    boolean authorizeResult(UUID request,UUID credential,UUID execution,String digest) throws SQLException {
+        return ledger.authorizeExecutionResult(request,credential,execution,digest);
     }
 
     AgentTaskLedger.Authorized read(UUID batch, UUID request) throws SQLException {
