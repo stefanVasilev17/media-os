@@ -24,6 +24,20 @@ class WorkloadRouteFactoryTest {
     }
 
     @Test
+    void workExecutionMutationsAreExactPostOnlyAndRequestBound() {
+        var scope=new WorkloadRoute("AGENT_WORK",java.util.UUID.fromString(RENDER));
+        for(String suffix:java.util.List.of("/claim","/result-authorization")) {
+            String path="/api/v1/worker/agent-tasks/"+RENDER+suffix;
+            assertEquals(scope,WorkloadRoute.resolve("POST",path));
+            assertNull(WorkloadRoute.resolve("GET",path));
+            assertNull(WorkloadRoute.resolve("PUT",path));
+            assertNull(WorkloadRoute.resolve("DELETE",path));
+            assertNull(WorkloadRoute.resolve("POST",path+"/extra"));
+            assertNull(WorkloadRoute.resolve("POST","/api/v1/worker/agent-tasks/1-1-1-1-1"+suffix));
+        }
+    }
+
+    @Test
     void agentResultWakeupIsExactPostOnlyAndHasDedicatedScope() {
         String path = "/api/v1/worker/agent-results/" + RENDER + "/wake-up";
         assertEquals(new WorkloadRoute("AGENT_RESULT", null), WorkloadRoute.resolve("POST", path));

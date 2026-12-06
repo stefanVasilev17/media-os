@@ -67,9 +67,10 @@ class AgentResultProcessorPostgresTest {
                     id uuid primary key, scope varchar(40) not null, action_key varchar(100) not null,
                     passed boolean not null, created_at timestamptz not null default now())
                 """);
-        for (String file : List.of("V122__agent_task_ledger.sql", "V123__agent_dispatch_intent.sql",
+        for (String file : List.of("V102__scoped_workload_credentials.sql", "V126__agent_result_wakeup_scope.sql",
+                "V128__agent_work_read_scope.sql", "V122__agent_task_ledger.sql", "V123__agent_dispatch_intent.sql",
                 "V124__agent_dispatch_evidence.sql", "V125__agent_result_ingestion_scope.sql",
-                "V127__agent_director_dispatch_authorization.sql")) {
+                "V127__agent_director_dispatch_authorization.sql", "V130__agent_work_execution_claim.sql")) {
             try (var resource = getClass().getResourceAsStream("/db/migration/" + file)) {
                 sql(scoped, new String(resource.readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -396,6 +397,84 @@ class AgentResultProcessorPostgresTest {
         assertEquals(AgentResultProcessor.Outcome.CONTRACT_INVALID,processor(ledger).process(id));
         assertEquals(Status.BLOCKED,ledger.find(id).orElseThrow().task().status());
         assertTrue(ledger.validatedBatch(batch).isEmpty());
+    }
+
+    @Test
+    void workExecutionGrantIsSingleUseAndOnlyAuthorizedDigestCanSettle() throws Exception {
+        UUID id=UUID.randomUUID(), credential=UUID.randomUUID(), foreign=UUID.randomUUID();
+        var input=stagedInput(id);
+        var plan=dispatchPlan(id,input);
+        var intent=new AgentRequestIntent(id,plan.operation(),input,"example/public",BASE);
+        ledger.prepareAuthorized(plan,ACTOR,intent,SCOPE,createPreflight(batch,true),input,true);
+        Task claim=ledger.claimPrepared(id,1,ACTOR,Duration.ofMinutes(2),intent).snapshot().task();
+        var store=new AgentDispatchEvidenceStore(scoped,
+                (task,request)->new AgentDispatchEvidenceStore.Grant(UUID.randomUUID(),ACTOR,task,request,task.leaseUntil()),true);
+        assertTrue(store.consume(claim,intent));
+        var transport=new AgentTriggerDelivery.Port() {
+            @Override public AgentTriggerDelivery.Observation inspect(AgentTriggerDelivery.PublicRequest request) {
+                byte[] marker=intent.publicMarker();
+                var evidence=new AgentTriggerDelivery.Pull(99,request.repository(),request.repository(),
+                        "main",BASE,request.branch(),HEAD,List.of(BASE),request.title(),"",true,true,
+                        false,List.of(new AgentTriggerDelivery.Change(request.path(),"added")),blob(marker),marker);
+                return new AgentTriggerDelivery.Observation(true,BASE,HEAD,List.of(evidence));
+            }
+            @Override public void createDraft(AgentTriggerDelivery.PublicRequest request) { fail("Unexpected public write"); }
+        };
+        var delivery=new AgentTriggerDelivery("example/public",REPOSITORY,Clock.systemUTC(),transport,store);
+        assertEquals(AgentDispatchEvidenceStore.Binding.RECORDED,store.bind(claim,intent,delivery));
+        ledger.confirmPreparedDispatch(id,claim.version(),ACTOR,intent,delivery.reconcile(intent).receipt());
+        var authorized=ledger.findAuthorized(id).orElseThrow();
+        var context=ledger.resultContext(id).orElseThrow();
+        output=validOutput(claim);
+        assertEquals(AgentResultProcessor.Outcome.DEFERRED,processor(ledger).process(id));
+
+        insertWorkCredential(credential,id,"a".repeat(64));
+        insertWorkCredential(foreign,UUID.randomUUID(),"b".repeat(64));
+        assertThrows(AgentTaskLedger.Conflict.class,()->ledger.claimExecution(authorized,context.receipt(),foreign,UUID.randomUUID()));
+        assertThrows(AgentTaskLedger.Conflict.class,()->ledger.claimExecution(authorized,
+                new AgentTriggerDelivery.Receipt(100,context.receipt().headCommit(),context.receipt().markerBlob()),credential,UUID.randomUUID()));
+        var ids=java.util.stream.IntStream.range(0,8).mapToObj(i->UUID.randomUUID()).toList();
+        var winners=new ArrayList<UUID>();
+        try(var executor=Executors.newFixedThreadPool(8)) {
+            var barrier=new CountDownLatch(1);
+            var futures=new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for(UUID execution:ids) futures.add(executor.submit(()->{
+                barrier.await();
+                return new AgentTaskLedger(scoped,Clock.systemUTC()).claimExecution(authorized,context.receipt(),credential,execution);
+            }));
+            barrier.countDown();
+            for(int i=0;i<ids.size();i++) if(futures.get(i).get(20,TimeUnit.SECONDS)) winners.add(ids.get(i));
+        }
+        assertEquals(1,winners.size());
+        UUID winner=winners.getFirst();
+        var restarted=new AgentTaskLedger(scoped,Clock.systemUTC());
+        assertFalse(restarted.claimExecution(authorized,context.receipt(),credential,winner));
+        assertEquals(1,count("select count(*) from agent_execution_claim"));
+        assertEquals(AgentResultProcessor.Outcome.DEFERRED,processor(restarted).process(id));
+        String digest=output.pin().verify(output.bytes());
+        assertThrows(AgentTaskLedger.Conflict.class,()->restarted.authorizeExecutionResult(id,foreign,winner,digest));
+        assertThrows(AgentTaskLedger.Conflict.class,()->restarted.authorizeExecutionResult(id,credential,UUID.randomUUID(),digest));
+        assertTrue(restarted.authorizeExecutionResult(id,credential,winner,digest));
+        assertFalse(restarted.authorizeExecutionResult(id,credential,winner,digest));
+        assertThrows(AgentTaskLedger.Conflict.class,()->restarted.authorizeExecutionResult(id,credential,winner,"f".repeat(64)));
+        var exact=output;
+        output=artifact(claim,HEAD,"{\"wrong\":true}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(AgentResultProcessor.Outcome.DEFERRED,processor(restarted).process(id));
+        output=exact;
+        assertEquals(AgentResultProcessor.Outcome.VALIDATED,processor(restarted).process(id));
+        assertEquals(AgentResultProcessor.Outcome.DUPLICATE,processor(restarted).process(id));
+        assertEquals(2,resultAudits());
+        assertEquals(1,count("select count(*) from agent_execution_result"));
+        assertThrows(SQLException.class,()->sql(scoped,"delete from agent_execution_claim"));
+    }
+
+    private void insertWorkCredential(UUID credential,UUID request,String hash) throws SQLException {
+        try(var c=scoped.getConnection();var p=c.prepareStatement("""
+                insert into mediaos_worker_credential(id,worker_id,token_hash,scope,job_id,active,expires_at)
+                values(?,'synthetic',?,'AGENT_WORK',?,true,now()+interval '30 minutes')
+                """)) {
+            p.setObject(1,credential);p.setString(2,hash);p.setObject(3,request);p.executeUpdate();
+        }
     }
 
     private UUID createPreflight(UUID targetBatch, boolean passed) throws SQLException {
