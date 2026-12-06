@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-05A business-first Concept Studio correction history
+
+JAVA-05A business-first: Director approved JAVA-04O live transport DEFERRED / NOT VERIFIED; no personal host/VM/Quick Tunnel, retain verifier and V130/Director/Work authority. Additive source candidate 07241529c9b375f205006613d4f15395d7211996: ConceptCorrectionHistory pure Java read model + EvidencePort, existing verified-result read adapter and default-off Director-only GET; 6 new files, no previous source modified. Exact core/smoke blobs match JDK21 20/20 actual new checks; evidence ZIP a7bf9596fe652f12eb1d6655df3655e8d6d96d88f258537bfe702621d5ba13a1. New Spring/Jackson integration NOT compiled/tested here (Maven/deps missing), 6 new controller tests prepared. Next isolated focused Codex test, then UI/history work. Item10 remains partial; 24 planned; no live transport/pilot/deployment or approval credit.
+
+**Resume:** [JAVA-05A correction history report](docs/engineering/MEDIAOS_JAVA_05A_CONCEPT_CORRECTION_HISTORY_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04O-P offline capture fixture prepared
 
 JAVA-04O-P offline fixture ZIP SHA256 ac22f6536501ebcbdab0c946672ce92a95759a937d930089ad1e502452110a83: 31/31 manifest, 9 exact original Java files unchanged. New JDK21 capture-only launcher/policy/window/diagnostic parser compile exit 0, 44/44 pure checks, 16 concurrent in-memory attempts one capture; no listener or child executed. Fail-closed actual TrustedIngress bridge always empty; full bridge compile exit 1 absent exact Jackson/BC paths, 4 prepared assertions NOT RUN. 870s local deadline plus mandatory independent 900s host cutoff, runtime cleanup untested. VM/cloudflared/egress/cost/edge not established. Next read-only actual VM preflight and focused bridge, separate E route and exact R approval; no public endpoint/credentials/deploy/paid ops. A0/A1/B NOT RUN; counts unchanged.
