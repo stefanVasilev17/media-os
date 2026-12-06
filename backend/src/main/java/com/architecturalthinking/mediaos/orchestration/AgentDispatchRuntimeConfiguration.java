@@ -84,7 +84,8 @@ class AgentDispatchRuntimeConfiguration {
         return new AgentDispatchWorker(ledger, database, settings, authorization, port, results, clock,
                 () -> memory.preflight("ALL", "AGENT_DISPATCH_EXECUTION", ProductionOverviewService.EPISODE_ID),
                 value -> reader.stagedRequest(settings.privateBase(),
-                        value.prepared().snapshot().task().plan().requestId()).pin().equals(value.manifest()));
+                        value.prepared().snapshot().task().plan().requestId()).pin().equals(value.manifest()),
+                environment.getProperty("mediaos.agent-dispatch.private-producer-enabled",Boolean.class,false));
     }
 
     private static String requiredToken(Environment environment, String name) {

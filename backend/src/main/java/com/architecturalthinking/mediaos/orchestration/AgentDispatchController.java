@@ -39,7 +39,8 @@ public class AgentDispatchController {
         return Map.of("automaticStaging", service.automaticStagingEnabled());
     }
     public record TaskView(UUID requestId, UUID batchId, Operation operation, Status status, long version,
-                           Failure failure, boolean contractValidated, boolean resultConflict) {}
+                           Failure failure, boolean contractValidated, boolean resultConflict,
+                           boolean executionRequired, boolean executionClaimed, boolean resultAuthorized) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
@@ -103,7 +104,10 @@ public class AgentDispatchController {
         Task task = authorized.prepared().snapshot().task();
         Plan plan = task.plan();
         boolean conflict = service.hasResultConflict(plan.requestId());
+        var progress=authorized.executionRequired()?service.executionProgress(plan.requestId())
+                :new AgentTaskLedger.ExecutionProgress(false,false);
         return new TaskView(plan.requestId(), plan.batchId(), plan.operation(), task.status(),
-                task.version(), task.failure(), task.status() == Status.CONTRACT_VALIDATED && !conflict, conflict);
+                task.version(), task.failure(), task.status() == Status.CONTRACT_VALIDATED && !conflict, conflict,
+                authorized.executionRequired(),progress.claimed(),progress.resultAuthorized());
     }
 }

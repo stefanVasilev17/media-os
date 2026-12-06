@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 const operations = ['GENERATE_CONCEPTS','REVIEW_CONCEPTS','REVISE_CONCEPTS','REEVALUATE_CONCEPTS'] as const;
 type Operation = typeof operations[number];
 type Task = { requestId:string; batchId:string; operation:Operation; status:string;
-  version:number; failure:string|null; contractValidated:boolean; resultConflict:boolean };
+  version:number; failure:string|null; contractValidated:boolean; resultConflict:boolean;
+  executionRequired?:boolean; executionClaimed?:boolean; resultAuthorized?:boolean };
 type Result = { requestId:string; payload?:{ topic:string; concepts:Record<string,unknown>[] };
   recommendation?:string; [key:string]:unknown };
 type Props<T> = { request:<R>(path:string,body?:unknown)=>Promise<R>; onImported:(draft:T)=>Promise<void> };
@@ -107,6 +108,7 @@ export function ConceptAgentRunPanel<T>({request,onImported}:Props<T>) {
     {operations.map(op=>{
       const task=taskFor(op);
       return <article key={op}><strong>{op}</strong><p>{task?task.status+(task.resultConflict?' · RESULT CONFLICT':'')+(task.failure?' · '+task.failure:''):'Not requested'}</p>
+        {task?.executionRequired&&<p>Work execution: {task.resultAuthorized?'Result digest authorized':task.executionClaimed?'Claim recorded — awaiting result':'Awaiting execution claim'}. {task.status==='UNKNOWN'?'Recovery only; do not generate again.':''}</p>}
         {task&&valid(task)&&<button disabled={busy} onClick={()=>void perform(()=>preview(task))}>Review verified result</button>}
       </article>;
     })}

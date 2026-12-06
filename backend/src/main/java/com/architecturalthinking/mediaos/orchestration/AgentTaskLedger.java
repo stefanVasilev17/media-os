@@ -345,6 +345,21 @@ public final class AgentTaskLedger {
         }
     }
 
+    record ExecutionProgress(boolean claimed,boolean resultAuthorized) {}
+
+    ExecutionProgress executionProgress(UUID id) throws SQLException {
+        try(Connection c=source.getConnection();PreparedStatement p=c.prepareStatement("""
+                select exists(select 1 from agent_execution_claim where request_id=?),
+                       exists(select 1 from agent_execution_result where request_id=?)
+                """)) {
+            p.setObject(1,id);p.setObject(2,id);
+            try(ResultSet row=p.executeQuery()) {
+                if(!row.next()) throw new SQLException("Execution progress unavailable");
+                return new ExecutionProgress(row.getBoolean(1),row.getBoolean(2));
+            }
+        }
+    }
+
     List<UUID> recentAuthorizedBatches(String actor) throws SQLException {
         actor(actor);
         try (Connection c = source.getConnection(); PreparedStatement p = c.prepareStatement("""

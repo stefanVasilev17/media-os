@@ -26,6 +26,7 @@ final class AgentDispatchWorker {
     private final Clock clock;
     private final Runnable executionPreflight;
     private final ManifestVerifier manifests;
+    private final boolean executionRequired;
 
     @FunctionalInterface
     interface ManifestVerifier { boolean verifies(AgentTaskLedger.Authorized value) throws IOException; }
@@ -35,6 +36,14 @@ final class AgentDispatchWorker {
     AgentDispatchWorker(AgentTaskLedger ledger, DataSource database, AgentDispatchSettings settings,
             AgentDispatchAuthorization authorization, AgentTriggerDelivery.Port port,
             AgentResultWakeupService results, Clock clock, Runnable executionPreflight, ManifestVerifier manifests) {
+        this(ledger,database,settings,authorization,port,results,clock,executionPreflight,manifests,false);
+    }
+
+    AgentDispatchWorker(AgentTaskLedger ledger, DataSource database, AgentDispatchSettings settings,
+            AgentDispatchAuthorization authorization, AgentTriggerDelivery.Port port,
+            AgentResultWakeupService results, Clock clock, Runnable executionPreflight, ManifestVerifier manifests,
+            boolean executionRequired) {
+        this.executionRequired=executionRequired;
         this.ledger = ledger;
         this.database = database;
         this.settings = settings;
@@ -103,7 +112,8 @@ final class AgentDispatchWorker {
     private void dispatch(AgentTaskLedger.Authorized authorized) throws SQLException, IOException {
         Task queued = authorized.prepared().snapshot().task();
         UUID id = queued.plan().requestId();
-        if (!lineageMatches(authorized) || !manifests.verifies(authorized)) {
+        if (authorized.executionRequired()!=executionRequired
+                || !lineageMatches(authorized) || !manifests.verifies(authorized)) {
             ledger.preflight(id, queued.version(), ACTOR, false);
             return;
         }

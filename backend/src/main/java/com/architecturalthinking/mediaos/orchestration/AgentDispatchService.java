@@ -204,6 +204,10 @@ final class AgentDispatchService {
         return bytes;
     }
 
+    AgentTaskLedger.ExecutionProgress executionProgress(UUID request) throws SQLException {
+        return ledger.executionProgress(request);
+    }
+
     boolean hasResultConflict(UUID request) throws SQLException {
         return ledger.hasResultConflict(request);
     }
