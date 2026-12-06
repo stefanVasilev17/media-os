@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0 offline cryptographic verifier candidate
+
+JAVA-04N A0 verifier: independently inspected previous ZIP/source; unchanged collector. Standalone Java21 restricted RFC 9421 Ed25519 subset and synthetic .invalid profile; final 57/57 offline assertions, compile/test exit 0, published RFC B.2.6 and B.4 signatures verified, fail-closed coverage/freshness/replay and concurrency checks. Evidence ZIP SHA-256 b7dbdf704a719bf6ba152d68f0162657af69877f0db6ba39e3477d7b732fa099. Not full RFC parser or production verifier. Actual OpenAI directory web inaccessible, local DNS/curl exit 2/6; no public keys obtained, no real signature. Codex preview documented generally but no approved cross-runtime HTTPS ingress established or exposed. A0/A1/B NOT RUN. Next read-only directory retrieval/actual Codex preview feasibility; no listener or exposure without separate approval. No credentials, automations, services, paid operations, V130 or production changes. Counts unchanged.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N resume: offline A0 capture preparation
 
 JAVA-04N resume: completed read-only Railway domain/fork inventory (production only, no forks/staged changes, backend production domain, no render-worker public domain). Prepared standalone offline A0 capture collector, source SHA-256 8b62fa17f225512122a6782c2e62733af8a9ca79180eb89dd210a23bd79f2bed; JDK21 javac exit 0, self-test 16/16 exit 0; ZIP evidence delivered in conversation, not in Git. Capture-only, no live listener, no HTTP signature verification or key retrieval. No isolated approved endpoint. A0/A1/B NOT RUN. Next offline verifier and preview feasibility; separate explicit approval required for exposure, credentials or event setup. No production/source changes or gate credit.
