@@ -5,7 +5,7 @@ type Feedback={id:string;revision:number;conceptKey:string;field:string;severity
 type Summary={packetId:string;sourceRevision:number;sha256:string};
 type Link={targetAgentRun:string;recommendation:string;advisoryOnly:true;globalLearningStatus:string;handoffDeliveryVerified:false;matches:{feedbackId:string;findingId:string;path:string;status:string;fieldChanged:boolean}[];regressionCount:number;unresolvedClaimCount:number};
 type Packet={packetId:string;sourceBatch:string;sourceRevision:number;sourceAgentRun:string|null;sha256:string;input:Record<string,unknown>;linkedEvidence:Link|null};
-export function FeedbackRevisionPanel({batchId,revision,request,approved,disabled}:{batchId:string;revision:number;request:Request;approved:boolean;disabled:boolean}){
+export function FeedbackRevisionPanel({batchId,revision,request,approved,disabled,onOpenDraft}:{batchId:string;revision:number;request:Request;approved:boolean;disabled:boolean;onOpenDraft:(id:string)=>void}){
   const [feedback,setFeedback]=useState<Feedback[]>([]),[packets,setPackets]=useState<Summary[]>([]),[selected,setSelected]=useState<string[]>([]),[packet,setPacket]=useState<Packet|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[target,setTarget]=useState(''),[message,setMessage]=useState('');
   const active=useRef(0),working=useRef(false),pending=useRef<{fingerprint:string;id:string}|null>(null);
@@ -50,7 +50,7 @@ export function FeedbackRevisionPanel({batchId,revision,request,approved,disable
       <h3>Sealed source v{packet.sourceRevision}</h3><p>Packet: <code>{packet.packetId}</code></p><p>SHA-256: <code>{packet.sha256}</code></p>
       <p>Source agent run: {packet.sourceAgentRun??'Manual concept batch'}</p>
       <button disabled={busy||disabled} onClick={()=>void navigator.clipboard.writeText(JSON.stringify({sha256:packet.sha256,input:packet.input},null,2)).then(()=>setMessage('Private packet copied. Share only with an authorized agent.'),()=>setError('Clipboard unavailable.'))}>Copy private revision input</button>
-      <FeedbackAwarePreview key={packet.packetId+':'+packet.sha256} path={path+'/'+packet.packetId+'/offline-v2'} request={request} disabled={disabled||busy||approved}/>
+      <FeedbackAwarePreview key={packet.packetId+':'+packet.sha256} path={path+'/'+packet.packetId+'/offline-v2'} request={request} disabled={disabled||busy||approved||packet.sourceRevision!==revision} onOpenDraft={onOpenDraft}/>
       {packet.linkedEvidence?<><h4>Recorded advisory QA correspondence</h4><p>Target run: {packet.linkedEvidence.targetAgentRun}</p><p>Recommendation: {packet.linkedEvidence.recommendation} · {packet.linkedEvidence.regressionCount} regressions · {packet.linkedEvidence.unresolvedClaimCount} unresolved claims</p>
         <p>Handoff delivery NOT VERIFIED · Global learning NOT APPROVED. This is historical evidence, not current approval or proof of execution.</p>
         {packet.linkedEvidence.matches.map(m=><p key={m.feedbackId}>{m.path} · {m.status} · Field changed: {m.fieldChanged?'Yes':'No'} · QA finding {m.findingId}</p>)}</>:

@@ -9,7 +9,7 @@ import { FeedbackRevisionPanel } from './FeedbackRevisionPanel';
 type Concept = { id:string; conceptKey:string; hash:string; revision:number; payload:Record<string,unknown> };
 type Summary = { id:string; topic:string; revision:number; approved:boolean };
 type Approval = { episodeId:string; episodeNumber:string; conceptRevisionId:string; nextAction:string; paidWorkAuthorized:false };
-type Batch = Omit<Summary,'approved'> & { concepts:Concept[]; history:Concept[]; approval:Approval|null; agentImport?:{agentBatchId:string;sourceRequestId:string;qaRequestId:string;sourceRevision:number}|null };
+type Batch = Omit<Summary,'approved'> & { concepts:Concept[]; history:Concept[]; approval:Approval|null; agentImport?:{agentBatchId:string;sourceRequestId:string;qaRequestId:string;sourceRevision:number}|null; offlineImport?:{sourceBatchId:string;packetId:string;sourceRevision:number;identity:Record<string,unknown>;evidence:Record<string,unknown>}|null };
 const base='/api/v1/concept-batches';
 async function request<T>(path:string, body?:unknown):Promise<T>{
   const response=await fetch(base+path,{cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
@@ -53,11 +53,13 @@ export function ConceptStudioPage(){
     <a href="#/">Back to episodes</a><h1>Concept Studio</h1><p>Compare three editorial concepts. Approval prepares Research only; no paid AI, voice or render is started.</p>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     <section><h2>Saved batches</h2><button disabled={busy} onClick={()=>{setBatch(null);setTopic('');setRaw('');setSelected('');setNote('');}}>New batch</button>
+    <button disabled={busy} onClick={()=>void perform(refresh)}>Refresh saved batches</button>
     {rows.map(r=><button key={r.id} disabled={busy} onClick={()=>void perform(async()=>install(await request<Batch>('/'+r.id)))}>{r.topic} · v{r.revision} · {r.approved?'Approved':'Draft'}</button>)}</section>
     <ConceptAgentRunPanel<Batch> request={request} onImported={async saved=>{install(saved);await refresh();}}/>
     {batch?.agentImport&&<section><h2>Verified agent provenance</h2><p>Imported source v{batch.agentImport.sourceRevision} from run {batch.agentImport.agentBatchId}. This draft cannot be manually overwritten; the existing Director approval still applies.</p></section>}
     {batch?.agentImport&&<DirectorCorrectionHistory batchId={batch.agentImport.agentBatchId} request={request} snapshot={batch.id+':'+batch.revision}/>}
-    {!batch?.approval&&!batch?.agentImport&&<section><h2>{batch?'Request changes / new revision':'Import concepts'}</h2><label>Topic<input value={topic} disabled={!!batch||busy} onChange={e=>setTopic(e.target.value)}/></label>
+    {batch?.offlineImport&&<section><h2>Offline unattested draft — review only</h2><p>Source batch {batch.offlineImport.sourceBatchId} · v{batch.offlineImport.sourceRevision} · packet {batch.offlineImport.packetId}. Delivery and reviewer identity NOT VERIFIED. This immutable draft cannot approve an episode.</p><details><summary>Offline provenance and supplied QA evidence</summary><pre>{JSON.stringify(batch.offlineImport,null,2)}</pre></details></section>}
+    {!batch?.approval&&!batch?.agentImport&&!batch?.offlineImport&&<section><h2>{batch?'Request changes / new revision':'Import concepts'}</h2><label>Topic<input value={topic} disabled={!!batch||busy} onChange={e=>setTopic(e.target.value)}/></label>
     {!batch&&<label>Source origin<select value={origin} onChange={e=>setOrigin(e.target.value)}><option>CHATGPT</option><option>MANUAL</option></select></label>}
     <button disabled={busy||!topic.trim()} onClick={()=>void perform(async()=>{await navigator.clipboard.writeText(prompt);setMessage('Prompt copied. Generate in ChatGPT and paste the JSON array below.');})}>Copy concept-generation prompt</button>
     <label>Three concept objects (JSON)<textarea rows={9} value={raw} onChange={e=>setRaw(e.target.value)} disabled={busy}/></label>
@@ -73,9 +75,9 @@ export function ConceptStudioPage(){
       <details><summary>Immutable revision history ({batch.history.length})</summary>{batch.history.map(c=><p key={c.id}>v{c.revision} · {c.conceptKey} · {show(c.payload.title)} · {c.hash.slice(0,12)}</p>)}</details>
     </section>}
     {batch&&<DirectorFeedbackPanel key={batch.id+':'+batch.revision+':'+!!batch.approval} batchId={batch.id} revision={batch.revision} concepts={batch.concepts} request={request} approved={!!batch.approval} agentImported={!!batch.agentImport} disabled={busy}/>}
-    {batch&&<FeedbackRevisionPanel key={'feedback-revision:'+batch.id+':'+batch.revision+':'+!!batch.approval} batchId={batch.id} revision={batch.revision} request={request} approved={!!batch.approval} disabled={busy}/>}
+    {batch&&<FeedbackRevisionPanel key={'feedback-revision:'+batch.id+':'+batch.revision+':'+!!batch.approval} batchId={batch.id} revision={batch.revision} request={request} approved={!!batch.approval} disabled={busy} onOpenDraft={id=>void perform(async()=>{install(await request<Batch>('/'+id));await refresh();})}/>}
     {batch?.approval?<section><h2>Approved — {batch.approval.episodeNumber}</h2><p>{batch.approval.nextAction==='RESEARCH_READY'?'RESEARCH_READY: research handoff only.':'The episode has advanced beyond initial Research handoff.'} This approval did not authorize paid work.</p><a href={'#/episodes/'+batch.approval.episodeId+'/prepare'}>Open existing episode workspace</a></section>:
-    chosen&&<section><h2>Approve &amp; Start Development</h2><p>Selected: {show(chosen.payload.title)}. Exact revision {chosen.revision}.</p>
+    chosen&&!batch?.offlineImport&&<section><h2>Approve &amp; Start Development</h2><p>Selected: {show(chosen.payload.title)}. Exact revision {chosen.revision}.</p>
       <label>Target<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="NEW">New episode</option><option value="ATTACH">Attach exact matching untouched draft</option></select></label>
       <label>Episode number<input value={number} disabled={busy} onChange={e=>setNumber(e.target.value)} placeholder="EP007"/></label>
       {mode==='NEW'?<button disabled={busy} onClick={()=>void perform(async()=>setNumber((await request<{episodeNumber:string}>('/next-number')).episodeNumber))}>Get next episode number</button>:<>

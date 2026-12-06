@@ -60,7 +60,8 @@ public class DirectorSecurityConfiguration {
                                 "/api/v1/concept-batches/{id}/agent-tasks/import", "/api/v1/concept-batches/{id}/feedback",
                                 "/api/v1/concept-batches/{id}/feedback/review", "/api/v1/concept-batches/{id}/feedback-revision",
                                 "/api/v1/concept-batches/{id}/feedback-revision/{packet}/link",
-                                "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/validate").hasRole("DIRECTOR")
+                                "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/validate",
+                                "/api/v1/concept-batches/{id}/feedback-revision/{packet}/offline-v2/import").hasRole("DIRECTOR")
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/**").hasAnyRole("VIEWER", "EDITOR", "DIRECTOR")
                         .requestMatchers(HttpMethod.POST, EpisodeFactoryDirectorRoutes.POST_PATHS)

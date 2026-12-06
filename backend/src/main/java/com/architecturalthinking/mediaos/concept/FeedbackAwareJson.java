@@ -93,6 +93,13 @@ final class FeedbackAwareJson {
         var verdict=FeedbackAwareContract.validate(input.binding(),input.directives(),r.before(),r.after(),r.revision(),r.sha256(),qa);
         return new Validation(r.sha256(),ConceptContract.hash(json,n),verdict,List.copyOf(q.reviews()),List.copyOf(q.regressions()),List.copyOf(q.learningReviews()));
     }
+    record AcceptedDraft(Validation validation,List<JsonNode> concepts,JsonNode revisionMetadata,JsonNode qaDocument) {}
+    AcceptedDraft acceptedDraft(Handoff input,String rawRevision,String rawQa)throws IOException{
+        Validation validation=validate(input,rawRevision,rawQa);
+        ObjectNode revision=(ObjectNode)parse(rawRevision);
+        List<JsonNode> concepts=array(revision.remove("concepts"));
+        return new AcceptedDraft(validation,List.copyOf(concepts),revision,parse(rawQa));
+    }
     private JsonNode parse(String raw)throws IOException{
         require(raw!=null&&raw.length()<=200000&&raw.getBytes(StandardCharsets.UTF_8).length<=200000);
         JsonNode n=json.readTree(raw);inspect(n,0);require(n.isObject());return n;

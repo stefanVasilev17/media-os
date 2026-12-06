@@ -52,7 +52,8 @@ public class ConceptStudioService {
         result.put("id",batch);result.put("topic",b.topic());result.put("revision",b.revision());
         result.put("concepts",history.stream().filter(v->v.get("revision").equals(b.revision())).toList());
         result.put("history",history);result.put("approval",approval(batch).orElse(null));
-        result.put("agentImport", agentImport(batch).orElse(null));return result;
+        result.put("agentImport", agentImport(batch).orElse(null));
+        result.put("offlineImport",offlineImport(batch).orElse(null));return result;
     }
     @Transactional
     public Map<String,Object> create(ConceptContract.BatchInput input,UUID audit){
@@ -163,6 +164,12 @@ public class ConceptStudioService {
                     "actor",r.getString("director_actor"),"sourceRevision",2)).optional();
     }
 
+    private Optional<Map<String,Object>> offlineImport(UUID id){
+        return jdbc.sql("select source_batch_id,packet_id,source_revision,identity_json::text,evidence::text,director_actor,preflight_audit_id from concept_offline_draft_import where draft_batch_id=:id")
+            .param("id",id).query((r,i)->Map.<String,Object>of("sourceBatchId",r.getObject(1,UUID.class),
+                "packetId",r.getObject(2,UUID.class),"sourceRevision",r.getInt(3),"identity",parse(r.getString(4)),
+                "evidence",parse(r.getString(5)),"actor",r.getString(6),"auditId",r.getObject(7,UUID.class))).optional();
+    }
     private void verifyAgentImportForApproval(UUID id,String actor) {
         var imported=agentImport(id);
         if (imported.isEmpty()) return;
@@ -196,7 +203,7 @@ public class ConceptStudioService {
     @Transactional
     public Map<String,Object> revise(UUID id,ConceptContract.RevisionInput input,UUID audit){
         String actor=actor();Batch b=batch(id,true);
-        if(agentImport(id).isPresent()) ConceptContract.conflict("Agent-imported draft is immutable; start a new reviewed agent run.");
+        if(agentImport(id).isPresent()||offlineImport(id).isPresent()) ConceptContract.conflict("Imported draft is immutable; start a new reviewed revision.");
         if(approval(id).isPresent()||b.revision()!=input.expectedRevision()||b.revision()>=20)
             ConceptContract.conflict("Approved, stale or revision limit reached. Refresh or create a new batch.");
         ConceptContract.validateConcepts(input.concepts());
@@ -207,6 +214,7 @@ public class ConceptStudioService {
     @Transactional
     public Map<String,Object> approve(UUID id,ConceptContract.ApprovalInput input,UUID audit){
         String actor=actor(); Batch b=batch(id,true);
+        if(offlineImport(id).isPresent()) ConceptContract.conflict("Offline unattested draft is review-only; separate acceptance required before episode approval.");
         if(input.requestId()==null||input.conceptRevisionId()==null||!"DIRECTOR_APPROVE".equals(input.decision())
             ||input.expectedHash()==null||!input.expectedHash().matches("[a-f0-9]{64}"))
             ConceptContract.bad("Exact revision, hash, request ID and Director decision required.");
