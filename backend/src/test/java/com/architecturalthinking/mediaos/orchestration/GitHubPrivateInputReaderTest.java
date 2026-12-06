@@ -185,6 +185,57 @@ class GitHubPrivateInputReaderTest {
         assertArrayEquals(bytes, staged.bytes());
     }
 
+    @Test
+    void mailboxGrantRequiresExactPrivateScopeSoleParentAndBlobBytes() throws Exception {
+        String base = "a".repeat(40);
+        var slot = new AgentMailboxGrant.Slot(java.util.UUID.randomUUID(),AgentMailboxGrant.Stage.EXECUTION);
+        byte[] bytes = "synthetic grant\n".getBytes(StandardCharsets.US_ASCII);
+        var sha = java.security.MessageDigest.getInstance("SHA-1");
+        sha.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.US_ASCII));
+        String blob = java.util.HexFormat.of().formatHex(sha.digest(bytes));
+        String refRoute = "/git/matching-refs/heads/" + slot.branch();
+        responds(refRoute, """
+                [{"ref":"refs/heads/%s","object":{"type":"commit","sha":"%s"}}]
+                """.formatted(slot.branch(),COMMIT));
+        String comparison = "/compare/" + base + "..." + COMMIT;
+        responds(comparison, """
+                {"status":"ahead","behind_by":0,"total_commits":1,"base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"},
+                 "files":[{"filename":"%s","status":"added","sha":"%s"}]}
+                """.formatted(base,base,slot.path(),blob));
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class,
+                ()->reader.readMailboxGrant(REPOSITORY,999,base,slot));
+        // A syntactically valid diff without the exact parent is insufficient.
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class,
+                ()->reader.readMailboxGrant(REPOSITORY,123,base,slot));
+        responds("/git/commits/" + COMMIT, """
+                {"sha":"%s","tree":{"sha":"%s"},"parents":[{"sha":"%s"}]}
+                """.formatted(COMMIT,ROOT_TREE,base));
+        responds("/git/trees/" + ROOT_TREE, """
+                {"sha":"%s","truncated":false,"tree":[{"path":"mailbox-grants","mode":"040000","type":"tree","sha":"%s"}]}
+                """.formatted(ROOT_TREE,CHILD_TREE));
+        responds("/git/trees/" + CHILD_TREE, """
+                {"sha":"%s","truncated":false,"tree":[{"path":"%s","mode":"100644","type":"blob","sha":"%s"}]}
+                """.formatted(CHILD_TREE,slot.path().substring("mailbox-grants/".length()),blob));
+        responds("/git/blobs/" + blob, """
+                {"sha":"%s","size":%s,"encoding":"base64","content":"%s"}
+                """.formatted(blob,bytes.length,java.util.Base64.getEncoder().encodeToString(bytes)));
+        assertArrayEquals(bytes,reader.readMailboxGrant(REPOSITORY,123,base,slot).orElseThrow());
+        responds("/git/blobs/" + blob, """
+                {"sha":"%s","size":3,"encoding":"base64","content":"e31c"}
+                """.formatted(blob));
+        assertThrows(IllegalArgumentException.class,()->reader.readMailboxGrant(REPOSITORY,123,base,slot));
+    }
+
+    @Test
+    void manifestReaderDoesNotWidenResultPinOrAllowForeignRepositoryId() throws Exception {
+        var input = expected(REPOSITORY);
+        assertThrows(AgentResultProcessor.UnauthorizedResult.class,()->reader.readManifest(input,999));
+        assertTrue(reads.isEmpty());
+        assertEquals(FILE,reader.readManifest(input,123).path());
+        assertThrows(IllegalArgumentException.class,()->new com.architecturalthinking.mediaos.concept.AgentArtifactPin(
+                REPOSITORY,COMMIT,FILE,BLOB));
+    }
+
     private static String resultDiff(String base, String mergeBase) {
         return """
                 {"status":"ahead","behind_by":0,"base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"},
