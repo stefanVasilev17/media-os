@@ -30,10 +30,16 @@ public final class AgentResultContract {
     /** Validates exact input bytes against externally trusted pins before parsing. */
     public static Evidence validateChain(PolicyPins policy, Input original, Input review,
                                          Input revision, Input reevaluation) throws IOException {
+        return validatePrefix(policy,List.of(original,review,revision,reevaluation));
+    }
+
+    /** Validate a completed prefix in order: original, review, revision, re-evaluation. */
+    public static Evidence validatePrefix(PolicyPins policy, List<Input> supplied) throws IOException {
         Objects.requireNonNull(policy);
-        List<Input> inputs=List.of(original,review,revision,reevaluation);
-        require(inputs.stream().map(Input::requestId).distinct().count()==4,"Duplicate request IDs");
-        require(inputs.stream().map(Input::pin).distinct().count()==4,"Duplicate artifact pins");
+        List<Input> inputs=List.copyOf(supplied);
+        require(!inputs.isEmpty()&&inputs.size()<=4,"Invalid artifact chain length");
+        require(inputs.stream().map(Input::requestId).distinct().count()==inputs.size(),"Duplicate request IDs");
+        require(inputs.stream().map(Input::pin).distinct().count()==inputs.size(),"Duplicate artifact pins");
         ObjectMapper mapper=new ObjectMapper()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -47,13 +53,19 @@ public final class AgentResultContract {
             inspect(n,0);
             nodes.add(n);
         }
-        JsonNode v1=nodes.get(0),qa=nodes.get(1),v2=nodes.get(2),r=nodes.get(3);
+        JsonNode v1=nodes.get(0);
         fields(v1,"requestId operation status knowledgeCommit contractCommit payload");
-        request(v1,original,policy,"GENERATE_CONCEPTS",true,false);
+        request(v1,inputs.get(0),policy,"GENERATE_CONCEPTS",true,false);
         batch(v1.get("payload"));
-        Map<String,JsonNode> findings=review(qa,review,original,policy,v1);
-        Set<String> changes=revision(v2,revision,original,review,policy,v1,qa,findings);
-        int lessons=reevaluation(r,reevaluation,original,review,revision,policy,v1,qa,v2,findings);
+        if(inputs.size()==1)return new Evidence(Map.copyOf(hashes),0,0,0);
+        JsonNode qa=nodes.get(1);
+        Map<String,JsonNode> findings=review(qa,inputs.get(1),inputs.get(0),policy,v1);
+        if(inputs.size()==2)return new Evidence(Map.copyOf(hashes),0,findings.size(),0);
+        JsonNode v2=nodes.get(2);
+        Set<String> changes=revision(v2,inputs.get(2),inputs.get(0),inputs.get(1),policy,v1,qa,findings);
+        int lessons=0;
+        for(JsonNode j:v2.get("correctionJournal"))if(!j.get("proposedLearning").isNull())lessons++;
+        if(inputs.size()==4)lessons=reevaluation(nodes.get(3),inputs.get(3),inputs.get(0),inputs.get(1),inputs.get(2),policy,v1,qa,v2,findings);
         return new Evidence(Map.copyOf(hashes),changes.size(),findings.size(),lessons);
     }
 
