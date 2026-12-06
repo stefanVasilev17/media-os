@@ -28,8 +28,14 @@ final class AgentCorrectionHistoryReader implements ConceptCorrectionHistory.Evi
         this.service = Objects.requireNonNull(service);
     }
 
+    record Chain(ConceptCorrectionHistory.Evidence evidence, JsonNode baseline, JsonNode revised) {}
+
     @Override
     public ConceptCorrectionHistory.Evidence load(UUID batchId) throws IOException {
+        return readChain(batchId).evidence();
+    }
+
+    Chain readChain(UUID batchId) throws IOException {
         String actor = DirectorIdentity.requireDirector().auditName();
         try {
             var snapshot = ordered(service.list(batchId), batchId, actor);
@@ -85,7 +91,8 @@ final class AgentCorrectionHistoryReader implements ConceptCorrectionHistory.Evi
             // Read-only, point-in-time advisory view. Never use as a later import/approval permit.
             require(snapshot.equals(ordered(service.list(batchId), batchId, actor)));
             for (var artifact : artifacts) require(!service.hasResultConflict(artifact.requestId()));
-            return evidence;
+            return new Chain(evidence, json.readTree(inputs.get(0).bytes()).get("payload"),
+                    json.readTree(inputs.get(2).bytes()).get("payload"));
         } catch (SQLException unavailable) {
             throw new IOException("Correction history unavailable", unavailable);
         } catch (IllegalArgumentException invalid) {
