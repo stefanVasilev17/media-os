@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import '../styles/conceptStudio.css';
 import { ConceptAgentRunPanel } from './ConceptAgentRunPanel';
 import { DirectorCorrectionHistory } from './DirectorCorrectionHistory';
+import { DirectorFeedbackPanel } from './DirectorFeedbackPanel';
 
 type Concept = { id:string; conceptKey:string; hash:string; revision:number; payload:Record<string,unknown> };
 type Summary = { id:string; topic:string; revision:number; approved:boolean };
@@ -70,6 +71,7 @@ export function ConceptStudioPage(){
       </article>)}</div>
       <details><summary>Immutable revision history ({batch.history.length})</summary>{batch.history.map(c=><p key={c.id}>v{c.revision} · {c.conceptKey} · {show(c.payload.title)} · {c.hash.slice(0,12)}</p>)}</details>
     </section>}
+    {batch&&<DirectorFeedbackPanel key={batch.id+':'+batch.revision+':'+!!batch.approval} batchId={batch.id} revision={batch.revision} concepts={batch.concepts} request={request} approved={!!batch.approval} agentImported={!!batch.agentImport} disabled={busy}/>}
     {batch?.approval?<section><h2>Approved — {batch.approval.episodeNumber}</h2><p>{batch.approval.nextAction==='RESEARCH_READY'?'RESEARCH_READY: research handoff only.':'The episode has advanced beyond initial Research handoff.'} This approval did not authorize paid work.</p><a href={'#/episodes/'+batch.approval.episodeId+'/prepare'}>Open existing episode workspace</a></section>:
     chosen&&<section><h2>Approve &amp; Start Development</h2><p>Selected: {show(chosen.payload.title)}. Exact revision {chosen.revision}.</p>
       <label>Target<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value)}><option value="NEW">New episode</option><option value="ATTACH">Attach exact matching untouched draft</option></select></label>
