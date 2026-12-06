@@ -1,5 +1,11 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-06 — JAVA-04N A0-R reported authentication boundary
+
+JAVA-04N A0-R: user-reported Codex preflight READY 20:13:56Z (rev2, 3010 unbound, 3000 PID19412 unchanged); Codex workspace-only browser 20:14:59Z zero attempts; actual interactive Work report 20:17:29Z one intentional navigation, security review denied auth.openai.com beyond scope. AUTHENTICATION_BLOCKED reported, single approval consumed. No status/body or endpoint reachability, no signed request or live A0/A1/B. Text reports only, not independent browser/network attestation. No retry/login/bypass. Next read-only feasibility of separate explicitly approved isolated HTTPS origin; no resource/exposure/paid operation until specific approval. V130/Director gates retained; counts unchanged.
+
+**Resume:** [JAVA-04N probe protocol](docs/engineering/MEDIAOS_JAVA_04N_SCOPED_WORKLOAD_BROWSER_PROBE_20261206.md). Roadmap counts unchanged: 7/34 verified or pilot verified, 3/34 partial, 24/34 planned; 10/34 started or verified (29.4%).
+
 ## 2026-12-06 — JAVA-04N A0 ingress proposal reviewed; preview mapped
 
 JAVA-04N A0 ingress proposal ZIP SHA-256 b2b1862e5b2291bed84ad6888d42120cc24048d9671b8624b73cf94fcf4f74fb: CRC and 9 manifest entries independently matched. Recorded Cloud rev2 adds exact 3010 HTTPS portal, unchanged 3000 URL and PID19412 at snapshots, no 3010 listener. Owner auth reported, not shown in portal JSON; no actual edge binding/provenance evidence. A0FixtureDraft compiled per archive; no concrete adapter/server. Next propose separate approved A0-R one Work navigation to configured unbound preview to identify access challenge, not live verification; no login/retry/listener/bypass. Then separately approved capture-only and verified edge, before live A0. A0/A1/B NOT RUN; counts unchanged.
