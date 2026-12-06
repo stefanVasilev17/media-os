@@ -4,7 +4,13 @@ import java.util.List;
 import java.util.UUID;
 
 public record WorkloadRoute(String scope, UUID jobId) {
+    private static final String AGENT_RESULT_PREFIX = "/api/v1/worker/agent-results/";
+    private static final String AGENT_RESULT_SUFFIX = "/wake-up";
+
     public static WorkloadRoute resolve(String path) {
+        if (path == null) return null;
+        if (path.startsWith(AGENT_RESULT_PREFIX))
+            return agentResultRequestId(path) != null ? new WorkloadRoute("AGENT_RESULT", null) : null;
         if (path.startsWith("/api/v1/worker/spline/snapshot/"))
             return new WorkloadRoute("SPLINE_SNAPSHOT", null);
         if (path.startsWith("/api/v1/worker/spline-shot/"))
@@ -24,6 +30,8 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     public static WorkloadRoute resolve(String method, String path) {
         if (method == null || path == null) return null;
+        if (path.startsWith(AGENT_RESULT_PREFIX))
+            return "POST".equals(method) ? resolve(path) : null;
 
         if (path.startsWith("/api/v1/remotion/renders/worker/")) {
             String part = path.substring("/api/v1/remotion/renders/worker/".length());
@@ -58,6 +66,19 @@ public record WorkloadRoute(String scope, UUID jobId) {
             return null;
         }
         return route;
+    }
+
+    /** Exact signal-only route; the service-scoped credential cannot access other worker operations. */
+    public static UUID agentResultRequestId(String path) {
+        if (path == null || !path.startsWith(AGENT_RESULT_PREFIX) || !path.endsWith(AGENT_RESULT_SUFFIX))
+            return null;
+        String raw = path.substring(AGENT_RESULT_PREFIX.length(), path.length() - AGENT_RESULT_SUFFIX.length());
+        try {
+            UUID id = UUID.fromString(raw);
+            return id.toString().equalsIgnoreCase(raw) ? id : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     private static WorkloadRoute remotionCpuRoute(String path) {

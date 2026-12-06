@@ -32,6 +32,21 @@ class GlobalCreationPreflightFilterTest {
 
 
     @Test
+    void authenticatedAgentWakeupIsAReceiptBoundContinuationNotNewCreation() throws Exception {
+        UUID id = UUID.randomUUID();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST",
+                "/api/v1/worker/agent-results/" + id + "/wake-up");
+        request.setAttribute(WorkloadIdentityFilter.VERIFIED_WORKER,
+                new WorkloadCredentialService.Identity(UUID.randomUUID(), "agent-results", "AGENT_RESULT", null));
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+        assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(request.getAttribute("MEDIA_OS_CREATION_PREFLIGHT"))
+                .isEqualTo(Map.of("continuation", "AGENT_RESULT_RECEIPT_BOUND"));
+        verify(memory, never()).preflight(any(), any(), any());
+    }
+
+    @Test
     void blocksWritesWhenCanonicalRulesAreUnavailable() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/studio/shots");
         MockHttpServletResponse response = new MockHttpServletResponse();

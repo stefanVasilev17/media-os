@@ -12,6 +12,19 @@ class WorkloadRouteFactoryTest {
     private static final WorkloadRoute CPU = new WorkloadRoute("REMOTION_CPU", null);
 
     @Test
+    void agentResultWakeupIsExactPostOnlyAndHasDedicatedScope() {
+        String path = "/api/v1/worker/agent-results/" + RENDER + "/wake-up";
+        assertEquals(new WorkloadRoute("AGENT_RESULT", null), WorkloadRoute.resolve("POST", path));
+        assertEquals(java.util.UUID.fromString(RENDER), WorkloadRoute.agentResultRequestId(path));
+        assertNull(WorkloadRoute.resolve("GET", path));
+        assertNull(WorkloadRoute.resolve("PUT", path));
+        assertNull(WorkloadRoute.resolve("POST", path + "/extra"));
+        assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/1-1-1-1-1/wake-up"));
+        assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/not-a-uuid/wake-up"));
+        assertNull(WorkloadRoute.resolve("POST", "/api/v1/worker/agent-results/" + RENDER + "/dispatch"));
+    }
+
+    @Test
     void factoryCapabilityRequiresPostAndScopedCpuWorkerIdentity() {
         assertEquals(CPU, WorkloadRoute.resolve("POST", PREFIX + "factory-capability"));
         assertEquals(CPU, WorkloadRoute.resolve(PREFIX + "factory-capability"));

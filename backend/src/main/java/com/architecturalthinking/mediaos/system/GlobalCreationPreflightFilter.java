@@ -74,6 +74,15 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = apiPath(request);
+        // A scoped result wake-up is a hint, not a new creative operation. The result
+        // processor independently loads the existing receipt and immutable result scope,
+        // verifies private bytes and records the settlement in the task audit.
+        if (isVerifiedAgentResultWakeup(request, path)) {
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
+                    Map.of("continuation", "AGENT_RESULT_RECEIPT_BOUND"));
+            chain.doFilter(request, response);
+            return;
+        }
         // EP002 creative preview jobs have an immutable, Director-created SHOT lineage,
         // but do not yet have an episode row. Their authenticated worker completion is a
         // continuation of the original approved creation, not a new episode creation.
@@ -109,6 +118,15 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT", result);
         response.setHeader("X-MediaOS-Preflight", String.valueOf(result.get("auditId")));
         chain.doFilter(request, response);
+    }
+
+    private static boolean isVerifiedAgentResultWakeup(HttpServletRequest request, String path) {
+        return "POST".equals(request.getMethod())
+                && WorkloadRoute.agentResultRequestId(path) != null
+                && request.getHeader("X-MediaOS-Episode-Id") == null
+                && request.getAttribute(WorkloadIdentityFilter.VERIFIED_WORKER)
+                    instanceof WorkloadCredentialService.Identity identity
+                && "AGENT_RESULT".equals(identity.scope()) && identity.jobId() == null;
     }
 
     private boolean isVerifiedEp002WorkerContinuation(HttpServletRequest request) {
