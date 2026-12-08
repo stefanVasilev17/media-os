@@ -98,7 +98,7 @@ public class EpisodePackageValidator {
             requireObject(shot,"shot",Set.of(
                     "shotKey","title","editorialDurationSeconds","narration","voiceDirection",
                     "visualGoal","startingFrame","cameraDirection","assetKeys","visualBeats",
-                    "transition","shortsCandidate"));
+                    "transition","shortsCandidate","sceneSpec"));
             String key=text(shot,"shotKey",6,6);
             String expected=String.format(Locale.ROOT,"SHOT%02d",i+1);
             if (!expected.equals(key) || !knownShotKeys.add(key))
@@ -126,6 +126,10 @@ public class EpisodePackageValidator {
                 if(!normalize(narration).contains(normalize(cue)))
                     bad("A HEAR → SEE cue must occur literally in its SHOT narration: "+key+".");
                 beats++;
+            }
+            if (shot.has("sceneSpec")) {
+                try { EpisodePackageSceneSpecReader.read(episodeKey,shot); }
+                catch (IllegalArgumentException ex) { bad("Invalid typed sceneSpec: "+ex.getMessage()); }
             }
         }
         if (Math.abs(editorialTotal-number(episode,"targetDurationSeconds",60,3600))>30)

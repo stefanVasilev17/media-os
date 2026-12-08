@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "mediaos.episode-package.v1",
+  "episode": {
+    "episodeKey": "EP900",
+    "title": "Synthetic package to scene test",
+    "language": "en",
+    "audience": "Software architects and backend engineers",
+    "targetDurationSeconds": 60
+  },
+  "sourceApproval": {
+    "script": "DIRECTOR_APPROVED",
+    "visualStoryline": "DIRECTOR_APPROVED",
+    "approvalNotes": "Synthetic fixture only; no real Director approval or media."
+  },
+  "visualIdentity": {
+    "styleReference": "Legacy test primitives only",
+    "continuityRules": "Keep these synthetic nodes in the same world."
+  },
+  "shots": [
+    {
+      "shotKey": "SHOT01",
+      "title": "Client sends a request",
+      "editorialDurationSeconds": 60,
+      "narration": "The client and the service are visible. A request moves towards the service.",
+      "voiceDirection": "Calm documentary reading for a synthetic test.",
+      "visualGoal": "Demonstrate deterministic data-driven component placement.",
+      "cameraDirection": "Hold a fixed camera for this technical test.",
+      "transition": "Keep a continuous world.",
+      "assetKeys": [
+        "SERVICE_NODE",
+        "FLOW_ARROW"
+      ],
+      "visualBeats": [
+        {
+          "beatId": "open",
+          "cueAnchor": "The client and the service",
+          "direction": "Reveal the client and the service."
+        },
+        {
+          "beatId": "route",
+          "cueAnchor": "A request moves",
+          "direction": "Animate a request along the declared flow."
+        }
+      ],
+      "sceneSpec": {
+        "nodes": [
+          {
+            "id": "client",
+            "assetKey": "SERVICE_NODE",
+            "label": "Client",
+            "centerX": 350,
+            "top": 350,
+            "width": 400,
+            "height": 240,
+            "revealCue": "open"
+          },
+          {
+            "id": "service",
+            "assetKey": "SERVICE_NODE",
+            "label": "Service",
+            "centerX": 1500,
+            "top": 350,
+            "width": 400,
+            "height": 240,
+            "revealCue": "open"
+          }
+        ],
+        "flows": [
+          {
+            "id": "request",
+            "assetKey": "FLOW_ARROW",
+            "from": "client",
+            "to": "service",
+            "cue": "route"
+          }
+        ],
+        "prototypeSelection": {
+          "candidateSha256s": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "selectedSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    }
+  ],
+  "shortsCandidates": [
+    {
+      "title": "Synthetic candidate 1",
+      "shotKeys": [
+        "SHOT01"
+      ],
+      "hook": "Schema fixture only; not a publishable clip."
+    },
+    {
+      "title": "Synthetic candidate 2",
+      "shotKeys": [
+        "SHOT01"
+      ],
+      "hook": "Schema fixture only; not a publishable clip."
+    },
+    {
+      "title": "Synthetic candidate 3",
+      "shotKeys": [
+        "SHOT01"
+      ],
+      "hook": "Schema fixture only; not a publishable clip."
+    }
+  ]
+}

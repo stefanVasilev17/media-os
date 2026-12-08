@@ -55,6 +55,16 @@ public class RemotionGitDependencyPinService {
     }
 
     public Pin verify() {
+        return verifyExactSources(github,registry.fingerprint(),legacyPaths());
+    }
+
+    /** Immutable reference evidence for read-only planning; never worker attestation. */
+    public Pin verifyLegacyReference(String commit) {
+        if(!isSha(commit))throw new IllegalArgumentException("Invalid immutable reference commit.");
+        return verifyExactSources(github,registry.fingerprint(),legacyPaths(),commit,false);
+    }
+
+    private Map<String,String> legacyPaths() {
         Map<String,String> expected=new LinkedHashMap<>();
         var catalog=registry.catalog();
         expected.put(catalog.sourceRegistryPath(),catalog.sourceRegistryGitBlobSha());
@@ -64,7 +74,7 @@ public class RemotionGitDependencyPinService {
                 throw new IllegalStateException("Trusted registry contains conflicting source hashes.");
         }
         for(String path:SHARED_PATHS)expected.putIfAbsent(path,null);
-        return verifyExactSources(github,registry.fingerprint(),expected);
+        return expected;
     }
 
     // Read-only candidate evidence at the immutable catalog commit, not a production pin.
@@ -72,18 +82,18 @@ public class RemotionGitDependencyPinService {
         if(!RemotionPremiumCandidateCatalog.eligible(episode))
             throw new IllegalArgumentException("Premium candidates are restricted to EP006+.");
         var catalog=registry.premium();
-        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit());
+        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit(),true);
     }
 
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                   Map<String,String> expected) {
-        return verifyExactSources(github,catalogSha,expected,null);
+        return verifyExactSources(github,catalogSha,expected,null,false);
     }
 
     private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
-                                          Map<String,String> expected,String candidateCommit) {
-        boolean candidate=candidateCommit!=null;
-        if(candidate&&(!isSha(candidateCommit)||!expected.keySet().equals(RemotionPremiumCandidateCatalog.PATHS)))
+                                          Map<String,String> expected,String referenceCommit,boolean candidate) {
+        if((referenceCommit!=null&&!isSha(referenceCommit))
+                ||(candidate&&(!isSha(referenceCommit)||!expected.keySet().equals(RemotionPremiumCandidateCatalog.PATHS))))
             throw new IllegalArgumentException("Invalid premium source dependency set.");
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
@@ -92,7 +102,7 @@ public class RemotionGitDependencyPinService {
             throw new IllegalArgumentException("A bounded trusted registry fingerprint is required.");
         String head=null;
         try {
-            head=candidate?candidateCommit:github.branchHead(REPOSITORY,"main");
+            head=referenceCommit!=null?referenceCommit:github.branchHead(REPOSITORY,"main");
             if(!isSha(head))throw new IOException("Untrusted GitHub branch commit.");
         } catch(InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -132,7 +142,7 @@ public class RemotionGitDependencyPinService {
         boolean valid=blockers.isEmpty() && files.size()==expected.size();
         String snapshot=valid?dependencyDigest(REPOSITORY,head,catalogSha,files):null;
         return new Pin(valid?(candidate?"PREMIUM_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
-                REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":"main",head,catalogSha,snapshot,
+                REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":referenceCommit!=null?"IMMUTABLE_LEGACY_REFERENCE":"main",head,catalogSha,snapshot,
                 (int)files.stream().filter(f->f.status().startsWith("MATCH_")
                         || f.status().startsWith("PINNED_")).count(),
                 List.copyOf(files),List.copyOf(blockers),false);
