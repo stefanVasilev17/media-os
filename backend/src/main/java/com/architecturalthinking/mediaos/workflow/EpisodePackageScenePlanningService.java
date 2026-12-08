@@ -45,12 +45,49 @@ public class EpisodePackageScenePlanningService {
                          BigDecimal duration, String audioSha, Long audioBytes, String alignment,
                          boolean matchingReceipt, boolean locked) {}
 
+    private record Prepared(Preview preview, SceneSpec spec, VerifiedInputs input,
+                            ScenePlanPreview.Reference reference, AssetResolver resolver) {
+        Prepared(Preview preview) { this(preview,null,null,null,null); }
+    }
+    public record RevisionPreview(Preview baseline, SceneSpecRevision.Result revision) {}
+
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
     public Preview preview(UUID packageId, String shotKey) {
+        return prepare(packageId,shotKey,false).preview();
+    }
+
+    /** Internal Director-only draft preview. No mutation route, revision history write or render request. */
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public RevisionPreview previewRevision(UUID packageId, String shotKey, SceneSpecRevision.Request request) {
+        var prepared=prepare(packageId,shotKey,true);
+        var baseline=prepared.preview();
+        if (!"PLAN_PREVIEW_ONLY".equals(baseline.result().status()))
+            return new RevisionPreview(baseline,new SceneSpecRevision.Result("BLOCKED",null,
+                    baseline.result().blockers(),false,false,false));
+        // All reads share the same owner-checked repeatable-read snapshot. Never clear a lock or approval.
+        var source=packages.get(packageId);
+        boolean protectedDownstream=jdbc.sql("""
+                select exists(select 1 from episode_director_shot_lock where package_id=:package)
+                    or exists(select 1 from episode_director_film where package_id=:package)
+                    or exists(select 1 from episode_factory_production_run run join episode_factory_shot s
+                      on s.run_id=run.id where run.package_id=:package and s.director_approved=true)
+                """).param("package",packageId).query(Boolean.class).single();
+        boolean active=jdbc.sql("""
+                select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))
+                """).query(Boolean.class).single();
+        var revision=SceneSpecRevision.propose(packageId,source.sourceSha256(),source.shotCount(),
+                prepared.spec(),prepared.input(),prepared.reference(),baseline.result(),protectedDownstream,
+                active,request,prepared.resolver());
+        return new RevisionPreview(baseline,revision);
+    }
+
+    private Prepared prepare(UUID packageId, String shotKey, boolean revisionRequested) {
         var actor=DirectorIdentity.requireDirector();
         var source=packages.get(packageId); // existing authenticated owner lookup
         var shot=source.shots().stream().filter(s->s.shotKey().equals(shotKey)).findFirst()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"SHOT not found for this Director."));
+        if (revisionRequested && !SceneProductionPreflight.eligible(source.episodeKey()))
+            return blocked(source,shotKey,"PROTECTED_OR_SYNTHETIC_EPISODE");
         if (!SceneSpecIntake.eligibleEpisode(source.episodeKey())) return blocked(source,shotKey,"PROTECTED_EPISODE");
         if (!"SHOT01".equals(shotKey)) return blocked(source,shotKey,"PREDECESSOR_CONTINUITY_NOT_IMPLEMENTED");
         if (!shot.visualStory().has("sceneSpec")) return blocked(source,shotKey,"NO_TYPED_SCENE_SPEC");
@@ -115,18 +152,18 @@ public class EpisodePackageScenePlanningService {
         var pin=pins.verifyLegacyReference(referenceCommit);
         if (!"GIT_DEPENDENCIES_PINNED_AND_VERIFIED".equals(pin.status()) || !pin.blockers().isEmpty()
                 || !referenceCommit.equals(pin.pinnedCommit()) || !assets.fingerprint().equals(pin.registryCatalogSha256()))
-            return new Preview(packageId,source.episodeKey(),shotKey,source.sourceSha256(),ready.readinessFingerprint(),
+            return new Prepared(new Preview(packageId,source.episodeKey(),shotKey,source.sourceSha256(),ready.readinessFingerprint(),
                     pin.pinnedCommit(),pin.registryCatalogSha256(),null,pin.files(),null,
                     new ScenePlanPreview.Result("BLOCKED",null,null,
                             java.util.stream.Stream.concat(java.util.stream.Stream.of("EXACT_REFERENCE_SOURCE_NOT_VERIFIED"),
-                                    pin.blockers().stream()).distinct().toList(),false,false));
+                                    pin.blockers().stream()).distinct().toList(),false,false)));
         var input=new VerifiedInputs(source.episodeKey(),shotKey,voice.revision(),take,
                 EpisodePackageValidator.sha256(voice.narration()),voice.audioSha(),
                 EpisodePackageValidator.sha256(voice.alignment()),pin.productionDependencySha256(),null,
                 voice.duration(),current.verifiedCues().stream().map(c->new Cue(c.beatId(),
                         BigDecimal.valueOf(c.startSeconds()),BigDecimal.valueOf(c.endSeconds()))).toList());
         var ref=new ScenePlanPreview.Reference(pin.pinnedCommit(),pin.registryCatalogSha256(),pin.productionDependencySha256());
-        var result=ScenePlanPreview.prepare(packageId,source.sourceSha256(),spec,input,ref,false,true,key->{
+        AssetResolver resolver=key->{
             var asset=assets.resolveForEpisode(source.episodeKey(),key);
             if (asset==null || !"DIRECTOR_LOCKED_REUSE_ONLY".equals(asset.status())) return null;
             boolean pinned=pin.files().stream().anyMatch(f->asset.sourcePath().equals(f.path())
@@ -134,11 +171,12 @@ public class EpisodePackageScenePlanningService {
                     && asset.gitBlobSha().equals(f.observedGitBlobSha())
                     && "MATCH_DIRECTOR_REVIEWED_BASELINE".equals(f.status()));
             return pinned?new SourceAsset(asset.component(),asset.gitBlobSha(),asset.status()):null;
-        });
-        return new Preview(packageId,source.episodeKey(),shotKey,source.sourceSha256(),ready.readinessFingerprint(),
+        };
+        var result=ScenePlanPreview.prepare(packageId,source.sourceSha256(),spec,input,ref,false,true,resolver);
+        return new Prepared(new Preview(packageId,source.episodeKey(),shotKey,source.sourceSha256(),ready.readinessFingerprint(),
                 pin.pinnedCommit(),pin.registryCatalogSha256(),pin.productionDependencySha256(),pin.files(),
                 new VoiceIdentity(take,voice.revision(),voice.duration(),input.narrationSha256(),voice.audioSha(),
-                        voice.audioBytes(),input.alignmentSha256(),true),result);
+                        voice.audioBytes(),input.alignmentSha256(),true),result),spec,input,ref,resolver);
     }
 
     static boolean voiceMatches(VoiceMetadata voice, EpisodePackageImportService.ImportedShot shot,
@@ -151,8 +189,8 @@ public class EpisodePackageScenePlanningService {
                 && voice.audioBytes()>0 && voice.audioBytes()<=25165824L
                 && voice.alignment()!=null && !voice.alignment().isBlank();
     }
-    private static Preview blocked(EpisodePackageImportService.ImportedEpisode source,String shotKey,String reason) {
-        return new Preview(source.packageId(),source.episodeKey(),shotKey,source.sourceSha256(),null,null,null,null,List.of(),null,
-                ScenePlanPreview.blocked(reason));
+    private static Prepared blocked(EpisodePackageImportService.ImportedEpisode source,String shotKey,String reason) {
+        return new Prepared(new Preview(source.packageId(),source.episodeKey(),shotKey,source.sourceSha256(),null,null,null,null,List.of(),null,
+                ScenePlanPreview.blocked(reason)));
     }
 }
