@@ -35,6 +35,7 @@ public final class Ep004DirectorSimpleFilmController {
     private static final Logger LOG=LoggerFactory.getLogger(Ep004DirectorSimpleFilmController.class);
     private final JdbcClient jdbc;
     private final MediaObjectStore store;
+    @org.springframework.beans.factory.annotation.Autowired private ScenePlanCpuLane scenePlanCpuLane;
     private final java.util.concurrent.atomic.AtomicBoolean playbackRepairAttempted=new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.atomic.AtomicBoolean finalReviewAttempted=new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -498,18 +499,21 @@ public final class Ep004DirectorSimpleFilmController {
             jdbc.sql("""
                 update episode_director_film_job
                    set status='QUEUED',lease_until=null,updated_at=now()
-                 where status='RUNNING' and lease_until<now() and attempts<3
+                  where status='RUNNING' and lease_until<now() and attempts<3
+                    and exists(select 1 from episode_package_import p where p.id=episode_director_film_job.package_id and p.episode_key in ('EP004','EP005'))
                 """).update();
             jdbc.sql("""
                 update episode_director_film_job
                    set status='ERROR',error='Full Video assembly timed out. Safe retry available.',
                        lease_until=null,updated_at=now()
-                 where status='RUNNING' and lease_until<now() and attempts>=3
+                  where status='RUNNING' and lease_until<now() and attempts>=3
+                    and exists(select 1 from episode_package_import p where p.id=episode_director_film_job.package_id and p.episode_key in ('EP004','EP005'))
                 """).update();
-            AssemblyJob job=jdbc.sql("""
+            AssemblyJob job=scenePlanCpuLane.claimLegacy(()->jdbc.sql("""
                 with available as (
                   select package_id from episode_director_film_job
-                   where status='QUEUED' and attempts<3
+                    where status='QUEUED' and attempts<3
+                      and exists(select 1 from episode_package_import p where p.id=episode_director_film_job.package_id and p.episode_key in ('EP004','EP005'))
                    order by updated_at limit 1 for update skip locked
                 )
                 update episode_director_film_job j
@@ -520,7 +524,7 @@ public final class Ep004DirectorSimpleFilmController {
                 returning j.package_id,j.render_ids
                 """).query((rs,i)->new AssemblyJob(
                     rs.getObject("package_id",UUID.class),rs.getString("render_ids")))
-                    .optional().orElse(null);
+                    .optional().orElse(null));
             if(job==null)return;
             LOG.info("Full Video assembly START packageId={} shotCount={}",
                 job.packageId(),job.sequence().split(",").length);

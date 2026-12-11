@@ -26,9 +26,117 @@ final class Ep004LosslessFilmAssembler {
 
     record Track(String codec,String descriptor) {}
 
+    /** Local execution input, derived only from the server-verified complete LOCK prefix. */
+    record LockedShot(String shotKey,java.util.UUID renderId,String sha256,long bytes,int frames) {}
+    record MasterArtifact(Path path,String sha256,long bytes,int frames) {}
+
+    record LockedSource(LockedShot lock,String objectKey) {}
+
+    /** Execute with a server-owned, complete verified prefix in a private fresh directory.
+     * The caller must fence the job and persist its admission receipt before native work.
+     * This method neither creates a database row nor uploads an uncommitted master.
+     */
+    static MasterArtifact stageAndAssemble(Path directory,List<LockedSource> sources,MediaObjectStore store)
+            throws IOException,InterruptedException {
+        if(directory==null||!directory.isAbsolute()||!Files.isDirectory(directory)||sources==null
+                ||sources.isEmpty()||sources.size()>MAX_SHOTS||store==null)
+            throw new IllegalArgumentException("Invalid locked film staging request.");
+        var snapshot=List.copyOf(sources);
+        try(var files=Files.list(directory)){
+            if(files.findAny().isPresent())throw new IOException("Expected empty private film scratch directory.");
+        }
+        long total=0;int frameCount=0;var ids=new java.util.HashSet<java.util.UUID>();
+        for(int i=0;i<snapshot.size();i++){
+            var source=snapshot.get(i);var lock=source.lock();
+            if(lock==null||!String.format(Locale.ROOT,"SHOT%02d",i+1).equals(lock.shotKey())
+                    ||lock.renderId()==null||!ids.add(lock.renderId())||lock.sha256()==null
+                    ||!lock.sha256().matches("[a-f0-9]{64}")||lock.bytes()<1024||lock.bytes()>268435456L
+                    ||lock.frames()<1||lock.frames()>180000||source.objectKey()==null||source.objectKey().isBlank())
+                throw new IllegalArgumentException("Invalid ordered private source identity.");
+            total=Math.addExact(total,lock.bytes());frameCount=Math.addExact(frameCount,lock.frames());
+            if(total>MediaObjectStore.MAX_FILM_BYTES-8L*1024*1024||frameCount>180000)
+                throw new IllegalArgumentException("Full film exceeds bounded execution budget.");
+        }
+        // Source, normalized copies and canonical output coexist on disk.
+        if(Files.getFileStore(directory).getUsableSpace()<Math.addExact(Math.multiplyExact(total,3),256L*1024*1024))
+            throw new IOException("Insufficient private film scratch capacity.");
+        for(int i=0;i<snapshot.size();i++){
+            var source=snapshot.get(i);var lock=source.lock();
+            store.verifyVideoManifest(source.objectKey(),lock.sha256(),lock.bytes());
+            Path target=directory.resolve(String.format(Locale.ROOT,"shot%02d.mp4",i+1));
+            try(var out=Files.newOutputStream(target,java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE)){
+                store.streamVideoRange(source.objectKey(),lock.sha256(),lock.bytes(),0,lock.bytes()-1,out);
+            }
+            verifyLockedFile(target,lock);
+        }
+        return assembleImmutable(directory,snapshot.stream().map(LockedSource::lock).toList());
+    }
+
+    /** Generic canonical master. Legacy callers retain the browser-derivative behavior below. */
+    static MasterArtifact assembleImmutable(Path directory,List<LockedShot> orderedLocks)
+            throws IOException,InterruptedException {
+        if(directory==null||!directory.isAbsolute()||!Files.isDirectory(directory)||orderedLocks==null
+                ||orderedLocks.isEmpty()||orderedLocks.size()>MAX_SHOTS)
+            throw new IllegalArgumentException("Invalid complete LOCK input.");
+        var locks=List.copyOf(orderedLocks);
+        var ids=new java.util.HashSet<java.util.UUID>();
+        int frames=0;long bytes=0;
+        for(int i=0;i<locks.size();i++){
+            LockedShot lock=locks.get(i);
+            String expected=String.format(Locale.ROOT,"SHOT%02d",i+1);
+            if(!expected.equals(lock.shotKey())||lock.renderId()==null||!ids.add(lock.renderId())
+                    ||lock.sha256()==null||!lock.sha256().matches("[a-f0-9]{64}")
+                    ||lock.frames()<1||lock.frames()>180000||lock.bytes()<1024||lock.bytes()>268435456L)
+                throw new IllegalArgumentException("Invalid ordered LOCK identity.");
+            frames=Math.addExact(frames,lock.frames());
+            bytes=Math.addExact(bytes,lock.bytes());
+            if(frames>180000||bytes>MediaObjectStore.MAX_FILM_BYTES-8L*1024*1024)
+                throw new IllegalArgumentException("Complete film exceeds bounded execution budget.");
+            verifyLockedFile(directory.resolve(String.format(Locale.ROOT,"shot%02d.mp4",i+1)),lock);
+        }
+        // A private, fresh scratch directory is mandatory; never replace an existing artifact.
+        try(var paths=Files.list(directory)){
+            var expected=new java.util.HashSet<String>();
+            for(int i=1;i<=locks.size();i++)expected.add(String.format(Locale.ROOT,"shot%02d.mp4",i));
+            if(!paths.map(x->x.getFileName().toString()).collect(java.util.stream.Collectors.toSet()).equals(expected))
+                throw new IOException("Assembly scratch directory contains unexpected files.");
+        }
+        Path output=directory.resolve("full-video.mp4");
+        try{
+            assemble(directory,locks.size(),frames,locks,false);
+            for(int i=0;i<locks.size();i++)verifyLockedFile(directory.resolve(String.format(Locale.ROOT,"shot%02d.mp4",i+1)),locks.get(i));
+            long length=Files.size(output);
+            if(length<1024||length>MediaObjectStore.MAX_FILM_BYTES)throw new IOException("Canonical master outside storage budget.");
+            return new MasterArtifact(output,sha256(output),length,frames);
+        }catch(IOException|InterruptedException|RuntimeException failure){
+            try{Files.deleteIfExists(output);}catch(IOException cleanup){failure.addSuppressed(cleanup);}
+            throw failure;
+        }
+    }
+
+    private static void verifyLockedFile(Path file,LockedShot lock)throws IOException{
+        if(!Files.isRegularFile(file,java.nio.file.LinkOption.NOFOLLOW_LINKS)||Files.size(file)!=lock.bytes()
+                ||!lock.sha256().equals(sha256(file)))throw new IOException("Locked SHOT byte identity mismatch: "+lock.shotKey());
+    }
+
+    static String sha256(Path file)throws IOException{
+        try{
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            try(var in=Files.newInputStream(file);var stream=new java.security.DigestInputStream(in,digest)){
+                stream.transferTo(java.io.OutputStream.nullOutputStream());
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
+
     static void assemble(Path directory,int shotCount,int expectedFrames)
             throws IOException,InterruptedException {
-        if(directory==null||shotCount<2||shotCount>MAX_SHOTS||expectedFrames<shotCount||expectedFrames>180000)
+        assemble(directory,shotCount,expectedFrames,null,true);
+    }
+
+    private static void assemble(Path directory,int shotCount,int expectedFrames,List<LockedShot> locks,boolean browserDerivative)
+            throws IOException,InterruptedException {
+        if(directory==null||shotCount<(locks==null?2:1)||shotCount>MAX_SHOTS||expectedFrames<shotCount||expectedFrames>180000)
             throw new IllegalArgumentException("Invalid bounded full film assembly request.");
         List<String> files=new ArrayList<>();
         Track referenceVideo=null,referenceAudio=null;
@@ -52,6 +160,10 @@ final class Ep004LosslessFilmAssembler {
             List<String> hashes=decodedVideoHashes(input,directory.resolve("source-"+i+".md5"),false);
             int frames=hashes.size();
             verifyMetadataFrameCount(v,frames);
+            if(locks!=null&&frames!=locks.get(i-1).frames())
+                throw new IOException("Decoded frame count differs from individual LOCK receipt: "+locks.get(i-1).shotKey());
+            if(locks!=null&&(!"48000".equals(a.get("sample_rate"))||!List.of("1","2").contains(a.get("channels"))))
+                throw new IOException("Generic master requires AAC at 48 kHz, mono or stereo.");
             counted=Math.addExact(counted,frames);
             Track video=new Track(v.get("codec_name"),v.get("width")+"x"+v.get("height")
                     +"@"+v.get("r_frame_rate"));
@@ -69,6 +181,8 @@ final class Ep004LosslessFilmAssembler {
                 file,frames,v.get("time_base"),v.get("profile"),v.get("codec_tag_string"),
                 v.get("extradata_hash"),a.get("time_base"));
             sourceHashes.addAll(hashes);
+            // Single-SHOT generic masters preserve the original edit list and AAC priming.
+            if(locks!=null)continue; // Generic paths preserve source edit lists; normalize legacy only.
             String normalized=String.format(Locale.ROOT,"normalized%02d.mp4",i);
             run(List.of("ffmpeg","-hide_banner","-nostdin","-loglevel","error",
                 "-i",input.toString(),"-map","0:v:0","-map","0:a:0",
@@ -78,28 +192,42 @@ final class Ep004LosslessFilmAssembler {
         }
         if(counted!=expectedFrames)
             throw new IOException("Expected film frame count does not match source MP4 frames.");
-        StringBuilder concat=new StringBuilder();
-        for(String name:files)concat.append("file '").append(name).append("'\n");
-        Files.writeString(directory.resolve("sequence.txt"),concat.toString(),
-                StandardCharsets.UTF_8);
-        Path output=directory.resolve("full-video.mp4");
-        Path log=directory.resolve("ffmpeg.log");
-        List<String> argv=List.of("ffmpeg","-hide_banner","-nostdin","-loglevel","error",
-                "-f","concat","-safe","1","-auto_convert","1",
-                "-i",directory.resolve("sequence.txt").toString(),
-                "-map","0:v:0","-map","0:a:0","-c","copy",
-                "-tag:v",mixedConfig?"avc3":"avc1","-video_track_timescale","90000",
-                "-movflags","+faststart","-y",output.toString());
-        Process process=new ProcessBuilder(argv).directory(directory.toFile())
-                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
-        if(!process.waitFor(120,TimeUnit.SECONDS)){
-            process.destroyForcibly();
-            throw new IOException("Full film lossless join exceeded its 120-second CPU limit.");
+        if(locks!=null&&shotCount==1){
+            Path original=directory.resolve("shot01.mp4");
+            Path master=directory.resolve("full-video.mp4");
+            Files.copy(original,master); // CREATE_NEW semantics; exact byte-preserving master.
+            verifyLockedFile(master,locks.getFirst());
+            run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror",
+                    "-threads","2","-i",master.toString(),"-map","0:a:0","-vn","-f","null","-"),
+                    directory.resolve("audio-decode.log"),120);
+            return;
         }
-        if(process.exitValue()!=0){
-            String reason=Files.readString(log);
-            throw new IOException("Lossless joining refused: "+
-                    reason.substring(0,Math.min(450,reason.length())));
+        Path output=directory.resolve("full-video.mp4");
+        if(locks!=null){
+            GenericAacEditListJoiner.join(directory,locks,mixedConfig,output);
+        }else{
+            StringBuilder concat=new StringBuilder();
+            for(String name:files)concat.append("file '").append(name).append("'\n");
+            Files.writeString(directory.resolve("sequence.txt"),concat.toString(),
+                    StandardCharsets.UTF_8);
+            Path log=directory.resolve("ffmpeg.log");
+            List<String> argv=List.of("ffmpeg","-hide_banner","-nostdin","-loglevel","error",
+                    "-f","concat","-safe","1","-auto_convert","1",
+                    "-i",directory.resolve("sequence.txt").toString(),
+                    "-map","0:v:0","-map","0:a:0","-c","copy",
+                    "-tag:v",mixedConfig?"avc3":"avc1","-video_track_timescale","90000",
+                    "-movflags","+faststart","-y",output.toString());
+            Process process=new ProcessBuilder(argv).directory(directory.toFile())
+                    .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            try{
+                if(!process.waitFor(120,TimeUnit.SECONDS))
+                    throw new IOException("Full film lossless join exceeded its 120-second CPU limit.");
+                if(process.exitValue()!=0){
+                    String reason=Files.readString(log);
+                    throw new IOException("Lossless joining refused: "+
+                            reason.substring(0,Math.min(450,reason.length())));
+                }
+            }finally{if(process.isAlive())process.destroyForcibly();}
         }
         if(!Files.isRegularFile(output)||Files.size(output)<1024)
             throw new IOException("Full film has no valid MP4 output.");
@@ -124,7 +252,7 @@ final class Ep004LosslessFilmAssembler {
             directory.resolve("audio-decode.log"),120);
         LOG.info("FULL_VIDEO_SOURCE_SEQUENCE_QA_PASS frames={} pixelHashesMatch=true audioDecoded=true timeBase=1/90000",
             expectedFrames);
-        if(mixedConfig){
+        if(mixedConfig&&browserDerivative){
             Path intermediate=directory.resolve("verified-lossless.mp4");
             Files.move(output,intermediate);
             browserCompatible(intermediate,output,expectedFrames);

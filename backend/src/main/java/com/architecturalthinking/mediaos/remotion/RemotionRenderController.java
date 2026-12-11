@@ -289,7 +289,8 @@ public class RemotionRenderController {
             @PathVariable String compositionId,
             @RequestBody(required = false) RenderRequest request
     ) {
-        if ("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
+        if ("AT-FACTORY-SCENE-PLAN".equals(compositionId)
+                || "EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)
@@ -1774,10 +1775,22 @@ public class RemotionRenderController {
         if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP007 render not found for this Director.");
     }
 
+    private void requireScenePlanOwner(UUID renderId){
+        var actor=DirectorIdentity.requireDirector();
+        boolean owned=jdbc.sql("""
+                select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
+                  where r.id=:id and r.project_id=:project and r.composition_id='AT-FACTORY-SCENE-PLAN'
+                    and p.director_issuer=:issuer and p.director_subject=:subject
+                    and p.episode_key=r.input_props->>'episodeKey' and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$'
+                    and p.episode_key<>'EP900' and p.source_sha256=r.input_props->>'sourceSha256')
+                """).param("id",renderId).param("project",PROJECT_ID).param("issuer",actor.issuer()).param("subject",actor.subject()).query(Boolean.class).single();
+        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Director-owned ScenePlan render not found.");
+    }
+
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(row->{if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
+                .map(row->{if("AT-FACTORY-SCENE-PLAN".equals(row.compositionId()))requireScenePlanOwner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1887,6 +1900,10 @@ public class RemotionRenderController {
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
+        if("AT-FACTORY-SCENE-PLAN".equals(artifact.compositionId())){
+            requireScenePlanOwner(renderId);
+            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private ScenePlan video is required.");
+        }
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
             requireEp006Owner(renderId);
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");

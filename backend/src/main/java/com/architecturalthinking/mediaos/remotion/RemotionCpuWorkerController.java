@@ -35,6 +35,12 @@ public class RemotionCpuWorkerController {
     private final String workerKey;
     private final Ep002DirectorVoiceCueService ep002Cues;
     private final MediaObjectStore mediaObjects;
+    @Value("${mediaos.local-pilot-bridge.isolated-mode:false}") private boolean localPilotBridge;
+    @Value("${mediaos.local-pilot-bridge.render-id:}") private String localPilotRenderId;
+    @Value("${mediaos.scene-plan.execution-enabled:false}") private boolean scenePlanExecutionEnabled;
+    @Value("${mediaos.scene-plan.native-verified-commit:}") private String scenePlanNativeCommit;
+    @Value("${mediaos.scene-plan.continuity-verified-commit:}") private String scenePlanContinuityCommit;
+    @Value("${RAILWAY_GIT_COMMIT_SHA:}") private String scenePlanReleaseCommit;
 
     @Autowired
     public RemotionCpuWorkerController(
@@ -117,9 +123,16 @@ public class RemotionCpuWorkerController {
             @RequestHeader(value = "X-Media-OS-Target-Composition", required = false) String targetComposition
     ) {
         requireWorker(key, workerId);
-        if(mediaObjects!=null)mediaObjects.requireWritable();
         String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
+        if(!Ep008PilotClaimPolicy.permits(localPilotBridge,workerId.trim(),scope,localPilotRenderId))return ResponseEntity.noContent().build();
+        if(mediaObjects!=null)mediaObjects.requireWritable();
+        boolean scenePlan="AT-FACTORY-SCENE-PLAN".equals(scope);
+        boolean continuedScenePlan=scenePlan&&sourceSha!=null&&sourceSha.matches("[a-f0-9]{40}")&&sourceSha.equals(scenePlanContinuityCommit)&&sourceSha.equals(scenePlanNativeCommit)&&sourceSha.equals(scenePlanReleaseCommit);
+        if(scenePlan&&(!scenePlanExecutionEnabled||sourceSha==null||!sourceSha.matches("[a-f0-9]{40}")||!sourceSha.equals(scenePlanNativeCommit)||!sourceSha.equals(scenePlanReleaseCommit)))return ResponseEntity.noContent().build();
+        if(localPilotBridge && !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("PILOT_TRANSACTION_REQUIRED");
+        if(!com.architecturalthinking.mediaos.workflow.ScenePlanCpuLane.tryLock(jdbc))return ResponseEntity.noContent().build();
+        if(scenePlan?com.architecturalthinking.mediaos.workflow.ScenePlanCpuLane.hasRunningWork(jdbc):com.architecturalthinking.mediaos.workflow.ScenePlanCpuLane.hasActiveScenePlan(jdbc))return ResponseEntity.noContent().build();
+        if (!scope.isEmpty() && !scenePlan && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)
@@ -241,6 +254,7 @@ public class RemotionCpuWorkerController {
                     claimed_at=null, started_at=null, updated_at=now()
                 where project_id=:projectId
                   and composition_id not in ('EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
+                  and composition_id<>'AT-FACTORY-SCENE-PLAN'
                   and status='RUNNING'
                   and updated_at < now() - interval '90 seconds'
                 """)
@@ -254,6 +268,31 @@ public class RemotionCpuWorkerController {
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
                 where project_id=:projectId and status='QUEUED'
+                  """ + (scenePlan ? """
+                  and (composition_id='AT-FACTORY-SCENE-PLAN' and :targetComposition='AT-FACTORY-SCENE-PLAN'
+                      and ((input_props->>'scope'='ADMITTED_SCENE_PLAN_V1'
+                      and input_props->>'shotKey'='SHOT01'
+                      and exists(select 1 from episode_scene_plan_admission_receipt a join episode_package_import p on p.id=a.package_id
+                          where a.render_id=remotion_render.id and a.package_id::text=remotion_render.input_props->>'packageId'
+                            and a.shot_key='SHOT01' and a.props_json::jsonb=remotion_render.input_props
+                            and a.director_issuer=p.director_issuer and a.director_subject=p.director_subject)
+                      and coalesce(input_props->>'visualRevisionSha256','')=coalesce((select v.revision_sha256::text from episode_package_scene_revision v
+                          where v.package_id::text=remotion_render.input_props->>'packageId' and v.shot_key='SHOT01' order by v.visual_revision desc limit 1),''))
+                  """ + (continuedScenePlan ? " or " + com.architecturalthinking.mediaos.workflow.ScenePlanVoiceAccess.continuedClaimPredicate("remotion_render") : "") + """
+                      )
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->'directorCpuApproved'='true'::jsonb
+                      and input_props->'prototypeBytesVerified'='true'::jsonb
+                      and input_props->'previewOnly'='false'::jsonb
+                      and input_props->>'episodeKey' ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$'
+                      and input_props->>'episodeKey'<>'EP900'
+                      and episode_id is null and profile='REVIEW' and width=1920 and height=1080 and fps=30
+                      and duration_in_frames between 1 and 9000
+                      and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
+                          and cap.source_commit=:sourceSha and cap.build_checked=true
+                          and cap.bundled_scenes @> '["AT-SCENE-PLAN-V1"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds'))
+                  """ : " and composition_id<>'AT-FACTORY-SCENE-PLAN' \n" ) + """
                   and (:targetComposition='' or composition_id=:targetComposition
                     or (:targetComposition='EP002-DIRECTOR-V2-PIPELINE'
                       and composition_id in ('EP002-SHOT10-CANDIDATE','EP002-DIRECTOR-MASTER'))
@@ -1111,6 +1150,7 @@ public class RemotionCpuWorkerController {
                     or (input_props->>'expectedSourceCommit'=:sourceSha
                       and length(:sourceSha)=40
                       and :sourceSha !~ '[^a-f0-9]'))
+                """ + (localPilotBridge ? Ep008PilotClaimPolicy.predicate(localPilotRenderId) : "") + """
                 order by created_at
                 for update skip locked
                 limit 1
@@ -1119,6 +1159,7 @@ public class RemotionCpuWorkerController {
                 .param("workerId",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
                 .param("targetComposition",scope)
+                .param("continuityCommit",continuedScenePlan?scenePlanContinuityCommit:"")
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("renderId", rs.getObject("id", UUID.class));
@@ -1371,7 +1412,7 @@ public class RemotionCpuWorkerController {
         }
 
         UUID renderId = (UUID) work.get("renderId");
-        jdbc.sql("""
+        int claimed = jdbc.sql("""
                 update remotion_render
                 set status='RUNNING', progress=5, worker_id=:workerId,
                     claimed_at=now(), started_at=now(), error=null, updated_at=now()
@@ -1381,6 +1422,7 @@ public class RemotionCpuWorkerController {
                 .param("id", renderId)
                 .param("projectId", PROJECT_ID)
                 .update();
+        if(localPilotBridge && claimed!=1)throw new IllegalStateException("PILOT_CLAIM_CAS_FAILED");
 
         return ResponseEntity.ok(work);
     }
@@ -1656,13 +1698,20 @@ public class RemotionCpuWorkerController {
         return Map.of("renderId", renderId, "status", "RUNNING", "progress", progress);
     }
 
+    // Preserve direct legacy callers/tests. The mapped HTTP handler remains transactional.
+    @Transactional
+    public Map<String,Object> complete(UUID renderId,String key,String workerId,byte[] video){
+        return complete(renderId,key,workerId,video,null);
+    }
+
     @PutMapping(value = "/{renderId}/complete", consumes = "video/mp4")
     @Transactional
     public Map<String, Object> complete(
             @PathVariable UUID renderId,
             @RequestHeader(value = "X-Media-OS-Worker-Key", required = false) String key,
             @RequestHeader(value = "X-Media-OS-Worker", required = false) String workerId,
-            @RequestBody byte[] video
+            @RequestBody byte[] video,
+            @RequestHeader(value = "X-MediaOS-Scene-Plan-Receipt", required = false) String scenePlanReceiptHeader
     ) {
         requireWorker(key, workerId);
         if (video.length == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rendered Remotion video is empty.");
@@ -1683,9 +1732,13 @@ public class RemotionCpuWorkerController {
                 .param("workerId",workerId.trim())
                 .query(UUID.class).optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.CONFLICT,"Render is no longer owned by the active CPU worker."));
+        boolean scenePlan=com.architecturalthinking.mediaos.workflow.ScenePlanVoiceAccess.verifyCompletionIfScenePlan(jdbc,renderId,workerId.trim(),false,scenePlanExecutionEnabled&&java.util.Objects.equals(scenePlanNativeCommit,scenePlanReleaseCommit)?scenePlanNativeCommit:null,scenePlanContinuityCommit);
+        if(!scenePlan&&scenePlanReceiptHeader!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Unexpected ScenePlan receipt.");
+        var scenePlanReceipt=scenePlan?com.architecturalthinking.mediaos.workflow.ScenePlanWorkerReceiptStore.verifyIfScenePlan(jdbc,objectMapper,renderId,workerId.trim(),scenePlanReceiptHeader,video):null;
         MediaObjectStore.Stored uploaded=null;
         try {
             uploaded=mediaObjects.uploadVideoVerified(owned,video);
+            com.architecturalthinking.mediaos.workflow.ScenePlanVoiceAccess.verifyCompletionIfScenePlan(jdbc,renderId,workerId.trim(),true,scenePlanExecutionEnabled&&java.util.Objects.equals(scenePlanNativeCommit,scenePlanReleaseCommit)?scenePlanNativeCommit:null,scenePlanContinuityCommit);
             int updated=jdbc.sql("""
                     update remotion_render
                        set status='SUCCEEDED',progress=100,media_type='video/mp4',
@@ -1704,6 +1757,7 @@ public class RemotionCpuWorkerController {
                     .param("workerId",workerId.trim()).update();
             if(updated!=1)throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "S3-verified MP4 could not be committed to render metadata.");
+            com.architecturalthinking.mediaos.workflow.ScenePlanWorkerReceiptStore.record(jdbc,scenePlanReceipt,uploaded);
             recordFactoryRenderOutput(renderId);
             linkVoiceWorkflowRender(renderId);
             return Map.of("renderId",renderId,"status","READY","sizeBytes",uploaded.byteCount(),

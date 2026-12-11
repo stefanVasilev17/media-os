@@ -91,14 +91,14 @@ public class EpisodeReelController {
         return stream(service.authorizedMedia(packageId,reelId),range,download,"reel-"+reelId);
     }
     private ResponseEntity<StreamingResponseBody> stream(EpisodeReelService.Media m,String range,boolean download,String filename){
-        store.verifyVideoManifest(m.key(),m.sha(),m.bytes());
+        service.verifyMedia(m);
         Range r=range(range,m.bytes());
         HttpHeaders h=new HttpHeaders();
         h.setContentType(MediaType.valueOf("video/mp4"));h.setCacheControl("private, no-store");
         h.set(HttpHeaders.ACCEPT_RANGES,"bytes");h.setContentLength(r.last()-r.first()+1);
         if(download)h.set(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+".mp4\"");
         if(range!=null)h.set(HttpHeaders.CONTENT_RANGE,"bytes "+r.first()+"-"+r.last()+"/"+m.bytes());
-        StreamingResponseBody body=out->store.streamVideoRange(m.key(),m.sha(),m.bytes(),r.first(),r.last(),out);
+        StreamingResponseBody body=out->{if(m.pinned()==null)store.streamVideoRange(m.key(),m.sha(),m.bytes(),r.first(),r.last(),out);else store.optionBStorage().streamRange(m.pinned(),r.first(),r.last(),out);};
         return new ResponseEntity<>(body,h,range==null?HttpStatus.OK:HttpStatus.PARTIAL_CONTENT);
     }
 }

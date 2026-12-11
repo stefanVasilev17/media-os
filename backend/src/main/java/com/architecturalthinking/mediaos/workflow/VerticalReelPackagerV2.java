@@ -66,6 +66,13 @@ final class VerticalReelPackagerV2 {
         return lines;
     }
     static void packageClip(Path input,Path output,int frames,String title,Integer focusStart) throws IOException,InterruptedException{
+        packageClipInternal(input,output,frames,title,focusStart,false);
+    }
+    /** Option B only: exact sample clock, full-frame aperture; legacy command remains unchanged. */
+    static void packageCanonicalClip(Path input,Path output,int frames,String title)throws IOException,InterruptedException{
+        packageClipInternal(input,output,frames,title,null,true);
+    }
+    private static void packageClipInternal(Path input,Path output,int frames,String title,Integer focusStart,boolean exactMovieClock)throws IOException,InterruptedException{
         DirectReelExtractor.validateRange(0,frames,frames);
         Path dir=output.getParent(),png=dir.resolve("vertical-template.png");
         var audio=DirectReelExtractor.probe(input,"a:0",dir.resolve("vertical-audio.txt"),false);
@@ -75,12 +82,14 @@ final class VerticalReelPackagerV2 {
         template(png,title);
         String aperture=apertureFilter(frames,focusStart);
         String filter=aperture+";[aperture]pad=1080:1920:0:520:color=0x081421[base];[base][1:v]overlay=0:0:format=yuv420:repeatlast=1";
-        DirectReelExtractor.run(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-threads","2",
+        List<String> command=new ArrayList<>(List.of("ffmpeg","-hide_banner","-nostdin","-v","error","-xerror","-threads","2",
             "-i",input.toString(),"-i",png.toString(),"-filter_complex_threads","1","-filter_complex",filter,
             "-map","0:a:0","-c:v","libx264","-preset","veryfast","-crf","18","-maxrate","4500k","-bufsize","9000k",
             "-threads:v","2","-pix_fmt","yuv420p","-tag:v","avc1","-r","30","-fps_mode","cfr",
-            "-c:a","copy","-movflags","+faststart","-fs",Long.toString(DirectReelExtractor.MAX_BYTES),"-y",output.toString()),
-            dir.resolve("vertical-encode.log"),600);
+            "-c:a","copy","-movflags","+faststart","-fs",Long.toString(DirectReelExtractor.MAX_BYTES)));
+        if(exactMovieClock)command.addAll(List.of("-movie_timescale","720000","-video_track_timescale","90000"));
+        command.addAll(List.of("-y",output.toString()));
+        DirectReelExtractor.run(command,dir.resolve("vertical-encode.log"),600);
         DirectReelExtractor.verifyDimensions(output,frames,audio,WIDTH,HEIGHT);
         Path before=dir.resolve("vertical-source-audio.sha"),after=dir.resolve("vertical-output-audio.sha");
         audioDigest(input,before,false,frames);

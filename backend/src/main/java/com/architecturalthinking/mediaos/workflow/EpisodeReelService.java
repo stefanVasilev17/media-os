@@ -35,6 +35,8 @@ public class EpisodeReelService {
         "SHOT14","Local Success, Global Failure");
     private final JdbcClient jdbc;
     private final MediaObjectStore store;
+    @org.springframework.beans.factory.annotation.Autowired private ScenePlanCpuLane scenePlanCpuLane;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private ScenePlanFilmExecutionService genericFilm;
     public EpisodeReelService(JdbcClient jdbc,MediaObjectStore store){this.jdbc=jdbc;this.store=store;}
 
     record Owner(String episodeKey,int shots,DirectorIdentity.Actor actor){}
@@ -44,8 +46,12 @@ public class EpisodeReelService {
     public record Candidate(String shotKey,String title,int startFrame,int endFrame,boolean recommended){}
     public record Reel(UUID id,UUID filmId,String title,int startFrame,int endFrame,String state,
                        String method,String issue,String sha256,Long byteCount,String videoUrl){}
-    record Job(UUID id,UUID packageId,UUID filmId,String sha,int first,int end){}
-    record Media(String key,String sha,long bytes){}
+    record Job(UUID id,UUID packageId,UUID filmId,String sha,int first,int end,UUID audit,java.time.OffsetDateTime lease){}
+    record Media(String key,String sha,long bytes,OptionBPublication.Blob pinned){
+        Media(String key,String sha,long bytes){this(key,sha,bytes,null);}
+        Media(OptionBPublication.Blob b){this(b.key(),b.sha256(),b.bytes(),b);b.requirePinned();}
+    }
+    void verifyMedia(Media m){if(m.pinned()==null)store.verifyVideoManifest(m.key(),m.sha(),m.bytes());else try{store.optionBStorage().head(m.pinned());}catch(java.io.IOException ex){throw conflict("OPTION_B_PINNED_MEDIA_DRIFT");}}
     public record View(String episodeKey,Master master,List<Candidate> candidates,List<Reel> reels,String message){}
     public record Extract(String masterSha256,Integer startFrame,Integer endFrame,String title,Boolean confirm){}
     public record Lock(String sha256,Boolean confirm){}
@@ -58,7 +64,30 @@ public class EpisodeReelService {
             .query((rs,i)->new Owner(rs.getString(1),rs.getInt(2),actor)).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Director-owned episode was not found."));
     }
+    private boolean genericEnabled(){return genericFilm!=null&&genericFilm.enabled();}
+    private static boolean legacyEpisode(String key){return key!=null&&key.matches("EP00[1-7]");}
+    private String episodeKey(UUID id){
+        return jdbc.sql("select episode_key from episode_package_import where id=:id").param("id",id).query(String.class).single();
+    }
+    private OptionBPublication.Blob requireCurrentGenericReel(UUID id,UUID reel){
+        String key=episodeKey(id);if(legacyEpisode(key))return null;
+        if(!ScenePlanDirectorReviewPolicy.eligible(key)||!genericEnabled())throw conflict("GENERIC_MASTER_RELEASE_NOT_VERIFIED");
+        int count=jdbc.sql("select shot_count from episode_package_import where id=:id").param("id",id).query(Integer.class).single();
+        Source master=source(id,count);
+        if(master==null||!jdbc.sql("""
+            select exists(select 1 from episode_reel where id=:reel and package_id=:id and film_id=:film and master_sha256=:sha
+              and start_frame>=0 and end_frame<=:frames and state in ('READY','LOCKED'))
+            """).param("reel",reel).param("id",id).param("film",master.filmId()).param("sha",master.sha())
+              .param("frames",master.frames()).query(Boolean.class).single())throw conflict("GENERIC_REEL_MASTER_RECEIPT_DRIFT");
+        return genericFilm.requireReelReceipt(id,reel);
+    }
     private Source source(UUID id,int shots){
+        String key=episodeKey(id);
+        if(!legacyEpisode(key)){
+            if(!ScenePlanDirectorReviewPolicy.eligible(key)||!genericEnabled())return null;
+            var master=genericFilm.readyMaster(id,shots);
+            return master==null?null:new Source(master.filmId(),master.sha256(),master.objectKey(),master.bytes(),master.frames(),master.shots(),master.renderIds());
+        }
         return jdbc.sql("""
           select film_id,sha256,object_key,byte_count,duration_in_frames,shot_count,render_ids
           from episode_director_film f where package_id=:id and shot_count=:count
@@ -106,7 +135,7 @@ public class EpisodeReelService {
         if(s==null)return new View(owner.episodeKey(),null,List.of(),reels(id),"Finish and lock all SHOTs before extracting from Full Video.");
         List<Candidate> cs=candidates(id,owner,s);
         return new View(owner.episodeKey(),new Master(s.filmId(),s.sha(),s.frames(),
-            "/api/v1/episode-packages/"+id+"/film/video?v="+s.filmId()),cs,reels(id),
+             "/api/v1/episode-packages/"+id+(legacyEpisode(owner.episodeKey())?"/film/video?v=":"/scene-plan/master/video?v=")+s.filmId()),cs,reels(id),
             cs.isEmpty()?"Exact SHOT boundaries unavailable. Only a manually reviewed master interval may be used.":null);
     }
     @Transactional
@@ -117,18 +146,19 @@ public class EpisodeReelService {
         Source s=source(id,owner.shots());
         if(s==null||!s.sha().equals(request.masterSha256()))throw conflict("Current Full Video changed. Refresh first.");
         if(s.bytes()>MAX_MASTER)throw conflict("Master exceeds the current bounded extraction capacity.");
+        if(!legacyEpisode(owner.episodeKey()))genericFilm.requireReelAdmission(id,owner.shots(),s.filmId(),s.sha(),audit);
         if(request.startFrame()==null||request.endFrame()==null)throw bad("Exact frame range required.");
         try{DirectReelExtractor.validateRange(request.startFrame(),request.endFrame(),s.frames());}
         catch(IllegalArgumentException ex){throw bad(ex.getMessage());}
         String title=request.title()==null?"":request.title().strip();
         if(title.isEmpty()||title.length()>160)throw bad("A title of up to 160 characters is required.");
         store.requireWritable();
-        store.verifyVideoManifest(s.key(),s.sha(),s.bytes());
+        if(legacyEpisode(owner.episodeKey()))store.verifyVideoManifest(s.key(),s.sha(),s.bytes());
         // Bound both pending work and retained bytes; no creative clip quota.
         long reserved=jdbc.sql("""
-          select coalesce(sum(case when state in ('QUEUED','RUNNING') then 134217728 else coalesce(byte_count,0) end),0)
+          select coalesce(sum(case when state in ('QUEUED','RUNNING') or (:generic and state='FAILED') then 134217728 else coalesce(byte_count,0) end),0)
           from episode_reel where package_id=:id
-          """).param("id",id).query(Long.class).single()+verticalReserved(id);
+          """).param("id",id).param("generic",!legacyEpisode(owner.episodeKey())).query(Long.class).single()+verticalReserved(id);
         var existing=jdbc.sql("""
             select state from episode_reel where package_id=:id and film_id=:film and start_frame=:first and end_frame=:end
             """).param("id",id).param("film",s.filmId()).param("first",request.startFrame())
@@ -142,8 +172,8 @@ public class EpisodeReelService {
           on conflict(package_id,film_id,start_frame,end_frame) do update
             set state='QUEUED',issue=null,audit_id=excluded.audit_id,actor=excluded.actor,
                 title=excluded.title,updated_at=now()
-          where episode_reel.state='FAILED'
-          """).param("reel",UUID.randomUUID()).param("id",id).param("film",s.filmId())
+          where episode_reel.state='FAILED' and :legacy
+          """).param("legacy",legacyEpisode(owner.episodeKey())).param("reel",UUID.randomUUID()).param("id",id).param("film",s.filmId())
             .param("sha",s.sha()).param("title",title).param("first",request.startFrame()).param("end",request.endFrame())
             .param("audit",audit).param("actor",owner.actor().auditName()).update();
         return snapshot(id,owner);
@@ -156,7 +186,7 @@ public class EpisodeReelService {
         if(s==null)throw conflict("Current Full Video is not ready.");
         Media m=media(id,reel);
         if(!m.sha().equals(request.sha256()))throw conflict("Clip identity changed.");
-        store.verifyVideoManifest(m.key(),m.sha(),m.bytes());
+        verifyMedia(m);
         int n=jdbc.sql("""
           update episode_reel set state='LOCKED',locked_at=now(),updated_at=now()
           where id=:reel and package_id=:id and state='READY' and film_id=:film and master_sha256=:sha
@@ -165,6 +195,7 @@ public class EpisodeReelService {
         return snapshot(id,owner);
     }
     private Media media(UUID id,UUID reel){
+        var pinned=requireCurrentGenericReel(id,reel);if(pinned!=null)return new Media(pinned);
         return jdbc.sql("""
           select object_key,sha256,byte_count from episode_reel where id=:reel and package_id=:id and state in ('READY','LOCKED')
           """).param("id",id).param("reel",reel).query((rs,i)->new Media(rs.getString(1),rs.getString(2),rs.getLong(3)))
@@ -181,26 +212,37 @@ public class EpisodeReelService {
         try{
             jdbc.sql("""
               update episode_reel set state='FAILED',lease_until=null,issue='Extraction interrupted. Retry explicitly.',updated_at=now()
-              where state='RUNNING' and lease_until<now()
-              """).update();
-            job=jdbc.sql("""
+               where state='RUNNING' and lease_until<clock_timestamp()
+                 and exists(select 1 from episode_package_import p where p.id=episode_reel.package_id
+                   and (p.episode_key ~ '^EP00[1-7]$' or (:generic and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and p.episode_key<>'EP900')))
+               """).param("generic",genericEnabled()).update();
+            job=scenePlanCpuLane.claimLegacy(()->jdbc.sql("""
               with next_job as (
-                select id from episode_reel where state='QUEUED'
+                 select id from episode_reel where state='QUEUED'
+                   and exists(select 1 from episode_package_import p where p.id=episode_reel.package_id
+                     and (p.episode_key ~ '^EP00[1-7]$' or (:generic and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and p.episode_key<>'EP900'
+                       and not exists(select 1 from remotion_render where status='RUNNING'))))
                   and not exists(select 1 from episode_reel where state='RUNNING')
                   and not exists(select 1 from episode_reel_vertical where state='RUNNING')
                   and not exists(select 1 from episode_director_film_job where status in ('QUEUED','RUNNING'))
                 order by created_at limit 1 for update skip locked
               )
-              update episode_reel r set state='RUNNING',lease_until=now()+interval '30 minutes',updated_at=now()
-                from next_job where r.id=next_job.id
-              returning r.id,r.package_id,r.film_id,r.master_sha256,r.start_frame,r.end_frame
-              """).query((rs,i)->new Job(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                rs.getObject(3,UUID.class),rs.getString(4),rs.getInt(5),rs.getInt(6))).optional().orElse(null);
+               update episode_reel r set state='RUNNING',lease_until=clock_timestamp()+interval '30 minutes',updated_at=now()
+                 from next_job where r.id=next_job.id
+               returning r.id,r.package_id,r.film_id,r.master_sha256,r.start_frame,r.end_frame,r.audit_id,r.lease_until
+               """).param("generic",genericEnabled()).query((rs,i)->new Job(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                 rs.getObject(3,UUID.class),rs.getString(4),rs.getInt(5),rs.getInt(6),rs.getObject(7,UUID.class),rs.getObject(8,java.time.OffsetDateTime.class))).optional().orElse(null));
             if(job==null){processVertical();return;}
             int count=jdbc.sql("select shot_count from episode_package_import where id=:id").param("id",job.packageId()).query(Integer.class).single();
             Source s=source(job.packageId(),count);
             if(s==null||!s.filmId().equals(job.filmId())||!s.sha().equals(job.sha())||s.bytes()>MAX_MASTER)
                 throw conflict("Master changed; select the new version.");
+            // Generic extraction never decodes the lossy playback MP4. Durable service
+            // publishes from the verified canonical MOV and commits the immutable receipt.
+            if(!legacyEpisode(episodeKey(job.packageId()))){
+                genericFilm.processCanonicalReel(job.packageId(),job.id(),job.filmId(),job.sha(),job.first(),job.end(),job.audit(),job.lease());
+                committed=true;return;
+            }
             store.requireWritable();
             dir=Files.createTempDirectory("mediaos-direct-reel-");
             if(Files.getFileStore(dir).getUsableSpace()<s.bytes()+DirectReelExtractor.MAX_BYTES+256L*1024*1024)
@@ -212,15 +254,18 @@ public class EpisodeReelService {
             String method=DirectReelExtractor.extract(input,output,job.first(),job.end(),s.frames());
             Source current=source(job.packageId(),count);
             if(current==null||!current.filmId().equals(s.filmId())||!current.sha().equals(s.sha()))throw conflict("Master changed during extraction.");
-            saved=store.uploadReelVerified(UUID.randomUUID(),output);
+             saved=store.uploadReelVerified(UUID.randomUUID(),output);
+             if(!legacyEpisode(episodeKey(job.packageId()))&&!s.equals(source(job.packageId(),count)))throw conflict("Generic master receipt changed before completion.");
             int updated=jdbc.sql("""
               update episode_reel set state='READY',object_key=:key,sha256=:sha,byte_count=:bytes,method=:method,
                 lease_until=null,issue=null,updated_at=now()
-              where id=:id and state='RUNNING' and film_id=:film and master_sha256=:master
+               where id=:id and state='RUNNING' and film_id=:film and master_sha256=:master
+                 and audit_id=:audit and lease_until=:lease and lease_until>clock_timestamp()
                 and exists(select 1 from episode_director_film f where f.package_id=episode_reel.package_id
                    and f.film_id=:film and f.sha256=:master)
               """).param("key",saved.key()).param("sha",saved.sha256()).param("bytes",saved.byteCount())
-                .param("method",method).param("id",job.id()).param("film",job.filmId()).param("master",job.sha()).update();
+                 .param("method",method).param("id",job.id()).param("film",job.filmId()).param("master",job.sha())
+                 .param("audit",job.audit()).param("lease",job.lease()).update();
             if(updated!=1)throw conflict("Extract no longer current.");
             committed=true;
             LOG.info("DIRECT_REEL_READY id={} frames={} method={} bytes={}",job.id(),job.end()-job.first(),method,saved.byteCount());
@@ -228,8 +273,8 @@ public class EpisodeReelService {
             if(failure instanceof InterruptedException)Thread.currentThread().interrupt();
             LOG.warn("Direct reel extraction failed; original master preserved",failure);
             if(job!=null){
-                try{jdbc.sql("update episode_reel set state='FAILED',lease_until=null,issue='Extraction failed. Original video is safe; retry after review.',updated_at=now() where id=:id and state='RUNNING'")
-                    .param("id",job.id()).update();}catch(Exception db){LOG.error("Reel state update failed",db);}
+                 try{jdbc.sql("update episode_reel set state='FAILED',lease_until=null,issue='Extraction failed. Original video is safe; retry after review.',updated_at=now() where id=:id and state='RUNNING' and audit_id=:audit and lease_until=:lease")
+                     .param("id",job.id()).param("audit",job.audit()).param("lease",job.lease()).update();}catch(Exception db){LOG.error("Reel state update failed",db);}
             }
         }finally{
             if(saved!=null&&!committed){
@@ -335,8 +380,9 @@ public class EpisodeReelService {
                            String sha256,Long byteCount,String issue,String videoUrl,Integer focusStartFrame){}
     public record PackageVertical(String sourceSha256,Boolean confirm){}
     record VerticalSource(UUID reelId,UUID packageId,String title,int frames,String key,String sha,long bytes,int first,int end){}
-    record VerticalJob(UUID reelId,String version,Integer focus){}
+    record VerticalJob(UUID reelId,String version,Integer focus,UUID audit,java.time.OffsetDateTime lease){}
     private VerticalSource verticalSource(UUID id,UUID reel){
+        requireCurrentGenericReel(id,reel);
         return jdbc.sql("""
           select r.id,r.package_id,r.title,r.end_frame-r.start_frame,r.object_key,r.sha256,r.byte_count,r.start_frame,r.end_frame
           from episode_reel r join episode_director_film f on f.package_id=r.package_id
@@ -375,9 +421,9 @@ public class EpisodeReelService {
     }
     private long verticalReserved(UUID id){
         return jdbc.sql("""
-          select coalesce(sum(case when v.state in ('QUEUED','RUNNING') then 134217728 else coalesce(v.byte_count,0) end),0)
+          select coalesce(sum(case when v.state in ('QUEUED','RUNNING') or (:generic and v.state='FAILED') then 134217728 else coalesce(v.byte_count,0) end),0)
           from episode_reel_vertical v join episode_reel r on r.id=v.reel_id where r.package_id=:id
-          """).param("id",id).query(Long.class).single();
+          """).param("id",id).param("generic",!legacyEpisode(episodeKey(id))).query(Long.class).single();
     }
     private List<Vertical> verticals(UUID id){
         return jdbc.sql("""
@@ -396,20 +442,21 @@ public class EpisodeReelService {
         if(request==null||!Boolean.TRUE.equals(request.confirm())||audit==null)throw conflict("Explicit technical packaging consent required.");
         VerticalSource s=verticalSource(id,reel);
         if(!s.sha().equals(request.sourceSha256()))throw conflict("Locked source identity changed.");
-        store.requireWritable();store.verifyVideoManifest(s.key(),s.sha(),s.bytes());
+        if(!legacyEpisode(owner.episodeKey()))genericFilm.requireVerticalAdmission(id,reel,audit);
+        store.requireWritable();if(legacyEpisode(owner.episodeKey()))store.verifyVideoManifest(s.key(),s.sha(),s.bytes());
         var existing=verticals(id).stream().filter(v->v.reelId().equals(reel)&&VerticalReelPackagerV2.VERSION.equals(v.templateVersion())).findFirst();
         if(existing.isPresent()&&!"FAILED".equals(existing.get().state()))return verticals(id);
         long reserved=jdbc.sql("""
-          select coalesce(sum(case when state in ('QUEUED','RUNNING') then 134217728 else coalesce(byte_count,0) end),0)
+          select coalesce(sum(case when state in ('QUEUED','RUNNING') or (:generic and state='FAILED') then 134217728 else coalesce(byte_count,0) end),0)
           from episode_reel where package_id=:id
-          """).param("id",id).query(Long.class).single()+verticalReserved(id);
+          """).param("id",id).param("generic",!legacyEpisode(owner.episodeKey())).query(Long.class).single()+verticalReserved(id);
         if(reserved+DirectReelExtractor.MAX_BYTES>MAX_RETAINED)throw conflict("Vertical reel storage budget reached.");
         jdbc.sql("""
           insert into episode_reel_vertical(reel_id,source_sha256,template_version,state,audit_id,actor,focus_start_frame)
           values(:reel,:sha,:template,'QUEUED',:audit,:actor,:focus)
           on conflict(reel_id,template_version) do update set state='QUEUED',issue=null,audit_id=excluded.audit_id,actor=excluded.actor,focus_start_frame=excluded.focus_start_frame,updated_at=now()
-          where episode_reel_vertical.state='FAILED' and episode_reel_vertical.source_sha256=excluded.source_sha256
-          """).param("reel",reel).param("sha",s.sha()).param("template",VerticalReelPackagerV2.VERSION).param("focus",verifiedFocusStart(s),java.sql.Types.INTEGER)
+          where episode_reel_vertical.state='FAILED' and episode_reel_vertical.source_sha256=excluded.source_sha256 and :legacy
+          """).param("legacy",legacyEpisode(owner.episodeKey())).param("reel",reel).param("sha",s.sha()).param("template",VerticalReelPackagerV2.VERSION).param("focus",verifiedFocusStart(s),java.sql.Types.INTEGER)
             .param("audit",audit).param("actor",owner.actor().auditName()).update();
         return verticals(id);
     }
@@ -419,7 +466,7 @@ public class EpisodeReelService {
         if(request==null||!Boolean.TRUE.equals(request.confirm()))throw conflict("Review actual vertical video before LOCK.");
         Media m=verticalMedia(id,reel,VerticalReelPackagerV2.VERSION);
         if(!m.sha().equals(request.sha256()))throw conflict("Vertical artifact identity changed.");
-        store.verifyVideoManifest(m.key(),m.sha(),m.bytes());
+        verifyMedia(m);
         int n=jdbc.sql("""
           update episode_reel_vertical set state='LOCKED',locked_at=now(),updated_at=now()
           where reel_id=:reel and template_version='AT_VERTICAL_V2' and source_sha256=:source and sha256=:sha and state='READY'
@@ -428,6 +475,11 @@ public class EpisodeReelService {
         return verticals(id);
     }
     private Media verticalMedia(UUID id,UUID reel,String version){
+        requireCurrentGenericReel(id,reel);
+        if(!legacyEpisode(episodeKey(id))){
+            if(!VerticalReelPackagerV2.VERSION.equals(version))throw conflict("Generic vertical output requires AT_VERTICAL_V2.");
+            return new Media(genericFilm.requireVerticalReceipt(id,reel));
+        }
         if(!List.of(VerticalReelPackager.VERSION,VerticalReelPackagerV2.VERSION).contains(version))throw bad("Unknown packaging version.");
         return jdbc.sql("""
           select v.object_key,v.sha256,v.byte_count from episode_reel_vertical v join episode_reel r on r.id=v.reel_id
@@ -445,20 +497,27 @@ public class EpisodeReelService {
         try{
             jdbc.sql("""
               update episode_reel_vertical set state='FAILED',lease_until=null,issue='Packaging interrupted. Retry explicitly.',updated_at=now()
-              where state='RUNNING' and lease_until<now()
-              """).update();
-            job=jdbc.sql("""
+               where state='RUNNING' and lease_until<clock_timestamp()
+                 and exists(select 1 from episode_reel r join episode_package_import p on p.id=r.package_id where r.id=episode_reel_vertical.reel_id
+                   and (p.episode_key ~ '^EP00[1-7]$' or (:generic and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and p.episode_key<>'EP900')))
+               """).param("generic",genericEnabled()).update();
+            job=scenePlanCpuLane.claimLegacy(()->jdbc.sql("""
               with next_job as (
-                select reel_id,template_version from episode_reel_vertical where state='QUEUED'
+                 select reel_id,template_version from episode_reel_vertical where state='QUEUED'
+                   and exists(select 1 from episode_reel r join episode_package_import p on p.id=r.package_id where r.id=episode_reel_vertical.reel_id
+                     and (p.episode_key ~ '^EP00[1-7]$' or (:generic and template_version='AT_VERTICAL_V2'
+                       and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and p.episode_key<>'EP900'
+                       and not exists(select 1 from remotion_render where status='RUNNING'))))
                   and not exists(select 1 from episode_reel_vertical where state='RUNNING')
                   and not exists(select 1 from episode_reel where state in ('QUEUED','RUNNING'))
                   and not exists(select 1 from episode_director_film_job where status in ('QUEUED','RUNNING'))
                 order by created_at limit 1 for update skip locked
               )
-              update episode_reel_vertical v set state='RUNNING',lease_until=now()+interval '30 minutes',updated_at=now()
-              from next_job where v.reel_id=next_job.reel_id and v.template_version=next_job.template_version
-                returning v.reel_id,v.template_version,v.focus_start_frame
-              """).query((rs,i)->new VerticalJob(rs.getObject(1,UUID.class),rs.getString(2),(Integer)rs.getObject(3))).optional().orElse(null);
+               update episode_reel_vertical v set state='RUNNING',lease_until=clock_timestamp()+interval '30 minutes',updated_at=now()
+                 from next_job where v.reel_id=next_job.reel_id and v.template_version=next_job.template_version
+                 returning v.reel_id,v.template_version,v.focus_start_frame,v.audit_id,v.lease_until
+               """).param("generic",genericEnabled()).query((rs,i)->new VerticalJob(rs.getObject(1,UUID.class),rs.getString(2),(Integer)rs.getObject(3),
+                 rs.getObject(4,UUID.class),rs.getObject(5,java.time.OffsetDateTime.class))).optional().orElse(null));
             if(job==null)return;
             UUID reel=job.reelId();String version=job.version();
             UUID id=jdbc.sql("select package_id from episode_reel where id=:reel").param("reel",reel).query(UUID.class).single();
@@ -466,6 +525,11 @@ public class EpisodeReelService {
             String expected=jdbc.sql("select source_sha256 from episode_reel_vertical where reel_id=:reel and template_version=:version")
                 .param("reel",reel).param("version",version).query(String.class).single();
             if(!s.sha().equals(expected)||s.bytes()>DirectReelExtractor.MAX_BYTES)throw conflict("Original clip identity or size invalid.");
+            if(!legacyEpisode(episodeKey(id))){
+                if(!VerticalReelPackagerV2.VERSION.equals(version)||job.focus()!=null)throw conflict("Generic vertical requires full-view V2.");
+                genericFilm.processCanonicalVertical(id,reel,expected,s.title(),job.audit(),job.lease());
+                committed=true;return;
+            }
             store.requireWritable();
             dir=Files.createTempDirectory("mediaos-vertical-reel-");
             if(Files.getFileStore(dir).getUsableSpace()<s.bytes()+DirectReelExtractor.MAX_BYTES+256L*1024*1024)
@@ -479,23 +543,25 @@ public class EpisodeReelService {
             }else if(VerticalReelPackager.VERSION.equals(version))VerticalReelPackager.packageClip(input,output,s.frames(),s.title());
             else throw conflict("Unknown packaging version.");
             if(!verticalSource(id,reel).sha().equals(expected))throw conflict("Locked source changed during packaging.");
-            saved=store.uploadReelVerified(UUID.randomUUID(),output);
+             saved=store.uploadReelVerified(UUID.randomUUID(),output);
+             if(!legacyEpisode(episodeKey(id))&&!s.equals(verticalSource(id,reel)))throw conflict("Generic vertical source receipt changed before completion.");
             int n=jdbc.sql("""
               update episode_reel_vertical v set state='READY',object_key=:key,sha256=:sha,byte_count=:bytes,
                 lease_until=null,issue=null,updated_at=now()
-              where reel_id=:reel and template_version=:version and state='RUNNING' and source_sha256=:source
+               where reel_id=:reel and template_version=:version and state='RUNNING' and source_sha256=:source
+                 and audit_id=:audit and lease_until=:lease and lease_until>clock_timestamp()
                 and exists(select 1 from episode_reel r join episode_director_film f on f.package_id=r.package_id
                   where r.id=v.reel_id and r.state='LOCKED' and r.sha256=:source and r.film_id=f.film_id and r.master_sha256=f.sha256)
               """).param("key",saved.key()).param("sha",saved.sha256()).param("bytes",saved.byteCount())
-                .param("reel",reel).param("version",version).param("source",expected).update();
+                 .param("reel",reel).param("version",version).param("source",expected).param("audit",job.audit()).param("lease",job.lease()).update();
             if(n!=1)throw conflict("Vertical source no longer current.");
             committed=true;LOG.info("VERTICAL_REEL_READY source={} version={} focus={} frames={} bytes={}",reel,version,job.focus(),s.frames(),saved.byteCount());
         }catch(Exception failure){
             if(failure instanceof InterruptedException)Thread.currentThread().interrupt();
             LOG.warn("Vertical reel packaging failed; locked originals preserved",failure);
             if(job!=null)try{
-                jdbc.sql("update episode_reel_vertical set state='FAILED',lease_until=null,issue='Packaging failed. Locked original is safe; retry explicitly.',updated_at=now() where reel_id=:reel and template_version=:version and state='RUNNING'")
-                    .param("reel",job.reelId()).param("version",job.version()).update();
+                 jdbc.sql("update episode_reel_vertical set state='FAILED',lease_until=null,issue='Packaging failed. Locked original is safe; retry explicitly.',updated_at=now() where reel_id=:reel and template_version=:version and state='RUNNING' and audit_id=:audit and lease_until=:lease")
+                     .param("reel",job.reelId()).param("version",job.version()).param("audit",job.audit()).param("lease",job.lease()).update();
             }catch(Exception db){LOG.error("Vertical reel state update failed",db);}
         }finally{
             if(saved!=null&&!committed)try{

@@ -110,6 +110,16 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        // Classify using V139 render metadata before evaluating any V140 SQL.
+        if (isScenePlanWorkerCallback(request)) {
+            if (!scenePlanExecutionEnabled || !isVerifiedScenePlanWorkerContinuation(request)) {
+                reject(response, HttpStatus.CONFLICT.value(), "SCENE_PLAN_CONTINUATION_BLOCKED",
+                        "ScenePlan execution is disabled or its exact admission proof is invalid.");
+                return;
+            }
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","SCENE_PLAN_DIRECTOR_AUTHORIZED_RENDER"));
+            chain.doFilter(request,response);return;
+        }
         if (isVerifiedFactoryWorkerContinuation(request)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
                     Map.of("continuation", "FACTORY_DIRECTOR_AUTHORIZED_RENDER"));
@@ -121,6 +131,15 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 .toUpperCase(Locale.ROOT);
         Map<String, Object> result;
         try {
+            // Only package-first generic V2 packaging uses the bounded, collision-resistant
+            // action key. Legacy episode action keys and all other routes remain unchanged.
+            var optionBVertical=OptionBAuditAction.verticalPackage(request.getMethod(),path);
+            if(optionBVertical.isPresent()&&jdbc!=null){
+                var target=optionBVertical.get();
+                boolean generic=jdbc.sql("select exists(select 1 from episode_package_import where id=:pkg and episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and episode_key<>'EP900')")
+                    .param("pkg",target.packageId()).query(Boolean.class).single();
+                if(generic)action=OptionBAuditAction.verticalPackageKey(target.packageId(),target.reelId());
+            }
             UUID episodeId = episodeFor(request);
             result = memory.preflight(scope, action, episodeId);
         } catch (ResponseStatusException ex) {
@@ -1582,6 +1601,62 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 .param("render",renderId).param("project",RENDER_PROJECT_ID)
                 .param("worker",worker.trim()).param("sourceSha",sourceSha)
                 .query(Boolean.class).single());
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${mediaos.scene-plan.execution-enabled:false}")
+    private boolean scenePlanExecutionEnabled;
+    @org.springframework.beans.factory.annotation.Value("${mediaos.scene-plan.native-verified-commit:}")
+    private String scenePlanNativeCommit;
+    @org.springframework.beans.factory.annotation.Value("${mediaos.scene-plan.continuity-verified-commit:}")
+    private String scenePlanContinuityCommit;
+    @org.springframework.beans.factory.annotation.Value("${RAILWAY_GIT_COMMIT_SHA:}")
+    private String scenePlanReleaseCommit;
+
+    private boolean isScenePlanWorkerCallback(HttpServletRequest request) {
+        if (jdbc == null || !apiPath(request).startsWith("/api/v1/remotion/renders/worker/")) return false;
+        var callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if (!callback.matches()) return false;
+        String operation = callback.group(2);
+        if (!(operation.equals("complete") && request.getMethod().equals("PUT")
+                || operation.equals("fail") && request.getMethod().equals("POST"))) return false;
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render where id=:render and project_id=:project
+                    and composition_id='AT-FACTORY-SCENE-PLAN')
+                """).param("render",UUID.fromString(callback.group(1))).param("project",RENDER_PROJECT_ID)
+                .query(Boolean.class).single());
+    }
+
+    private boolean isVerifiedScenePlanWorkerContinuation(HttpServletRequest request) {
+        if(jdbc==null||!apiPath(request).startsWith("/api/v1/remotion/renders/worker/")||request.getHeader("X-MediaOS-Episode-Id")!=null)return false;
+        var callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if(!callback.matches())return false;
+        String operation=callback.group(2);
+        if(!(operation.equals("complete")&&request.getMethod().equals("PUT")||operation.equals("fail")&&request.getMethod().equals("POST")))return false;
+        String worker=request.getHeader("X-Media-OS-Worker"),sha=request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if(!scenePlanExecutionEnabled||worker==null||worker.isBlank()||sha==null||!sha.matches("[a-f0-9]{40}")
+                ||!sha.equals(scenePlanNativeCommit)||!sha.equals(scenePlanReleaseCommit))return false;
+        UUID render=UUID.fromString(callback.group(1));
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
+                 where r.id=:render and r.project_id=:project and r.episode_id is null
+                   and r.status='RUNNING' and r.worker_id=:worker and r.composition_id='AT-FACTORY-SCENE-PLAN'
+                   and r.input_props->>'expectedSourceCommit'=:sha
+                   and ((r.input_props->>'scope'='ADMITTED_SCENE_PLAN_V1'
+                   and r.input_props->>'sourceSha256'=p.source_sha256 and r.input_props->>'episodeKey'=p.episode_key
+                   and p.episode_key ~ '^EP(00[89]|0[1-9][0-9]|[1-9][0-9]{2,7})$' and p.episode_key<>'EP900'
+                   and r.input_props->>'shotKey'='SHOT01'
+                   and exists(select 1 from episode_scene_plan_admission_receipt a where a.render_id=r.id and a.package_id=p.id
+                       and a.shot_key='SHOT01' and a.props_json::jsonb=r.input_props
+                       and a.director_issuer=p.director_issuer and a.director_subject=p.director_subject)
+                   and coalesce(r.input_props->>'visualRevisionSha256','')=coalesce((select v.revision_sha256::text from episode_package_scene_revision v
+                       where v.package_id=p.id and v.shot_key='SHOT01' order by v.visual_revision desc limit 1),''))
+                """+(sha.equals(scenePlanContinuityCommit)?" or "+com.architecturalthinking.mediaos.workflow.ScenePlanVoiceAccess.continuedClaimPredicate("r"):"")+"""
+                   )
+                   and r.input_props->>'auditId' is not null
+                   and r.input_props->'directorCpuApproved'='true'::jsonb and r.input_props->'prototypeBytesVerified'='true'::jsonb
+                   and r.input_props->'previewOnly'='false'::jsonb)
+                """).param("render",render).param("project",RENDER_PROJECT_ID).param("worker",worker.trim()).param("sha",sha)
+                .param("continuityCommit",sha.equals(scenePlanContinuityCommit)?scenePlanContinuityCommit:"").query(Boolean.class).single());
     }
 
     private boolean isVerifiedFactoryWorkerContinuation(HttpServletRequest request) {

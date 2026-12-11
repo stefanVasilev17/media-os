@@ -1,0 +1,182 @@
+{
+  "scope": "SYNTHETIC_CONTINUITY_LOCAL_ONLY",
+  "episodeKey": "EP900",
+  "plans": [
+    {
+      "durationInFrames": 90,
+      "nodes": [
+        {
+          "id": "client",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Client",
+          "centerX": 270,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 3,
+          "revealEnd": 24
+        },
+        {
+          "id": "service",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Service",
+          "centerX": 960,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 3,
+          "revealEnd": 24
+        }
+      ],
+      "flows": [
+        {
+          "id": "request",
+          "component": "ATFlowArrow",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "startX": 390,
+          "startY": 470,
+          "endX": 840,
+          "endY": 470,
+          "startFrame": 33,
+          "endFrame": 66
+        }
+      ],
+      "fingerprint": "a45a92a44cde32737a6a7b8e3b44d63506c4421df240c6b2050cd10838044b47"
+    },
+    {
+      "durationInFrames": 90,
+      "nodes": [
+        {
+          "id": "client",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Client",
+          "centerX": 270,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 0,
+          "revealEnd": 1
+        },
+        {
+          "id": "service",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Service",
+          "centerX": 960,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 0,
+          "revealEnd": 1
+        },
+        {
+          "id": "database",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Database",
+          "centerX": 1650,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 4,
+          "revealEnd": 10
+        }
+      ],
+      "flows": [
+        {
+          "id": "request",
+          "component": "ATFlowArrow",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "startX": 390,
+          "startY": 470,
+          "endX": 840,
+          "endY": 470,
+          "startFrame": 1,
+          "endFrame": 2
+        },
+        {
+          "id": "dbRequest",
+          "component": "ATFlowArrow",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "startX": 1080,
+          "startY": 470,
+          "endX": 1530,
+          "endY": 470,
+          "startFrame": 14,
+          "endFrame": 25
+        }
+      ],
+      "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "durationInFrames": 90,
+      "nodes": [
+        {
+          "id": "client",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Client",
+          "centerX": 270,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 0,
+          "revealEnd": 1
+        },
+        {
+          "id": "service",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Service",
+          "centerX": 960,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 0,
+          "revealEnd": 1
+        },
+        {
+          "id": "database",
+          "component": "ATPrimaryNode",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "label": "Database",
+          "centerX": 1650,
+          "top": 350,
+          "width": 240,
+          "height": 240,
+          "revealStart": 0,
+          "revealEnd": 1
+        }
+      ],
+      "flows": [
+        {
+          "id": "request",
+          "component": "ATFlowArrow",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "startX": 390,
+          "startY": 470,
+          "endX": 840,
+          "endY": 470,
+          "startFrame": 1,
+          "endFrame": 2
+        },
+        {
+          "id": "dbRequest",
+          "component": "ATFlowArrow",
+          "blob": "54203dca0680da3f80ccb10e9cf3868378192778",
+          "startX": 1080,
+          "startY": 470,
+          "endX": 1530,
+          "endY": 470,
+          "startFrame": 1,
+          "endFrame": 2
+        }
+      ],
+      "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "shotIndex": 0
+}

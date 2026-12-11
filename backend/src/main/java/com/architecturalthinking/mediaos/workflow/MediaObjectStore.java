@@ -50,6 +50,7 @@ public final class MediaObjectStore implements AutoCloseable {
 
     private final S3Client client;
     private final String bucket;
+    private final String optionBProviderScope;
     private final boolean writesEnabled;
 
     public MediaObjectStore(
@@ -61,6 +62,7 @@ public final class MediaObjectStore implements AutoCloseable {
             @Value("${MEDIAOS_MEDIA_OBJECT_S3_ACCESS_KEY_ID:}") String accessKey,
             @Value("${MEDIAOS_MEDIA_OBJECT_S3_SECRET_ACCESS_KEY:}") String secretKey) {
         this.bucket = bucket;
+        this.optionBProviderScope=OptionBPublication.digest("OPTION_B_STORAGE_SCOPE_V1\n"+endpoint+"\n"+region);
         this.writesEnabled = writesEnabled;
         if (!enabled || endpoint.isBlank() || bucket.isBlank() || region.isBlank()
                 || accessKey.isBlank() || secretKey.isBlank() || !endpoint.startsWith("https://")) {
@@ -236,6 +238,11 @@ public final class MediaObjectStore implements AutoCloseable {
         }
     }
 
+
+    /** New typed Option B contract shares the same private credentials and write gate. */
+    OptionBTypedObjectStore optionBStorage() {
+        return new OptionBTypedObjectStore(this,client,bucket,optionBProviderScope);
+    }
 
     public static String videoKey(UUID renderId) {
         if(renderId==null) throw new IllegalArgumentException("Missing render identity.");

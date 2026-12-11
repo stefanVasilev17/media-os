@@ -3,6 +3,7 @@ export function shouldClaimRenderWork(value) {
 }
 
 const supportedTargetCompositions=new Set([
+  'AT-FACTORY-SCENE-PLAN',
   'EP006-SHOT01-HUMAN-ACTION-V1-VISUAL',
   'EP007-SHOT01-RSA-TRUST-V1-VISUAL',
   'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL',

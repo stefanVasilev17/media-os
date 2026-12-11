@@ -1,6 +1,7 @@
 import React from 'react';
 import {Composition,getInputProps} from 'remotion';
 import {factoryScenes} from './generated-scene-registry';
+import {AdmittedScenePlan} from './scene-plan-preview/ScenePlanPreviewScene';
 
 export type FactorySceneProps={
   episodeKey:string;
@@ -28,7 +29,7 @@ export const FactoryRoot:React.FC=()=>{
   const props=getInputProps() as Partial<FactorySceneProps>;
   const frames=Number(props.durationInFrames);
   const duration=Number.isInteger(frames)&&frames>0&&frames<=108000?frames:150;
-  return <Composition
+  return <><Composition
     id="AT-FACTORY-SHOT"
     component={FactorySceneRouter}
     durationInFrames={duration}
@@ -37,5 +38,8 @@ export const FactoryRoot:React.FC=()=>{
     height={1080}
     defaultProps={{episodeKey:'EP003',shotKey:'SHOT01',durationInFrames:150,
       narrationRevision:1,voiceTakeId:'',verifiedCues:[]}}
-  />;
+  /><Composition id="AT-FACTORY-SCENE-PLAN" component={AdmittedScenePlan}
+    durationInFrames={duration} fps={30} width={1920} height={1080}
+    defaultProps={{scope:'',episodeKey:'',shotKey:'',scenePlanJson:''}} />
+  </>;
 };

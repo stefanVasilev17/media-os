@@ -32,11 +32,12 @@ public class EpisodeFactoryWorkerCapabilityController {
     static void validate(Capability data) {
         if(data==null||data.sourceCommit()==null
                 ||!data.sourceCommit().matches("[a-f0-9]{40}")
-                ||data.sceneKeys()==null||data.sceneKeys().size()>40
+                ||data.sceneKeys()==null||data.sceneKeys().size()>41
+                ||data.sceneKeys().stream().filter(k->!"AT-SCENE-PLAN-V1".equals(k)).count()>40
                 ||new HashSet<>(data.sceneKeys()).size()!=data.sceneKeys().size()
                 ||data.sceneKeys().stream().anyMatch(key->
-                    key==null || !key.matches("EP[0-9]{3,}-SHOT[0-9]{2}")
-                    ||key.startsWith("EP001-") || key.startsWith("EP002-"))
+                    key==null || (!"AT-SCENE-PLAN-V1".equals(key) && (!key.matches("EP[0-9]{3,}-SHOT[0-9]{2}")
+                    ||key.startsWith("EP001-") || key.startsWith("EP002-"))))
                 ||!data.buildChecked())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Worker must provide source SHA, safe scene inventory and successful build attestation.");

@@ -15,6 +15,7 @@ import {createWorkerTokenTransport} from './worker-token-rotation.mjs';
 import {createCpuWorkerLeaseClient} from './cpu-worker-lease.mjs';
 import {shouldClaimRenderWork,requireSupportedTargetComposition} from './worker-claim-authorization.mjs';
 import {buildFactoryMedia,probeFactoryMedia} from './factory-media-worker.mjs';
+import {SCENE_PLAN_COMPOSITION,SCENE_PLAN_CAPABILITY,prepareScenePlanVoice,muxScenePlanVoice,scenePlanCompletionHeader} from './scene-plan-execution.mjs';
 import {inspectLockedMaster,assembleLockedMaster,verifyManifest} from './ep002-locked-master-assembly.mjs';
 import {renderEp002DirectorBreathMaster} from './ep002-director-breathing-master.mjs';
 import {renderEp002DirectorContinuityMaster,EP002_V3_MODE,EP002_V3_TRANSITION} from './ep002-director-continuity-master.mjs';
@@ -122,6 +123,11 @@ async function claim() {
 }
 
 let factoryCapabilityLast = 0;
+let scenePlanBundleChecked=false;
+async function fetchScenePlanVoice(renderId){
+  await leaseClient.refresh();
+  return workloadTokens.request(`${BACKEND_URL}/api/v1/remotion/renders/worker/${renderId}/scene-plan-selected-voice`,{method:'GET',headers:headers()});
+}
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -129,6 +135,14 @@ async function publishFactoryCapability() {
   factoryCapabilityLast=now;
   const keys=JSON.parse(await fs.readFile(path.join(ENGINE_ROOT,'factory-scenes.json'),'utf8'));
   if (!Array.isArray(keys.sceneKeys))throw Error('FACTORY_BUILD_SCENE_INVENTORY_MISSING');
+  if(TARGET_COMPOSITION===SCENE_PLAN_COMPOSITION){
+    if(!scenePlanBundleChecked){
+      const built=await selectComposition({serveUrl:await getFactoryServeUrl(),id:SCENE_PLAN_COMPOSITION,inputProps:{},browserExecutable:CHROMIUM_PATH,timeoutInMilliseconds:120000,logLevel:'warn'});
+      if(built.width!==1920||built.height!==1080||built.fps!==30)throw Error('SCENE_PLAN_BUNDLE_FORMAT_MISMATCH');
+      scenePlanBundleChecked=true;
+    }
+    keys.sceneKeys.push(SCENE_PLAN_CAPABILITY);
+  }
   await leaseClient.refresh();
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
@@ -168,7 +182,7 @@ async function fail(renderId, error) {
   }
 }
 
-async function complete(renderId, outputPath) {
+async function complete(renderId, outputPath, scenePlanReceipt=null) {
   await leaseClient.refresh();
   const bytes = await fs.readFile(outputPath);
   const response = await workloadTokens.request(`${BACKEND_URL}/api/v1/remotion/renders/worker/${renderId}/complete`, {
@@ -176,6 +190,7 @@ async function complete(renderId, outputPath) {
     headers: headers({
       'Content-Type': 'video/mp4',
       'Content-Length': String(bytes.length),
+      ...(scenePlanReceipt ? {'X-MediaOS-Scene-Plan-Receipt':scenePlanCompletionHeader(scenePlanReceipt,bytes)} : {}),
     }),
     body: bytes,
   });
@@ -4683,6 +4698,8 @@ async function render(job) {
 
   const renderStartedAt = Date.now();
   let heartbeatProgress = 5;
+  let scenePlanAudio=null;
+  let scenePlanReceipt=null;
   let ep005Shot12Scratch=null;
   let ep005Shot11Scratch=null;
   let ep005Shot10Scratch=null;
@@ -5005,7 +5022,8 @@ async function render(job) {
       ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
     }
     if(job.compositionId==='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')await muxEp005Shot01ApprovedVoice(job,null,inputProps);
-    const serveUrl = job.compositionId === 'AT-FACTORY-SHOT'
+    if(job.compositionId===SCENE_PLAN_COMPOSITION)scenePlanAudio=await prepareScenePlanVoice(job,FACTORY_SOURCE_SHA,TARGET_COMPOSITION,fetchScenePlanVoice);
+    const serveUrl = (job.compositionId === 'AT-FACTORY-SHOT' || job.compositionId===SCENE_PLAN_COMPOSITION)
       ? await getFactoryServeUrl() : await getServeUrl();
     const composition = await selectComposition({
       serveUrl,
@@ -5077,6 +5095,7 @@ async function render(job) {
     if (job.compositionId === 'AT-FACTORY-SHOT') {
       await muxFactorySelectedVoice(job,outputPath,inputProps);
     }
+    if(job.compositionId===SCENE_PLAN_COMPOSITION)scenePlanReceipt=await muxScenePlanVoice(job,outputPath,scenePlanAudio,fetchScenePlanVoice);
     if(job.compositionId==='EP005-SHOT12-REUSE-FINALE-V1-VISUAL'){
       await muxEp005Shot12ApprovedVoice(job,outputPath,inputProps);
       await verifyEp005Shot12SeamAndMotion(job,outputPath,ep005Shot12Source.last,ep005Shot12Scratch);
@@ -5226,12 +5245,14 @@ async function render(job) {
     }
     heartbeatProgress = 97;
     await progress(job.renderId, 97);
-    const sizeBytes = await complete(job.renderId, outputPath);
+    if(job.compositionId===SCENE_PLAN_COMPOSITION&&!scenePlanReceipt)throw Error('SCENE_PLAN_COMPLETION_RECEIPT_MISSING');
+    const sizeBytes = await complete(job.renderId, outputPath,scenePlanReceipt);
     console.log(`Completed ${job.renderId}: ${sizeBytes} bytes`);
     if(tierPlusPlusPreflight)
       console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_DIRECTOR_REVIEW_PENDING',
         {renderId:job.renderId,status:'VISUAL_DIRECTOR_REVIEW_REQUIRED'}));
   } finally {
+    if(scenePlanAudio)await fs.rm(scenePlanAudio.scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep005Shot12Scratch)await fs.rm(ep005Shot12Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep005Shot11Scratch)await fs.rm(ep005Shot11Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep005Shot10Scratch)await fs.rm(ep005Shot10Scratch,{recursive:true,force:true}).catch(()=>undefined);
