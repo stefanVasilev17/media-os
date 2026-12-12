@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-# EXEC010: dedicated, intentionally non-deployable acceptance build.
+# EXEC011: dedicated, intentionally non-deployable synthetic acceptance build.
+# Director-approved ordinary Railway build boundary; public egress may be available.
+# No kernel no-egress claim. Railway private networking is unavailable during builds.
 # No Railway ARGs, credentials, application startup, real pilot import, or storage access.
 FROM maven:3.9-eclipse-temurin-21 AS java-tools
 FROM postgres:17.12-bookworm AS db-acceptance
@@ -12,35 +14,29 @@ COPY backend/pom.xml backend/pom.xml
 COPY backend/src/ backend/src/
 COPY qa/ep008-exec007/backend.sha256 /qa/backend.sha256
 COPY qa/ep008-exec007/database.sh /qa/database.sh
-COPY qa/ep008-exec007/isolated-run.sh /qa/isolated-run.sh
-RUN env -i PATH="$PATH" /bin/sh /qa/isolated-run.sh /bin/true || { echo EXEC010_DB_NETWORK_ISOLATION_BLOCKED; exit 87; }
 RUN sha256sum -c --quiet /qa/backend.sha256 && java -version && mvn -version
 # Dependency acquisition only; no tests, no application entrypoint.
 RUN cd backend && mvn -B -ntp -DskipTests dependency:go-offline test-compile && \
     mvn -B -ntp dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.4 && \
     mvn -B -ntp dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.12.2
-# Network disabled for actual database test; loopback-only PG inside this build.
-RUN set -eu; rc=0; timeout -k 15s 12m env -i PATH="$PATH" /bin/sh /qa/isolated-run.sh env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" HOME=/root LANG=C.UTF-8 MEDIAOS_EXEC007_SYNTHETIC=build-local-only /bin/bash /qa/database.sh >/tmp/db.log 2>&1 || rc=$?; \
-    cat /tmp/db.log; grep -q '^EXEC010_NETWORK_ISOLATION_PASS_LOOPBACK_ONLY$' /tmp/db.log || { echo EXEC010_DB_NETWORK_ISOLATION_BLOCKED; exit 87; }; if [ "$rc" = 0 ] && grep -Eq '^EXEC006_DB_TOTAL=[1-9][0-9]*;' /tmp/db.log; then echo EXEC007_DB_STATUS=PASS >/qa/db.status; else printf 'EXEC007_DB_STATUS=FAIL exit=%s\n' "$rc" >/qa/db.status; fi; rm -f /tmp/db.log
+# Trusted synthetic test only. Clear inherited env; PostgreSQL binds loopback; Maven offline.
+RUN set -eu; rc=0; timeout -k 15s 12m env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" HOME=/root LANG=C.UTF-8 MEDIAOS_EXEC007_SYNTHETIC=build-local-only /bin/bash /qa/database.sh >/tmp/db.log 2>&1 || rc=$?; \
+    cat /tmp/db.log; echo EXEC011_DB_BOUNDARY=STANDARD_BUILD_PUBLIC_EGRESS_POSSIBLE; if [ "$rc" = 0 ] && grep -Eq '^EXEC006_DB_TOTAL=[1-9][0-9]*;' /tmp/db.log; then echo EXEC007_DB_STATUS=PASS >/qa/db.status; else printf 'EXEC007_DB_STATUS=FAIL exit=%s\n' "$rc" >/qa/db.status; fi; rm -f /tmp/db.log
 
 FROM node:22-bookworm AS native-acceptance
 WORKDIR /workspace
 RUN apt-get update && apt-get install -y --no-install-recommends iproute2 util-linux ffmpeg ca-certificates fontconfig fonts-liberation libnss3 libatk1.0-0 libatk-bridge2.0-0 libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcups2 libdrm2 libxkbcommon0 && rm -rf /var/lib/apt/lists/*
 COPY --chown=node:node remotion-engine/ remotion-engine/
 COPY qa/ep008-exec007/remotion.sha256 /qa/remotion.sha256
-COPY qa/ep008-exec007/isolated-run.sh /qa/isolated-run.sh
-RUN env -i PATH="$PATH" /bin/sh /qa/isolated-run.sh /bin/true || { echo EXEC010_NATIVE_NETWORK_ISOLATION_BLOCKED; exit 87; }
 COPY --chown=node:node qa/ep008-exec007/native.mjs remotion-engine/exec007-native-acceptance.mjs
 RUN sha256sum -c --quiet /qa/remotion.sha256 && chown node:node /qa
 WORKDIR /workspace/remotion-engine
 USER node
-# Download public dependencies and native browser before network-isolated rendering.
+# Download public dependencies and native browser before synthetic rendering.
 RUN npm install --no-audit --no-fund && npm run generate:factory && node --input-type=module -e "import {ensureBrowser} from '@remotion/renderer'; console.log(JSON.stringify(await ensureBrowser()))"
-# Use the image default root only for namespace setup with existing capabilities.
-# Rendering itself still runs as node, with a cleared environment.
-USER root
-RUN set -eu; rc=0; timeout -k 15s 12m env -i PATH="$PATH" /bin/sh /qa/isolated-run.sh runuser -u node -- env -i PATH="$PATH" HOME=/home/node LANG=C.UTF-8 MEDIAOS_EXEC007_SYNTHETIC=build-local-only BASE_COMMIT=1733e0606004003a5ba365fc8dcb3dc8bc7a5658 node exec007-native-acceptance.mjs >/tmp/native.log 2>&1 || rc=$?; \
-    cat /tmp/native.log; grep -q '^EXEC010_NETWORK_ISOLATION_PASS_LOOPBACK_ONLY$' /tmp/native.log || { echo EXEC010_NATIVE_NETWORK_ISOLATION_BLOCKED; exit 87; }; if [ "$rc" = 0 ] && grep -q '^EXEC006_NATIVE_PASS=' /tmp/native.log; then echo EXEC007_NATIVE_STATUS=PASS >/qa/native.status; else printf 'EXEC007_NATIVE_STATUS=FAIL exit=%s\n' "$rc" >/qa/native.status; fi; rm -f /tmp/native.log
+# Rendering runs as the existing unprivileged node user, with a cleared environment.
+RUN set -eu; rc=0; timeout -k 15s 12m env -i PATH="$PATH" HOME=/home/node LANG=C.UTF-8 MEDIAOS_EXEC007_SYNTHETIC=build-local-only BASE_COMMIT=1733e0606004003a5ba365fc8dcb3dc8bc7a5658 node exec007-native-acceptance.mjs >/tmp/native.log 2>&1 || rc=$?; \
+    cat /tmp/native.log; echo EXEC011_NATIVE_BOUNDARY=STANDARD_BUILD_PUBLIC_EGRESS_POSSIBLE; if [ "$rc" = 0 ] && grep -q '^EXEC006_NATIVE_PASS=' /tmp/native.log; then echo EXEC007_NATIVE_STATUS=PASS >/qa/native.status; else printf 'EXEC007_NATIVE_STATUS=FAIL exit=%s\n' "$rc" >/qa/native.status; fi; rm -f /tmp/native.log
 
 FROM alpine:3.22 AS never-deploy
 COPY --from=db-acceptance /qa/db.status /qa/db.status
