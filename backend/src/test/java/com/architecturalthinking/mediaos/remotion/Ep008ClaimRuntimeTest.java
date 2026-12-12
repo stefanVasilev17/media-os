@@ -3,6 +3,7 @@ package com.architecturalthinking.mediaos.remotion;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Runs only on a fresh, runner-local PostgreSQL. All rows and receipts are synthetic.
  * No real import, voice, storage, server, or HTTP authentication chain is exercised. */
+@EnabledIfSystemProperty(named = "mediaos.exec007.synthetic", matches = "build-local-only")
 public class Ep008ClaimRuntimeTest {
     private static final String COMMIT="1733e0606004003a5ba365fc8dcb3dc8bc7a5658";
     private static final String URL="jdbc:postgresql://127.0.0.1:55483/mediaos_exec006";
