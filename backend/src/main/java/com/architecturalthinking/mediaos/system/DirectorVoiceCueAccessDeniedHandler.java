@@ -13,7 +13,7 @@ import org.springframework.security.web.csrf.CsrfException;
 import java.io.IOException;
 
 /**
- * For Director-only EP002 voice-cue reviews, classify a 403 without disclosing
+ * For selected Director-only mutations, classify a 403 without disclosing
  * credentials, request bodies, CSRF tokens or the session identity.
  * All unrelated Director endpoints keep their previous denial behavior.
  */
@@ -29,24 +29,27 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
         boolean voice=path.matches("^/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])$");
         boolean publishing=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/publishing/(thumbnail|items/[A-Z_]+)$");
         boolean shorts=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/reels/[0-9a-fA-F-]{36}/publishing$");
-        if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts)) {
+        boolean episodeImport="/api/v1/episode-packages/import".equals(path);
+        if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts && !episodeImport)) {
             fallback.handle(request, response, denied);
             return;
         }
         String reason = denied instanceof MissingCsrfTokenException
-                ? "CSRF_COOKIE_MISSING"
+                ? (episodeImport ? "CSRF_TOKEN_MISSING" : "CSRF_COOKIE_MISSING")
                 : denied instanceof InvalidCsrfTokenException
-                    ? "CSRF_COOKIE_HEADER_MISMATCH"
+                    ? (episodeImport ? "CSRF_TOKEN_INVALID" : "CSRF_COOKIE_HEADER_MISMATCH")
                     : denied instanceof CsrfException
                         ? "CSRF_VALIDATION_REJECTED"
                         : "DIRECTOR_ACCESS_DENIED";
-        LOG.warn("{} reason={} route={}", voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":shorts?"SHORTS_PUBLISHING_DIRECTOR_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
+        LOG.warn("{} reason={} route={}", episodeImport?"EPISODE_PACKAGE_IMPORT_DENIED":voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":shorts?"SHORTS_PUBLISHING_DIRECTOR_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-MediaOS-Denial-Reason", reason);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        String message=voice?"Voice cue review denied by the security layer; no verification or render was performed."
+        String message=episodeImport?
+                (reason.startsWith("CSRF")?"Secure import request validation failed. Refresh authentication before a deliberate retry. No import was authorized.":"Director access denied. No import was authorized.")
+                :voice?"Voice cue review denied by the security layer; no verification or render was performed."
                 :reason.startsWith("CSRF")?"Secure request validation failed. Reload the workspace and try again. No publishing change was made."
                 :"Director access denied. No publishing change was made.";
         response.getWriter().write("{\"error\":\""+reason+"\",\"message\":\""+message+"\"}");

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,FileJson2,Upload,RotateCcw} from 'lucide-react';
+import {directorMutation} from '../auth/localSession';
 import '../styles/episodePreparationQuiet.css';
 import '../styles/episodePackageImport.css';
 import {EpisodePackageVoiceStudioPanel} from '../components/EpisodePackageVoiceStudioPanel';
@@ -122,7 +123,7 @@ export function EpisodePackageImportPage(){
     const id=requestId.current??window.crypto.randomUUID();
     requestId.current=id;inFlight.current=true;setBusy(true);setError('');
     try{
-      const result=await json<Imported>(await fetch(BASE+'/import',{
+      const result=await json<Imported>(await directorMutation(BASE+'/import',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:id,fileName:file.name,sourceText:preview.raw,
           expectedSha256:preview.hash,confirmSourceImport:true}),
