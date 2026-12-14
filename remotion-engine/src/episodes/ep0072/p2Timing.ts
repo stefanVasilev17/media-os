@@ -19,3 +19,27 @@ export function p2StateAt(frame:number,cues:readonly number[]):P2VisualState {
  const eased=progress*progress*(3-2*progress);
  return {terminal:frame>=approved?'APPROVED':frame>=card?'PROCESSING':'READY',cardProgress:eased,hypothetical:frame>=collapse,recovery:frame>=recovery,contactless:frame>=card,downstream:frame>=follow};
 }
+
+/** Presentation only: all event positions are derived from verified provider cues. */
+export type P2Presentation = Readonly<{
+ coffeeOpacity:number;
+ cameraY:number;
+ cameraScale:number;
+}>;
+const P2_CLOSE_SCALE=1.035;
+const P2_RSA_FOCUS_Y=12;
+const P2_MAX_TRANSITION_FRAMES=12;
+function easedBetween(frame:number,start:number,end:number):number {
+ const t=Math.max(0,Math.min(1,(frame-start)/Math.max(1,Math.min(P2_MAX_TRANSITION_FRAMES,end-start))));
+ return t*t*(3-2*t);
+}
+export function p2PresentationAt(frame:number,cues:readonly number[],durationInFrames:number):P2Presentation {
+ // Validate the same semantic timeline and fail closed on invalid frame bounds.
+ p2StateAt(frame,cues);
+ if(!Number.isInteger(durationInFrames)||durationInFrames<600||durationInFrames>9000||frame>=durationInFrames||durationInFrames-cues[7]<2)throw Error('EP0072_P2_PRESENTATION_BOUNDS_INVALID');
+ const [coffee,card,collapse,recovery,,,,follow]=cues;
+ const coffeeOpacity=easedBetween(frame,coffee,card);
+ const rsaFocus=easedBetween(frame,collapse,recovery);
+ const widen=easedBetween(frame,follow,durationInFrames-1);
+ return {coffeeOpacity,cameraY:P2_RSA_FOCUS_Y*rsaFocus*(1-widen),cameraScale:1+(P2_CLOSE_SCALE-1)*(1-widen)};
+}

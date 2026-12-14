@@ -981,9 +981,17 @@ export type P2VisualState = Readonly<{
   downstream: boolean;
 }>;
 
-// State-only component. The future Remotion adapter must supply these states from
-// the actual verified alignment. Do not mount as a production composition yet.
-export function P2World({state}: {state: P2VisualState}) {
+// Optional presentation preserves the original state-only geometry for existing callers.
+// The production adapter supplies cue-bound presentation derived from verified alignment.
+export function P2World({state,presentation={coffeeOpacity:1,cameraY:0,cameraScale:1}}: {
+  state: P2VisualState;
+  presentation?: import('./p2Timing').P2Presentation;
+}) {
+  if (!Number.isFinite(presentation.coffeeOpacity) || presentation.coffeeOpacity < 0 || presentation.coffeeOpacity > 1 ||
+      !Number.isFinite(presentation.cameraY) || presentation.cameraY < 0 || presentation.cameraY > 12 ||
+      !Number.isFinite(presentation.cameraScale) || presentation.cameraScale < 1 || presentation.cameraScale > 1.035) {
+    throw new Error('Invalid P2 presentation state');
+  }
   if (!Number.isFinite(state.cardProgress) || state.cardProgress < 0 || state.cardProgress > 1 ||
       !['READY','PROCESSING','APPROVED'].includes(state.terminal) ||
       (state.recovery && !state.hypothetical) ||
@@ -992,12 +1000,12 @@ export function P2World({state}: {state: P2VisualState}) {
     throw new Error('Invalid P2 semantic state');
   }
   return (
-    <ATCameraRig x={0} y={0} scale={1}>
+    <ATCameraRig x={0} y={presentation.cameraY} scale={presentation.cameraScale}>
       <svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
         <P2Definitions />
         <P2Environment />
         <P2ContextPhone />
-        <P2Coffee />
+        <g opacity={presentation.coffeeOpacity}><P2Coffee /></g>
         <P2VisaCard progress={state.cardProgress} />
         {state.terminal === 'READY' ? <P2TerminalReady /> : state.terminal === 'PROCESSING' ? <P2TerminalProcessing /> : <P2TerminalApproved />}
         {state.hypothetical && <P2HypotheticalQualifier />}
