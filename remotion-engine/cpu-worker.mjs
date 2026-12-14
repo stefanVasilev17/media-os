@@ -2105,7 +2105,8 @@ async function muxEp007Shot01ApprovedVoice(job,videoPath,inputProps){
 
 async function muxEp0072Shot01ApprovedVoice(job,videoPath,inputProps){
   if(job.compositionId!=='EP0072-SHOT01-P2-V4-VISUAL')return;
-  if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
+  if(inputProps.renderPurpose!=='DIRECTOR_REVIEW'
+      ||!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
       ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA
       ||inputProps.previewOnly!==false
       ||inputProps.directorCpuApproved!==true

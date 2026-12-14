@@ -647,7 +647,8 @@ public class RemotionCpuWorkerController {
                     or (:targetComposition='EP0072-SHOT01-P2-V4-VISUAL'
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
-                      and :ep0072QaVerified=true
+                      and profile='REVIEW' and episode_id is null
+                      and input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                       and input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
                       and input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
                       and exists(select 1 from production_preflight_audit a where a.id::text=remotion_render.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
@@ -1157,7 +1158,6 @@ public class RemotionCpuWorkerController {
                 .param("projectId", PROJECT_ID)
                 .param("workerId",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
-                .param("ep0072QaVerified",com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified())
                 .param("targetComposition",scope)
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -1725,8 +1725,9 @@ public class RemotionCpuWorkerController {
                         HttpStatus.CONFLICT,"Render is no longer owned by the active CPU worker."));
         if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT01-P2-V4-VISUAL").param("render",renderId).query(Boolean.class).single())){
             jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT01' for update of s").query(UUID.class).single();
-            if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified() || !Boolean.TRUE.equals(jdbc.sql("""
+            if(!Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                   and r.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
                   and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
                   and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'

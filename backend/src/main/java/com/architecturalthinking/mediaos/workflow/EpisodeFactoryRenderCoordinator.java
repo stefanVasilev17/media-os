@@ -349,6 +349,8 @@ public class EpisodeFactoryRenderCoordinator {
     }
 
     private void assertAllApproved(EpisodeFactoryPostCodeService.Run run) {
+        if("EP0072".equals(run.episodeKey())&&!Ep0072IndependentQaAdmission.verified())
+            throw conflict("EP0072 final publication admission requires a verified independent QA receipt.");
         if(run.shots()==0||run.renderedShots()!=run.shots()
                 ||run.approvedShots()!=run.shots())
             throw conflict("All SHOT MP4s must be rendered and explicitly Director-approved.");

@@ -41,6 +41,7 @@ export function Ep0072Shot01RenderPanel({packageId,refreshVersion,directorVoice,
  }
  return <div className={quiet?'director-minimal-render director-minimal-new-render':'episode-package-voice-paid'}>
   <h3>SHOT01 · P2 v4 Living Payment Architecture</h3>
+  <p>Private Director review — render, watch, request corrections. Not approved for publication.</p>
   <p role="status">{checking?'Checking live render readiness…':eligible?'READY FOR RENDER':ready?.blockers.length?'Not ready: '+ready.blockers.join(' · '):'Render preflight pending'}{ready?' · '+ready.durationInFrames+' frames · '+Object.keys(ready.cueFrames).length+' aligned phrases':''}</p>
   <button type="button" className="episode-preparation-secondary" disabled={busy||checking||disabled} onClick={()=>void refresh()}>Refresh render readiness</button>
   <label className="episode-package-confirm"><input type="checkbox" checked={consent} disabled={!eligible} onChange={e=>setConsent(e.target.checked)}/>I approve one new video render using Railway CPU and the existing approved voice.</label>

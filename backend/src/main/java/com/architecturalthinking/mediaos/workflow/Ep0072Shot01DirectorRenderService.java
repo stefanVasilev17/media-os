@@ -80,7 +80,6 @@ public class Ep0072Shot01DirectorRenderService {
 
     private Readiness evaluate(UUID packageId, Selected take) {
         var blockers=new ArrayList<String>();
-        if(!Ep0072IndependentQaAdmission.verified())blockers.add("INDEPENDENT_QA_RECEIPT_MISSING");
         if(take==null) {
             blockers.add("DIRECTOR_APPROVED_CURRENT_TAKE_MISSING");
             return new Readiness(false,"EP0072","SHOT01",packageId.toString(),null,null,SOURCE_SHA,0,Map.of(),approvedCommit,List.copyOf(blockers),"Resolve admission blockers and approve a current revision Take.");
@@ -109,7 +108,7 @@ public class Ep0072Shot01DirectorRenderService {
                     and last_heartbeat_at>now()-interval '120 seconds' and bundled_scenes @> '["EP0072-SHOT01"]'::jsonb)
                     """).param("sha",approvedCommit).query(Boolean.class).single()))blockers.add("MATCHING_P2_SCENE_NOT_PROVED_BY_SHARED_WORKER");
         return new Readiness(blockers.isEmpty(),"EP0072","SHOT01",packageId.toString(),take.takeId().toString(),narrationSha,take.sourceSha(),frames,cueFrames,approvedCommit,List.copyOf(blockers),
-                blockers.isEmpty()?"An explicit Director CPU approval may queue one P2 review render.":"Resolve all blockers; no CPU render authorized.");
+                blockers.isEmpty()?"An explicit Director CPU approval may queue one private P2 review render; publication is not approved.":"Resolve all blockers; no CPU render authorized.");
     }
 
     public Map<String,Object> latest(UUID packageId) {
@@ -119,8 +118,9 @@ public class Ep0072Shot01DirectorRenderService {
                 select r.id from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
                  where p.id=:packageId and p.episode_key='EP0072' and p.source_sha256=:source and p.director_issuer=:issuer and p.director_subject=:subject
                    and r.project_id='11111111-1111-1111-1111-111111111111'::uuid and r.composition_id=:composition and r.profile='REVIEW'
+                   and (r.status in ('QUEUED','RUNNING') or r.input_props->>'expectedSourceCommit'=:commit)
                  order by (r.status in ('QUEUED','RUNNING')) desc,r.created_at desc,r.id desc limit 1
-                """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION)
+                """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION).param("commit",approvedCommit)
                 .query(UUID.class).optional().orElse(null);
         return id==null?Map.of("status","EMPTY","compositionId",COMPOSITION):renders.render(id);
     }
@@ -143,7 +143,7 @@ public class Ep0072Shot01DirectorRenderService {
                 """).param("composition",COMPOSITION).param("packageId",packageId.toString()).param("take",ready.selectedTakeId()).param("commit",approvedCommit).param("request",request.requestId().toString()).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing render/request found; inspect status instead of repeating CPU work.");
         Map<String,Object> props=new LinkedHashMap<>();
-        props.put("durationInFrames",ready.durationInFrames());props.put("sourceSha256",SOURCE_SHA);props.put("visualSha256",VISUAL_SHA);props.put("worldStartFrame",0);props.put("previewOnly",false);
+        props.put("durationInFrames",ready.durationInFrames());props.put("sourceSha256",SOURCE_SHA);props.put("visualSha256",VISUAL_SHA);props.put("worldStartFrame",0);props.put("previewOnly",false);props.put("renderPurpose","DIRECTOR_REVIEW");
         props.put("voiceTakeId",ready.selectedTakeId());props.put("scriptRevision",take.revision());props.put("narrationSha256",NARRATION_SHA);props.put("cueFrames",ready.cueFrames());props.put("audioSha256",take.audioSha());
         props.put("episodeKey","EP0072");props.put("shotKey","SHOT01");props.put("expectedSourceCommit",approvedCommit);props.put("packageId",packageId.toString());props.put("directorCpuApproved",true);props.put("renderRequestId",request.requestId().toString());props.put("preflightAuditId",auditId.toString());
         return renders.ensureVerifiedEp0072Shot01Preview(props);

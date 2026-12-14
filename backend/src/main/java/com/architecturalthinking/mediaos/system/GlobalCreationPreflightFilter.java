@@ -832,7 +832,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
     }
 
     private boolean isVerifiedEp0072WorkerContinuation(HttpServletRequest request) {
-        if(jdbc==null||!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified())return false;
+        if(jdbc==null)return false;
         java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
@@ -849,6 +849,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 select exists(select 1 from remotion_render r
                    where r.id=:render and r.project_id=:project and r.episode_id is null
                      and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
+                     and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                      and r.profile='REVIEW' and r.width=1920 and r.height=1080 and r.fps=30
                      and r.duration_in_frames between 600 and 9000
                      and r.status='RUNNING' and r.worker_id=:worker

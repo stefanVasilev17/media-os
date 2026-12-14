@@ -37,7 +37,6 @@ public final class Ep0072Shot01WorkerVoiceController {
             @RequestHeader(value="X-Media-OS-Worker",required=false) String worker,
             @RequestHeader(value="X-Media-OS-Worker-Source-Sha",required=false) String sourceSha){
         requireWorker(key,worker,sourceSha);
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified())throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 independent QA receipt required");
         Take take=jdbc.sql("""
                 select t.content_type,t.audio_object_key,t.audio_sha256,
                        t.audio_size_bytes
@@ -56,7 +55,7 @@ public final class Ep0072Shot01WorkerVoiceController {
                        '11111111-1111-1111-1111-111111111111'::uuid
                    and render.status='RUNNING' and render.worker_id=:worker
                    and render.episode_id is null
-                   and render.profile='REVIEW' and render.width=1920
+                   and render.profile='REVIEW' and render.input_props->>'renderPurpose'='DIRECTOR_REVIEW' and render.width=1920
                    and render.height=1080 and render.fps=30
                    and render.input_props->>'previewOnly'='false'
                    and render.composition_id=:composition

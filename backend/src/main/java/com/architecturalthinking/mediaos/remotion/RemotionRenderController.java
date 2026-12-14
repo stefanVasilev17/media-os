@@ -520,7 +520,7 @@ public class RemotionRenderController {
 
     public Map<String,Object> ensureVerifiedEp0072Shot01Preview(Map<String,Object> verifiedProps){
         DirectorIdentity.requireDirector();
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified() || !Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(verifiedProps) || !Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
                 || !Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
                 || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(verifiedProps.get("packageId")) || !"EP0072".equals(verifiedProps.get("episodeKey")) || !"SHOT01".equals(verifiedProps.get("shotKey"))
                 || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(verifiedProps.get("sourceSha256")) || !"1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029".equals(verifiedProps.get("narrationSha256"))
