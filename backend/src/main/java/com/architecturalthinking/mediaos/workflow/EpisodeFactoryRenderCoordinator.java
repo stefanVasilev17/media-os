@@ -103,6 +103,7 @@ public class EpisodeFactoryRenderCoordinator {
                                    CpuApprovalRequest request,UUID auditId) {
         var actor=DirectorIdentity.requireDirector();
         var run=precondition(packageId,runId,true);
+        if("EP0072".equals(run.episodeKey()))throw conflict("EP0072 requires its dedicated Director render admission; generic factory CPU queue is disabled.");
         var build=buildEvidence(run);
         if(!build.verified())throw conflict("The render worker has not proved an exact SHA-matching compilation of EVERY scene.");
         requireCpuApproval(request,run.totalFrames());

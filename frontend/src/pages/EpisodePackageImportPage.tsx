@@ -5,6 +5,7 @@ import '../styles/episodePackageImport.css';
 import {EpisodePackageVoiceStudioPanel} from '../components/EpisodePackageVoiceStudioPanel';
 import {Ep006Shot01RenderPanel} from '../components/Ep006Shot01RenderPanel';
 import {Ep007Shot01RenderPanel} from '../components/Ep007Shot01RenderPanel';
+import {Ep0072Shot01RenderPanel} from '../components/Ep0072Shot01RenderPanel';
 import {Ep007Shot02RenderPanel} from '../components/Ep007Shot02RenderPanel';
 import {Ep007Shot03RenderPanel} from '../components/Ep007Shot03RenderPanel';
 import {Ep007Shot04RenderPanel} from '../components/Ep007Shot04RenderPanel';
@@ -248,6 +249,7 @@ export function EpisodePackageImportPage(){
               setReadinessRefresh(v=>v+1);}}/>}
         {details.episodeKey==='EP006'&&shot.shotKey==='SHOT01'&&<Ep006Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         {details.episodeKey==='EP007'&&shot.shotKey==='SHOT01'&&<Ep007Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
+        {details.episodeKey==='EP0072'&&shot.shotKey==='SHOT01'&&<Ep0072Shot01RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         {details.episodeKey==='EP007'&&shot.shotKey==='SHOT02'&&<Ep007Shot02RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         {details.episodeKey==='EP007'&&shot.shotKey==='SHOT03'&&<Ep007Shot03RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}
         {details.episodeKey==='EP007'&&shot.shotKey==='SHOT04'&&<Ep007Shot04RenderPanel key={details.packageId} packageId={details.packageId} refreshVersion={readinessRefresh}/>}

@@ -9,6 +9,7 @@ const SHOT_THREE='EP002-SHOT03-CANDIDATE';
 export function isTierPlusPlusShot(compositionId){
   return compositionId===SHOT_TWO
     ||compositionId==='AT-FACTORY-SHOT'
+    ||compositionId==='EP0072-SHOT01-P2-V4-VISUAL'
     ||/^EP[0-9]{3}-SHOT[0-9]{2}(?:-|$)/.test(String(compositionId||''))
        && compositionId!=='EP002-SHOT01-DRAFT';
 }

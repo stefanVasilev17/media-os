@@ -96,6 +96,10 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP006_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
             chain.doFilter(request,response);return;
         }
+        if(isVerifiedEp0072WorkerContinuation(request)){
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP0072_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
+            chain.doFilter(request,response);return;
+        }
         if(isVerifiedEp007WorkerContinuation(request)||isVerifiedEp007Shot02WorkerContinuation(request)||isVerifiedEp007Shot03WorkerContinuation(request)||isVerifiedEp007Shot04WorkerContinuation(request)||isVerifiedEp007Shot05WorkerContinuation(request)||isVerifiedEp007Shot06WorkerContinuation(request)){
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP007_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
             chain.doFilter(request,response);return;
@@ -825,6 +829,55 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                          and p.episode_key='EP006' and p.source_sha256='cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6'))
                 """).param("render",renderId).param("project",RENDER_PROJECT_ID)
                   .param("worker",worker.trim()).param("sourceSha",sourceSha).query(Boolean.class).single());
+    }
+
+    private boolean isVerifiedEp0072WorkerContinuation(HttpServletRequest request) {
+        if(jdbc==null||!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified())return false;
+        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if(!callback.matches())return false;
+        String operation=callback.group(2);
+        if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
+              || ("fail".equals(operation) && "POST".equals(request.getMethod()))))
+            return false;
+        if(request.getHeader("X-MediaOS-Episode-Id")!=null)return false;
+        String worker=request.getHeader("X-Media-OS-Worker");
+        String sourceSha=request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if(worker==null||worker.isBlank()||sourceSha==null
+                ||!sourceSha.matches("[a-f0-9]{40}"))return false;
+        UUID renderId=UUID.fromString(callback.group(1));
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r
+                   where r.id=:render and r.project_id=:project and r.episode_id is null
+                     and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
+                     and r.profile='REVIEW' and r.width=1920 and r.height=1080 and r.fps=30
+                     and r.duration_in_frames between 600 and 9000
+                     and r.status='RUNNING' and r.worker_id=:worker
+                     and r.input_props->>'expectedSourceCommit'=:sourceSha
+                     and r.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                     and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
+                     and r.input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
+                     and r.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
+                     and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
+                     and (:failureCallback=true or exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                         and t.content_type='audio/wav' and t.output_format like 'wav%'
+                         and ceil(t.duration_seconds*30)=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                     and r.input_props->>'episodeKey'='EP0072' and r.input_props->>'shotKey'='SHOT01'
+                     and r.input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and r.input_props->>'narrationSha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                     and r.input_props->>'voiceTakeId' is not null and r.input_props->>'renderRequestId' is not null
+                     and exists(select 1 from episode_package_import p where p.id::text=r.input_props->>'packageId'
+                         and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'))
+                """).param("render",renderId).param("project",RENDER_PROJECT_ID)
+                  .param("worker",worker.trim()).param("sourceSha",sourceSha).param("failureCallback","fail".equals(operation)).query(Boolean.class).single());
     }
 
     private boolean isVerifiedEp007WorkerContinuation(HttpServletRequest request) {

@@ -121,6 +121,7 @@ public class RemotionCpuWorkerController {
         String scope=targetComposition==null?"":targetComposition.trim();
         if (!scope.isEmpty() && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
+                    && !"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)
                 && !"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(scope)
@@ -190,6 +191,12 @@ public class RemotionCpuWorkerController {
                 where project_id=:projectId and composition_id='EP007-SHOT01-RSA-TRUST-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
                 """).param("projectId",PROJECT_ID).update();
         }
+        if(scope.isEmpty()||"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)){
+            jdbc.sql("""
+                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
+                where project_id=:projectId and composition_id='EP0072-SHOT01-P2-V4-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
+                """).param("projectId",PROJECT_ID).update();
+        }
         if(scope.isEmpty()||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)){
             jdbc.sql("""
                 update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
@@ -240,7 +247,7 @@ public class RemotionCpuWorkerController {
                     error='Recovered stale CPU render after worker heartbeat timeout.',
                     claimed_at=null, started_at=null, updated_at=now()
                 where project_id=:projectId
-                  and composition_id not in ('EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
+                  and composition_id not in ('EP0072-SHOT01-P2-V4-VISUAL','EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
                   and status='RUNNING'
                   and updated_at < now() - interval '90 seconds'
                 """)
@@ -635,6 +642,38 @@ public class RemotionCpuWorkerController {
                         where cap.worker_id=:workerId and cap.source_commit=:sourceSha
                           and cap.build_checked=true
                           and cap.bundled_scenes @> '["EP007-SHOT01"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
+                  and (composition_id<>'EP0072-SHOT01-P2-V4-VISUAL'
+                    or (:targetComposition='EP0072-SHOT01-P2-V4-VISUAL'
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->>'directorCpuApproved'='true'
+                      and :ep0072QaVerified=true
+                      and input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
+                      and input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
+                      and exists(select 1 from production_preflight_audit a where a.id::text=remotion_render.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
+                      and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=remotion_render.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=remotion_render.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=remotion_render.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=remotion_render.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                         and t.content_type='audio/wav' and t.output_format like 'wav%'
+                         and ceil(t.duration_seconds*30)=remotion_render.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN')))
+                      and input_props->>'previewOnly'='false'
+                      and input_props->>'episodeKey'='EP0072' and input_props->>'shotKey'='SHOT01'
+                      and input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                      and input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and input_props->>'narrationSha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                      and input_props->>'voiceTakeId' is not null
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP0072-SHOT01"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
                     or (:targetComposition='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
@@ -1118,6 +1157,7 @@ public class RemotionCpuWorkerController {
                 .param("projectId", PROJECT_ID)
                 .param("workerId",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
+                .param("ep0072QaVerified",com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified())
                 .param("targetComposition",scope)
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -1683,6 +1723,27 @@ public class RemotionCpuWorkerController {
                 .param("workerId",workerId.trim())
                 .query(UUID.class).optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.CONFLICT,"Render is no longer owned by the active CPU worker."));
+        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT01-P2-V4-VISUAL").param("render",renderId).query(Boolean.class).single())){
+            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT01' for update of s").query(UUID.class).single();
+            if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.verified() || !Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
+                  and r.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                         and t.content_type='audio/wav' and t.output_format like 'wav%'
+                         and ceil(t.duration_seconds*30)=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """).param("render",renderId).query(Boolean.class).single()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
+        }
         MediaObjectStore.Stored uploaded=null;
         try {
             uploaded=mediaObjects.uploadVideoVerified(owned,video);
