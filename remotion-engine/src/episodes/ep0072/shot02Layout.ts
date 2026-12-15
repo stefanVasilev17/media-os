@@ -15,7 +15,8 @@ export function presentationFor(frame:number,t:{duration:number;detailFrames:Rec
  const approved=frame>=d.decision&&frame<d.questions;
  const ends=[d.account,d.terminal,d.acquiring,d.decision,d.failure,d.questions,d.declined,d.settlement,d.chip,t.duration];
  const end=ends.find(e=>e>frame)??t.duration;
- const start=ends.filter(e=>e<=frame).at(-1)??0;
+ const passed=ends.filter(e=>e<=frame);
+ const start=passed.length?passed[passed.length-1]:0;
  // Each explanation and its enclosing border share a single visibility envelope.
  // Cue boundaries delimit the messages; final exit is tied to measured take duration.
  const fade=Math.min(5,Math.max(1,Math.floor((end-start)/4)));
