@@ -263,7 +263,7 @@ public class RemotionCpuWorkerController {
 
         }
 
-        Map<String, Object> work = jdbc.sql("""
+        Map<String, Object> work = jdbc.sql(String.join("", """
                 select id, episode_id, composition_id, render_key, engine_version, input_props::text as input_props,
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
@@ -683,6 +683,7 @@ public class RemotionCpuWorkerController {
                           and cap.build_checked=true
                           and cap.bundled_scenes @> '["EP0072-SHOT01"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
+                """, """
                   and (composition_id<>'EP0072-SHOT02-P1-C03-V1-VISUAL'
                     or (:targetComposition='EP0072-SHOT02-P1-C03-V1-VISUAL'
                       and input_props->>'expectedSourceCommit'=:sourceSha
@@ -1213,7 +1214,7 @@ public class RemotionCpuWorkerController {
                 order by created_at
                 for update skip locked
                 limit 1
-                """)
+                """))
                 .param("projectId", PROJECT_ID)
                 .param("workerId",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
