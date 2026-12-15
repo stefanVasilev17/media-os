@@ -1,4 +1,4 @@
-import React,{Suspense} from 'react';
+import React from 'react';
 import {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {Vector3,Matrix4} from 'three';
@@ -63,7 +63,7 @@ function PaymentWorld({frame,t,previous}:{frame:number;t:Timeline;previous:strin
    <ATCameraRigV4 spec={camera}/>
    <ambientLight intensity={.83}/><hemisphereLight args={['#acc9dc','#13202c',1.05]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.65}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={2.15}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
    <Ground pose={terminal} r={1.58} bottom={-2.50}/><Ground pose={provider} r={2.8} bottom={-1.98}/>
-   <Suspense fallback={null}><Terminal pose={terminal} reader={0} tap={1} verdict={1} frame={928+frame} handoff={1}/></Suspense>
+   <Terminal pose={terminal} reader={0} tap={1} verdict={1} frame={928+frame} handoff={1}/>
    <Infrastructure pose={provider} traffic={traffic}/>
    {nodes.map((p,i)=><React.Fragment key={i}><Ground pose={p} r={1.65} bottom={-1.9}/><Unit kind={i+2} p={p} active={active===i+2&&frame>=d.acquiring} decision={s.decision}/></React.Fragment>)}
    {frame>=d.provider&&<><Part pose={provider}><Port position={[2.68,.10,.76]} rotation={[0,Math.PI/2,0]} color={CY} active={s.request[1]}/><Port position={[2.68,-.55,.76]} rotation={[0,Math.PI/2,0]} color={GREEN} active={s.response[1]}/></Part></>}
@@ -75,7 +75,7 @@ function PaymentWorld({frame,t,previous}:{frame:number;t:Timeline;previous:strin
     </React.Fragment>;
    })}
   </ThreeCanvas>
-  {macro>0&&<AbsoluteFill style={{opacity:macro}}><ThreeCanvas width={1920} height={1080} orthographic camera={{position:[4.9,3.55,22],zoom:112,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}><ATCameraRigV4 spec={layout.cardCamera}/><ambientLight intensity={.90}/><hemisphereLight args={['#d2e8f4','#1a2631',1.15]}/><directionalLight position={[-7,10,9]} color="#fff0db" intensity={3.4}/><directionalLight position={[8,6,-6]} color="#9ce1ff" intensity={2.1}/><Suspense fallback={null}><Card pose={layout.card} reader={.65}/></Suspense></ThreeCanvas></AbsoluteFill>}
+  {macro>0&&<AbsoluteFill style={{opacity:macro}}><ThreeCanvas width={1920} height={1080} orthographic camera={{position:[4.9,3.55,22],zoom:112,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}><ATCameraRigV4 spec={layout.cardCamera}/><ambientLight intensity={.90}/><hemisphereLight args={['#d2e8f4','#1a2631',1.15]}/><directionalLight position={[-7,10,9]} color="#fff0db" intensity={3.4}/><directionalLight position={[8,6,-6]} color="#9ce1ff" intensity={2.1}/><Card pose={layout.card} reader={.65}/></ThreeCanvas></AbsoluteFill>}
   <div data-visual-region="header" style={{...rectStyle(HEADER),opacity:1-s.predecessorOpacity}}>
    <div style={{fontSize:27,fontWeight:700,letterSpacing:2,color:AMBER}}>HYPOTHETICAL SCENARIO · PAYMENT ARCHITECTURE</div>
    <div style={{fontSize:72,lineHeight:1.04,fontWeight:800,letterSpacing:'-.036em',color:WHITE,marginTop:13}}>{title}</div>

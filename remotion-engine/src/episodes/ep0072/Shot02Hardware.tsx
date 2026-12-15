@@ -1,7 +1,7 @@
 import React,{Suspense,useMemo,useLayoutEffect} from 'react';
 import {ThreeCanvas} from '@remotion/three';
-import {useThree,useLoader} from '@react-three/fiber';
-import {ExtrudeGeometry,Shape,OrthographicCamera,Vector3,Matrix4,Euler,Quaternion,Vector2,CubicBezierCurve3,CatmullRomCurve3,TextureLoader,SRGBColorSpace,Texture} from 'three';
+import {useThree} from '@react-three/fiber';
+import {ExtrudeGeometry,Shape,OrthographicCamera,Vector3,Matrix4,Euler,Quaternion,Vector2,CubicBezierCurve3,CatmullRomCurve3,CanvasTexture,SRGBColorSpace,Texture} from 'three';
 import {physicalLayout,v6Traffic,v6TrafficSegments,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,ease,type V4Vec,type V4Pose,type premiumMotion} from './premiumMotion';
 
 // Episode-local adaptation of EP005 PremiumConsole MachinedHousing and camera rig.
@@ -62,27 +62,46 @@ function Cup({pose,frame}:{pose:V4Pose;frame:number}){
 }
 // Self-contained UI artwork is a texture on the actual 3D display or card face, never an HTML overlay.
 // No external requests, canvas globals, fonts or runtime side effects are introduced.
-const textureUri=(body:string,w:number,h:number)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+body+'</svg>');
-function displayArt(mode:'ready'|'processing'|'approved'){
- const color=mode==='approved'?'#85D4A7':'#81D6E8';
- const label=mode==='approved'?'Approved':mode==='processing'?'Processing':'Ready to tap';
- const sub=mode==='approved'?'Payment confirmed':mode==='processing'?'Authorizing payment':'Hold card near reader';
- const icon=mode==='approved'?'<path d="M253 529l50 50 99-112" fill="none" stroke="'+color+'" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>':mode==='processing'?'<path d="M248 543h145 M320 470v145" stroke="'+color+'" stroke-width="12" stroke-linecap="round"/>':'<path d="M276 483q51 60 0 120m35-145q80 85 0 170m37-195q109 110 0 220" fill="none" stroke="'+color+'" stroke-width="13" stroke-linecap="round"/>';
- return textureUri('<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#142d3c"/><stop offset="1" stop-color="#07111b"/></linearGradient><radialGradient id="halo"><stop stop-color="'+color+'" stop-opacity=".12"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></radialGradient></defs><rect width="640" height="920" fill="url(#bg)"/><path d="M0 0H640V150L0 375Z" fill="#c6e7ff" opacity=".025"/><rect x="30" y="34" width="580" height="852" rx="26" fill="none" stroke="#68899c" stroke-opacity=".23" stroke-width="2"/><g font-family="Arial, sans-serif" fill="#e4ebf2" text-anchor="middle"><text x="320" y="111" font-size="32" fill="#9eb8c9" letter-spacing="3">COFFEE</text><text x="320" y="250" font-size="116" font-weight="700">$4.50</text><path d="M70 310H570" stroke="#355367" stroke-width="2"/><circle cx="320" cy="543" r="205" fill="url(#halo)"/><circle cx="320" cy="543" r="115" fill="#0c1a26" stroke="'+color+'" stroke-opacity=".68" stroke-width="4"/><circle cx="320" cy="543" r="132" fill="none" stroke="'+color+'" stroke-opacity=".19" stroke-width="3"/>'+icon+'<text x="320" y="758" font-size="53" font-weight="700" fill="'+color+'">'+label+'</text><text x="320" y="814" font-size="29" fill="#adc4d2">'+sub+'</text></g>',640,920);
+// Synchronous, local device-face artwork: the physical meshes never suspend on a texture request.
+function faceTexture(w:number,h:number,draw:(ctx:CanvasRenderingContext2D)=>void){
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('SHOT02 device texture context unavailable');
+ draw(ctx);const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;texture.anisotropy=4;return texture;
 }
-const DISPLAY_ART=[displayArt('ready'),displayArt('processing'),displayArt('approved')];
-const CARD_ART=textureUri('<defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3c596c"/><stop offset=".37" stop-color="#203644"/><stop offset="1" stop-color="#0e1e2b"/></linearGradient><linearGradient id="g"><stop stop-color="#86b9cc" stop-opacity=".18"/><stop offset="1" stop-color="#86b9cc" stop-opacity="0"/></linearGradient></defs><rect width="1000" height="622" fill="url(#b)"/><path d="M385 0H1000V622H655L385 0Z" fill="#9ac9d9" opacity=".045"/><g fill="none" stroke="url(#g)" stroke-width="2">'+Array.from({length:16},(_,i)=>'<path d="M'+(390+i*27)+' 0Q'+(600+i*19)+' 265 '+(800+i*15)+' 622"/>').join('')+'</g><g font-family="Arial, sans-serif" fill="#dbe7f0"><text x="58" y="84" font-size="28" font-weight="600" letter-spacing="3">VISA</text><text x="58" y="525" font-size="36" letter-spacing="7">•••• 8241</text><text x="935" y="548" text-anchor="end" font-size="96" font-weight="800" font-style="italic">VISA</text></g><path d="M50 586H950" stroke="#90b4c5" stroke-opacity=".35" stroke-width="2"/>',1000,622);
-const CARD_ARTS=[CARD_ART];
-function useFaceTextures(uris:string[]){
- const textures=useLoader(TextureLoader,uris);
- useLayoutEffect(()=>{textures.forEach(t=>{t.colorSpace=SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true;});},[textures]);
- return textures;
+function displayTexture(mode:'ready'|'processing'|'approved'){
+ return faceTexture(640,920,ctx=>{
+  const color=mode==='approved'?'#85D4A7':'#81D6E8';
+  const bg=ctx.createLinearGradient(0,0,0,920);bg.addColorStop(0,'#142d3c');bg.addColorStop(1,'#07111b');ctx.fillStyle=bg;ctx.fillRect(0,0,640,920);
+  ctx.strokeStyle='#68899c55';ctx.lineWidth=2;ctx.strokeRect(30,34,580,852);
+  ctx.textAlign='center';ctx.fillStyle='#9eb8c9';ctx.font='32px Arial';ctx.fillText('COFFEE',320,111);
+  ctx.fillStyle='#e4ebf2';ctx.font='bold 116px Arial';ctx.fillText('$4.50',320,250);
+  ctx.strokeStyle='#355367';ctx.beginPath();ctx.moveTo(70,310);ctx.lineTo(570,310);ctx.stroke();
+  const halo=ctx.createRadialGradient(320,543,0,320,543,205);halo.addColorStop(0,color+'22');halo.addColorStop(1,color+'00');ctx.fillStyle=halo;ctx.fillRect(115,338,410,410);
+  ctx.beginPath();ctx.arc(320,543,115,0,Math.PI*2);ctx.fillStyle='#0c1a26';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=4;ctx.stroke();
+  ctx.beginPath();ctx.arc(320,543,132,0,Math.PI*2);ctx.strokeStyle=color+'44';ctx.lineWidth=3;ctx.stroke();
+  ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=24;ctx.lineCap='round';ctx.lineJoin='round';
+  if(mode==='approved'){ctx.moveTo(253,529);ctx.lineTo(303,579);ctx.lineTo(402,467);}
+  else if(mode==='processing'){ctx.lineWidth=12;ctx.moveTo(248,543);ctx.lineTo(393,543);ctx.moveTo(320,470);ctx.lineTo(320,615);}
+  else{ctx.lineWidth=13;for(let i=0;i<3;i++){ctx.moveTo(276+i*36,483-i*25);ctx.quadraticCurveTo(327+i*65,543,276+i*36,603+i*25);}}ctx.stroke();
+  ctx.fillStyle=color;ctx.font='bold 53px Arial';ctx.fillText(mode==='approved'?'Approved':mode==='processing'?'Processing':'Ready to tap',320,758);
+  ctx.fillStyle='#adc4d2';ctx.font='29px Arial';ctx.fillText(mode==='approved'?'Payment confirmed':mode==='processing'?'Authorizing payment':'Hold card near reader',320,814);
+ });
+}
+function cardTexture(){
+ return faceTexture(1000,622,ctx=>{
+  const bg=ctx.createLinearGradient(0,0,1000,622);bg.addColorStop(0,'#3c596c');bg.addColorStop(.37,'#203644');bg.addColorStop(1,'#0e1e2b');ctx.fillStyle=bg;ctx.fillRect(0,0,1000,622);
+  ctx.strokeStyle='#86b9cc29';ctx.lineWidth=2;for(let i=0;i<16;i++){ctx.beginPath();ctx.moveTo(390+i*27,0);ctx.quadraticCurveTo(600+i*19,265,800+i*15,622);ctx.stroke();}
+  ctx.fillStyle='#dbe7f0';ctx.font='bold 28px Arial';ctx.fillText('VISA',58,84);ctx.font='36px Arial';ctx.fillText('•••• 8241',58,525);
+  ctx.textAlign='right';ctx.font='italic bold 96px Arial';ctx.fillText('VISA',935,548);
+  ctx.strokeStyle='#90b4c559';ctx.beginPath();ctx.moveTo(50,586);ctx.lineTo(950,586);ctx.stroke();
+ });
 }
 function TexturedFace({size,position,map}:{size:[number,number];position:V4Vec;map:Texture}){
  return <mesh position={position}><planeGeometry args={size}/><meshBasicMaterial map={map} toneMapped={false}/></mesh>;
 }
 function Card({pose,reader}:{pose:V4Pose;reader:number}){
- const [face]=useFaceTextures(CARD_ARTS),a=pose.alpha;
+ const face=useMemo(cardTexture,[]),a=pose.alpha;
+ useLayoutEffect(()=>()=>face.dispose(),[face]);
  return <Part pose={pose}>
   <MachinedHousing size={[3.50,2.18,.075]} position={[0,0,0]} color="#728a99" alpha={a} metalness={.76} roughness={.34}/>
   <MachinedHousing size={[3.40,2.08,.025]} position={[0,0,.057]} color="#233a4a" alpha={a} metalness={.45} roughness={.38}/>
@@ -95,7 +114,8 @@ function Card({pose,reader}:{pose:V4Pose;reader:number}){
  </Part>;
 }
 function Terminal({pose,reader,tap,verdict,frame,handoff}:{pose:V4Pose;reader:number;tap:number;verdict:number;frame:number;handoff:number}){
- const a=pose.alpha,active=reader*(1-verdict),maps=useFaceTextures(DISPLAY_ART),mode=verdict>.5?2:tap>.40?1:0;
+ const a=pose.alpha,active=reader*(1-verdict),maps=useMemo(()=>[displayTexture('ready'),displayTexture('processing'),displayTexture('approved')],[]),mode=verdict>.5?2:tap>.40?1:0;
+ useLayoutEffect(()=>()=>maps.forEach(m=>m.dispose()),[maps]);
  const link=Math.max(active,handoff*.75);
  return <Part pose={pose}>
   <MachinedHousing size={[2.75,1.62,.16]} position={[0,-2.39,-.24]} rotation={[-Math.PI/2,0,0]} color={BEVEL} alpha={a}/>

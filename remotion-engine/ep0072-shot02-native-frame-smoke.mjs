@@ -47,11 +47,18 @@ try{
   const data=await readFile(output);assert.equal(data.readUInt32BE(16),1920);assert.equal(data.readUInt32BE(20),1080);assert.ok(data.length>10000);hashes.add(createHash('sha256').update(data).digest('hex'));
   if(frame===0)assert.equal(createHash('sha256').update(data).digest('hex'),createHash('sha256').update(await readFile(previous)).digest('hex'),'native frame 0 must match the synthetic predecessor exactly');
   if(evidence.has(frame)){
+   // Export only small synthetic build stills, not actual private production video or voice.
+   const jpeg=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',output,'-vf','scale=640:360','-frames:v','1','-c:v','mjpeg','-q:v','8','-f','image2pipe','-'],{maxBuffer:2*1024*1024}).toString('base64');
+   const chunks=jpeg.match(/.{1,1500}/g);
+   chunks.forEach((chunk,i)=>console.log('EP0072_SHOT02_V2_EVIDENCE '+frame+' '+(i+1)+'/'+chunks.length+' '+chunk));
    const rgb=pixels(output),state=shot02State(frame,timeline),l=shot02Layout(state);
    assert.ok(count(rgb,{left:96,top:110,right:1824,bottom:205},bright)>250,'title glyph visibility '+frame);
    assert.ok(count(rgb,{left:84,top:908,right:1836,bottom:1004},bright)>200,'footer glyph visibility '+frame);
    if(frame===940||frame===1250){
     assert.equal(l.visible.filter(Boolean).length,5);
+    assert.ok(count(rgb,l.hardware[0],bright)>50,'POS display glyphs missing '+frame);
+    assert.ok(count(rgb,l.hardware[0],green)>35,'POS approved icon missing '+frame);
+    assert.ok(count(rgb,l.hardware[0],(r,g,b)=>r>35||g>45||b>55)>500,'POS body missing '+frame);
     for(const box of l.labelBoxes)assert.ok(count(rgb,box,bright)>30,'node label missing '+frame+' '+JSON.stringify(box));
     assert.ok(count(rgb,{left:150,top:250,right:1780,bottom:620},cyan)>100,'request illumination');
     assert.ok(count(rgb,{left:150,top:250,right:1780,bottom:620},green)>100,'response illumination');
@@ -59,10 +66,6 @@ try{
    if(frame===940){assert.ok(count(rgb,{left:568,top:744,right:1302,bottom:820},orange)>100,'boundary badge');assert.ok(count(rgb,{left:1450,top:724,right:1816,bottom:796},green)>100,'approval badge');}
    if(frame===1250){assert.ok(count(rgb,{left:130,top:676,right:900,bottom:760},cyan)>100,'authentication heading');assert.ok(count(rgb,{left:1020,top:676,right:1800,bottom:760},orange)>100,'authorization heading');}
    if(frame===1700){assert.ok(count(rgb,l.chipBounds,(r,g,b)=>r>90&&g>70&&r>b+22&&g>b+12)>300,'gold chip visible');assert.ok(count(rgb,l.callout,bright)>100,'EMV label visible');}
-   // Export only small synthetic build stills, not actual private production video or voice.
-   const jpeg=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',output,'-vf','scale=640:360','-frames:v','1','-c:v','mjpeg','-q:v','5','-f','image2pipe','-'],{maxBuffer:2*1024*1024}).toString('base64');
-   const chunks=jpeg.match(/.{1,2800}/g);
-   chunks.forEach((chunk,i)=>console.log('EP0072_SHOT02_V2_EVIDENCE '+frame+' '+(i+1)+'/'+chunks.length+' '+chunk));
    console.log('EP0072_SHOT02_V2_NATIVE_PIXEL_GATES_PASS frame='+frame);
   }
   console.log('EP0072_SHOT02_C03_NATIVE_STILL_PASS frame='+frame+' 1920x1080 bytes='+data.length);
