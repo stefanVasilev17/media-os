@@ -1784,8 +1784,7 @@ async function preflightEp0072Shot02PreviousVideo(job,inputProps,directory){
   if(!stream||stream.width!==1920||stream.height!==1080
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==929)
     throw Error('SHOT02_PREDECESSOR_ACTUAL_929_DECODED_FRAMES_OR_FORMAT_CHANGED');
-  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,928)','-frames:v','1','-vsync','0','-y',last]);
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,928,last));
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT02_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1798,9 +1797,7 @@ async function preflightEp0072Shot02PreviousVideo(job,inputProps,directory){
 async function verifyEp0072Shot02SeamAndMotion(job,outputPath,sourcePNG,directory){
   if(job.compositionId!=='EP0072-SHOT02-P1-C03-V1-VISUAL')return;
   const first=path.join(directory,'shot02-first-encoded-frame0.png');
-  await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
