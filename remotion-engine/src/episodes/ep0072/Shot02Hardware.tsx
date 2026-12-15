@@ -63,8 +63,8 @@ function Cup({pose,frame}:{pose:V4Pose;frame:number}){
 // Self-contained UI artwork is a texture on the actual 3D display or card face, never an HTML overlay.
 // No external requests, canvas globals, fonts or runtime side effects are introduced.
 // Synchronous, local device-face artwork: the physical meshes never suspend on a texture request.
-function faceTexture(w:number,h:number,draw:(ctx:CanvasRenderingContext2D)=>void){
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+function faceTexture(w:number,h:number,draw:(ctx:OffscreenCanvasRenderingContext2D)=>void){
+ const canvas=new OffscreenCanvas(w,h);
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('SHOT02 device texture context unavailable');
  draw(ctx);const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;texture.anisotropy=4;return texture;
 }
