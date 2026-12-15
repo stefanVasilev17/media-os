@@ -1,5 +1,10 @@
 # AT Premium Component Library V1 — Director-approved production direction
 
+## TOP PRIORITY — Director-approved modern architecture: Three.js + premium glass + reference fidelity (AT-VIS-0025, 2026-12-16)
+
+[AT Modern Architecture Standard V1](../visual/AT_MODERN_ARCHITECTURE_STANDARD_V1.md) is the priority style floor. New source candidates: `ATPremiumGlassV1.ts` and `ATPremiumTypographyGate.tsx` in the protected shared component directory, source `169dee3ddd7a7dce243d3aba7446ed375701b2e3`. Prefer these alongside existing Three.js geometry/camera/port/state primitives for new scenes. Use actual local Manrope Variable, reference palette, layered materials and semantic icons. They remain source candidates pending native verification and actual visual approval, not newly registered catalog IDs or retroactive replacements for locked components.
+
+
 Date: 2026-12-02
 Director decision: EP006 Component Consistency Pass V1 LOCKED; develop reusable, deterministic premium visual mechanisms to increase quality and reduce future production time. The specification is approved; the new source assets are CANDIDATES until native build, actual visual QA and Director acceptance. Do not equate approval of the architecture with visual approval of an unrendered component.
 

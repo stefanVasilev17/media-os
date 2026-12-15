@@ -345,3 +345,15 @@ Director explicitly accepted SHOT06 V2 after actual playback and requested SHOT0
 The Director observed the upper reference architecture caption overlapping the diagram. Remove both duplicate live captions in SHOT10 V2; keep the existing illustrative sample qualification, exact predecessor frame and all locked content. For future scenes, verify inherited and newly introduced overlay bounds throughout camera transitions; never duplicate an inherited heading in a fixed layer or position it across active architecture. Prefer one concise necessary qualification in reserved space. This correction is requested, not yet visually LOCKED.
 
 **Director acceptance (2026-12-02):** SHOT10 V2 explicitly LOCKED in chat. Both production deployments SUCCESS at source `3e7009e708193b0eb8fd50ba935b2dd44a8a18eb`. AT-VIS-0024 correction accepted and retained for future scenes. Actual MP4 receipt and DB film lock not independently verified.
+
+
+## TOP PRIORITY — Director-approved modern architecture: Three.js + premium glass + reference fidelity (AT-VIS-0025, 2026-12-16)
+
+- **ID:** AT-VIS-0025
+- **Date and Director decision:** 2026-12-16, APPROVED (global style and workflow direction only).
+- **Scope:** GLOBAL — all future Architectural Thinking SHOTs and requested redesigns.
+- **Context / original expectation:** EP0072 SHOT03 V2 clarity improved; generated premium design versus real Remotion visual mismatch.
+- **Problem observed:** Director said the rendered containers/font looked like PowerPoint and even the colors differed from the concept.
+- **Approved correction:** Three.js grounded physical objects + premium layered glass components + locally loaded modern typography + exact reference palette/layout + real native still comparison. Manrope Variable and ATPremiumGlassV1 are current starting components.
+- **Evidence:** Director instruction quoted in the [new standard](AT_MODERN_ARCHITECTURE_STANDARD_V1.md); V3 source `169dee3ddd7a7dce243d3aba7446ed375701b2e3`. V3 native build/MP4 visual acceptance pending at recording.
+- **Promotion:** TOP PRIORITY in AGENTS, Visual Constitution, sequential protocol, and premium library. No retroactive changes to locked assets; no render, deploy or publication authorized by this decision.
