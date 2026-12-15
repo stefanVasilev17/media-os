@@ -13,7 +13,7 @@ const inherited=shot02Layout({widen:1,opening:1,compact:1,macro:1,nodeReveal:[1,
 const unit=cameraFor({x:0,y:0,zoom:1});
 const o=project([0,0,0],unit),px=project([1,0,0],unit),py=project([0,1,0],unit);
 const a=px.x-o.x,b=py.x-o.x,c=px.y-o.y,d=py.y-o.y,det=a*d-b*c;
-const zoom=106,dx=(960-320)/zoom,dy=(540-391)/zoom;
+const zoom=142,dx=(960-380)/zoom,dy=(540-440)/zoom;
 const target={x:(dx*d-b*dy)/det,y:(a*dy-dx*c)/det,zoom};
 export function Shot03GeneratedScene(props:Props){
  const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot03State(frame,t);
