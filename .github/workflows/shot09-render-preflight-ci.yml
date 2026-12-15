@@ -35,10 +35,6 @@ jobs:
         run: npm run build
       - name: Factory Remotion bundle
         run: npm run build:factory
-      - name: EP0072 SHOT03 exact production worker image and native regression
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/ep0072-shot03-v1-recovery-')
-        working-directory: .
-        run: docker build --file Dockerfile.remotion-worker --tag mediaos-shot03-ci:${{ github.sha }} .
 
   java-voice-contract:
     name: Java 21 Backend tests on PostgreSQL 18

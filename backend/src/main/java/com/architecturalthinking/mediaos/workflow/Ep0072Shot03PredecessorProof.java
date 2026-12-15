@@ -81,6 +81,32 @@ public final class Ep0072Shot03PredecessorProof {
             try(var rs=stmt.executeQuery()){require(rs.next()&&rs.getInt(1)==1,"ORIGINAL_FILM_POINTER");}}
         return List.copyOf(assets);
     }
+    private record ApprovedVoice(String id,String key,String sha,long bytes,String type,Ep0072Shot03Timing.Timeline timeline) {}
+    private static ApprovedVoice checkApprovedVoice(Connection c)throws Exception{
+        try(var stmt=c.prepareStatement("""
+            select r.narration,s.original_visual_story::text as story,t.id::text as take,t.generated_alignment::text as alignment,
+                   t.duration_seconds,t.audio_sha256,t.audio_object_key,t.audio_size_bytes,t.content_type,t.output_format
+              from episode_package_shot s join episode_package_import p on p.id=s.package_id
+              join lateral(select revision,narration from episode_package_shot_revision where shot_id=s.id order by revision desc limit 1) r on true
+              join lateral(select take_id from episode_package_voice_choice where shot_id=s.id and revision=r.revision order by selected_at desc,id desc limit 1) choice on true
+              join episode_package_voice_take t on t.id=choice.take_id and t.shot_id=s.id and t.revision=r.revision
+             where p.id=cast(? as uuid) and p.source_sha256=? and p.episode_key='EP0072' and s.shot_key='SHOT03'
+               and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256 ~ '^[a-f0-9]{64}$'
+               and t.audio_size_bytes between 512 and 25165824
+               and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))
+               and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT03')
+            """)){stmt.setString(1,PACKAGE);stmt.setString(2,SOURCE);stmt.setQueryTimeout(15);try(var rs=stmt.executeQuery()){
+            require(rs.next(),"SHOT03_CURRENT_APPROVED_TAKE_MISSING_OR_BLOCKED");
+            String narration=rs.getString("narration"),story=rs.getString("story"),alignment=rs.getString("alignment");
+            require(NARRATION.equals(EpisodePackageValidator.sha256(narration))&&alignment!=null&&NARRATION.equals(JSON.readTree(alignment).path("mediaos_spoken_script_sha256").asText()),"SHOT03_APPROVED_NARRATION_MISMATCH");
+            var verified=new EpisodePackageCueTimingVerifier(JSON).verify(narration,story,alignment,rs.getBigDecimal("duration_seconds"));
+            require(verified.verified(),"SHOT03_PROVIDER_CUES_NOT_VERIFIED_"+verified.failureCode());
+            var timeline=Ep0072Shot03Timing.calculate(rs.getBigDecimal("duration_seconds"),verified.cues().stream().map(cue->new Ep0072Shot03Timing.Cue(cue.beatId(),cue.cueAnchor(),cue.startSeconds(),cue.endSeconds())).toList());
+            String key=rs.getString("audio_object_key"),type=rs.getString("content_type");
+            require(key!=null&&key.startsWith(MediaObjectStore.VOICE_PREFIX+"EP0072/SHOT03/")&&Ep0072Shot03DirectorRenderService.supportedReviewAudio(type,rs.getString("output_format")),"SHOT03_APPROVED_AUDIO_OBJECT_OR_TYPE");
+            return new ApprovedVoice(rs.getString("take"),key,rs.getString("audio_sha256"),rs.getLong("audio_size_bytes"),type,timeline);
+        }}
+    }
     private static String checkScript(Connection c)throws Exception{
         try(var stmt=c.prepareStatement("""
             select r.narration,s.original_visual_story::text as story,t.id::text as take,t.generated_alignment::text as alignment,t.duration_seconds,t.audio_sha256,t.storage_status
@@ -105,13 +131,14 @@ public final class Ep0072Shot03PredecessorProof {
         }}
     }
     public static void main(String[] args)throws Exception{
-        require(args.length==1&&"VERIFY_LOCKED_SHOT02_ONLY".equals(args[0]),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
+        require(args.length==1&&("VERIFY_LOCKED_SHOT02_ONLY".equals(args[0])||"VERIFY_SHOT03_READY_INPUTS".equals(args[0])),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
+        boolean strict="VERIFY_SHOT03_READY_INPUTS".equals(args[0]);
         Class.forName("org.postgresql.Driver");
-        List<Asset> assets;String voiceStatus;
+        List<Asset> assets;String voiceStatus;ApprovedVoice approved=null;
         try(Connection c=DriverManager.getConnection(env("DATABASE_URL"),env("DATABASE_USER"),env("DATABASE_PASSWORD"))){
             c.setReadOnly(true);c.setAutoCommit(false);
             try(var st=c.createStatement();var rs=st.executeQuery("show transaction_read_only")){require(rs.next()&&"on".equals(rs.getString(1)),"READ_ONLY_TRANSACTION_REQUIRED");}
-            assets=readLocked(c);voiceStatus=checkScript(c);c.rollback();
+            assets=readLocked(c);voiceStatus=checkScript(c);if(strict)approved=checkApprovedVoice(c);c.rollback();
         }
         try(var store=new MediaObjectStore(true,false,env("MEDIAOS_MEDIA_OBJECT_S3_ENDPOINT"),env("MEDIAOS_MEDIA_OBJECT_S3_BUCKET"),env("MEDIAOS_MEDIA_OBJECT_S3_REGION"),env("MEDIAOS_MEDIA_OBJECT_S3_ACCESS_KEY_ID"),env("MEDIAOS_MEDIA_OBJECT_S3_SECRET_ACCESS_KEY"))){
             for(var a:assets)store.verifyVideoManifest(a.key(),a.sha(),a.bytes());
@@ -124,11 +151,26 @@ public final class Ep0072Shot03PredecessorProof {
                 require(v.path("width").asInt()==1920&&v.path("height").asInt()==1080&&"30/1".equals(v.path("r_frame_rate").asText())&&v.path("nb_read_frames").asInt()==1594,"DECODED_STREAM_CONTRACT");
                 run(dir,"ffmpeg","-v","error","-i",video.toString(),"-map","0:v:0","-vf","select=eq(n\\,1593)","-frames:v","1","-c:v","png","-threads","1",last.toString());
                 require(Files.size(last)>1024,"EXACT_LAST_FRAME_NOT_DECODED");
+                if(strict){
+                    require(Ep0072Shot03Timing.PREVIOUS_VIDEO_SHA.equals(sha(bytes)),"SHOT03_PINNED_MP4_SHA_MISMATCH");
+                    Ep0072Shot03Timing.verifyPredecessorPng(Files.readAllBytes(last));
+                    byte[] audio=store.downloadVerified(approved.key(),approved.sha(),approved.bytes());
+                    require(sha(audio).equals(approved.sha()),"SHOT03_APPROVED_AUDIO_SHA_MISMATCH");
+                    Path voice=dir.resolve("audio/mpeg".equals(approved.type())?"approved.mp3":"approved.wav");Files.write(voice,audio);
+                    JsonNode probe=JSON.readTree(run(dir,"ffprobe","-v","error","-show_entries","stream=codec_name,codec_type:format=duration,format_name","-of","json",voice.toString()));
+                    JsonNode streams=probe.path("streams"),format=probe.path("format"),stream=streams.path(0);
+                    double duration=format.path("duration").asDouble(-1),expected=(approved.timeline().durationInFrames()-54)/30.0;
+                    boolean supported="audio/mpeg".equals(approved.type())?"mp3".equals(format.path("format_name").asText())&&"mp3".equals(stream.path("codec_name").asText()):"wav".equals(format.path("format_name").asText())&&stream.path("codec_name").asText().startsWith("pcm_");
+                    require(streams.size()==1&&"audio".equals(stream.path("codec_type").asText())&&supported&&Double.isFinite(duration)&&duration>0&&duration<=expected+.002&&expected-duration<=1.0/30+.002,"SHOT03_APPROVED_AUDIO_NATIVE_PROBE_MISMATCH");
+                    System.out.println("EP0072_SHOT03_READY_INPUTS_PASS take="+approved.id()+" audioSha="+approved.sha()+" frames="+approved.timeline().durationInFrames()+" audioOffset=54 cues="+approved.timeline().cueFrames()+" predecessor="+Ep0072Shot03Timing.PREVIOUS_PNG_SHA+" source="+env("RAILWAY_GIT_COMMIT_SHA"));
+                }
                 run(dir,"ffmpeg","-v","error","-i",last.toString(),"-vf","scale=640:360","-frames:v","1","-q:v","4",preview.toString());
                 System.out.println("EP0072_SHOT03_LOCKED_PREDECESSOR_PROOF_PASS render="+previous.id()+" bytes="+bytes.length+" videoSha="+sha(bytes)+" decodedFrames=1594 frame=1593 pngSha="+sha(Files.readAllBytes(last))+" originalLocks=2 originalFilmPointer=PASS");
                 System.out.println("EP0072_SHOT03_SCRIPT_PROOF_PASS narration="+NARRATION+" anchors=4 voice="+voiceStatus);
-                String encoded=Base64.getEncoder().encodeToString(Files.readAllBytes(preview));int n=(encoded.length()+1499)/1500;
-                for(int i=0;i<n;i++)System.out.println("EP0072_SHOT03_PREDECESSOR_JPEG "+(i+1)+"/"+n+" "+encoded.substring(i*1500,Math.min(encoded.length(),(i+1)*1500)));
+                if(!strict){
+                    String encoded=Base64.getEncoder().encodeToString(Files.readAllBytes(preview));int n=(encoded.length()+1499)/1500;
+                    for(int i=0;i<n;i++)System.out.println("EP0072_SHOT03_PREDECESSOR_JPEG "+(i+1)+"/"+n+" "+encoded.substring(i*1500,Math.min(encoded.length(),(i+1)*1500)));
+                }
             } finally {try(var files=Files.list(dir)){for(Path p:files.toList())Files.deleteIfExists(p);}Files.deleteIfExists(dir);}
         }
     }
