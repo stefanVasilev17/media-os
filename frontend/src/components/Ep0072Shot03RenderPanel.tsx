@@ -40,7 +40,7 @@ export function Ep0072Shot03RenderPanel({packageId,refreshVersion,directorVoice,
  }
  return <div className={quiet?'director-minimal-render director-minimal-new-render':'episode-package-voice-paid'}>
   {!quiet&&<h3>SHOT03 · Production render</h3>}
-  <p className={quiet?'director-minimal-muted':undefined}>V2 · Clear local authentication</p>
+  <p className={quiet?'director-minimal-muted':undefined}>V3 · Premium glass / Manrope</p>
   <p className={quiet?'director-minimal-muted':undefined} role="status">{checking?'Checking render readiness…':ready?.ready&&voiceMatches?'READY FOR RENDER':ready?.blockers.length?'Not ready: '+ready.blockers.join(' · '):'Render preflight pending'}{ready?' · '+ready.durationInFrames+' frames · '+Object.keys(ready.cueFrames).length+' aligned phrases':''}</p>
   <button type="button" className={quiet?'director-minimal-subtle':'episode-preparation-secondary'} disabled={busy||checking||disabled} onClick={()=>void refresh()}>Refresh render readiness</button>
   {!occupied&&<><label className={quiet?'director-minimal-confirm':'episode-package-confirm'}><input type="checkbox" checked={consent} disabled={!eligible} onChange={e=>setConsent(e.target.checked)}/>I approve one new video render using Railway CPU and the existing approved voice.</label><button type="button" className={quiet?'director-minimal-primary':'episode-package-voice-primary'} disabled={!eligible||!consent||occupied} onClick={()=>void queue()}>{busy?'Queuing…':'Render SHOT03'}</button></>}

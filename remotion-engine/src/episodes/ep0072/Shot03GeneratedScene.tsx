@@ -5,6 +5,8 @@ import {ATCameraRigV4,Card} from './Shot02Hardware';
 import {shot02Layout,cameraFor,project} from './shot02Layout';
 import {COMPOSITION,HOLD,requireProps,shot03State,type Props} from './shot03Timing';
 import {architectureMarkup} from './shot03Architecture';
+import {ATPremiumTypographyGate} from '../../components/architectural-thinking/ATPremiumTypographyGate';
+import {AT_PREMIUM_BACKGROUND} from '../../components/architectural-thinking/ATPremiumGlassV1';
 export {COMPOSITION as EP0072_SHOT03_COMPOSITION};
 
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -19,9 +21,11 @@ export function Shot03GeneratedScene(props:Props){
  const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot03State(frame,t);
  if(frame<HOLD)return <AbsoluteFill><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>;
  const cam={x:mix(inherited.cardCamera.x,target.x,s.transition),y:mix(inherited.cardCamera.y,target.y,s.transition),zoom:mix(inherited.cardCamera.zoom,target.zoom,s.transition)};
- return <AbsoluteFill style={{background:'radial-gradient(ellipse at 45% 48%,#071426 0%,#030813 58%,#01050D 100%)',overflow:'hidden'}}>
+ return <AbsoluteFill style={{background:AT_PREMIUM_BACKGROUND,overflow:'hidden'}}>
+  <ATPremiumTypographyGate/>
+  <div style={{position:'absolute',left:95,top:520,width:570,height:145,background:'radial-gradient(ellipse at center,#1AA9CA35 0%,#0C638A16 38%,transparent 72%)',opacity:s.transition,pointerEvents:'none'}}/>
   <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[4.9,3.55,22],zoom,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
-   <ATCameraRigV4 spec={cam}/><ambientLight intensity={.88}/><hemisphereLight args={['#D2E8F4','#1A2631',1.15]}/><directionalLight position={[-7,10,9]} color="#FFF0DB" intensity={3.4}/><directionalLight position={[8,6,-6]} color="#9CE1FF" intensity={2.1}/>
+   <ATCameraRigV4 spec={cam}/><ambientLight intensity={.88}/><hemisphereLight args={['#D2E8F4','#1A2631',1.15]}/><directionalLight position={[-7,10,9]} color="#FFF0DB" intensity={3.4}/><directionalLight position={[8,6,-6]} color="#74EAFF" intensity={2.8}/>
    <Card pose={inherited.card} reader={.65}/>
   </ThreeCanvas>
   {/* Only internally generated SVG with fixed text and deterministic numeric geometry. */}

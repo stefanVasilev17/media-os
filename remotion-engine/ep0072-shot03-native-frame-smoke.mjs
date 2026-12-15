@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {AT_PREMIUM_PALETTE} from './src/components/architectural-thinking/ATPremiumGlassV1.ts';
 import {execFileSync} from 'node:child_process';
 import {COMPOSITION,PACKAGE,SOURCE,NARRATION,PREVIOUS_RENDER,PREVIOUS_COMMIT,PREVIOUS_VIDEO_SHA,PREVIOUS_PNG_SHA,IDS,LEAD} from './src/episodes/ep0072/shot03Timing.ts';
 const dir=await mkdtemp(path.join(tmpdir(),'shot03-native-pixels-'));
@@ -50,6 +51,21 @@ try{
   if(frame===814){
    assert.ok(count(rgb,400,945,1520,1030,amber)>500,'RSA explanation absent');
    assert.ok(count(rgb,980,530,1820,620,amber)>500,'separate authorization distinction lost');
+  }
+  if(frame===845){
+   // Capture an actual browser-rendered fixture, not a generated concept.
+   const pixel=(x,y)=>Array.from(rgb.subarray((y*1920+x)*3,(y*1920+x)*3+3));
+   const hi=pixel(1018,301),lo=pixel(1018,460);
+   assert.ok(hi[1]>lo[1]+8&&hi[2]>lo[2]+8,'glass panel must have measurable depth gradient');
+   assert.ok(count(rgb,120,810,200,880,cyan)>100,'key icon absent');
+   assert.ok(count(rgb,750,810,830,880,cyan)>100,'certificate icon absent');
+   assert.ok(count(rgb,1380,810,1460,880,cyan)>100,'chip icon absent');
+   const jpeg=path.join(dir,'v3-native-preview.jpg');
+   ff(['-i',output,'-vf','scale=960:540','-frames:v','1','-q:v','5',jpeg]);
+   const encoded=(await readFile(jpeg)).toString('base64');
+   const parts=encoded.match(/.{1,1400}/g)||[];
+   console.log('EP0072_SHOT03_V3_NATIVE_PREVIEW_META parts='+parts.length+' sha256='+digest(await readFile(jpeg))+' palette='+JSON.stringify(AT_PREMIUM_PALETTE)+' sampled='+JSON.stringify({hi,lo}));
+   for(let i=0;i<parts.length;i++)console.log('EP0072_SHOT03_V3_NATIVE_PREVIEW '+(i+1)+'/'+parts.length+' '+parts[i]);
   }
   console.log('EP0072_SHOT03_NATIVE_FIXTURE_FRAME_PASS '+frame+' '+hash);
  }
