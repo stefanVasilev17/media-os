@@ -4,6 +4,9 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {requireTimeline,shot02State} from './src/episodes/ep0072/shot02Timing.ts';
+import {shot02Layout,layoutViolations} from './src/episodes/ep0072/shot02Layout.ts';
 const dir=await mkdtemp(path.join(tmpdir(),'ep0072-shot02-'));
 const serveUrl=path.resolve('build'), browserExecutable='/app/chromium-software-webgl.sh';
 const common={serveUrl,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'};
@@ -16,11 +19,55 @@ try{
  const p2={...base,shotKey:'SHOT02',durationInFrames:1830,narrationSha256:'f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664',visualContract:'P1-C03-V1',renderPurpose:'DIRECTOR_REVIEW',previousRenderId:'f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4',previousSourceCommit:'8c17ae141f970610c1299475aab00ca82458b91e',previousVideoSha256:'c'.repeat(64),previousFrameCount:929,previousLastEncodedFrame:928,previousLastFrameDataUri:'data:image/png;base64,'+(await readFile(previous)).toString('base64'),cueFrames:Object.fromEntries([0,320,350,760,1105,1320,1530,1620].map((x,i)=>['SHOT02-B0'+(i+1),x])),detailFrames:Object.fromEntries(['account','terminal','provider','acquiring','network','issuer','decision','connect','failure','questions','genuine','allow','declined','settlement','later','chip','rsa'].map((x,i)=>[x,[90,200,320,400,480,590,760,830,910,1080,1130,1220,1320,1530,1570,1650,1800][i]]))};
  const c2=await selectComposition({...common,id:'EP0072-SHOT02-P1-C03-V1-VISUAL',inputProps:p2});
  assert.equal(c2.durationInFrames,1830);
+ // The synthetic 1830-frame build fixture and a 1594-frame compressed fixture are
+ // deliberately NOT production provider cues. Exhaust every frame in both.
+ for(const duration of [1830,1594]){
+  const scale=duration/1830;
+  const remap=m=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,Math.floor(v*scale)]));
+  const timeline=requireTimeline(remap(p2.cueFrames),remap(p2.detailFrames),duration);
+  for(let f=0;f<duration;f++){const state=shot02State(f,timeline);assert.deepEqual(layoutViolations(state),[],'V2 geometry at '+duration+':'+f);}
+  console.log('EP0072_SHOT02_V2_ALL_FRAME_LAYOUT_PASS '+duration+'/'+duration+' synthetic fixture');
+ }
+ const timeline=requireTimeline(p2.cueFrames,p2.detailFrames,p2.durationInFrames);
+ const frames=[0,16,90,200,260,319,320,350,400,480,550,590,759,760,800,910,940,1079,1080,1100,1130,1220,1250,1319,1320,1350,1529,1530,1555,1649,1650,1674,1700,1799,1800,1829];
+ const evidence=new Set([940,1250,1700]);
  const hashes=new Set();
- for(const frame of [0,16,260,550,800,1250,1350,1555,1829]){
+ const pixels=output=>execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',output,'-vf','scale=960:540','-f','rawvideo','-pix_fmt','rgb24','-'],{maxBuffer:2*1024*1024});
+ function count(rgb,rect,predicate){
+  let n=0;for(let y=Math.max(0,Math.floor(rect.top/2));y<Math.min(540,Math.ceil(rect.bottom/2));y++)for(let x=Math.max(0,Math.floor(rect.left/2));x<Math.min(960,Math.ceil(rect.right/2));x++){
+   const i=(y*960+x)*3;if(predicate(rgb[i],rgb[i+1],rgb[i+2]))n++;
+  }return n;
+ }
+ const bright=(r,g,b)=>r>164&&g>170&&b>175&&Math.max(r,g,b)-Math.min(r,g,b)<65;
+ const cyan=(r,g,b)=>b>130&&g>115&&g-r>40&&b-r>45;
+ const green=(r,g,b)=>g>145&&g-r>55&&g>b+18;
+ const orange=(r,g,b)=>r>175&&g>90&&r-g>30&&g-b>18;
+ for(const frame of frames){
   const output=path.join(dir,frame+'.png');await renderStill({...common,composition:c2,inputProps:p2,frame,output,imageFormat:'png'});
   const data=await readFile(output);assert.equal(data.readUInt32BE(16),1920);assert.equal(data.readUInt32BE(20),1080);assert.ok(data.length>10000);hashes.add(createHash('sha256').update(data).digest('hex'));
+  if(frame===0)assert.equal(createHash('sha256').update(data).digest('hex'),createHash('sha256').update(await readFile(previous)).digest('hex'),'native frame 0 must match the synthetic predecessor exactly');
+  if(evidence.has(frame)){
+   const rgb=pixels(output),state=shot02State(frame,timeline),l=shot02Layout(state);
+   assert.ok(count(rgb,{left:96,top:110,right:1824,bottom:205},bright)>250,'title glyph visibility '+frame);
+   assert.ok(count(rgb,{left:84,top:908,right:1836,bottom:1004},bright)>200,'footer glyph visibility '+frame);
+   if(frame===940||frame===1250){
+    assert.equal(l.visible.filter(Boolean).length,5);
+    for(const box of l.labelBoxes)assert.ok(count(rgb,box,bright)>30,'node label missing '+frame+' '+JSON.stringify(box));
+    assert.ok(count(rgb,{left:150,top:250,right:1780,bottom:620},cyan)>100,'request illumination');
+    assert.ok(count(rgb,{left:150,top:250,right:1780,bottom:620},green)>100,'response illumination');
+   }
+   if(frame===940){assert.ok(count(rgb,{left:568,top:744,right:1302,bottom:820},orange)>100,'boundary badge');assert.ok(count(rgb,{left:1450,top:724,right:1816,bottom:796},green)>100,'approval badge');}
+   if(frame===1250){assert.ok(count(rgb,{left:130,top:676,right:900,bottom:760},cyan)>100,'authentication heading');assert.ok(count(rgb,{left:1020,top:676,right:1800,bottom:760},orange)>100,'authorization heading');}
+   if(frame===1700){assert.ok(count(rgb,l.chipBounds,(r,g,b)=>r>90&&g>70&&r>b+22&&g>b+12)>300,'gold chip visible');assert.ok(count(rgb,l.callout,bright)>100,'EMV label visible');}
+   // Export only small synthetic build stills, not actual private production video or voice.
+   const jpeg=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',output,'-vf','scale=640:360','-frames:v','1','-c:v','mjpeg','-q:v','5','-f','image2pipe','-'],{maxBuffer:2*1024*1024}).toString('base64');
+   const chunks=jpeg.match(/.{1,2800}/g);
+   chunks.forEach((chunk,i)=>console.log('EP0072_SHOT02_V2_EVIDENCE '+frame+' '+(i+1)+'/'+chunks.length+' '+chunk));
+   console.log('EP0072_SHOT02_V2_NATIVE_PIXEL_GATES_PASS frame='+frame);
+  }
   console.log('EP0072_SHOT02_C03_NATIVE_STILL_PASS frame='+frame+' 1920x1080 bytes='+data.length);
  }
- assert.equal(hashes.size,9);console.log('EP0072_SHOT02_C03_NATIVE_STILLS_PASS 9/9 SYNTHETIC_BUILD_ONLY');
+ assert.ok(hashes.size>=25,'expected substantial state evolution across native stills');
+ console.log('EP0072_SHOT02_V2_NATIVE_STILLS_PASS '+frames.length+'/'+frames.length+' SYNTHETIC_BUILD_ONLY');
+
 }finally{await rm(dir,{recursive:true,force:true});}
