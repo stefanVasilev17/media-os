@@ -37,3 +37,27 @@ export function recoveryStages(keys:number){
 export function readerActivation(tap:number,terminalReveal:number){
  return ease((tap-.45)/.55)*clamp01(terminalReveal);
 }
+
+/** EP005-compatible physical world positions. Values in world units, not screen pixels. */
+export type V4Vec=[number,number,number];
+export type V4Pose={position:V4Vec;rotation:V4Vec;scale:number;alpha:number};
+const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
+export function physicalLayout(frame:number,s:ReturnType<typeof premiumMotion>){
+ const pose=(x:number,y:number,z:number,rx:number,ry:number,rz:number,size:number,alpha:number):V4Pose=>({
+  position:[x,y-.16*(1-alpha),z],rotation:[rx,ry,rz],scale:size*(.9+.1*alpha),alpha:clamp01(alpha)
+ });
+ const terminalX=mix(3.55,mix(0,-3.65,s.handoff),s.verdict);
+ const cardX=mix(-4.2,1.0,s.tap);
+ const cameraX=.14*Math.sin(frame*.022)+.17*s.handoff;
+ return {
+  camera:{x:cameraX,y:.10,zoom:114+3*s.rsa+2*s.result-3*s.handoff},
+  cup:pose(mix(-.8,-5.7,s.tap),mix(-1.3,-1.7,s.tap),.35,0,0,0,mix(1.43,.62,s.tap),s.c*s.checkout*(1-.55*s.tap)),
+  card:pose(cardX,mix(-.38,-1.05,s.tap),mix(.6,1.10,s.tap),-.10,-.13,mix(.16,.035,s.tap),1.02,s.tap*s.checkout),
+  terminal:pose(terminalX,-.22,.25,-.08,-.10,.015,mix(1,1.08,s.verdict)-.05*s.handoff,s.pos*(1-s.rsa)),
+  rsa:pose(0,-.12,0,-.025,-.04,0,1,s.rsa),
+  rack:pose(3.05,-.36,0,-.025,-.05,0,1,s.handoffAlpha),
+  reader:readerActivation(s.tap,s.pos),
+  flow:s.flow*s.checkout*readerActivation(s.tap,s.pos),
+  handoff:s.handoffAlpha
+ };
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -65,4 +65,23 @@ test('contactless reader lights only after card approach and terminal reveal',()
   assert.ok(readerActivation(s.tap,s.pos)>=0&&readerActivation(s.tap,s.pos)<=1);
   if(f<cues[1])assert.equal(readerActivation(s.tap,s.pos),0);
  }
+});
+
+test('3D layout preserves the eight cue gates and continuous bounded transforms',()=>{
+ for(let f=0;f<duration;f++){
+  const l=physicalLayout(f,at(f));
+  for(const name of ['cup','card','terminal','rsa','rack']){
+   const p=l[name];
+   assert.ok(p.position.every(Number.isFinite)&&p.rotation.every(Number.isFinite));
+   assert.ok(p.scale>0&&p.alpha>=0&&p.alpha<=1);
+  }
+  if(f<cues[1]){assert.equal(l.card.alpha,0);assert.equal(l.terminal.alpha,0);assert.equal(l.reader,0);}
+  if(f<cues[2])assert.equal(l.rsa.alpha,0);
+  if(f<cues[7])assert.equal(l.rack.alpha,0);
+  assert.ok(l.camera.zoom>=110&&l.camera.zoom<=120);
+ }
+ assert.equal(physicalLayout(150,at(150)).reader,1);
+ assert.equal(physicalLayout(400,at(400)).rsa.alpha,1);
+ assert.equal(physicalLayout(600,at(600)).terminal.alpha,1);
+ assert.equal(physicalLayout(928,at(928)).rack.alpha,1);
 });
