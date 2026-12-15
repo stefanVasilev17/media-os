@@ -7,6 +7,22 @@ export type Bounds={left:number;top:number;right:number;bottom:number};
 export const HEADER:Bounds={left:96,top:66,right:1824,bottom:222};
 export const FOOTER:Bounds={left:84,top:908,right:1836,bottom:1004};
 export const PANELS:Bounds={left:104,top:662,right:1816,bottom:878};
+export const COMPARISON:Bounds={left:104,top:662,right:1816,bottom:878};
+export const RSA_BADGE:Bounds={left:104,top:690,right:454,bottom:806};
+export function presentationFor(frame:number,t:{duration:number;detailFrames:Record<string,number>}){
+ const d=t.detailFrames,chipPhase=frame>=d.chip;
+ // The old approved overlay must not reappear when settlement ends at macro=0.
+ const approved=frame>=d.decision&&frame<d.questions;
+ const ends=[d.account,d.terminal,d.acquiring,d.decision,d.failure,d.questions,d.declined,d.settlement,d.chip,t.duration];
+ const end=ends.find(e=>e>frame)??t.duration;
+ const start=ends.filter(e=>e<=frame).at(-1)??0;
+ // Each explanation and its enclosing border share a single visibility envelope.
+ // Cue boundaries delimit the messages; final exit is tied to measured take duration.
+ const fade=Math.min(5,Math.max(1,Math.floor((end-start)/4)));
+ const footerOpacity=Math.max(0,Math.min(1,(end-1-frame)/fade));
+ const settlementOpacity=frame>=d.settlement&&frame<d.chip?Math.max(0,Math.min(1,(d.chip-1-frame)/8)):0;
+ return {chipPhase,approved,footerOpacity,settlementOpacity};
+}
 export const BOUNDARY_BADGE:Bounds={left:568,top:744,right:1302,bottom:820};
 export const APPROVED_BADGE:Bounds={left:1450,top:724,right:1816,bottom:796};
 export const ACCOUNT_BADGE:Bounds={left:1040,top:738,right:1816,bottom:810};
@@ -100,6 +116,7 @@ export function layoutViolations(s:State,l=shot02Layout(s)):string[]{
  if(s.macro>0.6){
   if(!inside(l.cardBounds,{left:80,top:HEADER.bottom+5,right:1840,bottom:FOOTER.top-10}))out.push('card/header or footer collision');
   if(overlaps(l.chipBounds,l.callout,12)||!inside(l.callout,l.cardBounds,10))out.push('chip callout collision');
+  if(overlaps(l.cardBounds,RSA_BADGE,12)||overlaps(l.callout,RSA_BADGE,12)||overlaps(FOOTER,RSA_BADGE,12))out.push('RSA badge collision');
  }
  return out;
 }

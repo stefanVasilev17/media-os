@@ -5,7 +5,7 @@ import {Vector3,Matrix4} from 'three';
 import {AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
 import {V8_DARK_GRADE,V7_REQUEST,V7_RESPONSE,V7_TERMINAL_PORTS,V7_RACK_POINTS,type V4Vec,type V4Pose} from './premiumMotion';
 import {MachinedHousing,Solid,Part,ATCameraRigV4,poseMatrix,Ground,Card,Terminal,Transport,Port,Infrastructure} from './Shot02Hardware';
-import {shot02Layout,layoutViolations,HEADER,FOOTER,PANELS,APPROVED_BADGE,BOUNDARY_BADGE,ACCOUNT_BADGE} from './shot02Layout';
+import {shot02Layout,layoutViolations,HEADER,FOOTER,PANELS,COMPARISON,RSA_BADGE,presentationFor,APPROVED_BADGE,BOUNDARY_BADGE,ACCOUNT_BADGE} from './shot02Layout';
 import {COMPOSITION,requireProps,shot02State,type Props,type Timeline} from './shot02Timing';
 export {COMPOSITION as EP0072_SHOT02_COMPOSITION};
 const WHITE='#E4EBF2',MUTED='#A8BDCD',AMBER='#FFB06A',RED='#F07583',CY=V7_REQUEST,GREEN=V7_RESPONSE;
@@ -31,13 +31,13 @@ function Unit({kind,p,active,decision}:{kind:number;p:V4Pose;active:boolean;deci
  </Part>;
 }
 function ProofMiniWorld({declined,genuine,allow}:{declined:boolean;genuine:boolean;allow:boolean}){
- return <div data-visual-region="comparison" style={{...rectStyle(PANELS),display:'flex',gap:40}}>
+ return <div data-visual-region="comparison" style={{...rectStyle(COMPARISON),display:'flex',gap:30,justifyContent:'center',alignItems:'flex-start'}}>
   {[{title:'AUTHENTICATION',question:'Is this card genuine?',color:declined?GREEN:CY,visible:genuine,status:declined?'GENUINE CARD':null},
     {title:'AUTHORIZATION',question:'Allow this purchase?',color:declined?RED:AMBER,visible:allow,status:declined?'DECLINED':null}].map(m=>
-   <div key={m.title} style={{flex:1,minWidth:0,height:'100%',boxSizing:'border-box',padding:'20px 34px',border:'2px solid '+m.color,borderRadius:18,background:'linear-gradient(155deg,#1a2934,#0a1219 66%)',boxShadow:'0 14px 36px #0008',opacity:m.visible?1:0}}>
-    <div style={{color:m.color,fontSize:36,fontWeight:760,letterSpacing:1.1}}>{m.title}</div>
-    <div style={{fontSize:43,fontWeight:650,marginTop:10,color:WHITE}}>{m.question}</div>
-    {m.status&&<div style={{fontSize:43,color:m.color,fontWeight:790,marginTop:8}}>{m.status}</div>}
+   <div key={m.title} data-visual-region={m.title.toLowerCase()} style={{flex:'0 0 auto',width:'max-content',maxWidth:760,boxSizing:'border-box',padding:'15px 24px',border:'2px solid '+m.color,borderRadius:15,background:'linear-gradient(155deg,#1a2934,#0a1219 66%)',boxShadow:'0 14px 36px #0008',opacity:m.visible?1:0}}>
+    <div style={{color:m.color,fontSize:34,lineHeight:1.12,fontWeight:760,letterSpacing:1.1}}>{m.title}</div>
+    <div style={{fontSize:40,lineHeight:1.16,fontWeight:650,marginTop:7,color:WHITE,whiteSpace:'nowrap'}}>{m.question}</div>
+    {m.status&&<div style={{fontSize:40,lineHeight:1.12,color:m.color,fontWeight:790,marginTop:6}}>{m.status}</div>}
    </div>)}
  </div>;
 }
@@ -46,7 +46,7 @@ function PaymentWorld({frame,t,previous}:{frame:number;t:Timeline;previous:strin
  // The actual locked V10 PNG still covers frame 0, as in V1.2.
  const layout=shot02Layout(s),{camera,objects,labelBoxes,visible,base}=layout;
  const [terminal,provider,...nodes]=objects,matrices=objects.map(poseMatrix);
- const macro=s.macro;
+ const macro=s.macro,presentation=presentationFor(frame,t);
  const failures=layoutViolations(s,layout);
  if(failures.length)throw Error('EP0072_SHOT02_V2_LAYOUT:'+frame+':'+failures.join(';'));
  const inputPorts:V4Vec[]=[V7_TERMINAL_PORTS.request,V7_RACK_POINTS.intake,[-1.33,.10,.65],[-1.575,.10,.65],[-1.33,.10,.65]];
@@ -79,23 +79,23 @@ function PaymentWorld({frame,t,previous}:{frame:number;t:Timeline;previous:strin
   <div data-visual-region="header" style={{...rectStyle(HEADER),opacity:1-s.predecessorOpacity}}>
    <div style={{fontSize:27,fontWeight:700,letterSpacing:2,color:AMBER}}>HYPOTHETICAL SCENARIO · PAYMENT ARCHITECTURE</div>
    <div style={{fontSize:72,lineHeight:1.04,fontWeight:800,letterSpacing:'-.036em',color:WHITE,marginTop:13}}>{title}</div>
-   <div style={{width:144,height:3,marginTop:18,background:s.decision&&!s.comparison&&!s.settlement&&!macro?GREEN:CY,borderRadius:3}}/>
+   <div style={{width:144,height:3,marginTop:18,background:presentation.approved?GREEN:CY,borderRadius:3}}/>
   </div>
   {macro<.08&&<svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{position:'absolute',inset:0,pointerEvents:'none',opacity:1-macro}}>
    {labelBoxes.map((b,i)=>{const label=['POS terminal',s.labels[1]?'Payment provider':'Payment infrastructure','Acquiring side','Visa Network','Issuing Bank'][i];return visible[i]?<text key={i} data-visual-region={'node-label-'+i} x={(b.left+b.right)/2} y={base} textAnchor="middle" fill={WHITE} fontSize={i===1&&!s.labels[1]?27:30} fontWeight="680">{label}</text>:null;})}
    {s.focus==='account'&&<g><rect x={ACCOUNT_BADGE.left} y={ACCOUNT_BADGE.top} width={ACCOUNT_BADGE.right-ACCOUNT_BADGE.left} height={ACCOUNT_BADGE.bottom-ACCOUNT_BADGE.top} rx="10" fill="#121D26" stroke="#667987" strokeWidth="1.5"/><text x={(ACCOUNT_BADGE.left+ACCOUNT_BADGE.right)/2} y={ACCOUNT_BADGE.top+46} fill={MUTED} textAnchor="middle" fontSize="31">Account context ≠ Network</text></g>}
-   {s.decision&&!s.comparison&&!s.settlement&&!macro&&<g><rect x={APPROVED_BADGE.left} y={APPROVED_BADGE.top} width={APPROVED_BADGE.right-APPROVED_BADGE.left} height={APPROVED_BADGE.bottom-APPROVED_BADGE.top} rx="12" fill="#102B22" stroke={GREEN} strokeWidth="2"/><text x={(APPROVED_BADGE.left+APPROVED_BADGE.right)/2} y={APPROVED_BADGE.top+47} textAnchor="middle" fill={GREEN} fontSize="36" fontWeight="750">APPROVED</text></g>}
+   {presentation.approved&&<g><rect x={APPROVED_BADGE.left} y={APPROVED_BADGE.top} width={APPROVED_BADGE.right-APPROVED_BADGE.left} height={APPROVED_BADGE.bottom-APPROVED_BADGE.top} rx="12" fill="#102B22" stroke={GREEN} strokeWidth="2"/><text x={(APPROVED_BADGE.left+APPROVED_BADGE.right)/2} y={APPROVED_BADGE.top+47} textAnchor="middle" fill={GREEN} fontSize="36" fontWeight="750">APPROVED</text></g>}
    {s.focus==='boundary'&&<g><rect x={BOUNDARY_BADGE.left} y={BOUNDARY_BADGE.top} width={BOUNDARY_BADGE.right-BOUNDARY_BADGE.left} height={BOUNDARY_BADGE.bottom-BOUNDARY_BADGE.top} rx="12" fill="#211A14" stroke={AMBER} strokeWidth="2"/><text x={(BOUNDARY_BADGE.left+BOUNDARY_BADGE.right)/2} y={BOUNDARY_BADGE.top+49} textAnchor="middle" fill={AMBER} fontSize="35" fontWeight="680">Separate responsibilities</text></g>}
   </svg>}
   {s.comparison&&<ProofMiniWorld declined={s.declined} genuine={s.genuine} allow={s.allow}/>}
-  {s.settlement&&<div style={{...rectStyle(PANELS),left:250,width:1420,display:'flex',gap:25,alignItems:'center'}}>
+  {s.settlement&&<div data-visual-region="settlement" style={{...rectStyle(PANELS),left:250,width:1420,display:'flex',gap:25,alignItems:'center',opacity:presentation.settlementOpacity}}>
    <div style={{flex:1,padding:'28px 30px',border:'2px solid '+GREEN,borderRadius:16,background:'#10261F',color:GREEN,fontSize:36,fontWeight:750}}>AUTHORIZATION<div style={{fontSize:40,marginTop:8}}>Approved</div></div>
    <div style={{fontSize:36,color:MUTED}}>≠</div>
    <div style={{flex:1,padding:'28px 30px',border:'2px dashed #82919E',borderRadius:16,background:'#141E27',color:MUTED,fontSize:36,fontWeight:750}}>SETTLEMENT<div style={{fontSize:40,marginTop:8}}>Later</div></div>
   </div>}
-  {macro>.6&&<><div data-visual-region="chip-label" style={{...rectStyle(layout.callout),display:'flex',alignItems:'center',justifyContent:'center',background:'#0E1B24',border:'2px solid '+CY,borderRadius:12,color:WHITE,fontSize:38,fontWeight:730}}>EMV chip</div>{s.rsa&&<div data-visual-region="rsa-label" style={{position:'absolute',left:104,top:675,width:350,boxSizing:'border-box',background:'#171C23',border:'2px solid '+AMBER,borderRadius:12,padding:'20px 22px',color:AMBER,fontSize:31,fontWeight:680}}>RSA<div style={{fontSize:26,color:WHITE,marginTop:7}}>Possible trust mechanism</div></div>}</>}
-  <div data-visual-region="footer" style={{...rectStyle(FOOTER),display:'flex',alignItems:'center',gap:25,border:'2px solid '+AMBER,borderRadius:18,background:'linear-gradient(115deg,#302218,#141C28 54%)',padding:'14px 30px',opacity:1-s.predecessorOpacity}}>
-   <div style={{borderRight:'1px solid #B47749',paddingRight:28,flexShrink:0,fontSize:34,fontWeight:750,color:AMBER}}>PAYMENT PATH</div><div style={{fontSize:34,fontWeight:550,color:WHITE,lineHeight:1.18}}>{footer}</div>
+  {macro>.6&&<><div data-visual-region="chip-label" style={{...rectStyle(layout.callout),display:'flex',alignItems:'center',justifyContent:'center',background:'#0E1B24',border:'2px solid '+CY,borderRadius:12,color:WHITE,fontSize:38,fontWeight:730}}>EMV chip</div>{s.rsa&&<div data-visual-region="rsa-label" style={{...rectStyle(RSA_BADGE),width:'max-content',height:'auto',maxWidth:350,background:'#171C23',border:'2px solid '+AMBER,borderRadius:12,padding:'12px 18px',color:AMBER,fontSize:32,lineHeight:1.1,fontWeight:760}}>RSA<div style={{fontSize:24,lineHeight:1.18,color:WHITE,marginTop:5,fontWeight:600}}>Possible trust mechanism</div></div>}</>}
+  <div data-visual-region="footer" style={{...rectStyle(FOOTER),width:'max-content',maxWidth:FOOTER.right-FOOTER.left,height:'auto',minHeight:80,display:'flex',alignItems:'center',gap:25,border:'2px solid '+AMBER,borderRadius:18,background:'linear-gradient(115deg,#302218,#141C28 54%)',padding:'14px 26px',opacity:(1-s.predecessorOpacity)*presentation.footerOpacity}}>
+   <div style={{borderRight:'1px solid #B47749',paddingRight:28,flexShrink:0,fontSize:34,fontWeight:750,color:AMBER}}>PAYMENT PATH</div><div style={{fontSize:34,fontWeight:550,color:WHITE,lineHeight:1.18,minWidth:0}}>{footer}</div>
   </div>
   {s.predecessorOpacity>0&&<AbsoluteFill style={{opacity:s.predecessorOpacity}}><Img src={previous} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>}
  </AbsoluteFill>;
