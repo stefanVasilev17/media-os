@@ -1,5 +1,6 @@
 // EP0072 SHOT03: original cue order and approved transition; candidate only.
-export const COMPOSITION = 'EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL';
+import {COMPOSITION} from './shot03Identity.mjs';
+export {COMPOSITION};
 export const PACKAGE = '9dac04aa-6177-4a24-8f82-3b76d9242c68';
 export const SOURCE = 'acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b';
 export const NARRATION = '9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82';
