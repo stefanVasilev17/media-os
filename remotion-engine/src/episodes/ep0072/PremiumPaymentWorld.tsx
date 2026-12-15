@@ -25,7 +25,7 @@ export function PremiumPaymentWorld({frame,cues,duration}:{frame:number;cues:rea
   {beat&&<div style={{position:'absolute',left:100,right:100,top:82,fontFamily:AT_FONT,opacity:textAlpha,transform:'translateY('+((1-textAlpha)*12)+'px)'}}>
    <div style={{fontSize:27,fontWeight:700,letterSpacing:2,color:s.stage>=2?AMBER:CY}}>{beat.sub.toUpperCase()}</div>
    <div style={{fontSize:82,lineHeight:1.04,fontWeight:800,letterSpacing:'-.045em',color:WHITE,marginTop:16,textShadow:'0 6px 24px #02070D'}}>{beat.title}</div>
-   <div style={{width:138,height:3,marginTop:24,background:s.stage===4?MINT:s.stage>=2?AMBER:CY,borderRadius:3}}/>
+   <div style={{width:138,height:3,marginTop:24,background:editorial.stage===4?MINT:editorial.stage>=2?AMBER:CY,borderRadius:3}}/>
   </div>}
   {beat?.term&&<div style={{position:'absolute',left:100,right:100,bottom:58,display:'flex',alignItems:'center',gap:26,border:'2px solid '+AMBER,borderRadius:18,background:'linear-gradient(115deg,#302218,#141C28 54%)',padding:'21px 30px',boxShadow:'0 12px 40px #0008',opacity:textAlpha,transform:'translateY('+((1-textAlpha)*14)+'px)',fontFamily:AT_FONT}}>
    <div style={{borderRight:'1px solid #B47749',paddingRight:28,flexShrink:0,fontSize:34,fontWeight:750,letterSpacing:'.025em',whiteSpace:'nowrap',color:AMBER}}>{beat.term}</div>

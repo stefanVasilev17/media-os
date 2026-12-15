@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,V8_DARK_GRADE} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,V8_DARK_GRADE,v9ApprovalBoundary,V9_APPROVAL_EXTRA_FRAMES} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -186,4 +186,43 @@ test('V8 local cinematic grade is near black with controlled tonal depth and hig
  for(const accent of ['#E4EBF2','#FFB06A',V7_REQUEST,V7_RESPONSE,'#81D6E8','#85D4A7']){
   assert.ok((lum(accent)+.05)/(lum(focus)+.05)>7,accent);
  }
+});
+
+
+test('V9 adds exactly 60 fully readable approval frames and removes exactly 60 fully readable trust frames without moving provider cues',()=>{
+ const fixtures=[cues,[12,94,210,345,480,620,650,850],[12,94,210,345,505,570,660,805]];
+ for(const c of fixtures){
+  const before=[...c],boundary=v9ApprovalBoundary(c);
+  assert.equal(V9_APPROVAL_EXTRA_FRAMES,60);
+  assert.equal(boundary,c[5]+60);
+  const edit=f=>editorialBeat(f,c,duration,at(f,c));
+  const baseline=f=>{
+   const stage=at(f,c).stage===6?5:at(f,c).stage;
+   if(stage<0)return {stage,alpha:0};
+   const start=c[stage],end=stage===5?c[7]:c[stage+1]??duration;
+   const ease=n=>{const t=Math.max(0,Math.min(1,n));return t*t*(3-2*t);};
+   return {stage,alpha:ease((f-start)/Math.max(1,Math.min(12,end-start-1)))*(stage===7?1:ease((end-f)/Math.max(1,Math.min(10,end-start-1))))};
+  };
+  const full=(fn,stage)=>Array.from({length:duration},(_,f)=>fn(f)).filter(x=>x.stage===stage&&x.alpha===1).length;
+  assert.equal(full(edit,4)-full(baseline,4),60);
+  assert.equal(full(baseline,5)-full(edit,5),60);
+  assert.ok(full(edit,5)>=30);
+  for(let f=0;f<duration;f++){
+   const a=edit(f);
+   if(f<c[5]-10||f>=c[7]-10)assert.deepEqual(a,baseline(f));
+   if(f>=c[5]&&f<=boundary-10){assert.deepEqual(a,{stage:4,alpha:1});assert.equal(at(f,c).verdict,1);}
+  }
+  assert.equal(edit(boundary-1).stage,4);
+  assert.ok(edit(boundary-1).alpha<.05);
+  assert.deepEqual(edit(boundary),{stage:5,alpha:0});
+  assert.deepEqual(edit(boundary+12),{stage:5,alpha:1});
+  assert.equal(at(c[5],c).stage,5);
+  assert.equal(at(c[6],c).stage,6);
+  assert.equal(at(c[7],c).stage,7);
+  assert.deepEqual(c,before);
+ }
+});
+test('V9 rejects an incompatible cue window rather than silently shortening the requested hold or eliminating trust readability',()=>{
+ assert.throws(()=>v9ApprovalBoundary([12,94,210,345,480,620,650,700]),/EP0072_V9_EDITORIAL_WINDOW_TOO_SHORT/);
+ assert.throws(()=>v9ApprovalBoundary([12,94,210,345,610,620,740,850]),/EP0072_V9_EDITORIAL_WINDOW_TOO_SHORT/);
 });

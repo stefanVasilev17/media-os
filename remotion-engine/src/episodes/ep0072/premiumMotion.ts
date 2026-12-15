@@ -62,12 +62,25 @@ export function physicalLayout(frame:number,s:ReturnType<typeof premiumMotion>){
  };
 }
 
-/** The scope cue is still validated and narrated; the preceding editorial moment holds through it. */
+/** V9 shifts only the approval-to-trust presentation boundary; provider cues remain immutable. */
+export const V9_APPROVAL_EXTRA_FRAMES=60;
+export function v9ApprovalBoundary(cues:readonly number[]){
+ const end=cues[5]+V9_APPROVAL_EXTRA_FRAMES;
+ // Keep the existing 12-frame entrance, 10-frame exit and at least one second of fully readable TRUST.
+ if(cues[5]-cues[4]<23||cues[7]-end<52)throw Error('EP0072_V9_EDITORIAL_WINDOW_TOO_SHORT');
+ return end;
+}
+/** The scope cue is still validated and narrated; TRUST holds through it. */
 export function editorialBeat(frame:number,cues:readonly number[],duration:number,state:ReturnType<typeof premiumMotion>){
- const stage=state.stage===6?5:state.stage;
+ let stage=state.stage===6?5:state.stage;
  if(stage<0)return {stage,alpha:0};
- const end=stage===5?cues[7]:cues[stage+1]??duration;
- const start=cues[stage];
+ let approvalEnd:number|undefined;
+ if(stage===4||stage===5){
+  approvalEnd=v9ApprovalBoundary(cues);
+  stage=frame<approvalEnd?4:5;
+ }
+ const start=stage===5?approvalEnd!:cues[stage];
+ const end=stage===4?approvalEnd!:stage===5?cues[7]:cues[stage+1]??duration;
  const alpha=reveal(frame,start,end,12)*(stage===7?1:ease((end-frame)/Math.max(1,Math.min(10,end-start-1))));
  return {stage,alpha};
 }
