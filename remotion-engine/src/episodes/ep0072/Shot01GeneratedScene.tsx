@@ -1,11 +1,12 @@
 import React from 'react';
 import {useCurrentFrame,useVideoConfig} from 'remotion';
-import {P2World} from './P2World';
-import {p2PresentationAt,p2StateAt,requireP2RenderProps,type P2RenderProps} from './p2Timing';
+import {PremiumPaymentWorld} from './PremiumPaymentWorld';
+import {requireP2RenderProps,type P2RenderProps} from './p2Timing';
 export {EP0072_SHOT01_COMPOSITION} from './p2Timing';
-/** No fallback times, no embedded audio, no synthetic production take. Worker muxes the private selected Take. */
+/** The original private approved audio, cue identity and duration contract are unchanged. */
 export function Shot01GeneratedScene(props:P2RenderProps){
  const frame=useCurrentFrame(),config=useVideoConfig();
+ if(config.width!==1920||config.height!==1080)throw Error('EP0072_P2_RENDER_DIMENSION_INVALID');
  const cues=requireP2RenderProps(props,config.durationInFrames,config.fps);
- return <P2World state={p2StateAt(frame,cues)} presentation={p2PresentationAt(frame,cues,config.durationInFrames)}/>;
+ return <PremiumPaymentWorld frame={frame} cues={cues} duration={config.durationInFrames}/>;
 }
