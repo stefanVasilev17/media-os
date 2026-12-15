@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -106,4 +106,46 @@ test('checkout card is clear of terminal chassis at full approach and final rack
    assert.ok(p[name].scale>=.005&&p[name].scale<=1.5);
   }
  }
+});
+
+test('V6 transport progresses in causal order and does not start before follow cue',()=>{
+ const keys=['request','ingress','compute','egress','response'];
+ let last=v6Traffic(0,cues,duration);
+ for(let f=0;f<duration;f++){
+  const t=v6Traffic(f,cues,duration);
+  for(let i=0;i<keys.length;i++){
+   const k=keys[i];assert.ok(t[k]>=last[k]&&t[k]>=0&&t[k]<=1);
+   if(i>0&&t[k]>0)assert.equal(t[keys[i-1]],1);
+   if(f<=cues[7])assert.equal(t[k],0);
+  }
+  last=t;
+ }
+ for(const k of keys)assert.equal(last[k],1);
+});
+test('V6 RSA visual stages follow recovery cue and finish before approval',()=>{
+ for(let f=0;f<duration;f++){
+  const r=v6Recovery(f,cues);
+  if(f<=cues[3])assert.deepEqual(r,{input:0,split:0,derive:0,output:0});
+  assert.ok(r.input>=r.split&&r.split>=r.derive&&r.derive>=r.output);
+ }
+ assert.deepEqual(v6Recovery(cues[4]-1,cues),{input:1,split:1,derive:1,output:1});
+});
+test('V6 near-field exchange is gated by card proximity and checkout window',()=>{
+ for(let f=0;f<duration;f++){
+  const s=at(f),n=v6NearField(f,cues,physicalLayout(f,s).reader);
+  assert.ok(n.alpha>=0&&n.alpha<=1&&n.phase>=0&&n.phase<=1);
+  if(f<=cues[1]||f>=cues[2])assert.equal(n.alpha,0);
+ }
+ assert.ok(v6NearField(170,cues,1).alpha>.5);
+});
+
+test('single packet has exactly ordered internal path segments and a visible return interval',()=>{
+ let activeReturn=0;
+ for(let f=0;f<duration;f++){
+  const p=v6TrafficSegments(v6Traffic(f,cues,duration));
+  for(let i=1;i<p.length;i++)if(p[i]>0)assert.equal(p[i-1],1);
+  assert.ok(p.filter(n=>n>0&&n<1).length<=1);
+  if(p[8]>0&&p[8]<1)activeReturn++;
+ }
+ assert.ok(activeReturn>=12);
 });

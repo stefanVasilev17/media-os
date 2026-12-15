@@ -20,7 +20,7 @@ export function PremiumPaymentWorld({frame,cues,duration}:{frame:number;cues:rea
  const textAlpha=editorial.alpha;
  return <ATBackground>
   <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
-  <div style={{position:'absolute',inset:0}}><PaymentHardware3D frame={frame} state={s}/></div>
+  <div style={{position:'absolute',inset:0}}><PaymentHardware3D frame={frame} state={s} cues={cues} duration={duration}/></div>
   {beat&&<div style={{position:'absolute',left:100,right:100,top:82,fontFamily:AT_FONT,opacity:textAlpha,transform:'translateY('+((1-textAlpha)*12)+'px)'}}>
    <div style={{fontSize:27,fontWeight:700,letterSpacing:2,color:s.stage>=2?AMBER:CY}}>{beat.sub.toUpperCase()}</div>
    <div style={{fontSize:82,lineHeight:1.04,fontWeight:800,letterSpacing:'-.045em',color:WHITE,marginTop:16,textShadow:'0 6px 24px #02070D'}}>{beat.title}</div>

@@ -47,14 +47,14 @@ export function physicalLayout(frame:number,s:ReturnType<typeof premiumMotion>){
   position:[x,y-.16*(1-alpha),z],rotation:[rx,ry,rz],scale:size*Math.max(.015,Math.sqrt(clamp01(alpha))),alpha:clamp01(alpha)
  });
  const terminalX=mix(3.85,mix(0,-4.20,s.handoff),s.verdict);
- const cardX=mix(-3.9,.05,s.tap);
+ const cardX=mix(-3.9,.55,s.tap);
  const cameraX=.055*Math.sin(frame*.022)*s.tap+.32*s.handoff;
  return {
   camera:{x:cameraX,y:.10+.14*s.handoff,zoom:114+3*s.rsa+2*s.result-2*s.handoff},
   cup:pose(mix(-.8,-5.7,s.tap),mix(-1.3,-1.7,s.tap),.35,0,0,0,mix(1.43,.62,s.tap),s.c*s.checkout*(1-.55*s.tap)),
-  card:pose(cardX,mix(-.38,-1.05,s.tap),mix(.6,1.10,s.tap),-.10,-.13,mix(.16,.035,s.tap),1.02,s.tap*s.checkout),
+  card:pose(cardX,mix(-.38,-1.40,s.tap),mix(.6,1.43,s.tap),-.16,-.32,mix(.16,.035,s.tap),.82,s.tap*s.checkout),
   terminal:pose(terminalX,-.17,.25,-.08,-.10-.12*s.handoff,.008,mix(1,1.08,s.verdict)-.05*s.handoff,s.pos*(1-s.rsa)),
-  rsa:pose(0,-.12,0,-.025,-.04,0,1,s.rsa),
+  rsa:pose(0,-.13,0,-.12,-.14,0,1,s.rsa),
   rack:pose(3.46,-.30,0,-.025,-.10+.035*Math.sin(frame*.018)*s.handoff,0,1,s.handoffAlpha),
   reader:readerActivation(s.tap,s.pos),
   flow:s.flow*s.checkout*readerActivation(s.tap,s.pos),
@@ -70,4 +70,28 @@ export function editorialBeat(frame:number,cues:readonly number[],duration:numbe
  const start=cues[stage];
  const alpha=reveal(frame,start,end,12)*(stage===7?1:ease((end-frame)/Math.max(1,Math.min(10,end-start-1))));
  return {stage,alpha};
+}
+
+/** V6 semantic traffic: one ordered exchange, then idle. No looping false approvals. */
+export function v6Traffic(frame:number,cues:readonly number[],duration:number){
+ const start=cues[7],span=Math.max(1,duration-1-start);
+ const t=clamp01((frame-start)/span);
+ const step=(a:number,b:number)=>clamp01((t-a)/(b-a));
+ return {request:step(.08,.26),ingress:step(.26,.35),compute:step(.35,.47),egress:step(.47,.59),response:step(.59,.98),visibility:ease(t/.08)};
+}
+export function v6Recovery(frame:number,cues:readonly number[]){
+ const start=cues[3],span=Math.max(1,cues[4]-start-1);
+ const t=clamp01((frame-start)/Math.min(80,span));
+ return {input:ease(t/.18),split:ease((t-.18)/.30),derive:ease((t-.48)/.30),output:ease((t-.78)/.22)};
+}
+export function v6NearField(frame:number,cues:readonly number[],reader:number){
+ const start=cues[1],end=cues[2],t=clamp01((frame-start)/Math.max(1,end-start-1));
+ return {alpha:reader*ease(t/.18)*ease((1-t)/.16),phase:clamp01((t-.16)/.68)};
+}
+
+/** Subdivide each main traffic interval without overlapping the outgoing and returning carriers. */
+export function v6TrafficSegments(t:ReturnType<typeof v6Traffic>){
+ const sub=(p:number,a:number,b:number)=>clamp01((p-a)/(b-a));
+ return [t.request,t.ingress,t.compute,sub(t.egress,0,.4),sub(t.egress,.4,1),
+ sub(t.response,0,.15),sub(t.response,.15,.37),sub(t.response,.37,.49),sub(t.response,.49,1)];
 }
