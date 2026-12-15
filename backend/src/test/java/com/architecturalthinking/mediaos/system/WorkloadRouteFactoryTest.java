@@ -119,6 +119,23 @@ class WorkloadRouteFactoryTest {
     }
 
     @Test
+    void ep0072Shot03MediaRoutesRequireExactRenderScopedGet() {
+        for (String op : java.util.List.of("/ep0072-shot03-previous-video", "/ep0072-shot03-selected-voice")) {
+            String path = PREFIX + RENDER + op;
+            assertEquals(CPU, WorkloadRoute.resolve("GET", path));
+            assertEquals(CPU, WorkloadRoute.resolve(path));
+            for (String method : java.util.List.of("POST", "PUT", "DELETE", "HEAD", "PATCH"))
+                assertNull(WorkloadRoute.resolve(method, path));
+            assertNull(WorkloadRoute.resolve("GET", PREFIX + "not-a-uuid" + op));
+            assertNull(WorkloadRoute.resolve("GET", path + "/extra"));
+            assertNull(WorkloadRoute.resolve("GET", path + "%2Fextra"));
+            assertNull(WorkloadRoute.resolve(path + "/extra"));
+        }
+        assertNull(WorkloadRoute.resolve("GET", PREFIX + RENDER + "/ep0072-shot04-previous-video"));
+        assertNull(WorkloadRoute.resolve("GET", PREFIX + RENDER + "/ep0072-shot03-other"));
+    }
+
+    @Test
     void oldCpuWorkerOperationsKeepTheirExactMethods() {
         assertEquals(CPU, WorkloadRoute.resolve("POST", PREFIX + "claim"));
         assertEquals(CPU, WorkloadRoute.resolve("POST", PREFIX + RENDER + "/progress"));

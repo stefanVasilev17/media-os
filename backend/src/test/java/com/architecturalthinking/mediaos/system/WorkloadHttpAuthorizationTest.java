@@ -78,6 +78,12 @@ class WorkloadHttpAuthorizationTest {
         @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep002-selected-voice")
         String ep002SelectedVoice() { return "selected-voice"; }
 
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-previous-video")
+        String ep0072Shot03Predecessor() { return "predecessor"; }
+
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-selected-voice")
+        String ep0072Shot03Voice() { return "selected-voice"; }
+
         @PostMapping("/api/v1/episodes")
         String episode() { return "episode"; }
     }
@@ -195,6 +201,47 @@ class WorkloadHttpAuthorizationTest {
 
             mvc.perform(get("/api/v1/remotion/renders/worker/" + renderId + "/ep002-selected-voice"))
                     .andExpect(status().isUnauthorized());
+
+            for (String op : java.util.List.of("/ep0072-shot03-previous-video", "/ep0072-shot03-selected-voice")) {
+                String path = "/api/v1/remotion/renders/worker/" + renderId + op;
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string(op.endsWith("previous-video") ? "predecessor" : "selected-voice"));
+                mvc.perform(get(path)).andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", "invalid-token"))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", "another-worker")
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", workerId)
+                                .header("X-Worker-Id", workerId)
+                                .header("X-MediaOS-Workload-Token", token))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(post(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+                mvc.perform(put(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+                mvc.perform(get(path + "/extra")
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+            }
 
             mvc.perform(post("/api/v1/remotion/renders/worker/" + renderId + "/ep002-selected-voice")
                             .header("X-Media-OS-Worker", cpuWorkerId)
