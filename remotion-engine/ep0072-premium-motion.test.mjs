@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,V8_DARK_GRADE} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -173,5 +173,17 @@ test('V7 transport uses saturated distinct lane colors, continuous path endpoint
   const packet=segments.map(v7PacketState);
   assert.ok(packet.filter(p=>p.active).length<=1);
   assert.ok(packet.every(p=>p.head>=0&&p.head<=1&&p.rail>=.64&&p.rail<=.90));
+ }
+});
+
+test('V8 local cinematic grade is near black with controlled tonal depth and high accent contrast',()=>{
+ const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+ const lum=h=>rgb(h).map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ const {base,mid,focus}=V8_DARK_GRADE;
+ assert.ok(rgb(base).every(v=>v>=3&&v<=12));
+ assert.ok(lum(base)<lum(mid)&&lum(mid)<lum(focus));
+ assert.ok(lum(focus)<lum('#12283A'));
+ for(const accent of ['#E4EBF2','#FFB06A',V7_REQUEST,V7_RESPONSE,'#81D6E8','#85D4A7']){
+  assert.ok((lum(accent)+.05)/(lum(focus)+.05)>7,accent);
  }
 });

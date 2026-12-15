@@ -1,7 +1,8 @@
 import React from 'react';
-import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
+import {AbsoluteFill} from 'remotion';
+import {AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
 import {PaymentHardware3D} from './PaymentHardware3D';
-import {editorialBeat,premiumMotion} from './premiumMotion';
+import {editorialBeat,premiumMotion,V8_DARK_GRADE} from './premiumMotion';
 const CY='#81D6E8',MINT='#85D4A7',AMBER='#FFB06A',WHITE='#E4EBF2';
 const beats=[
  {title:'A normal payment',sub:'One everyday purchase',term:'',detail:''},
@@ -18,8 +19,8 @@ export function PremiumPaymentWorld({frame,cues,duration}:{frame:number;cues:rea
  const editorial=editorialBeat(frame,cues,duration,s);
  const beat=editorial.stage>=0?beats[editorial.stage]:null;
  const textAlpha=editorial.alpha;
- return <ATBackground>
-  <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
+ return <AbsoluteFill style={{background:V8_DARK_GRADE.base,overflow:'hidden',fontFamily:AT_FONT}}>
+  <div aria-hidden style={{position:'absolute',inset:0,pointerEvents:'none',background:'radial-gradient(ellipse 66% 53% at 50% 56%,'+V8_DARK_GRADE.focus+' 0%,'+V8_DARK_GRADE.mid+' 42%,'+V8_DARK_GRADE.base+' 100%)'}}/>
   <div style={{position:'absolute',inset:0}}><PaymentHardware3D frame={frame} state={s} cues={cues} duration={duration}/></div>
   {beat&&<div style={{position:'absolute',left:100,right:100,top:82,fontFamily:AT_FONT,opacity:textAlpha,transform:'translateY('+((1-textAlpha)*12)+'px)'}}>
    <div style={{fontSize:27,fontWeight:700,letterSpacing:2,color:s.stage>=2?AMBER:CY}}>{beat.sub.toUpperCase()}</div>
@@ -30,5 +31,5 @@ export function PremiumPaymentWorld({frame,cues,duration}:{frame:number;cues:rea
    <div style={{borderRight:'1px solid #B47749',paddingRight:28,flexShrink:0,fontSize:34,fontWeight:750,letterSpacing:'.025em',whiteSpace:'nowrap',color:AMBER}}>{beat.term}</div>
    <div style={{fontSize:35,fontWeight:550,color:WHITE,lineHeight:1.18,letterSpacing:'-.015em'}}>{beat.detail}</div>
   </div>}
- </ATBackground>;
+ </AbsoluteFill>;
 }

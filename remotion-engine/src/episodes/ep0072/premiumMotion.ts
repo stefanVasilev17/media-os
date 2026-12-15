@@ -117,3 +117,6 @@ export function v7PacketState(p:number){
 }
 
 export const V7_RACK_ROUTE=[V7_RACK_POINTS.intake,V7_RACK_POINTS.upperLeft,V7_RACK_POINTS.upperRight,V7_RACK_POINTS.middleRight,V7_RACK_POINTS.middleLeft,V7_RACK_POINTS.lowerLeft,V7_RACK_POINTS.lowerRight,V7_RACK_POINTS.outlet];
+
+/** Episode-local V8 grade: neutral graphite pool, near-black perimeter. No changes to shared backgrounds or lighting. */
+export const V8_DARK_GRADE=Object.freeze({base:'#040609',mid:'#090C10',focus:'#11161B'});
