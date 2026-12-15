@@ -39,8 +39,8 @@ try{
    assert.ok(count(rgb,100,260,660,620,amber)>100,'realistic card chip not present in the left lane');
   }
   if(frame===330){
-   assert.ok(count(rgb,980,530,1820,620,amber)>500,'payment authorization distinction absent');
-   assert.ok(count(rgb,100,780,1820,905,white)>2000,'boundary lesson absent');
+   assert.ok(count(rgb,100,780,1820,905,amber)>2000,'payment authorization distinction absent');
+   assert.ok(count(rgb,980,530,1820,620,amber)<100,'duplicate boundary label must be absent');
   }
   if(frame===690){
    for(const [left,right] of [[100,560],[730,1190],[1360,1820]])assert.ok(count(rgb,left,780,right,904,white)>1000,'certificate node text absent');

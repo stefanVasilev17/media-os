@@ -45,7 +45,7 @@ export function architectureMarkup(frame:number,t:Timeline){
  const local=group(s.chip,
    text(1400,432,'Local chip check',52,MINT,800,'middle')+
    text(1400,497,'No bank call for this check',34,MUTED,600,'middle')+
-   rail(ROUTES.cardRead,CY,1,cardFlow)+text(820,403,'Read chip',31,CY,700,'middle'));
+   rail(ROUTES.cardRead,CY,1,cardFlow));
  // Persistent top architecture: card, terminal, one straight technical rail.
  const content=group(opening,
    text(960,129,'How the terminal trusts a chip',68,WHITE,850,'middle')+
@@ -54,10 +54,10 @@ export function architectureMarkup(frame:number,t:Timeline){
    rect(980,260,840,360,CY)+text(1400,333,'Payment terminal',48,WHITE,800,'middle')+
    `<path d="M1040 366H1760" stroke="#30495e" stroke-width="1.5"/>`+
    local+
-   group(s.distinction,text(1400,574,'Payment approval is separate',33,AMBER,700,'middle')));
+   group(s.chain,text(1400,574,'Payment approval is separate',33,AMBER,700,'middle')));
  // The boundary lesson is replaced by the trust chain, not stacked beneath it.
  const boundary=frame>=second&&frame<third?group(s.distinction,
-   text(960,856,'Authentic chip ≠ approved payment',55,WHITE,800,'middle')):'';
+   text(960,856,'Authentic chip ≠ approved payment',55,AMBER,800,'middle')):'';
  const chain=frame>=third?group(s.chain,
    text(960,735,'A chain of signed certificates',44,WHITE,750,'middle')+
    node(BOXES.ca,'CA public key',CY)+
