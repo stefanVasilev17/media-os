@@ -52,9 +52,9 @@ export function inside(a:Bounds,b:Bounds,pad=0){return a.left>=b.left+pad&&a.rig
 type State={widen:number;opening:number;compact:number;macro:number;nodeReveal:number[];labels:boolean[];comparison:boolean;settlement:boolean;decision:boolean;focus:string};
 export function shot02Layout(s:State){
  const w=s.widen,c=s.compact;
- const terminal=makePose(mix(-4.20,-8.40,w),mix(-.17,.30,w),.25,mix(1.03,.96,w),1,[-.08,-.22,.008]);
- const provider=makePose(mix(3.46,-4.18,w),mix(-.30,-.70,w),0,mix(1,.57,w),1,[-.025,-.10,0]);
- const final=[makePose(.02,-.10,0,.91),makePose(4.10,-.62,0,.91),makePose(8.27,-.10,0,.91)];
+ const terminal=makePose(mix(-4.20,-9.45,w),mix(-.17,-.04,w),.25,mix(1.03,.82,w),1,[-.08,-.22,.008]);
+ const provider=makePose(mix(3.46,-4.75,w),mix(-.30,-.86,w),0,mix(1,.49,w),1,[-.025,-.10,0]);
+ const final=[makePose(.02,-.10,0,.78),makePose(4.75,-.46,0,.78),makePose(9.45,.21,0,.78)];
  const nodes=final.map((p,i)=>makePose(p.position[0],p.position[1],p.position[2],p.scale,s.nodeReveal[i+2],p.rotation));
  const objects=[terminal,provider,...nodes];
  // Reserve the entire corridor progressively before the next participants are introduced.
