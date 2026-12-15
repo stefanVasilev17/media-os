@@ -78,6 +78,11 @@ public class Ep0072Shot01DirectorRenderService {
 
     public Readiness readiness(UUID packageId) { return evaluate(packageId,selected(ownedShot(packageId,false),packageId)); }
 
+    static boolean supportedReviewAudio(String contentType,String outputFormat) {
+        return outputFormat != null && (("audio/wav".equals(contentType) && outputFormat.startsWith("wav"))
+                || ("audio/mpeg".equals(contentType) && outputFormat.startsWith("mp3")));
+    }
+
     private Readiness evaluate(UUID packageId, Selected take) {
         var blockers=new ArrayList<String>();
         if(take==null) {
@@ -90,8 +95,8 @@ public class Ep0072Shot01DirectorRenderService {
         if(!NARRATION_SHA.equals(take.spokenSha()))blockers.add("SELECTED_AUDIO_NARRATION_SHA_MISMATCH");
         if(take.unresolved())blockers.add("PAID_VOICE_REQUEST_IN_FLIGHT_OR_UNCERTAIN");
         if(take.objectKey()==null||!take.objectKey().startsWith(MediaObjectStore.VOICE_PREFIX+"EP0072/SHOT01/"))blockers.add("APPROVED_TAKE_PRIVATE_OBJECT_MISSING");
-        // Preserve the locked P2 handoff's PCM source requirement. Never silently substitute or regenerate.
-        if(!"audio/wav".equals(take.contentType())||take.outputFormat()==null||!take.outputFormat().startsWith("wav"))blockers.add("APPROVED_TAKE_STRICT_PCM_NOT_VERIFIED");
+        // Private review accepts the exact approved MP3 or PCM WAV source; the worker verifies bytes and codec.
+        if(!supportedReviewAudio(take.contentType(),take.outputFormat()))blockers.add("APPROVED_TAKE_AUDIO_FORMAT_UNSUPPORTED");
         if(!storage.writable())blockers.add("P0_PRIVATE_VIDEO_STORAGE_NOT_WRITABLE");
         int frames=0; Map<String,Integer> cueFrames=Map.of();
         try {

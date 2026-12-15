@@ -661,7 +661,7 @@ public class RemotionCpuWorkerController {
                          and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=remotion_render.input_props->>'audioSha256'
                          and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
                          and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
-                         and t.content_type='audio/wav' and t.output_format like 'wav%'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
                          and ceil(t.duration_seconds*30)=remotion_render.duration_in_frames
                          and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN')))
                       and input_props->>'previewOnly'='false'
@@ -1739,7 +1739,7 @@ public class RemotionCpuWorkerController {
                          and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
                          and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
                          and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
-                         and t.content_type='audio/wav' and t.output_format like 'wav%'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
                          and ceil(t.duration_seconds*30)=r.duration_in_frames
                          and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
                 """).param("render",renderId).query(Boolean.class).single()))

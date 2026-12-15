@@ -65,7 +65,7 @@ public final class Ep0072Shot01WorkerVoiceController {
                    and p.episode_key='EP0072' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid
                    and render.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
                    and exists(select 1 from production_preflight_audit a where a.id::text=render.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
-                   and t.content_type='audio/wav' and t.output_format like 'wav%'
+                   and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
                    and not exists(select 1 from episode_package_voice_request q where q.shot_id=shot.id and q.status in ('IN_FLIGHT','UNCERTAIN'))
                    and p.source_sha256=:sourceSha
                    and t.storage_status='OBJECT_VERIFIED'

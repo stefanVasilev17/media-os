@@ -1,3 +1,4 @@
+import {approvedAudioType,verifyApprovedAudioProbe} from './ep0072-approved-audio.mjs';
 import {ep007Shot03FrameArgs} from './ep007-shot03-frame-extraction.mjs';
 import {extractShot12Predecessor,verifyShot12EncodedSeam} from './ep005-shot12-predecessor.mjs';
 import {extractShot11Predecessor,verifyShot11EncodedSeam} from './ep005-shot11-predecessor.mjs';
@@ -2139,21 +2140,16 @@ async function muxEp0072Shot01ApprovedVoice(job,videoPath,inputProps){
   if(bytes.length<512||bytes.length>24*1024*1024)
     throw Error('EP0072_SELECTED_TAKE_SIZE_INVALID');
   if(createHash('sha256').update(bytes).digest('hex')!==inputProps.audioSha256)throw Error('EP0072_APPROVED_AUDIO_SHA_MISMATCH');
-  if(!(response.headers.get('content-type')??'').toLowerCase().startsWith('audio/wav'))throw Error('EP0072_APPROVED_TAKE_WAV_REQUIRED');
+  const sourceType=approvedAudioType(response.headers.get('content-type'));
   const scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep0072-voice-'));
-  const audioFile=path.join(scratch,'approved.wav');
+  const audioFile=path.join(scratch,sourceType==='audio/mpeg'?'approved.mp3':'approved.wav');
   const output=path.join(scratch,'mux.mp4');
   try{
     await fs.writeFile(audioFile,bytes);
     const duration=Number(job.durationInFrames)/30;
-    const probed=await captureNative('ffprobe',['-v','error','-show_entries','format=duration:stream=codec_type,codec_name','-of','json',audioFile]);
-    const audioProbe=JSON.parse(probed.stdout);
-    const audioDuration=Number(audioProbe.format?.duration);
-    if(audioProbe.streams?.length!==1||audioProbe.streams[0].codec_type!=='audio'
-       ||!String(audioProbe.streams[0].codec_name).startsWith('pcm_')
-       ||!Number.isFinite(audioDuration)||audioDuration<=0
-       ||audioDuration>duration+.002||duration-audioDuration>1/30+.002)
-      throw Error('EP0072_APPROVED_PCM_OR_REAL_DURATION_MISMATCH');
+    const probed=await captureNative('ffprobe',['-v','error','-show_entries','format=duration,format_name:stream=codec_type,codec_name','-of','json',audioFile]);
+    verifyApprovedAudioProbe(JSON.parse(probed.stdout),sourceType,Number(job.durationInFrames));
+    // FFmpeg decodes the verified original source to PCM before resampling and AAC muxing.
     if(!videoPath)return;
     await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror',
       '-nostdin','-i',videoPath,'-i',audioFile,
