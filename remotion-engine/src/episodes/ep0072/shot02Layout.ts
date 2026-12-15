@@ -7,27 +7,37 @@ export type Bounds={left:number;top:number;right:number;bottom:number};
 export const HEADER:Bounds={left:96,top:66,right:1824,bottom:222};
 export const FOOTER:Bounds={left:84,top:908,right:1836,bottom:1004};
 export const PANELS:Bounds={left:104,top:662,right:1816,bottom:878};
-export const COMPARISON:Bounds={left:104,top:662,right:1816,bottom:878};
-export const RSA_BADGE:Bounds={left:104,top:690,right:454,bottom:806};
+export const COMPARISON:Bounds={left:104,top:686,right:1816,bottom:878};
+export const RSA_BADGE:Bounds={left:80,top:432,right:620,bottom:752};
+export function motionEase(n:number){const x=Math.max(0,Math.min(1,n));return x*x*(3-2*x);}
+// Deterministic, cue-relative entry and exit; short intervals fit both ramps.
+export function motionWindow(frame:number,start:number,end:number,enter=16,exit=12){
+ if(frame<start||frame>=end)return 0;
+ const span=Math.max(1,end-start-1),a=Math.max(1,Math.min(enter,Math.floor(span/2))),b=Math.max(1,Math.min(exit,Math.floor(span/2)));
+ return motionEase((frame-start)/a)*(exit===0?1:motionEase((end-1-frame)/b));
+}
 export function presentationFor(frame:number,t:{duration:number;detailFrames:Record<string,number>}){
  const d=t.detailFrames,chipPhase=frame>=d.chip;
- // The old approved overlay must not reappear when settlement ends at macro=0.
  const approved=frame>=d.decision&&frame<d.questions;
  const ends=[d.account,d.terminal,d.acquiring,d.decision,d.failure,d.questions,d.declined,d.settlement,d.chip,t.duration];
  const end=ends.find(e=>e>frame)??t.duration;
- const passed=ends.filter(e=>e<=frame);
- const start=passed.length?passed[passed.length-1]:0;
- // Each explanation and its enclosing border share a single visibility envelope.
- // Cue boundaries delimit the messages; final exit is tied to measured take duration.
- const fade=Math.min(5,Math.max(1,Math.floor((end-start)/4)));
- const footerOpacity=Math.max(0,Math.min(1,(end-1-frame)/fade));
- const settlementOpacity=frame>=d.settlement&&frame<d.chip?Math.max(0,Math.min(1,(d.chip-1-frame)/8)):0;
- return {chipPhase,approved,footerOpacity,settlementOpacity};
+ const passed=ends.filter(e=>e<=frame),start=passed.length?passed[passed.length-1]:0;
+ const footerOpacity=motionWindow(frame,start,end,12,8);
+ const titleOpacity=motionWindow(frame,start,end,12,end===t.duration?0:8);
+ const settlementOpacity=motionWindow(frame,d.settlement,d.chip,18,14);
+ const approvalMotion=motionWindow(frame,d.decision,d.questions,16,12);
+ const boundaryMotion=motionWindow(frame,d.failure,d.questions,16,12);
+ const authenticationMotion=motionWindow(frame,d.genuine,d.settlement,18,12);
+ const authorizationMotion=motionWindow(frame,d.allow,d.settlement,18,12);
+ const outcomeMotion=motionWindow(frame,d.declined,d.settlement,14,12);
+ const rsaMotion=motionWindow(frame,d.rsa,t.duration,18,0);
+ const responseMotion=motionEase((frame-d.decision)/18);
+ const portMotion=motionEase((frame-d.provider)/14);
+ return {chipPhase,approved,footerOpacity,titleOpacity,settlementOpacity,approvalMotion,boundaryMotion,authenticationMotion,authorizationMotion,outcomeMotion,rsaMotion,responseMotion,portMotion};
 }
 export const BOUNDARY_BADGE:Bounds={left:568,top:744,right:1302,bottom:820};
 export const APPROVED_BADGE:Bounds={left:1450,top:724,right:1816,bottom:796};
-export const ACCOUNT_BADGE:Bounds={left:1040,top:738,right:1816,bottom:810};
-export const CHIP_BOUNDS:Bounds={left:490,top:246,right:1810,bottom:875};
+export const CHIP_BOUNDS:Bounds={left:660,top:246,right:1840,bottom:890};
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 export const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 export function makePose(x:number,y:number,z:number,scale:number,alpha=1,rotation:Vec=[-.025,-.10,0]):Pose{
@@ -82,7 +92,7 @@ export function shot02Layout(s:State){
  const camera={x:mix(.32,target.x,opening),y:mix(.24,target.y,opening),zoom:mix(112,target.zoom,opening)};
  const cam=cameraFor(camera),hardware=objects.map((p,i)=>bounds(corners(p,BOXES[i]),cam));
  const visible=objects.map((p,i)=>p.alpha>.8&&s.opening>=1&&(i<2||s.labels[i])&&s.macro<.08);
- const base=Math.max(...hardware.filter((b,i)=>visible[i]||i<2).map(b=>b.bottom))+37;
+ const base=Math.max(...hardware.map(b=>b.bottom))+37;
  const labelBoxes=hardware.map((b,i)=>{
   const center=(b.left+b.right)/2;
   const width=i===1&&!s.labels[1]?310:244;
@@ -107,7 +117,6 @@ export function layoutViolations(s:State,l=shot02Layout(s)):string[]{
    if(active.slice(i+1).some(b=>overlaps(a,b,3)))out.push('label/label collision');
    if(s.comparison||s.settlement){if(overlaps(a,PANELS,4))out.push('label/panel collision');}
    else{
-    if(s.focus==='account'&&overlaps(a,ACCOUNT_BADGE,4))out.push('label/account collision');
     if(s.decision&&overlaps(a,APPROVED_BADGE,4))out.push('label/approved collision');
     if(s.focus==='boundary'&&overlaps(a,BOUNDARY_BADGE,4))out.push('label/boundary collision');
    }

@@ -6,7 +6,7 @@ import {physicalLayout,v6Traffic,v6TrafficSegments,v6NearField,v7Diagram,V7_RSA_
 
 // Episode-local adaptation of EP005 PremiumConsole MachinedHousing and camera rig.
 // Cross-episode imports are forbidden by the existing factory validator.
-const GRAPHITE='#354450',BEVEL='#667683',DARK='#101c27',CYAN='#81D6E8',GREEN='#85D4A7',WHITE='#E4EBF2',AMBER='#F28C38',CORAL='#F3A09A';
+const GRAPHITE='#365164',BEVEL='#87A6BA',DARK='#101c27',CYAN='#27CFF5',GREEN='#46DBA2',WHITE='#E4EBF2',AMBER='#F28C38',CORAL='#F3A09A';
 
 type Layout=ReturnType<typeof physicalLayout>;
 type CameraSpec=Layout['camera'];
@@ -18,7 +18,7 @@ function roundedGeometry(w:number,h:number,d:number,r:number){
  g.translate(0,0,-d/2);return g;
 }
 type MaterialProps={color?:string;alpha:number;metalness?:number;roughness?:number;lit?:boolean};
-function Surface({color=GRAPHITE,alpha,metalness=.67,roughness=.45,lit=false}:MaterialProps){
+function Surface({color=GRAPHITE,alpha,metalness=.61,roughness=.32,lit=false}:MaterialProps){
  // Structural geometry stays opaque during spatial reveals: no per-part transparent sorting.
  return lit?<meshBasicMaterial color={color} transparent={alpha<.999} opacity={alpha} depthWrite={alpha>=.999} toneMapped={false}/>:<meshStandardMaterial color={color} metalness={metalness} roughness={roughness}/>;
 }
@@ -70,7 +70,7 @@ function faceTexture(w:number,h:number,draw:(ctx:OffscreenCanvasRenderingContext
 }
 function displayTexture(mode:'ready'|'processing'|'approved'){
  return faceTexture(640,920,ctx=>{
-  const color=mode==='approved'?'#85D4A7':'#81D6E8';
+  const color=mode==='approved'?'#46DBA2':'#27CFF5';
   const bg=ctx.createLinearGradient(0,0,0,920);bg.addColorStop(0,'#142d3c');bg.addColorStop(1,'#07111b');ctx.fillStyle=bg;ctx.fillRect(0,0,640,920);
   ctx.strokeStyle='#68899c55';ctx.lineWidth=2;ctx.strokeRect(30,34,580,852);
   ctx.textAlign='center';ctx.fillStyle='#9eb8c9';ctx.font='32px Arial';ctx.fillText('COFFEE',320,111);
@@ -89,7 +89,7 @@ function displayTexture(mode:'ready'|'processing'|'approved'){
 }
 function cardTexture(){
  return faceTexture(1000,622,ctx=>{
-  const bg=ctx.createLinearGradient(0,0,1000,622);bg.addColorStop(0,'#3c596c');bg.addColorStop(.37,'#203644');bg.addColorStop(1,'#0e1e2b');ctx.fillStyle=bg;ctx.fillRect(0,0,1000,622);
+  const bg=ctx.createLinearGradient(0,0,1000,622);bg.addColorStop(0,'#315675');bg.addColorStop(.37,'#183b56');bg.addColorStop(1,'#081c30');ctx.fillStyle=bg;ctx.fillRect(0,0,1000,622);
   ctx.strokeStyle='#86b9cc29';ctx.lineWidth=2;for(let i=0;i<16;i++){ctx.beginPath();ctx.moveTo(390+i*27,0);ctx.quadraticCurveTo(600+i*19,265,800+i*15,622);ctx.stroke();}
   ctx.fillStyle='#dbe7f0';ctx.font='bold 28px Arial';ctx.fillText('VISA',58,84);ctx.font='36px Arial';ctx.fillText('•••• 8241',58,525);
   ctx.textAlign='right';ctx.font='italic bold 96px Arial';ctx.fillText('VISA',935,548);
@@ -103,11 +103,11 @@ function Card({pose,reader}:{pose:V4Pose;reader:number}){
  const face=useMemo(cardTexture,[]),a=pose.alpha;
  useLayoutEffect(()=>()=>face.dispose(),[face]);
  return <Part pose={pose}>
-  <MachinedHousing size={[3.50,2.18,.075]} position={[0,0,0]} color="#728a99" alpha={a} metalness={.76} roughness={.34}/>
+  <MachinedHousing size={[3.50,2.18,.075]} position={[0,0,0]} color="#9fbdce" alpha={a} metalness={.65} roughness={.25}/>
   <MachinedHousing size={[3.40,2.08,.025]} position={[0,0,.057]} color="#233a4a" alpha={a} metalness={.45} roughness={.38}/>
   <TexturedFace size={[3.30,1.98]} position={[0,0,.081]} map={face}/>
-  <MachinedHousing size={[.67,.54,.035]} position={[-1.02,.16,.126]} color="#b5a078" alpha={a} metalness={.82} roughness={.34}/>
-  <MachinedHousing size={[.58,.46,.016]} position={[-1.02,.16,.151]} color="#d3bd90" alpha={a} metalness={.76} roughness={.43}/>
+  <MachinedHousing size={[.67,.54,.035]} position={[-1.02,.16,.126]} color="#D2A34E" alpha={a} metalness={.67} roughness={.26}/>
+  <MachinedHousing size={[.58,.46,.016]} position={[-1.02,.16,.151]} color="#F1C677" alpha={a} metalness={.53} roughness={.28}/>
   {[-.12,.12].map(y=><Solid key={y} size={[.52,.012,.006]} position={[-1.02,.16+y,.164]} color="#675b43" alpha={a}/>)}
   <Solid size={[.014,.40,.006]} position={[-1.02,.16,.164]} color="#675b43" alpha={a}/>
   {[0,1,2].map(i=><mesh key={i} position={[-.42,.16,.11]} rotation={[0,0,-Math.PI/2]}><torusGeometry args={[.09+i*.07,.011,8,24,Math.PI*.82]}/><Surface color={CYAN} alpha={a*(.48+.52*reader)} lit/></mesh>)}
@@ -147,8 +147,8 @@ function Transport({from,to,progress,alpha,color=V7_REQUEST,bend=0,via=[]}:{from
  if(alpha<.003||curve.getLength()<.001)return null;
  const head=curve.getPointAt(p.progress),length=curve.getLength();
  return <group>
-  <mesh><tubeGeometry args={[curve,36,.064,8,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*.13} depthWrite={false}/></mesh>
-  <mesh><tubeGeometry args={[curve,36,.022,10,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*p.rail} depthWrite={false}/></mesh>
+  <mesh><tubeGeometry args={[curve,36,.064,8,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*.22} depthWrite={false}/></mesh>
+  <mesh><tubeGeometry args={[curve,36,.035,10,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*Math.max(.28,p.rail)} depthWrite={false}/></mesh>
   {p.active&&<group>
    {Array.from({length:16},(_,j)=>{
     const q=p.progress-j*.028/Math.max(.25,length);if(q<0)return null;
@@ -180,7 +180,7 @@ function Infrastructure({pose,traffic}:{pose:V4Pose;traffic:Traffic}){
     <MachinedHousing size={[4.77,.91,1.18]} position={[0,0,-.16]} color={GRAPHITE} alpha={a}/>
     <MachinedHousing size={[4.65,.78,.12]} position={[0,0,.47]} color={BEVEL} alpha={a}/>
     <MachinedHousing size={[4.49,.63,.06]} position={[0,0,.56]} color="#101c27" alpha={a} metalness={.25}/>
-    {Array.from({length:7},(_,j)=><Solid key={j} size={[.075,.39,.044]} position={[-2.0+j*.14,0,.62]} color="#466172" alpha={a}/>)}
+    {Array.from({length:7},(_,j)=><Solid key={j} size={[.075,.39,.044]} position={[-2.0+j*.14,0,.62]} color="#39B7E2" alpha={a*.78} lit/>)}
     {Array.from({length:3},(_,j)=><group key={j} position={[-.66+j*.62,0,.64]}>
      <MachinedHousing size={[.48,.39,.09]} position={[0,0,0]} color="#334b5e" alpha={a}/>
      <Solid size={[.28,.035,.025]} position={[0,-.12,.068]} color={i===2?GREEN:CYAN} alpha={a*(.15+.85*active*ease(progress*4-j*.8))} lit/>
