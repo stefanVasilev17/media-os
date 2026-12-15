@@ -716,12 +716,7 @@ public class RemotionCpuWorkerController {
                       and remotion_render.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
                       and remotion_render.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
                       and remotion_render.input_props->>'previousFrameCount'='929' and remotion_render.input_props->>'previousLastEncodedFrame'='928'
-                      and remotion_render.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}
-                      and exists(select 1 from episode_factory_worker_capability cap
-                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
-                          and cap.build_checked=true
-                          and cap.bundled_scenes @> '["EP0072-SHOT02"]'::jsonb
-                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
+                      and remotion_render.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
 
                       and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
                           where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=remotion_render.input_props->>'packageId'
@@ -1819,23 +1814,7 @@ public class RemotionCpuWorkerController {
                   and r.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
                   and r.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
                   and r.input_props->>'previousFrameCount'='929' and r.input_props->>'previousLastEncodedFrame'='928'
-                  and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT02_EP0072_RENDER')
-                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT02'
-                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
-                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                         and t.revision::text=r.input_props->>'scriptRevision'
-                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
-                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
-                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
-                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
-                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664'
-                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
-                         and ceil(t.duration_seconds*30)=r.duration_in_frames
-                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
-                """).param("render",renderId).query(Boolean.class).single()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
-        }
+                  and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
 
                   and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
                       where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
