@@ -9,6 +9,10 @@ import java.util.Map;
 /** Exact P2 timing contract. Only provider-verified cues may enter production. */
 public final class Ep0072Shot01Timing {
     public static final String COMPOSITION = "EP0072-SHOT01-P2-V4-VISUAL";
+    // The Director-approved historical V10 MP4 is independent of later application deployments.
+    public static final String DIRECTOR_APPROVED_RENDER = "f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4";
+    public static final String DIRECTOR_APPROVED_VISUAL_COMMIT = "8c17ae141f970610c1299475aab00ca82458b91e";
+    public static final int DIRECTOR_APPROVED_FRAMES = 929;
     public static final String PACKAGE = "9dac04aa-6177-4a24-8f82-3b76d9242c68";
     public static final String SOURCE_SHA = "acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b";
     public static final String NARRATION_SHA = "1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029";

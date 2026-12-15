@@ -1,54 +1,60 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 const PACKAGE='9dac04aa-6177-4a24-8f82-3b76d9242c68';
-const COMPOSITION='EP0072-SHOT01-P2-V4-VISUAL';
-const SOURCE='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b';
-const NARRATION='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029';
-type Ready={ready:boolean;episodeKey:string;shotKey:string;packageId:string;selectedTakeId:string|null;narrationSha256:string|null;sourceSha256:string;durationInFrames:number;cueFrames:Record<string,number>;expectedSourceCommit:string;blockers:string[]};
-type Job={status:string;compositionId:string;renderId?:string;progress?:number;error?:string;videoUrl?:string};
+const APPROVED_RENDER='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4';
+const APPROVED_COMMIT='8c17ae141f970610c1299475aab00ca82458b91e';
+const APPROVED_VIDEO='/api/v1/remotion/renders/'+APPROVED_RENDER+'/video';
+type Candidate={status:string;shotKey:string;renderId:string;sourceCommit:string;durationInFrames:number;videoUrl:string;canLock:boolean;locked:boolean};
+type Film={locks:{shotKey:string;renderId:string}[];state:string;shotCount:number;durationInFrames:number;renderIds:string[];videoUrl:string|null};
 async function checked<T>(r:Response):Promise<T>{if(!r.ok)throw Error('MediaOS '+r.status+': '+(await r.text()).slice(0,300));return r.json() as Promise<T>;}
 type DirectorVoice={approvedCurrentRevision:boolean;selectedTakeId:string|null;narrationSha256:string};
-export function Ep0072Shot01RenderPanel({packageId,refreshVersion,directorVoice,disabled=false,quiet=false}:{packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;disabled?:boolean;quiet?:boolean}){
- const base='/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/shots/SHOT01';
- const [ready,setReady]=useState<Ready|null>(null),[job,setJob]=useState<Job|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[checking,setChecking]=useState(true),[consent,setConsent]=useState(false),[uncertain,setUncertain]=useState(false);
+/** The Director-approved historical V10 asset is independent of the current application SHA. */
+export function Ep0072Shot01RenderPanel({packageId,refreshVersion,disabled=false,quiet=false,onLocked}:{packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;disabled?:boolean;quiet?:boolean;onLocked?:()=>void}){
+ const base='/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/film';
+ const [candidate,setCandidate]=useState<Candidate|null>(null),[checking,setChecking]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const inFlight=useRef(false),version=useRef(0);
  const refresh=useCallback(async()=>{
-  const current=++version.current;setChecking(true);setReady(null);setConsent(false);setError('');
+  const current=++version.current;setChecking(true);setError('');setCandidate(null);
   try{
    if(packageId!==PACKAGE)throw Error('Wrong EP0072 package');
-   const [r,j]=await Promise.all([fetch(base+'/ep0072-render-readiness',{cache:'no-store'}).then(checked<Ready>),fetch(base+'/ep0072-render-status',{cache:'no-store'}).then(checked<Job>)]);
-   if(r.packageId!==PACKAGE||r.episodeKey!=='EP0072'||r.shotKey!=='SHOT01'||j.compositionId!==COMPOSITION)throw Error('Wrong P2 render receipt');
-   if(current!==version.current)return;setReady(r);setJob(j);
-   if(j.renderId)setUncertain(false);
+   const items=await checked<Candidate[]>(await fetch(base+'/candidates/SHOT01',{cache:'no-store'}));
+   const exact=Array.isArray(items)&&items.length===1?items[0]:null;
+   if(!exact||exact.status!=='READY'||exact.shotKey!=='SHOT01'||exact.renderId!==APPROVED_RENDER||
+      exact.sourceCommit!==APPROVED_COMMIT||exact.durationInFrames!==929||exact.videoUrl!==APPROVED_VIDEO||
+      typeof exact.canLock!=='boolean'||typeof exact.locked!=='boolean'||(exact.canLock&&exact.locked))
+    throw Error('Exact verified V10 MP4 is not available. No new render was started.');
+   if(current===version.current)setCandidate(exact);
   }catch(e){if(current===version.current)setError(String(e));}
   finally{if(current===version.current)setChecking(false);}
  },[base,packageId]);
- useEffect(()=>{void refresh();return()=>{version.current++;};},[refresh,refreshVersion,directorVoice?.selectedTakeId,directorVoice?.approvedCurrentRevision,directorVoice?.narrationSha256]);
- useEffect(()=>{if(disabled)setConsent(false);},[disabled]);
- useEffect(()=>{if(job?.status!=='QUEUED'&&job?.status!=='RENDERING')return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[job?.status,refresh]);
- const occupied=['QUEUED','RENDERING','READY'].includes(job?.status??'');
- const voiceMatches=!quiet||!!directorVoice?.approvedCurrentRevision&&directorVoice.selectedTakeId===ready?.selectedTakeId&&directorVoice.narrationSha256===ready?.narrationSha256;
- const eligible=voiceMatches&&!disabled&&!!ready?.ready&&ready.sourceSha256===SOURCE&&ready.narrationSha256===NARRATION&&!!ready.selectedTakeId&&Object.keys(ready.cueFrames).length===8&&!!job&&!checking&&!busy&&!uncertain&&!occupied;
- async function queue(){
-  if(!eligible||!ready||!consent||inFlight.current)return;
-  if(!window.confirm('Render exactly one EP0072 SHOT01 P2 review using the approved private Take and real cues? This uses existing Railway CPU and private object storage. No new voice generation.'))return;
-  inFlight.current=true;setBusy(true);setConsent(false);setError('');
+ useEffect(()=>{void refresh();return()=>{version.current++;};},[refresh,refreshVersion]);
+ async function lock(){
+  if(!candidate?.canLock||candidate.locked||disabled||checking||busy||inFlight.current||packageId!==PACKAGE)return;
+  if(!window.confirm('Lock the exact Director-approved V10 SHOT01 MP4 and add it to Full Video? No new video or voice will be generated.'))return;
+  inFlight.current=true;setBusy(true);setError('');
   try{
-   const output=await checked<Job>(await directorMutation(base+'/ep0072-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:window.crypto.randomUUID(),expectedNarrationSha256:ready.narrationSha256,expectedVoiceTakeId:ready.selectedTakeId,expectedSourceCommit:ready.expectedSourceCommit,maximumFrames:ready.durationInFrames,confirmCpuRender:true})}));
-   if(output.compositionId!==COMPOSITION||!output.renderId)throw Error('Unexpected render receipt');setJob(output);
-  }catch(e){setUncertain(true);const failure=String(e)+' Inspect latest render; no automatic retry.';await refresh();setError(failure);}
+   const film=await checked<Film>(await directorMutation(base+'/locks/SHOT01',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({renderId:APPROVED_RENDER,confirmLock:true})}));
+   if(film.state!=='READY'||film.shotCount!==1||film.durationInFrames!==929||
+      film.locks.length!==1||film.locks[0].shotKey!=='SHOT01'||film.locks[0].renderId!==APPROVED_RENDER||
+      film.renderIds.length!==1||film.renderIds[0]!==APPROVED_RENDER||!film.videoUrl)
+    throw Error('Unexpected lock receipt. Refresh saved status; no automatic retry.');
+   setCandidate(old=>old?{...old,locked:true,canLock:false}:old);onLocked?.();
+  }catch(e){setCandidate(null);setError(String(e)+' Refresh the saved status before any retry.');}
   finally{inFlight.current=false;setBusy(false);}
  }
  return <div className={quiet?'director-minimal-render director-minimal-new-render':'episode-package-voice-paid'}>
-  <h3>SHOT01 · P2 v4 Living Payment Architecture</h3>
-  <p>Private Director review — render, watch, request corrections. Not approved for publication.</p>
-  <p role="status">{checking?'Checking live render readiness…':eligible?'READY FOR RENDER':ready?.blockers.length?'Not ready: '+ready.blockers.join(' · '):'Render preflight pending'}{ready?' · '+ready.durationInFrames+' frames · '+Object.keys(ready.cueFrames).length+' aligned phrases':''}</p>
-  <button type="button" className="episode-preparation-secondary" disabled={busy||checking||disabled} onClick={()=>void refresh()}>Refresh render readiness</button>
-  <label className="episode-package-confirm"><input type="checkbox" checked={consent} disabled={!eligible} onChange={e=>setConsent(e.target.checked)}/>I approve one new video render using Railway CPU and the existing approved voice.</label>
-  <button type="button" className="episode-package-voice-primary" disabled={!eligible||!consent} onClick={()=>void queue()}>{busy?'Queuing…':'Render SHOT01'}</button>
-  {uncertain&&<p role="alert">Previous result is uncertain. Inspect existing job before a separate deliberate retry.</p>}
-  {job&&job.status!=='EMPTY'&&<p role="status">{job.status}{typeof job.progress==='number'?' · '+job.progress+'%':''}{job.error?' · '+job.error:''}</p>}
-  {job?.status==='READY'&&job.videoUrl&&<video controls playsInline preload="metadata" style={{width:'100%'}} src={job.videoUrl}/>}
+  <h3>SHOT01 · V10 Living Payment Architecture</h3>
+  <p>Director-approved private review. Publication is not approved.</p>
+  {checking&&<p role="status">Verifying the exact saved V10 MP4…</p>}
+  {candidate&&<>
+   <p role="status">READY · 100% · 929 frames · 30 FPS</p>
+   <video key={candidate.videoUrl} controls playsInline preload="metadata" style={{width:'100%'}} src={candidate.videoUrl}/>
+   {candidate.locked?<p className="director-minimal-locked" role="status">SHOT locked · Included in Full Video</p>:
+    candidate.canLock?<button type="button" className="director-minimal-lock" disabled={disabled||checking||busy} onClick={()=>void lock()}>
+     {busy?'Locking…':'Lock SHOT & add to Full Video'}
+    </button>:<p role="status">The saved MP4 is not lockable. Refresh verification.</p>}
+  </>}
+  <button type="button" className="episode-preparation-secondary" disabled={busy||checking||disabled} onClick={()=>{void refresh();onLocked?.();}}>Refresh saved V10 status</button>
   {error&&<p role="alert">{error}</p>}
  </div>;
 }

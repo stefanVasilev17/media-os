@@ -120,7 +120,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
         durationInFrames:legacy.durationInFrames??0});
       return;
     }
-    if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'){setFilm(null);return;}
+    if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'){setFilm(null);return;}
     const data=await result<FilmState>(await fetch(root+'/film',{cache:'no-store'}));
     setFilm(data);
   },[root,episode?.episodeKey]);
@@ -212,7 +212,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   useEffect(()=>{
     let active=true;
     setFilm(null);setFilmError('');
-    if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')return;
+    if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072')return;
     const filmRequest=episode.episodeKey==='EP003'
       ?fetch('/api/v1/remotion/renders/ep003/cumulative/latest-successful',
         {cache:'no-store'}).then(result<{status:string;videoUrl?:string;durationInFrames?:number}>)
@@ -359,7 +359,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const locked=film?.locks.find(s=>s.shotKey===activeShot);
   const fullUrl=film?.videoUrl??null;
   const exportReady=film?.state==='READY'&&!!film.filmId&&!!fullUrl&&!film.preferOriginalPlayback
-    &&!!episode&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
+    &&!!episode&&episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
   const exportUrl=(kind:string)=>root+'/film/'+kind+'?v='+encodeURIComponent(film?.filmId??'');
   async function exportText(kind:'transcript'|'subtitles'){
     if(!exportReady||!episode||exporting)return;
@@ -461,7 +461,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                 :(film?.locks.length??0)+' locked SHOTs. Only the combined MP4 of the currently locked sequence is shown.'}
             </p>
             {filmError&&<p role="alert" className="director-minimal-error">Full Video could not be loaded: {filmError}</p>}
-            {episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&
+            {episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&episode.episodeKey!=='EP0072'&&
               <p className="director-minimal-muted">Full Video production is not configured for this episode yet. Script and voice remain available.</p>}
             {!fullUrl&&(film?.locks.length??0)>=2
               &&film?.state!=='ASSEMBLY_FAILED'&&
@@ -517,7 +517,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
               {!film?.preferOriginalPlayback&&<button type="button" className="director-minimal-subtle"
                 onClick={()=>{setFallbackIndex(null);setFullPlaybackError('');}}>Return to Full Video</button>}
             </div>}
-            {!fullUrl&&(episode.episodeKey==='EP003'||episode.episodeKey==='EP004'||episode.episodeKey==='EP005')&&(film?.locks.length??0)===0&&
+            {!fullUrl&&(episode.episodeKey==='EP003'||episode.episodeKey==='EP004'||episode.episodeKey==='EP005'||episode.episodeKey==='EP0072')&&(film?.locks.length??0)===0&&
               <p className="director-minimal-empty">No SHOTs are locked yet. The full film appears here when consecutive SHOTs starting with SHOT01 are locked.</p>}
             {!fullUrl&&(film?.locks.length??0)>0&&film?.state!=='ASSEMBLY_FAILED'&&
               <p className="director-minimal-muted">Locked SHOTs are preserved. Only the complete combined MP4 will appear here.</p>}
@@ -611,7 +611,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
               {ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
-                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
+                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
                 ready yet. Script and voice editing remain available.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">
                   Finding previously rendered videos. No new rendering is needed.

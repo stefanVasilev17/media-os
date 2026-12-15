@@ -85,6 +85,7 @@ public class Ep0072Shot01DirectorRenderService {
 
     private Readiness evaluate(UUID packageId, Selected take) {
         var blockers=new ArrayList<String>();
+        blockers.add("EP0072_SHOT01_DIRECTOR_APPROVED_V10_PINNED");
         if(take==null) {
             blockers.add("DIRECTOR_APPROVED_CURRENT_TAKE_MISSING");
             return new Readiness(false,"EP0072","SHOT01",packageId.toString(),null,null,SOURCE_SHA,0,Map.of(),approvedCommit,List.copyOf(blockers),"Resolve admission blockers and approve a current revision Take.");
@@ -124,9 +125,9 @@ public class Ep0072Shot01DirectorRenderService {
                 select r.id from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
                  where p.id=:packageId and p.episode_key='EP0072' and p.source_sha256=:source and p.director_issuer=:issuer and p.director_subject=:subject
                    and r.project_id='11111111-1111-1111-1111-111111111111'::uuid and r.composition_id=:composition and r.profile='REVIEW'
-                   and (r.status in ('QUEUED','RUNNING') or r.input_props->>'expectedSourceCommit'=:commit)
-                 order by (r.status in ('QUEUED','RUNNING')) desc,r.created_at desc,r.id desc limit 1
-                """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION).param("commit",approvedCommit)
+                   and r.id=:render and r.status='SUCCEEDED' and r.input_props->>'expectedSourceCommit'=:commit
+                """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION)
+                .param("render",UUID.fromString(DIRECTOR_APPROVED_RENDER)).param("commit",DIRECTOR_APPROVED_VISUAL_COMMIT)
                 .query(UUID.class).optional().orElse(null);
         return id==null?Map.of("status","EMPTY","compositionId",COMPOSITION):renders.render(id);
     }

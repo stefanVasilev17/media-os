@@ -113,8 +113,8 @@ describe('New episode voice intake is independent of EP004 film support',()=>{
     expect(page).toContain('if(active)setFilmError(errorText(e))');
   });
   it('does not use EP004 film endpoints or render compositions for unconfigured episodes',()=>{
-    expect(page).toContain("if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'){setFilm(null);return;}");
-    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')return;");
+    expect(page).toContain("if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'){setFilm(null);return;}");
+    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072')return;");
     expect(page).toContain("const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;");
     expect(page).toContain('Full Video production is not configured for this episode yet.');
   });
@@ -155,5 +155,34 @@ describe('EP006 exact SHOT01 is reachable in the normal quiet Director Video sec
   expect(ep006Panel).toContain("job?.status==='READY'");
   expect(ep006Panel).toContain('controls playsInline');
   expect(ep006Panel).not.toContain('/film/locks/');
+ });
+});
+
+const ep0072Panel=readFileSync(new URL('../components/Ep0072Shot01RenderPanel.tsx',import.meta.url),'utf8');
+describe('EP0072 approved V10 historical asset lock integration',()=>{
+ it('loads the owner-scoped exact saved candidate independently of current application SHA',()=>{
+  expect(ep0072Panel).toContain('f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4');
+  expect(ep0072Panel).toContain('8c17ae141f970610c1299475aab00ca82458b91e');
+  expect(ep0072Panel).toContain("base+'/candidates/SHOT01'");
+  expect(ep0072Panel).toContain('exact.sourceCommit!==APPROVED_COMMIT');
+  expect(ep0072Panel).toContain('exact.renderId!==APPROVED_RENDER');
+  expect(ep0072Panel).toContain('exact.durationInFrames!==929');
+  expect(ep0072Panel).not.toContain("base+'/ep0072-render'");
+ });
+ it('requires explicit audited confirmation, exact receipt and no automatic write retry',()=>{
+  expect(ep0072Panel).toContain('Lock SHOT & add to Full Video');
+  expect(ep0072Panel).toContain('window.confirm');
+  expect(ep0072Panel).toContain("directorMutation(base+'/locks/SHOT01'");
+  expect(ep0072Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
+  expect(ep0072Panel).toContain('film.locks[0].renderId!==APPROVED_RENDER');
+  expect(ep0072Panel).toContain('locked:true,canLock:false');
+  expect(ep0072Panel).toContain('inFlight.current');
+  expect(ep0072Panel).toContain('Refresh the saved status before any retry');
+  expect(ep0072Panel).not.toContain('confirmCpuRender:true');
+ });
+ it('updates the shared Full Video and locked shot count while keeping export disabled',()=>{
+  expect(page).toContain("episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'");
+  expect(page).toContain('onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}');
+  expect(page).toContain("episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length");
  });
 });

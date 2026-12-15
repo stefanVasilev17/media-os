@@ -38,6 +38,20 @@ class Ep004DirectorSimpleFilmControllerTest {
         assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP006","SHOT01"));
     }
 
+    @Test void ep0072OnlyAcceptsTheExactDirectorApprovedHistoricalV10Identity() {
+        UUID packageId=UUID.fromString(Ep0072Shot01Timing.PACKAGE);
+        UUID render=UUID.fromString(Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER);
+        String commit=Ep0072Shot01Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
+        assertEquals(Ep0072Shot01Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT01"));
+        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP0072","SHOT02"));
+        assertTrue(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,commit,929));
+        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,"f".repeat(40),929));
+        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",UUID.randomUUID(),commit,929));
+        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(UUID.randomUUID(),"SHOT01",render,commit,929));
+        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT02",render,commit,929));
+        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,commit,930));
+    }
+
     @Test void filmNeverSkipsAnUnapprovedOrMissingIntermediateShot() {
         var shot1=locked("SHOT01");
         var shot3=locked("SHOT03");
