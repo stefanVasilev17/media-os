@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -148,4 +148,30 @@ test('single packet has exactly ordered internal path segments and a visible ret
   if(p[8]>0&&p[8]<1)activeReturn++;
  }
  assert.ok(activeReturn>=12);
+});
+
+test('V7 readable four-stage RSA diagram stays within safe horizontal spacing and cue bounds',()=>{
+ assert.equal(V7_RSA_X.length,4);
+ assert.ok(V7_RSA_X[0]-137>=100&&V7_RSA_X[3]+137<=1820);
+ assert.ok(V7_RSA_X.slice(1).every((x,i)=>x-V7_RSA_X[i]>=400));
+ for(let f=0;f<duration;f++){
+  const d=v7Diagram(f,cues);
+  if(f<cues[3])assert.deepEqual(d,{active:0,known:1,split:0,derive:0,recovered:0});
+  assert.ok(d.split>=d.derive&&d.derive>=d.recovered);
+ }
+ assert.equal(v7Diagram(cues[4]-1,cues).recovered,1);
+});
+test('V7 transport uses saturated distinct lane colors, continuous path endpoints and bounded packet state',()=>{
+ assert.equal(V7_REQUEST,'#27CFF5');assert.equal(V7_RESPONSE,'#46DBA2');
+ assert.equal(V7_RACK_ROUTE[0],V7_RACK_POINTS.intake);
+ assert.equal(V7_RACK_ROUTE[7],V7_RACK_POINTS.outlet);
+ assert.equal(V7_RACK_ROUTE.length,8);
+ assert.ok(V7_RACK_ROUTE.every(p=>p.length===3&&p.every(Number.isFinite)));
+ assert.ok(V7_TERMINAL_PORTS.request[1]>V7_TERMINAL_PORTS.response[1]);
+ for(let f=0;f<duration;f++){
+  const segments=v6TrafficSegments(v6Traffic(f,cues,duration));
+  const packet=segments.map(v7PacketState);
+  assert.ok(packet.filter(p=>p.active).length<=1);
+  assert.ok(packet.every(p=>p.head>=0&&p.head<=1&&p.rail>=.64&&p.rail<=.90));
+ }
 });

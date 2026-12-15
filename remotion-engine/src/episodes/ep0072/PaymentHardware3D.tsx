@@ -1,9 +1,9 @@
 import React,{Suspense,useMemo,useLayoutEffect} from 'react';
 import {ThreeCanvas} from '@remotion/three';
 import {useThree,useLoader} from '@react-three/fiber';
-import {ExtrudeGeometry,Shape,OrthographicCamera,Vector3,Matrix4,Euler,Quaternion,Vector2,CubicBezierCurve3,TextureLoader,SRGBColorSpace,Texture} from 'three';
+import {ExtrudeGeometry,Shape,OrthographicCamera,Vector3,Matrix4,Euler,Quaternion,Vector2,CubicBezierCurve3,CatmullRomCurve3,TextureLoader,SRGBColorSpace,Texture} from 'three';
 import {AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
-import {physicalLayout,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,ease,type V4Vec,type V4Pose,type premiumMotion} from './premiumMotion';
+import {physicalLayout,v6Traffic,v6TrafficSegments,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,ease,type V4Vec,type V4Pose,type premiumMotion} from './premiumMotion';
 
 // Episode-local adaptation of EP005 PremiumConsole MachinedHousing and camera rig.
 // Cross-episode imports are forbidden by the existing factory validator.
@@ -45,18 +45,7 @@ function ATCameraRigV4({spec}:{spec:CameraSpec}){
  useLayoutEffect(()=>{configureCamera(camera as OrthographicCamera,spec);},[camera,spec.x,spec.y,spec.zoom]);
  return null;
 }
-function cameraFor(spec:CameraSpec){const c=new OrthographicCamera();configureCamera(c,spec);return c;}
 function poseMatrix(p:V4Pose){return new Matrix4().compose(new Vector3(...p.position),new Quaternion().setFromEuler(new Euler(...p.rotation)),new Vector3(p.scale,p.scale,p.scale));}
-function project(c:OrthographicCamera,m:Matrix4,point:V4Vec){const v=new Vector3(...point).applyMatrix4(m).project(c);return [(v.x+1)*960,(1-v.y)*540] as const;}
-// Project text from the same local face and camera as its physical geometry, not an approximate screen position.
-function Face({camera,pose,z,children}:{camera:OrthographicCamera;pose:V4Pose;z:number;children:React.ReactNode}){
- if(pose.alpha<.003)return null;
- const m=poseMatrix(pose),o=project(camera,m,[0,0,z]),x=project(camera,m,[1,0,z]),y=project(camera,m,[0,-1,z]);
- return <g opacity={pose.alpha} transform={'matrix('+[x[0]-o[0],x[1]-o[1],y[0]-o[0],y[1]-o[1],o[0],o[1]].join(' ')+')'}>{children}</g>;
-}
-function Txt({x=0,y,size=.29,color=WHITE,children,weight=650,anchor='middle',opacity=1}:{x?:number;y:number;size?:number;color?:string;children:React.ReactNode;weight?:number;anchor?:'middle'|'start'|'end';opacity?:number}){
- return <text x={x} y={y} fontSize={size} fontWeight={weight} textAnchor={anchor} fill={color} opacity={opacity}>{children}</text>;
-}
 function Ground({pose,r=1.8,bottom=0}:{pose:V4Pose;r?:number;bottom?:number}){
  if(pose.alpha<.003)return null;
  return <mesh position={[pose.position[0],pose.position[1]+bottom*pose.scale-.035,pose.position[2]]} rotation={[-Math.PI/2,0,0]} scale={[r*pose.scale,r*.62*pose.scale,1]}><circleGeometry args={[1,64]}/><meshBasicMaterial color="#050b13" transparent opacity={.75*pose.alpha} depthWrite={false}/></mesh>;
@@ -124,36 +113,32 @@ function Terminal({pose,reader,tap,verdict,frame,handoff}:{pose:V4Pose;reader:nu
   <Solid size={[1.58,.034,.018]} position={[0,-1.87,.55]} color={verdict>.5?GREEN:CYAN} alpha={a*(.28+.72*Math.max(link,verdict))} lit/>
   <Solid size={[.06,.63,.17]} position={[1.40,.75,0]} color="#8095a6" alpha={a}/>
   <Solid size={[.035,1.36,.06]} position={[1.405,-.35,.17]} color="#254759" alpha={a}/>
-  {handoff>.003&&<><Port position={[1.43,.10,.25]} active={handoff} rotation={[0,Math.PI/2,0]}/><Port position={[1.43,-.42,.25]} color={GREEN} active={handoff} rotation={[0,Math.PI/2,0]}/></>}
+  {handoff>.003&&<><Port position={[1.43,.10,.25]} color={V7_REQUEST} active={handoff} rotation={[0,Math.PI/2,0]}/><Port position={[1.43,-.42,.25]} color={V7_RESPONSE} active={handoff} rotation={[0,Math.PI/2,0]}/></>}
  </Part>;
 }
-// EP004 luminous packet heads and EP005 real 3D traffic geometry, adapted to a single causal exchange.
+// Adapt EP004 colored packet head/halo and EP005 3D rail. No white core or tone mapping.
 type Traffic=ReturnType<typeof v6Traffic>;
-type Recovery=ReturnType<typeof v6Recovery>;
 type Field=ReturnType<typeof v6NearField>;
-function Transport({from,to,progress,alpha,color=CYAN,bend=0}:{from:V4Vec;to:V4Vec;progress:number;alpha:number;color?:string;bend?:number}){
+function Transport({from,to,progress,alpha,color=V7_REQUEST,bend=0,via=[]}:{from:V4Vec;to:V4Vec;progress:number;alpha:number;color?:string;bend?:number;via?:V4Vec[]}){
  const curve=useMemo(()=>{
   const a=new Vector3(...from),b=new Vector3(...to),d=b.clone().sub(a);
-  return new CubicBezierCurve3(a,a.clone().addScaledVector(d,.32).add(new Vector3(0,bend,0)),a.clone().addScaledVector(d,.68).add(new Vector3(0,bend,0)),b);
- },[...from,...to,bend]);
+  return via.length?new CatmullRomCurve3([a,...via.map(p=>new Vector3(...p)),b],false,'centripetal'):new CubicBezierCurve3(a,a.clone().addScaledVector(d,.32).add(new Vector3(0,bend,0)),a.clone().addScaledVector(d,.68).add(new Vector3(0,bend,0)),b);
+ },[...from,...to,bend,...via.flat()]);
+ const p=v7PacketState(progress);
  if(alpha<.003||curve.getLength()<.001)return null;
- const live=progress>0&&progress<1;
+ const head=curve.getPointAt(p.progress),length=curve.getLength();
  return <group>
-  <mesh><tubeGeometry args={[curve,28,.044,8,false]}/><meshBasicMaterial color={color} transparent opacity={alpha*.07} depthWrite={false}/></mesh>
-  <mesh><tubeGeometry args={[curve,28,.012,8,false]}/><meshBasicMaterial color={color} transparent opacity={alpha*.44} depthWrite={false}/></mesh>
-  {live&&Array.from({length:1},(_,i)=>{
-   const p=progress;if(p<=0||p>=1)return null;
-   const head=curve.getPointAt(p),fade=Math.min(1,p*16,(1-p)*16)*alpha;
-   return <group key={i}>
-    {Array.from({length:9},(_,j)=>{
-     const q=p-j*.012;if(q<=0)return null;const v=curve.getPointAt(q);
-     return <mesh key={j} position={v}><sphereGeometry args={[.044*(1-j/12),8,8]}/><meshBasicMaterial color={color} transparent opacity={fade*.68*(1-j/9)**2} depthWrite={false}/></mesh>;
-    })}
-    <mesh position={head}><sphereGeometry args={[.105,12,12]}/><meshBasicMaterial color={color} transparent opacity={fade*.15} depthWrite={false}/></mesh>
-    <mesh position={head}><sphereGeometry args={[.055,12,12]}/><meshBasicMaterial color={color} transparent opacity={fade} depthWrite={false}/></mesh>
-    <mesh position={head}><sphereGeometry args={[.025,8,8]}/><meshBasicMaterial color="#E4F6FF" transparent opacity={fade} depthWrite={false}/></mesh>
-   </group>;
-  })}
+  <mesh><tubeGeometry args={[curve,36,.064,8,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*.13} depthWrite={false}/></mesh>
+  <mesh><tubeGeometry args={[curve,36,.022,10,false]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*p.rail} depthWrite={false}/></mesh>
+  {p.active&&<group>
+   {Array.from({length:16},(_,j)=>{
+    const q=p.progress-j*.028/Math.max(.25,length);if(q<0)return null;
+    const fade=(1-j/16)**1.5;
+    return <mesh key={j} position={curve.getPointAt(q)}><sphereGeometry args={[.054*fade+.012,10,8]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*p.head*fade*.90} depthWrite={false}/></mesh>;
+   })}
+   <mesh position={head}><sphereGeometry args={[.122,12,12]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*p.head*.25} depthWrite={false}/></mesh>
+   <mesh position={head}><sphereGeometry args={[.062,12,12]}/><meshBasicMaterial color={color} toneMapped={false} transparent opacity={alpha*p.head} depthWrite={false}/></mesh>
+  </group>}
  </group>;
 }
 function Port({position,color=CYAN,active=0,rotation=[0,0,0]}:{position:V4Vec;color?:string;active?:number;rotation?:V4Vec}){
@@ -180,79 +165,93 @@ function NearField({from,to,field}:{from:V4Vec;to:V4Vec;field:Field}){
   })}
  </group>;
 }
-function CryptoEngine({pose,frame,recovery}:{pose:V4Pose;frame:number;recovery:Recovery}){
- const a=pose.alpha,{input,split,derive,output}=recovery;
- return <Part pose={pose}>
-  {/* A single open processing core, separate input/output tokens, no common rectangular board. */}
-  <group position={[0,0,-.18]}>
-   <mesh rotation={[Math.PI/2,0,Math.PI/8]} position={[0,0,-.18]}><cylinderGeometry args={[1.70,1.82,.46,8]}/><Surface color={GRAPHITE} alpha={a}/></mesh>
-   <mesh rotation={[Math.PI/2,0,Math.PI/8]} position={[0,0,.02]}><cylinderGeometry args={[1.62,1.62,.42,8]}/><Surface color="#455e70" alpha={a}/></mesh>
-   <mesh position={[0,0,.29]}><torusGeometry args={[1.45,.115,12,64]}/><Surface color="#8197a7" alpha={a} metalness={.75}/></mesh>
-   <mesh position={[0,0,.40]}><torusGeometry args={[1.22,.045,10,64]}/><Surface color={CYAN} alpha={a*(.22+.78*input)} lit/></mesh>
-   <mesh position={[0,0,.20]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[1.15,1.15,.12,48]}/><Surface color="#101c27" alpha={a}/></mesh>
-   {Array.from({length:12},(_,i)=>{
-    const theta=i*Math.PI/6,active=ease(input*12-i);
-    return <group key={i} position={[1.37*Math.cos(theta),1.37*Math.sin(theta),.44]} rotation={[0,0,theta]}>
-     <Solid size={[.24,.095,.07]} position={[0,0,0]} color="#253c4c" alpha={a}/>
-     <Solid size={[.12,.043,.018]} position={[0,0,.05]} color={derive>.6?GREEN:CYAN} alpha={a*(.16+.84*active)} lit/>
-    </group>;
-   })}
-   <group position={[0,0,.68]}>
-    {/* Modulus separates into two factor tokens; exponent derivation is a distinct later stage. */}
-    <MachinedHousing size={[.76,1.04,.24]} position={[-.43*split,0,0]} color="#476b7e" alpha={a} metalness={.64}/>
-    <MachinedHousing size={[.76,1.04,.24]} position={[.43*split,0,.31*(1-split)]} color="#5f8792" alpha={a} metalness={.64}/>
-    <Solid size={[.036,.76,.018]} position={[0,0,.48]} color={CYAN} alpha={a*(1-split)*(.65+.35*Math.sin(frame*.08)**2)} lit/>
-    {[-1,1].map(sign=><Solid key={sign} size={[.44,.045,.02]} position={[sign*.43*split,-.33,.16]} color={GREEN} alpha={a*split} lit/>)}
-   </group>
-   {derive>.003&&<mesh position={[0,0,.91]} rotation={[0,0,frame*.015]}><torusGeometry args={[1.05,.023,8,48,Math.PI*1.5]}/><meshBasicMaterial color={GREEN} transparent opacity={a*derive*.85} depthWrite={false}/></mesh>}
-  </group>
-  <group position={[-4.15,0,.30]}>
-   <MachinedHousing size={[1.62,1.20,.20]} position={[0,0,0]} color="#425d70" alpha={a}/>
-   <MachinedHousing size={[1.45,1.03,.055]} position={[0,0,.14]} color="#152c3e" alpha={a}/>
-   {[0,1,2,3].map(i=><Solid key={i} size={[.95-i*.11,.045,.022]} position={[-.06-i*.04,.29-i*.18,.19]} color={CYAN} alpha={a*(1-.14*i)} lit/>)}
-   <Port position={[.82,0,.10]} active={input} rotation={[0,Math.PI/2,0]}/>
-  </group>
-  <Transport from={[-3.28,0,.40]} to={[-1.60,0,.40]} progress={input} alpha={a*.85}/>
-  <Transport from={[1.60,0,.40]} to={[3.28,0,.40]} progress={output} alpha={a*derive} color={GREEN}/>
-  <group position={[4.15,0,.30]}>
-   <MachinedHousing size={[1.68,1.24,.27]} position={[0,0,0]} color="#293b49" alpha={a}/>
-   <MachinedHousing size={[1.48,1.04,.055]} position={[0,0,.18]} color="#0c1a26" alpha={a}/>
-   <Port position={[-.87,0,.10]} color={GREEN} active={output} rotation={[0,-Math.PI/2,0]}/>
-   {output>.003&&<group scale={.65+.35*output}>
-    <mesh position={[-.30,.04,.28]}><torusGeometry args={[.23,.055,12,40]}/><Surface color={GREEN} alpha={a*output} lit/></mesh>
-    <Solid size={[.64,.11,.08]} position={[.19,.04,.28]} color={GREEN} alpha={a*output} lit/>
-    <Solid size={[.11,.22,.08]} position={[.40,-.07,.28]} color={GREEN} alpha={a*output} lit/>
-    <Solid size={[.10,.17,.08]} position={[.17,-.045,.28]} color={GREEN} alpha={a*output} lit/>
-   </group>}
-  </group>
- </Part>;
+// Screen-aligned logical nodes, not a fictional RSA device. The two key tokens have shallow real 3D backing.
+function DiagramBacking({alpha,spec}:{alpha:number;spec:CameraSpec}){
+ const camera=useMemo(()=>{const c=new OrthographicCamera();configureCamera(c,spec);return c;},[spec.x,spec.y,spec.zoom]);
+ const geometry=useMemo(()=>roundedGeometry(216/spec.zoom,178/spec.zoom,.09,.13),[spec.zoom]);
+ if(alpha<.003)return null;
+ const z=new Vector3(0,0,0).project(camera).z;
+ return <group>{[0,3].map(i=>{
+  const x=V7_RSA_X[i],p=new Vector3(x/960-1,0,z).unproject(camera);
+  return <mesh key={i} position={p} quaternion={camera.quaternion} geometry={geometry}><meshStandardMaterial color="#314B5C" metalness={.43} roughness={.58} transparent={alpha<.999} opacity={alpha} depthWrite={alpha>=.999}/></mesh>;
+ })}</group>;
 }
-function CryptoDisplay({pose,camera,recovery}:{pose:V4Pose;camera:OrthographicCamera;recovery:Recovery}){
- const {input,split,derive,output}=recovery;
- const m=poseMatrix(pose);
- const label=(point:V4Vec,title:string,detail:string,color:string,opacity=1)=>{
-  const [x,y]=project(camera,m,point);
-  return <g opacity={pose.alpha*opacity} textAnchor="middle"><text x={x} y={y} fontSize={32} fontWeight={760} fill={color}>{title}</text><text x={x} y={y+40} fontSize={29} fontWeight={550} fill={WHITE}>{detail}</text></g>;
+function RSADiagram({alpha,frame,cues}:{alpha:number;frame:number;cues:readonly number[]}){
+ const d=v7Diagram(frame,cues),xs=V7_RSA_X;
+ const titles=['Public key','Factorization','Derive exponent','Private key'];
+ const subtitles=['Known parameters','Recover prime factors','Calculate secret exponent','Recoverable if broken'];
+ const color=(i:number)=>i===3&&d.recovered>.98?V7_RESPONSE:i===0||i===d.active?V7_REQUEST:'#8CA3B7';
+ const line=(i:number)=>i===2?V7_RESPONSE:V7_REQUEST;
+ const connector=(i:number)=>{
+  const x1=xs[i]+137,x2=xs[i+1]-137,y=540,p=[d.split,d.derive,d.recovered][i];
+  return <g key={i}>
+   <path d={'M'+x1+' '+y+' H'+(x2-13)} stroke={line(i)} strokeWidth="3" opacity={.34+.56*p} fill="none" strokeLinecap="round"/>
+   <path d={'M'+(x2-13)+' '+(y-10)+' L'+x2+' '+y+' L'+(x2-13)+' '+(y+10)} stroke={line(i)} strokeWidth="3" fill="none" strokeLinejoin="round" opacity={.42+.5*p}/>
+   {p>0&&p<1&&<circle cx={x1+(x2-x1-13)*p} cy={y} r="7" fill={line(i)}/>}
+  </g>;
  };
- const stage=output>.90?'Private exponent recovered':derive>.02?'Derive private exponent':split>.02?'Recover prime factors':input>.02?'Read public parameters':'Assume RSA can be broken';
- const detail=output>.90?'Private key becomes available':derive>.02?'d = e⁻¹ mod φ(n)':split>.02?'n = p × q':'n, e are public';
- return <>
-  {label([-4.15,-1.30,.35],'PUBLIC KEY','n, e',CYAN)}
-  {split>.65&&output<.95&&<Face pose={pose} camera={camera} z={.98}><Txt x={-.43} y={.10} size={.39} color={WHITE}>p</Txt><Txt x={.43} y={.10} size={.39} color={WHITE}>q</Txt></Face>}
-  {label([4.15,-1.30,.35],'PRIVATE KEY',output>.90?'Recovered':'Unknown',output>.90?GREEN:MUTED)}
-  {label([0,-2.14,.20],stage,detail,derive>.02?GREEN:CYAN)}
- </>;
+ const token=(x:number,y:number,value:string,stroke:string,opacity=1)=> <g opacity={opacity}><rect x={x-43} y={y-37} width="86" height="74" rx="14" fill="#162D3E" stroke={stroke} strokeWidth="2"/><text x={x} y={y+14} textAnchor="middle" fill={stroke} fontSize="42" fontWeight="730">{value}</text></g>;
+ return <g opacity={alpha} fontFamily={AT_FONT}>
+  {xs.map((x,i)=><g key={i}>
+   <text x={x} y="344" textAnchor="middle" fill={color(i)} fontSize="27" fontWeight="720" letterSpacing="2">{String(i+1).padStart(2,'0')}</text>
+   <text x={x} y="393" textAnchor="middle" fill={WHITE} fontSize="42" fontWeight="780" letterSpacing="-1.1">{titles[i]}</text>
+   <path d={'M'+(x-36)+' 414 H'+(x+36)} stroke={color(i)} strokeWidth="4" strokeLinecap="round" opacity={.65}/>
+   <text x={x} y="704" textAnchor="middle" fill={color(i)} fontSize="31" fontWeight="660">{subtitles[i]}</text>
+  </g>)}
+  {[0,1,2].map(connector)}
+  <g transform={'translate('+xs[0]+' 540)'}>
+   
+   <rect x="-106" y="-89" width="212" height="178" rx="16" fill="#122738" fillOpacity=".87" stroke="#42677D" strokeWidth="2"/>
+   <path d="M-83 -63 H83" stroke={V7_REQUEST} opacity=".7" strokeWidth="3"/>
+   {token(-48,0,'n',V7_REQUEST)}{token(48,0,'e',V7_REQUEST)}
+   <text y="67" textAnchor="middle" fill="#AFC6D6" fontSize="26">Public data</text>
+  </g>
+  <g transform={'translate('+xs[1]+' 540)'}>
+   <g opacity={1-d.split}>{token(0,0,'n',V7_REQUEST)}</g>
+   <g opacity={d.split}>
+    <path d="M0 -88 V-65 M0 -65 H-66 V-42 M0 -65 H66 V-42" fill="none" stroke={V7_REQUEST} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+    {token(-66*d.split,12,'p',V7_REQUEST)}{token(66*d.split,12,'q',V7_REQUEST)}
+    <text y="93" textAnchor="middle" fill={WHITE} fontSize="33" fontWeight="670">n = p × q</text>
+   </g>
+   <text y="93" textAnchor="middle" fill="#AFC6D6" fontSize="29" opacity={1-d.split}>If factoring is feasible</text>
+  </g>
+  <g transform={'translate('+xs[2]+' 540)'}>
+   <rect x="-126" y="-80" width="252" height="160" rx="19" fill="#122738" stroke={d.derive>.01?V7_REQUEST:'#365165'} strokeWidth="2"/>
+   <g opacity={.36+.64*d.derive}>
+    <text y="-30" textAnchor="middle" fill="#AFC6D6" fontSize="30">p, q and e</text>
+    <path d="M0 -12 V12 M-9 4 L0 13 9 4" stroke={V7_REQUEST} fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+    <text y="58" textAnchor="middle" fill={V7_REQUEST} fontSize="43" fontWeight="760">{d.derive>.98?'d':'?'}</text>
+   </g>
+   <text y="126" textAnchor="middle" fill="#B5C9D8" fontSize="27" opacity={d.derive}>d = e⁻¹ mod φ(n)</text>
+  </g>
+  <g transform={'translate('+xs[3]+' 540)'}>
+   <rect x="-108" y="-89" width="216" height="178" rx="16" fill="#10232F" fillOpacity=".87" stroke={d.recovered>.98?V7_RESPONSE:'#385265'} strokeWidth="2"/>
+   <g opacity={1-d.recovered}>
+    <rect x="-30" y="-5" width="60" height="48" rx="9" stroke="#829AAB" strokeWidth="4" fill="none"/>
+    <path d="M-19 -5 V-23 A19 19 0 0 1 19 -23 V-5" fill="none" stroke="#829AAB" strokeWidth="4"/>
+    <text y="72" fontSize="27" textAnchor="middle" fill="#B5C9D8">Unknown</text>
+   </g>
+   <g opacity={d.recovered}>
+    <circle cx="-28" cy="-13" r="22" stroke={V7_RESPONSE} strokeWidth="10" fill="none"/>
+    <path d="M-7 -13 H63 V14 M38 -13 V8" stroke={V7_RESPONSE} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+    <text y="72" fontSize="31" textAnchor="middle" fontWeight="740" fill={V7_RESPONSE}>Recovered</text>
+   </g>
+  </g>
+  <text x="960" y="813" textAnchor="middle" fontSize="36" fontWeight="620" fill={d.recovered>.98?V7_RESPONSE:WHITE}>
+   {frame<cues[3]?'The public key is known. The private key is not.':d.split<1?'Assume the modulus can be factored.':d.derive<1?'Use the factors to calculate the secret exponent.':d.recovered<.98?'The secret exponent unlocks private-key recovery.':'In this assumed break, the private key can be recovered.'}
+  </text>
+ </g>;
 }
 function Infrastructure({pose,traffic}:{pose:V4Pose;traffic:Traffic}){
- const a=pose.alpha,{ingress,compute,egress,response}=traffic;
+ const a=pose.alpha,{ingress,response}=traffic;
  const segments=v6TrafficSegments(traffic),stages=[segments[2],segments[4],segments[6]];
  return <Part pose={pose}>
   <MachinedHousing size={[5.88,1.94,.16]} position={[0,-1.86,-.18]} rotation={[-Math.PI/2,0,0]} color={BEVEL} alpha={a}/>
   {[-2.54,2.54].map(x=><MachinedHousing key={x} size={[.24,3.30,1.55]} position={[x,-.04,-.20]} color="#455b69" alpha={a}/>)}
   <MachinedHousing size={[5.52,.18,1.64]} position={[0,1.68,-.16]} color="#667683" alpha={a}/>
   {stages.map((progress,i)=>{
-   const y=1.02-i*1.09,r=ease((a-i*.14)/.65),active=progress>0&&progress<1?1:progress===1?.40:.10;
-   return <group key={i} position={[0,y,0]} scale={[.88+.12*r,.9+.1*r,1]}>
+   const y=1.02-i*1.09,active=progress>0&&progress<1?1:progress===1?.65:.10;
+   return <group key={i} position={[0,y,0]}>
     <MachinedHousing size={[4.77,.91,1.18]} position={[0,0,-.16]} color={GRAPHITE} alpha={a}/>
     <MachinedHousing size={[4.65,.78,.12]} position={[0,0,.47]} color={BEVEL} alpha={a}/>
     <MachinedHousing size={[4.49,.63,.06]} position={[0,0,.56]} color="#101c27" alpha={a} metalness={.25}/>
@@ -262,40 +261,42 @@ function Infrastructure({pose,traffic}:{pose:V4Pose;traffic:Traffic}){
      <Solid size={[.28,.035,.025]} position={[0,-.12,.068]} color={i===2?GREEN:CYAN} alpha={a*(.15+.85*active*ease(progress*4-j*.8))} lit/>
     </group>)}
     <Port position={[1.97,0,.71]} active={active} color={i===2?GREEN:CYAN}/>
-    <Transport from={[-1.02,-.25,.76]} to={[1.85,-.25,.76]} progress={progress} alpha={a*(.2+.65*active)} color={i===2?GREEN:CYAN}/>
+    
    </group>;
   })}
-  <Port position={[-2.68,1.02,.76]} active={ingress} rotation={[0,-Math.PI/2,0]}/>
-  <Port position={[-2.68,-1.16,.76]} color={GREEN} active={response} rotation={[0,-Math.PI/2,0]}/>
-  <Transport from={[-2.68,1.02,.85]} to={[-1.02,.77,.76]} progress={ingress} alpha={a*.7}/>
-  <Transport from={[1.85,.77,.76]} to={[-1.02,-.32,.76]} progress={segments[3]} alpha={a*.65} bend={-.26}/>
-  <Transport from={[1.85,-.32,.76]} to={[-1.02,-1.41,.76]} progress={segments[5]} alpha={a*.65} color={GREEN} bend={-.26}/>
-  <Transport from={[1.85,-1.41,.76]} to={[-2.68,-1.16,.85]} progress={segments[7]} alpha={a*.65} color={GREEN} bend={-.15}/>
+  <Port position={[-2.68,1.02,.76]} color={V7_REQUEST} active={ingress} rotation={[0,-Math.PI/2,0]}/>
+  <Port position={[-2.68,-1.16,.76]} color={V7_RESPONSE} active={response} rotation={[0,-Math.PI/2,0]}/>
+  <Transport from={V7_RACK_ROUTE[0]} to={V7_RACK_ROUTE[1]} progress={ingress} alpha={a*.86}/>
+  <Transport from={V7_RACK_ROUTE[1]} to={V7_RACK_ROUTE[2]} progress={segments[2]} alpha={a*.88}/>
+  <Transport from={V7_RACK_ROUTE[3]} to={V7_RACK_ROUTE[4]} progress={segments[4]} alpha={a*.88}/>
+  <Transport from={V7_RACK_ROUTE[5]} to={V7_RACK_ROUTE[6]} progress={segments[6]} alpha={a*.88} color={V7_RESPONSE}/>
+  <Transport from={V7_RACK_ROUTE[2]} to={V7_RACK_ROUTE[3]} via={[[2.27,.64,.90],[2.27,-.18,.90]]} progress={segments[3]} alpha={a*.80}/>
+  <Transport from={V7_RACK_ROUTE[4]} to={V7_RACK_ROUTE[5]} via={[[-2.27,-.46,.90],[-2.27,-1.27,.90]]} progress={segments[5]} alpha={a*.80} color={V7_RESPONSE}/>
+  <Transport from={V7_RACK_ROUTE[6]} to={V7_RACK_ROUTE[7]} via={[[2.24,-1.55,.91],[1.84,-1.66,.91],[-2.37,-1.66,.91]]} progress={segments[7]} alpha={a*.80} color={V7_RESPONSE}/>
  </Part>;
 }
 export function PaymentHardware3D({frame,state,cues,duration}:{frame:number;state:Motion;cues:readonly number[];duration:number}){
  const layout=physicalLayout(frame,state),{cup,card,terminal,rsa,rack}=layout;
- const camera=cameraFor(layout.camera);
  const cardMatrix=poseMatrix(card),termMatrix=poseMatrix(terminal),rackMatrix=poseMatrix(rack);
  const local=(m:Matrix4,p:V4Vec):V4Vec=>new Vector3(...p).applyMatrix4(m).toArray();
- const traffic=v6Traffic(frame,cues,duration),recovery=v6Recovery(frame,cues),field=v6NearField(frame,cues,layout.reader);
- const requestFrom=local(termMatrix,[1.53,.10,.25]),requestTo=local(rackMatrix,[-2.78,1.02,.76]);
- const responseFrom=local(rackMatrix,[-2.78,-1.16,.76]),responseTo=local(termMatrix,[1.53,-.42,.25]);
+ const traffic=v6Traffic(frame,cues,duration),field=v6NearField(frame,cues,layout.reader);
+ const requestFrom=local(termMatrix,V7_TERMINAL_PORTS.request),requestTo=local(rackMatrix,V7_RACK_POINTS.intake);
+ const responseFrom=local(rackMatrix,V7_RACK_POINTS.outlet),responseTo=local(termMatrix,V7_TERMINAL_PORTS.response);
  const nearFrom=local(cardMatrix,[1.25,.16,.11]),nearTo=local(termMatrix,[-.76,-1.49,.56]);
  return <>
   <ThreeCanvas width={1920} height={1080} orthographic camera={{position:[4.9,3.55,22],zoom:114,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
    <ATCameraRigV4 spec={layout.camera}/>
    <ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
-   <Ground pose={cup} r={1.18} bottom={-.10}/><Ground pose={terminal} r={1.58} bottom={-2.50}/><Ground pose={rsa} r={2.25} bottom={-1.80}/><Ground pose={rack} r={2.8} bottom={-1.98}/>
+   <Ground pose={cup} r={1.18} bottom={-.10}/><Ground pose={terminal} r={1.58} bottom={-2.50}/><Ground pose={rack} r={2.8} bottom={-1.98}/>
    <Cup pose={cup} frame={frame}/><Suspense fallback={null}><Card pose={card} reader={layout.reader}/><Terminal pose={terminal} reader={layout.reader} tap={state.tap} verdict={state.verdict} frame={frame} handoff={layout.handoff}/></Suspense>
    <NearField from={nearFrom} to={nearTo} field={field}/>
-   <CryptoEngine pose={rsa} frame={frame} recovery={recovery}/>
+   <DiagramBacking alpha={rsa.alpha} spec={layout.camera}/>
    <Infrastructure pose={rack} traffic={traffic}/>
-   <Transport from={requestFrom} to={requestTo} progress={traffic.request} alpha={layout.handoff*traffic.visibility} bend={.10}/>
-   <Transport from={responseFrom} to={responseTo} progress={v6TrafficSegments(traffic)[8]} alpha={layout.handoff*traffic.visibility*.85} color={GREEN} bend={-.12}/>
+   <Transport from={requestFrom} to={requestTo} progress={traffic.request} alpha={layout.handoff*traffic.visibility} color={V7_REQUEST} bend={.10}/>
+   <Transport from={responseFrom} to={responseTo} progress={v6TrafficSegments(traffic)[8]} alpha={layout.handoff*traffic.visibility} color={V7_RESPONSE} bend={-.12}/>
   </ThreeCanvas>
   <svg width="1920" height="1080" viewBox="0 0 1920 1080" style={{position:'absolute',inset:0,fontFamily:AT_FONT,pointerEvents:'none'}}>
-   {rsa.alpha>.003&&<CryptoDisplay pose={rsa} camera={camera} recovery={recovery}/>}
+   {rsa.alpha>.003&&<RSADiagram alpha={rsa.alpha} frame={frame} cues={cues}/>}
    <g opacity={rack.alpha}><text x={1395} y={867} textAnchor="middle" fill={WHITE} fontSize={35} fontWeight={730}>Payment infrastructure</text></g>
   </svg>
  </>;

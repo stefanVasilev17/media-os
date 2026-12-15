@@ -95,3 +95,25 @@ export function v6TrafficSegments(t:ReturnType<typeof v6Traffic>){
  return [t.request,t.ingress,t.compute,sub(t.egress,0,.4),sub(t.egress,.4,1),
  sub(t.response,0,.15),sub(t.response,.15,.37),sub(t.response,.37,.49),sub(t.response,.49,1)];
 }
+
+/** V7 educational diagram, not a fictional physical RSA machine. */
+export const V7_RSA_X=[300,740,1180,1620] as const;
+export const V7_REQUEST='#27CFF5',V7_RESPONSE='#46DBA2';
+export function v7Diagram(frame:number,cues:readonly number[]){
+ const r=v6Recovery(frame,cues);
+ const active=frame<cues[3]||r.input<1?0:r.split<1?1:r.derive<1?2:3;
+ return {active,known:1,split:r.split,derive:r.derive,recovered:r.output};
+}
+/** Every adjacent segment shares the exact endpoint. All rack points are local coordinates. */
+export const V7_RACK_POINTS={
+ intake:[-2.785,1.02,.76],upperLeft:[-2.04,.77,.82],upperRight:[2.04,.77,.82],
+ middleRight:[2.04,-.32,.82],middleLeft:[-2.04,-.32,.82],
+ lowerLeft:[-2.04,-1.41,.82],lowerRight:[2.04,-1.41,.82],outlet:[-2.785,-1.16,.76]
+} satisfies Record<string,V4Vec>;
+export const V7_TERMINAL_PORTS={request:[1.535,.10,.25],response:[1.535,-.42,.25]} satisfies Record<string,V4Vec>;
+export function v7PacketState(p:number){
+ const progress=clamp01(p);
+ return {progress,active:progress>0&&progress<1,rail:.64+.26*progress,head:progress>0&&progress<1?Math.min(1,.55+progress*5,.55+(1-progress)*5):0};
+}
+
+export const V7_RACK_ROUTE=[V7_RACK_POINTS.intake,V7_RACK_POINTS.upperLeft,V7_RACK_POINTS.upperRight,V7_RACK_POINTS.middleRight,V7_RACK_POINTS.middleLeft,V7_RACK_POINTS.lowerLeft,V7_RACK_POINTS.lowerRight,V7_RACK_POINTS.outlet];
