@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -84,4 +84,26 @@ test('3D layout preserves the eight cue gates and continuous bounded transforms'
  assert.equal(physicalLayout(400,at(400)).rsa.alpha,1);
  assert.equal(physicalLayout(600,at(600)).terminal.alpha,1);
  assert.equal(physicalLayout(928,at(928)).rack.alpha,1);
+});
+
+test('scope narration cue holds TRUST continuously without an additional visual beat',()=>{
+ const before=editorialBeat(cues[6]-1,cues,duration,at(cues[6]-1));
+ const on=editorialBeat(cues[6],cues,duration,at(cues[6]));
+ assert.deepEqual(before,{stage:5,alpha:1});assert.deepEqual(on,before);
+ assert.equal(editorialBeat(cues[7]-20,cues,duration,at(cues[7]-20)).stage,5);
+ assert.equal(editorialBeat(cues[7],cues,duration,at(cues[7])).stage,7);
+});
+test('checkout card is clear of terminal chassis at full approach and final rack has separate lanes',()=>{
+ const l=physicalLayout(170,at(170));
+ const cardRight=l.card.position[0]+1.82*l.card.scale;
+ const terminalLeft=l.terminal.position[0]-1.46*l.terminal.scale;
+ assert.ok(terminalLeft-cardRight>.28,'card intrudes into the terminal base');
+ const end=physicalLayout(928,at(928));
+ assert.ok(end.rack.position[0]-2.98*end.rack.scale-(end.terminal.position[0]+1.52*end.terminal.scale)>2.0);
+ for(let f=0;f<duration;f++){
+  const p=physicalLayout(f,at(f));
+  for(const name of ['cup','card','terminal','rsa','rack']){
+   assert.ok(p[name].scale>=.005&&p[name].scale<=1.5);
+  }
+ }
 });

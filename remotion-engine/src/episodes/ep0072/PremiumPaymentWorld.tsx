@@ -1,7 +1,7 @@
 import React from 'react';
 import {ATBackground,AT_FONT} from '../../components/architectural-thinking/ATVisualPrimitives';
 import {PaymentHardware3D} from './PaymentHardware3D';
-import {ease,premiumMotion} from './premiumMotion';
+import {editorialBeat,premiumMotion} from './premiumMotion';
 const CY='#81D6E8',MINT='#85D4A7',AMBER='#FFB06A',WHITE='#E4EBF2';
 const beats=[
  {title:'A normal payment',sub:'One everyday purchase',term:'',detail:''},
@@ -10,14 +10,14 @@ const beats=[
  {title:'Recovering the private key',sub:'HYPOTHETICAL SCENARIO',term:'KEY RECOVERY',detail:'The assumed break exposes the private key.'},
  {title:'Still approved.',sub:'HYPOTHETICAL SCENARIO',term:'APPROVAL',detail:'A successful payment is not proof of security.'},
  {title:'Is your money safe?',sub:'HYPOTHETICAL SCENARIO',term:'TRUST',detail:'The terminal cannot answer that question alone.'},
- {title:'Only RSA is broken',sub:'HYPOTHETICAL SCENARIO',term:'',detail:''},
+ null, // Scope remains in locked narration, not as a separate on-screen beat.
  {title:'Follow the payment',sub:'HYPOTHETICAL SCENARIO',term:'PAYMENT PATH',detail:'The next step is inside the infrastructure.'},
 ] as const;
 export function PremiumPaymentWorld({frame,cues,duration}:{frame:number;cues:readonly number[];duration:number}){
  const s=premiumMotion(frame,cues,duration);
- const beat=s.stage>=0?beats[s.stage]:null;
- const next=s.stage<0?duration:cues[s.stage+1]??duration;
- const textAlpha=s.titleAlpha*(s.stage===7?1:ease((next-frame)/Math.max(1,Math.min(10,next-(cues[s.stage]??0)-1))));
+ const editorial=editorialBeat(frame,cues,duration,s);
+ const beat=editorial.stage>=0?beats[editorial.stage]:null;
+ const textAlpha=editorial.alpha;
  return <ATBackground>
   <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse at 38% 62%,#12283a80 0%,transparent 65%)'}}/>
   <div style={{position:'absolute',inset:0}}><PaymentHardware3D frame={frame} state={s}/></div>
