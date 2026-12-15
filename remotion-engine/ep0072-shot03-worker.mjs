@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {COMPOSITION} from './src/episodes/ep0072/shot03Identity.mjs';
+const COMPOSITION = 'EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL';
 import {lockedVideoProbeArgs,verifyLockedVideo,verifyLockedPng,lastFrameArgs,verifyVoiceBytes,verifyApprovedVoiceProbe,muxApprovedVoiceArgs} from './ep0072-shot03-native-media.mjs';
 export {COMPOSITION};
 const PACKAGE='9dac04aa-6177-4a24-8f82-3b76d9242c68',SOURCE='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b',NARRATION='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82';
