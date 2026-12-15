@@ -20,6 +20,8 @@ public final class Ep0072Shot03Timing {
     public static final String PREVIOUS_VIDEO_SHA = "facb82054e666f068315b3e694e8a3fa232cbdeea32dfb801cadbe832186e90a";
     public static final String PREVIOUS_PNG_SHA = "9eb3c672299b76b18dbfa946effc4604c60c1c4325d2ffdc370f9e7a42ffd063";
     public static final int FPS = 30, HOLD = 18, LEAD = 54, PREVIOUS_FRAMES = 1594;
+    public static final int MIN_FRAMES = 55, MAX_FRAMES = 9054;
+    public static final String VISUAL_CONTRACT = "LOCAL-TRUST-V1";
     public static final long PREVIOUS_BYTES = 6781914L;
     public static final List<String> IDS = List.of("SHOT03-B01", "SHOT03-B02", "SHOT03-B03", "SHOT03-B04");
     public static final List<String> ANCHORS = List.of(
