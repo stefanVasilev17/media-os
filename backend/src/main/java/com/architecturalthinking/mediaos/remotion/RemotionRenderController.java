@@ -56,6 +56,7 @@ public class RemotionRenderController {
             Map.entry("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",new CompositionProfile("EP006_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1169,true)),
             Map.entry("EP007-SHOT01-RSA-TRUST-V1-VISUAL",new CompositionProfile("EP007_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1050,true)),
             Map.entry("EP0072-SHOT01-P2-V4-VISUAL",new CompositionProfile("EP0072_SHOT01_P2_V4_REVIEW",null,1920,1080,30,1,true)),
+            Map.entry("EP0072-SHOT02-P1-C03-V1-VISUAL",new CompositionProfile("EP0072_SHOT02_P1_C03_V1_REVIEW",null,1920,1080,30,1,true)),
             Map.entry("EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL",new CompositionProfile("EP007_SHOT02_APPROVED_VOICE_REVIEW",null,1920,1080,30,1200,true)),
             Map.entry("EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",new CompositionProfile("EP007_SHOT03_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
             Map.entry("EP007-SHOT04-RSA-MATH-V1-VISUAL",new CompositionProfile("EP007_SHOT04_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
@@ -293,6 +294,7 @@ public class RemotionRenderController {
         if ("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)
                 || "EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId)
+                || "EP0072-SHOT02-P1-C03-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)
                 || "EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)
@@ -528,6 +530,20 @@ public class RemotionRenderController {
                 || !verifiedProps.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames")))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_RENDER_ADMISSION_REQUIRED");
         return ensureVerifiedRender("EP0072-SHOT01-P2-V4-VISUAL",new RenderRequest("REVIEW",verifiedProps));
+    }
+
+    public Map<String,Object> ensureVerifiedEp0072Shot02Preview(Map<String,Object> verifiedProps){
+        DirectorIdentity.requireDirector();
+        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(verifiedProps) || !Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
+                || !Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
+                || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(verifiedProps.get("packageId")) || !"EP0072".equals(verifiedProps.get("episodeKey")) || !"SHOT02".equals(verifiedProps.get("shotKey"))
+                || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(verifiedProps.get("sourceSha256")) || !"f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664".equals(verifiedProps.get("narrationSha256"))
+                || !"P1-C03-V1".equals(verifiedProps.get("visualContract"))
+                || !"f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4".equals(verifiedProps.get("previousRenderId")) || !"8c17ae141f970610c1299475aab00ca82458b91e".equals(verifiedProps.get("previousSourceCommit"))
+                || !Integer.valueOf(929).equals(verifiedProps.get("previousFrameCount")) || !Integer.valueOf(928).equals(verifiedProps.get("previousLastEncodedFrame"))
+                || !verifiedProps.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames","detailFrames","previousVideoSha256")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_RENDER_ADMISSION_REQUIRED");
+        return ensureVerifiedRender("EP0072-SHOT02-P1-C03-V1-VISUAL",new RenderRequest("REVIEW",verifiedProps));
     }
 
     public Map<String,Object> ensureVerifiedEp007Shot01Preview(Map<String,Object> verifiedProps) {
@@ -1783,7 +1799,7 @@ public class RemotionRenderController {
         DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
         boolean owned=jdbc.sql("""
             select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
-             where r.id=:id and p.episode_key='EP0072' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b' and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL' and p.director_issuer=:issuer and p.director_subject=:subject)
+             where r.id=:id and p.episode_key='EP0072' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b' and r.composition_id in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL') and p.director_issuer=:issuer and p.director_subject=:subject)
             """).param("id",renderId).param("issuer",director.issuer()).param("subject",director.subject()).query(Boolean.class).single();
         if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP0072 render not found for this Director.");
     }
@@ -1800,7 +1816,7 @@ public class RemotionRenderController {
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(row->{if("EP0072-SHOT01-P2-V4-VISUAL".equals(row.compositionId()))requireEp0072Owner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
+                .map(row->{if("EP0072-SHOT01-P2-V4-VISUAL".equals(row.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(row.compositionId()))requireEp0072Owner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1811,7 +1827,7 @@ public class RemotionRenderController {
             @RequestParam(defaultValue = "") String sourceCommit
     ) {
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP006 SHOT01 render status.");
-        if("EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP0072 SHOT01 render status.");
+        if("EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId)||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP0072 shot render status.");
         if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(compositionId)||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP007 SHOT01 render status.");
         CompositionProfile composition = requireComposition(compositionId);
         String profileName = profile.trim().toUpperCase();
@@ -1911,7 +1927,7 @@ public class RemotionRenderController {
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
-        if("EP0072-SHOT01-P2-V4-VISUAL".equals(artifact.compositionId())){requireEp0072Owner(renderId);if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private EP0072 artifact required");}
+        if("EP0072-SHOT01-P2-V4-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(artifact.compositionId())){requireEp0072Owner(renderId);if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private EP0072 artifact required");}
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
             requireEp006Owner(renderId);
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");

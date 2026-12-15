@@ -186,3 +186,23 @@ describe('EP0072 approved V10 historical asset lock integration',()=>{
   expect(page).toContain("episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length");
  });
 });
+
+const ep0072Shot02Panel=readFileSync(new URL('../components/Ep0072Shot02RenderPanel.tsx',import.meta.url),'utf8');
+describe('EP0072 SHOT02 private Director review integration',()=>{
+ it('exposes a separate owner-scoped SHOT02 panel without changing the locked SHOT01 panel',()=>{
+  expect(page).toContain("episode?.episodeKey==='EP0072'&&activeShot==='SHOT02'");
+  expect(page).toContain('ep0072Shot02?<Ep0072Shot02RenderPanel');
+  expect(page).toContain('ep0072Shot01?<Ep0072Shot01RenderPanel');
+  expect(ep0072Shot02Panel).toContain('EP0072-SHOT02-P1-C03-V1-VISUAL');
+  expect(ep0072Shot02Panel).toContain("base+'/ep0072-render-readiness'");
+  expect(ep0072Shot02Panel).toContain("base+'/ep0072-render-status'");
+ });
+ it('requires matching approved voice and explicit Director CPU consent',()=>{
+  expect(ep0072Shot02Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
+  expect(ep0072Shot02Panel).toContain('window.confirm');
+  expect(ep0072Shot02Panel).toContain("directorMutation(base+'/ep0072-render'");
+  expect(ep0072Shot02Panel).toContain('confirmCpuRender:true');
+  expect(ep0072Shot02Panel).not.toContain('voice/generate');
+  expect(ep0072Shot02Panel).not.toContain('/film/locks/');
+ });
+});
