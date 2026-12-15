@@ -14,6 +14,17 @@ public final class Ep0072Shot01Timing {
     public static final String NARRATION_SHA = "1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029";
     public static final String VISUAL_SHA = "358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f";
     public static final int FPS = 30;
+    public static final int V10_PRIVATE_KEY_EXTRA_FRAMES = 60;
+    public static final int V10_APPROVAL_TRANSITION_FRAMES = 24;
+
+    /** Readiness-only visual admission; never mutate the provider-verified cue map. */
+    public static boolean v10EditorialWindowFits(Map<String, Integer> cueFrames) {
+        if (cueFrames == null) return false;
+        Integer recovery = cueFrames.get(IDS.get(3)), approval = cueFrames.get(IDS.get(4)), question = cueFrames.get(IDS.get(5));
+        return recovery != null && approval != null && question != null
+                && (long) approval - recovery >= 23
+                && (long) question - approval >= V10_PRIVATE_KEY_EXTRA_FRAMES + V10_APPROVAL_TRANSITION_FRAMES + 1;
+    }
     public static final int MIN_FRAMES = 600;
     public static final int MAX_FRAMES = 9000;
     public static final List<String> IDS = List.of("SHOT01-B01", "SHOT01-B02", "SHOT01-B03", "SHOT01-B04", "SHOT01-B05", "SHOT01-B06", "SHOT01-B07", "SHOT01-B08");

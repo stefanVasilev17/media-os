@@ -105,6 +105,7 @@ public class Ep0072Shot01DirectorRenderService {
             else {
                 var timeline=Ep0072Shot01Timing.calculate(take.duration(),alignment.cues().stream().map(c->new Cue(c.beatId(),c.cueAnchor(),c.startSeconds(),c.endSeconds())).toList());
                 frames=timeline.durationInFrames();cueFrames=timeline.cueFrames();
+                if(!v10EditorialWindowFits(cueFrames)) blockers.add("EP0072_V10_EDITORIAL_WINDOW_TOO_SHORT");
             }
         }catch(IllegalArgumentException|ArithmeticException invalid){blockers.add("REAL_CUE_TIMELINE_INVALID:"+invalid.getMessage());}
         if(approvedCommit==null||!approvedCommit.matches("[a-f0-9]{40}"))blockers.add("SHARED_WORKER_SOURCE_SHA_REQUIRED");

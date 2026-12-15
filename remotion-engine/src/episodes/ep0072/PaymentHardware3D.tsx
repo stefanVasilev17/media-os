@@ -288,7 +288,7 @@ export function PaymentHardware3D({frame,state,cues,duration}:{frame:number;stat
    <ATCameraRigV4 spec={layout.camera}/>
    <ambientLight intensity={.68}/><hemisphereLight args={['#acc9dc','#13202c',.85]}/><directionalLight position={[-7,10,9]} color="#e6f4ff" intensity={3.1}/><directionalLight position={[8,6,-6]} color="#92d7ef" intensity={1.6}/><pointLight position={[-7,3,7]} color="#f0c4a0" intensity={9} distance={20}/>
    <Ground pose={cup} r={1.18} bottom={-.10}/><Ground pose={terminal} r={1.58} bottom={-2.50}/><Ground pose={rack} r={2.8} bottom={-1.98}/>
-   <Cup pose={cup} frame={frame}/><Suspense fallback={null}><Card pose={card} reader={layout.reader}/><Terminal pose={terminal} reader={layout.reader} tap={state.tap} verdict={state.verdict} frame={frame} handoff={layout.handoff}/></Suspense>
+   <Cup pose={cup} frame={frame}/><Suspense fallback={null}><Card pose={card} reader={layout.reader}/><Terminal pose={terminal} reader={layout.reader} tap={state.tap} verdict={state.visualVerdict} frame={frame} handoff={layout.handoff}/></Suspense>
    <NearField from={nearFrom} to={nearTo} field={field}/>
    <DiagramBacking alpha={rsa.alpha} spec={layout.camera}/>
    <Infrastructure pose={rack} traffic={traffic}/>

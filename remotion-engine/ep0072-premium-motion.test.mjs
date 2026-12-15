@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,V8_DARK_GRADE,v9ApprovalBoundary,V9_APPROVAL_EXTRA_FRAMES} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA,physicalLayout,editorialBeat,v6Traffic,v6TrafficSegments,v6Recovery,v6NearField,v7Diagram,V7_RSA_X,V7_REQUEST,V7_RESPONSE,V7_RACK_POINTS,V7_RACK_ROUTE,V7_TERMINAL_PORTS,v7PacketState,V8_DARK_GRADE,v10ApprovalBoundary,V10_PRIVATE_KEY_EXTRA_FRAMES,reveal,ease} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -17,7 +17,8 @@ test('checkout objects stagger and crossfade into RSA, approval and handoff',()=
  assert.equal(at(150).checkout,1);assert.equal(at(150).rsa,0);
  assert.ok(at(220).checkout>0&&at(220).rsa>0);
  assert.equal(at(400).rsa,1);assert.equal(at(400).result,0);
- assert.ok(at(490).rsa>0&&at(490).result>0);
+ assert.equal(at(490).rsa,1);assert.equal(at(490).result,0);
+ assert.ok(at(550).rsa>0&&at(550).result>0);
  assert.equal(at(600).result,1);assert.equal(at(600).rsa,0);
  assert.equal(at(849).handoffAlpha,0);
  assert.ok(at(860).handoffAlpha>0&&at(860).result>0);
@@ -34,7 +35,7 @@ test('all frames are finite, bounded and camera is continuous',()=>{
  }
 });
 test('final reveal works with only two frames remaining and invalid cues reject',()=>{
- const c=[0,1,2,3,4,5,6,927];
+ const c=[0,1,2,3,26,111,112,927];
  assert.equal(at(927,c).handoff,0);assert.equal(at(928,c).handoff,1);
  assert.throws(()=>at(0,[0,0,2,3,4,5,6,7]));
  assert.throws(()=>at(929));
@@ -188,41 +189,64 @@ test('V8 local cinematic grade is near black with controlled tonal depth and hig
  }
 });
 
-
-test('V9 adds exactly 60 fully readable approval frames and removes exactly 60 fully readable trust frames without moving provider cues',()=>{
- const fixtures=[cues,[12,94,210,345,480,620,650,850],[12,94,210,345,505,570,660,805]];
+test('V10 extends the completed green RSA diagram by exactly 60 frames, not the recovery animation or terminal approval',()=>{
+ const fixtures=[cues,[12,94,210,345,480,565,740,850],[12,94,210,430,480,590,740,850]];
  for(const c of fixtures){
-  const before=[...c],boundary=v9ApprovalBoundary(c);
-  assert.equal(V9_APPROVAL_EXTRA_FRAMES,60);
-  assert.equal(boundary,c[5]+60);
-  const edit=f=>editorialBeat(f,c,duration,at(f,c));
-  const baseline=f=>{
-   const stage=at(f,c).stage===6?5:at(f,c).stage;
+  const before=[...c],boundary=v10ApprovalBoundary(c);
+  assert.equal(V10_PRIVATE_KEY_EXTRA_FRAMES,60);
+  assert.equal(boundary,c[4]+60);
+  const oldEditorial=(f,s)=>{
+   const stage=s.stage===6?5:s.stage;
    if(stage<0)return {stage,alpha:0};
    const start=c[stage],end=stage===5?c[7]:c[stage+1]??duration;
-   const ease=n=>{const t=Math.max(0,Math.min(1,n));return t*t*(3-2*t);};
-   return {stage,alpha:ease((f-start)/Math.max(1,Math.min(12,end-start-1)))*(stage===7?1:ease((end-f)/Math.max(1,Math.min(10,end-start-1))))};
+   return {stage,alpha:reveal(f,start,end,12)*(stage===7?1:ease((end-f)/Math.max(1,Math.min(10,end-start-1))))};
   };
-  const full=(fn,stage)=>Array.from({length:duration},(_,f)=>fn(f)).filter(x=>x.stage===stage&&x.alpha===1).length;
-  assert.equal(full(edit,4)-full(baseline,4),60);
-  assert.equal(full(baseline,5)-full(edit,5),60);
-  assert.ok(full(edit,5)>=30);
+  let rsa8=0,rsa10=0,approval8=0,approval10=0,recoveryTitle8=0,recoveryTitle10=0;
   for(let f=0;f<duration;f++){
-   const a=edit(f);
-   if(f<c[5]-10||f>=c[7]-10)assert.deepEqual(a,baseline(f));
-   if(f>=c[5]&&f<=boundary-10){assert.deepEqual(a,{stage:4,alpha:1});assert.equal(at(f,c).verdict,1);}
+   const s=at(f,c),l=physicalLayout(f,s),old=oldEditorial(f,s),now=editorialBeat(f,c,duration,s);
+   const completed=v7Diagram(f,c).recovered===1;
+   const oldRsa=s.threat*(1-s.verdict);
+   if(completed&&oldRsa===1)rsa8++;
+   if(completed&&l.rsa.alpha===1)rsa10++;
+   if(old.stage===4&&old.alpha===1)approval8++;
+   if(now.stage===4&&now.alpha===1)approval10++;
+   if(old.stage===3&&old.alpha===1)recoveryTitle8++;
+   if(now.stage===3&&now.alpha===1)recoveryTitle10++;
+   if(f<c[4]-10||f>=c[5])assert.deepEqual(now,old);
+   if(f<=c[4]||f>=boundary+24)assert.equal(s.visualVerdict,s.verdict);
+   if(f>=c[4]&&f<=boundary){
+    assert.equal(completed,true);
+    assert.equal(l.rsa.alpha,1);
+    assert.equal(l.terminal.alpha,0);
+    assert.equal(s.visualVerdict,0);
+   }
+   if(f>=c[4]&&f<=boundary-10)assert.deepEqual(now,{stage:3,alpha:1});
+   if(f>=boundary&&f<=boundary+24)assert.equal(s.visualVerdict,reveal(f-60,c[4],c[5],24));
+   if(f>=c[5])assert.equal(l.terminal.alpha,1);
   }
-  assert.equal(edit(boundary-1).stage,4);
-  assert.ok(edit(boundary-1).alpha<.05);
-  assert.deepEqual(edit(boundary),{stage:5,alpha:0});
-  assert.deepEqual(edit(boundary+12),{stage:5,alpha:1});
+  assert.equal(rsa10-rsa8,60);
+  assert.equal(approval8-approval10,60);
+  assert.equal(recoveryTitle10-recoveryTitle8,60);
+  assert.equal(editorialBeat(boundary,c,duration,at(boundary,c)).stage,4);
+  assert.equal(at(boundary+24,c).visualVerdict,1);
+  assert.equal(at(c[4],c).stage,4);
   assert.equal(at(c[5],c).stage,5);
-  assert.equal(at(c[6],c).stage,6);
-  assert.equal(at(c[7],c).stage,7);
   assert.deepEqual(c,before);
  }
 });
-test('V9 rejects an incompatible cue window rather than silently shortening the requested hold or eliminating trust readability',()=>{
- assert.throws(()=>v9ApprovalBoundary([12,94,210,345,480,620,650,700]),/EP0072_V9_EDITORIAL_WINDOW_TOO_SHORT/);
- assert.throws(()=>v9ApprovalBoundary([12,94,210,345,610,620,740,850]),/EP0072_V9_EDITORIAL_WINDOW_TOO_SHORT/);
+test('V10 preserves the original 24-frame smooth terminal crossfade, camera continuity and completed recovery progression',()=>{
+ const b=v10ApprovalBoundary(cues);
+ for(let f=b;f<=b+24;f++){
+  const s=at(f),prev=at(f-1),layout=physicalLayout(f,s),oldLayout=physicalLayout(f-1,prev);
+  assert.ok(s.visualVerdict>=prev.visualVerdict);
+  assert.ok(Math.abs(layout.terminal.position[0]-oldLayout.terminal.position[0])<.3);
+  assert.ok(Math.abs(layout.camera.zoom-oldLayout.camera.zoom)<.1);
+  assert.equal(v7Diagram(f,cues).recovered,1);
+  assert.ok(Math.abs(layout.rsa.alpha+layout.terminal.alpha-1)<1e-10);
+ }
+});
+test('V10 refuses insufficient real approval windows before altering any provider timing',()=>{
+ assert.throws(()=>v10ApprovalBoundary([12,94,210,345,480,564,740,850]),/EP0072_V10_EDITORIAL_WINDOW_TOO_SHORT/);
+ assert.throws(()=>v10ApprovalBoundary([12,94,210,458,480,620,740,850]),/EP0072_V10_EDITORIAL_WINDOW_TOO_SHORT/);
+ assert.equal(v10ApprovalBoundary([12,94,210,345,480,565,740,850]),540);
 });
