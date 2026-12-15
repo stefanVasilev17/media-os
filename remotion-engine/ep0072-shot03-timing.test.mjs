@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {IDS, requireTimeline, shot03State, requireProps} from './src/episodes/ep0072/shot03Timing.ts';
+const cues=Object.fromEntries(IDS.map((x,i)=>[x,55+i*120]));
+const t=requireTimeline(cues,655);
+test('all 18 hold frames preserve predecessor completely',()=>{for(let f=0;f<18;f++)assert.equal(shot03State(f,t).predecessorOpacity,1);});
+test('transition is continuous, bounded and completes at frame 53',()=>{let p=1;for(let f=18;f<54;f++){const s=shot03State(f,t);assert.ok(s.predecessorOpacity<=p&&s.predecessorOpacity>=0);assert.equal(s.chip+s.distinction+s.chain+s.rsa,0);p=s.predecessorOpacity;}assert.equal(p,0);});
+test('no narration before frame 54',()=>{assert.equal(shot03State(53,t).narrationAllowed,false);assert.equal(shot03State(54,t).narrationAllowed,true);});
+test('each educational event starts only on its provider cue',()=>{const keys=['chip','distinction','chain','rsa'];for(let i=0;i<4;i++){const f=cues[IDS[i]];assert.equal(shot03State(f-1,t)[keys[i]],0);assert.ok(shot03State(f,t)[keys[i]]>0);}});
+test('all frames deterministic and bounded',()=>{for(let f=0;f<t.duration;f++){const a=shot03State(f,t);assert.deepEqual(a,shot03State(f,t));for(const k of ['transition','predecessorOpacity','chip','distinction','chain','rsa'])assert.ok(a[k]>=0&&a[k]<=1);}});
+test('malformed cues and out of range frames fail closed',()=>{assert.throws(()=>requireTimeline({...cues,[IDS[0]]:53},655));assert.throws(()=>requireTimeline({...cues,[IDS[1]]:55},655));assert.throws(()=>requireTimeline({...cues,extra:1},655));assert.throws(()=>shot03State(655,t));});
+test('missing approved props fail closed',()=>{assert.throws(()=>requireProps({},655,30,1920,1080));});
