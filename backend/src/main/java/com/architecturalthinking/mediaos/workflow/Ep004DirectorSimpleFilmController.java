@@ -79,8 +79,11 @@ public final class Ep004DirectorSimpleFilmController {
     static String composition(String episodeKey,String shotKey){
         if("EP004".equals(episodeKey))return composition(shotKey);
         if("EP0072".equals(episodeKey)){
-            if(!"SHOT01".equals(shotKey))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only approved EP0072 SHOT01 is supported.");
-            return Ep0072Shot01Timing.COMPOSITION;
+            return switch(shotKey){
+                case "SHOT01" -> Ep0072Shot01Timing.COMPOSITION;
+                case "SHOT02" -> Ep0072Shot02Timing.COMPOSITION;
+                default -> throw new ResponseStatusException(HttpStatus.CONFLICT,"Only approved EP0072 SHOT01 and SHOT02 are supported.");
+            };
         }
         if(!"EP005".equals(episodeKey))throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported production episode.");
         return switch(shotKey){
@@ -190,7 +193,9 @@ public final class Ep004DirectorSimpleFilmController {
             "shotKey",x.shotKey(),"renderId",x.renderId().toString(),
             "lockedAt",x.lockedAt().toString())).toList());
         AssemblyState job=assemblyState(packageId);
-        String state=filmState(ready,prefix.size(),job,identity(prefix));
+        boolean ep0072AwaitingAssembly="EP0072".equals(episodeKey(packageId))&&prefix.size()>1;
+        if(ep0072AwaitingAssembly)ready=false;
+        String state=ep0072AwaitingAssembly?"ASSEMBLY_REQUIRED":filmState(ready,prefix.size(),job,identity(prefix));
         response.put("shotCount",ready?film.count():prefix.size());
         response.put("renderIds",ready?List.of(film.renderIds().split(",")):List.of());
         response.put("durationInFrames",ready?film.frames():0);
@@ -212,14 +217,19 @@ public final class Ep004DirectorSimpleFilmController {
 
     static boolean isApprovedEp0072Identity(UUID packageId,String shotKey,UUID renderId,String sourceCommit,int frames){
         return UUID.fromString(Ep0072Shot01Timing.PACKAGE).equals(packageId)
-            && "SHOT01".equals(shotKey)
+            && (("SHOT01".equals(shotKey)
             && UUID.fromString(Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER).equals(renderId)
             && Ep0072Shot01Timing.DIRECTOR_APPROVED_VISUAL_COMMIT.equals(sourceCommit)
-            && frames==Ep0072Shot01Timing.DIRECTOR_APPROVED_FRAMES;
+            && frames==Ep0072Shot01Timing.DIRECTOR_APPROVED_FRAMES)
+            || ("SHOT02".equals(shotKey)
+            && UUID.fromString(Ep0072Shot02Timing.DIRECTOR_APPROVED_RENDER).equals(renderId)
+            && Ep0072Shot02Timing.DIRECTOR_APPROVED_VISUAL_COMMIT.equals(sourceCommit)
+            && frames==Ep0072Shot02Timing.DIRECTOR_APPROVED_FRAMES));
     }
 
     /** The historical V10 private asset, with its exact original approved voice and audit. */
     private VideoSource verifiedEp0072Render(UUID packageId,String shotKey,UUID renderId){
+        if("SHOT02".equals(shotKey))return verifiedEp0072Shot02(packageId,renderId);
         if(!isApprovedEp0072Identity(packageId,shotKey,renderId,
                 Ep0072Shot01Timing.DIRECTOR_APPROVED_VISUAL_COMMIT,Ep0072Shot01Timing.DIRECTOR_APPROVED_FRAMES))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Only the exact Director-approved EP0072 V10 render may be locked.");
@@ -268,6 +278,87 @@ public final class Ep004DirectorSimpleFilmController {
                 rs.getInt("duration_in_frames"),rs.getString("commit"),rs.getString("take_id"),rs.getInt("script_revision")))
             .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,
                 "The approved EP0072 V10 private asset, original voice or audit could not be verified."));
+    }
+
+    private static UUID approvedEp0072RenderId(String shotKey){
+        return switch(shotKey){
+            case "SHOT01" -> UUID.fromString(Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER);
+            case "SHOT02" -> UUID.fromString(Ep0072Shot02Timing.DIRECTOR_APPROVED_RENDER);
+            default -> throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported EP0072 lock.");
+        };
+    }
+
+    private static boolean exactEp0072Locks(List<ShotLock> saved){
+        return saved.size()<=2 && saved.stream().allMatch(l->
+            ("SHOT01".equals(l.shotKey())||"SHOT02".equals(l.shotKey()))
+            && approvedEp0072RenderId(l.shotKey()).equals(l.renderId()))
+            && consecutive(saved).size()==saved.size();
+    }
+
+    /** Verify the historical V3 receipt, not the current application source SHA. */
+    private VideoSource verifiedEp0072Shot02(UUID packageId,UUID renderId){
+        if(!isApprovedEp0072Identity(packageId,"SHOT02",renderId,
+                Ep0072Shot02Timing.DIRECTOR_APPROVED_VISUAL_COMMIT,Ep0072Shot02Timing.DIRECTOR_APPROVED_FRAMES))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Only the exact Director-approved EP0072 V3 render may be locked.");
+        var saved=locks(packageId);
+        if(saved.isEmpty()||!exactEp0072Locks(saved))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The exact locked SHOT01 predecessor is required.");
+        VideoSource prior=verifiedEp0072Render(packageId,"SHOT01",approvedEp0072RenderId("SHOT01"));
+        store.verifyVideoManifest(prior.objectKey(),prior.sha256(),prior.bytes());
+        Film film=currentFilm(packageId);
+        if(film==null||!matchesEp0072Film(film,prior))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The original SHOT01 film pointer must be preserved.");
+        VideoSource result=jdbc.sql("""
+            select r.id,r.video_object_key,r.video_sha256,r.video_object_bytes,r.duration_in_frames,
+                   r.input_props->>'expectedSourceCommit' as commit,t.id::text as take_id,t.revision as script_revision
+              from remotion_render r
+              join episode_package_import p on p.id::text=r.input_props->>'packageId'
+              join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT02'
+              join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+              join episode_package_shot_revision rev on rev.shot_id=s.id and rev.revision=t.revision
+             where r.id=:render and r.project_id=cast(:project as uuid) and r.episode_id is null
+               and p.id=:package and p.episode_key='EP0072' and p.source_sha256=:source
+               and r.composition_id=:composition and r.profile='REVIEW' and r.status='SUCCEEDED'
+               and r.width=1920 and r.height=1080 and r.fps=30 and r.duration_in_frames=:frames
+               and r.input_props->>'expectedSourceCommit'=:commit
+               and r.input_props->>'episodeKey'='EP0072' and r.input_props->>'shotKey'='SHOT02'
+               and r.input_props->>'sourceSha256'=:source and r.input_props->>'visualContract'=:visual
+               and r.input_props->>'narrationSha256'=:narration and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+               and r.input_props->>'previewOnly'='false' and r.input_props->>'directorCpuApproved'='true'
+               and r.input_props->>'previousRenderId'=:priorRender and r.input_props->>'previousSourceCommit'=:priorCommit
+               and r.input_props->>'previousVideoSha256'=:priorSha and r.input_props->>'previousFrameCount'='929'
+               and r.input_props->>'previousLastEncodedFrame'='928'
+               and r.video_object_key=:objectKey and r.video_sha256 ~ '^[a-f0-9]{64}$'
+               and r.video_object_bytes between 1024 and 268435456
+               and t.revision::text=r.input_props->>'scriptRevision'
+               and encode(sha256(convert_to(rev.narration,'UTF8')),'hex')=:narration
+               and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256 ~ '^[a-f0-9]{64}$'
+               and t.audio_sha256=r.input_props->>'audioSha256'
+               and t.audio_object_key like 'mediaos/media/voice/v1/EP0072/SHOT02/%'
+               and t.audio_size_bytes between 512 and 25165824
+               and t.generated_alignment->>'mediaos_spoken_script_sha256'=:narration
+               and ((t.content_type='audio/wav' and t.output_format like 'wav%') or
+                    (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+               and ceil(t.duration_seconds*30)=r.duration_in_frames
+               and exists(select 1 from episode_package_voice_choice choice
+                   where choice.shot_id=s.id and choice.revision=t.revision and choice.take_id=t.id)
+               and exists(select 1 from production_preflight_audit a
+                   where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true
+                     and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT02_EP0072_RENDER')
+            """).param("render",renderId).param("project",PROJECT_ID).param("package",packageId)
+            .param("source",Ep0072Shot02Timing.SOURCE_SHA).param("composition",Ep0072Shot02Timing.COMPOSITION)
+            .param("frames",Ep0072Shot02Timing.DIRECTOR_APPROVED_FRAMES)
+            .param("commit",Ep0072Shot02Timing.DIRECTOR_APPROVED_VISUAL_COMMIT)
+            .param("visual",Ep0072Shot02Timing.VISUAL_CONTRACT).param("narration",Ep0072Shot02Timing.NARRATION_SHA)
+            .param("priorRender",prior.renderId().toString()).param("priorCommit",prior.sourceCommit()).param("priorSha",prior.sha256())
+            .param("objectKey",MediaObjectStore.videoKey(renderId))
+            .query((rs,i)->new VideoSource("SHOT02",rs.getObject("id",UUID.class),
+                rs.getString("video_object_key"),rs.getString("video_sha256"),rs.getLong("video_object_bytes"),
+                rs.getInt("duration_in_frames"),rs.getString("commit"),rs.getString("take_id"),rs.getInt("script_revision")))
+            .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,
+                "The approved EP0072 V3 private asset, original voice or audit could not be verified."));
+        store.verifyVideoManifest(result.objectKey(),result.sha256(),result.bytes());
+        return result;
     }
 
     private VideoSource verifiedRender(UUID packageId,String shotKey,UUID renderId){
@@ -341,17 +432,15 @@ public final class Ep004DirectorSimpleFilmController {
         String episodeKey=episodeKey(packageId);
         String composition=composition(episodeKey,shotKey);
         if("EP0072".equals(episodeKey)){
-            VideoSource source=verifiedEp0072Render(packageId,shotKey,UUID.fromString(Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER));
+            VideoSource source=verifiedEp0072Render(packageId,shotKey,approvedEp0072RenderId(shotKey));
             store.verifyVideoManifest(source.objectKey(),source.sha256(),source.bytes());
             List<ShotLock> saved=locks(packageId);
-            boolean locked=saved.size()==1&&saved.getFirst().shotKey().equals(shotKey)&&saved.getFirst().renderId().equals(source.renderId());
-            if(!saved.isEmpty()&&!locked)
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP0072 lock conflicts with the approved V10 asset.");
+            boolean locked=saved.stream().anyMatch(l->l.shotKey().equals(shotKey)&&l.renderId().equals(source.renderId()));
+            if(!exactEp0072Locks(saved))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP0072 lock conflicts with the approved historical assets.");
             Film film=currentFilm(packageId);
-            if(film!=null&&!matchesEp0072Film(film,source))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP0072 film conflicts with the approved V10 asset.");
-            if(locked&&film==null)
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP0072 lock is missing its film pointer; no automatic replacement.");
+            if("SHOT01".equals(shotKey)&&((film!=null&&!matchesEp0072Film(film,source))||(locked&&film==null)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing EP0072 V10 film pointer conflicts; no automatic replacement.");
             Map<String,Object> candidate=new LinkedHashMap<>();
             candidate.put("renderId",source.renderId().toString());
             candidate.put("status","READY");candidate.put("shotKey",shotKey);
@@ -456,7 +545,11 @@ public final class Ep004DirectorSimpleFilmController {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Verified EP0072 lock audit is required.");
             VideoSource source=verifiedEp0072Render(packageId,shotKey,request.renderId());
             store.verifyVideoManifest(source.objectKey(),source.sha256(),source.bytes());
-            lockEp0072(packageId,source);
+            if("SHOT02".equals(shotKey)){
+                VideoSource prior=verifiedEp0072Render(packageId,"SHOT01",approvedEp0072RenderId("SHOT01"));
+                store.verifyVideoManifest(prior.objectKey(),prior.sha256(),prior.bytes());
+                lockEp0072Shot02(packageId,prior,source);
+            }else lockEp0072(packageId,source);
             return snapshot(packageId);
         }
         if("EP005".equals(episodeKey(packageId))){
@@ -488,8 +581,15 @@ public final class Ep004DirectorSimpleFilmController {
 
     /** Atomic create-only write. The original MP4 is reused, not assembled or regenerated. */
     void lockEp0072(UUID packageId,VideoSource source){
-        if(!isApprovedEp0072Identity(packageId,source.shotKey(),source.renderId(),source.sourceCommit(),source.frames()))
+        if(!"SHOT01".equals(source.shotKey())||!isApprovedEp0072Identity(packageId,source.shotKey(),source.renderId(),source.sourceCommit(),source.frames()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 lock identity mismatch.");
+        var existing=locks(packageId);
+        if(existing.size()==2&&exactEp0072Locks(existing)){
+            Film previous=currentFilm(packageId);
+            if(previous==null||!matchesEp0072Film(previous,source))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Original SHOT01 film pointer conflicts.");
+            return;
+        }
         UUID filmId=UUID.nameUUIDFromBytes(("EP0072-V10:"+packageId+":"+source.renderId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         jdbc.sql("""
             with eligible as (
@@ -516,6 +616,31 @@ public final class Ep004DirectorSimpleFilmController {
         if(actual.size()!=1||!"SHOT01".equals(actual.getFirst().shotKey())||!source.renderId().equals(actual.getFirst().renderId())
                 ||film==null||!matchesEp0072Film(film,source))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing lock or film conflicts with the exact EP0072 V10 asset.");
+    }
+
+    /** Single create-only SQL statement. No film pointer update and no assembly job. */
+    void lockEp0072Shot02(UUID packageId,VideoSource prior,VideoSource source){
+        if(!"SHOT01".equals(prior.shotKey())||!"SHOT02".equals(source.shotKey())
+                ||!isApprovedEp0072Identity(packageId,prior.shotKey(),prior.renderId(),prior.sourceCommit(),prior.frames())
+                ||!isApprovedEp0072Identity(packageId,source.shotKey(),source.renderId(),source.sourceCommit(),source.frames()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 predecessor or V3 lock identity mismatch.");
+        jdbc.sql("""
+            insert into episode_director_shot_lock(package_id,shot_key,render_id)
+            select cast(:package as uuid),'SHOT02',:render
+            where exists(select 1 from episode_director_shot_lock
+                    where package_id=:package and shot_key='SHOT01' and render_id=:prior)
+              and not exists(select 1 from episode_director_shot_lock where package_id=:package
+                    and not ((shot_key='SHOT01' and render_id=:prior) or (shot_key='SHOT02' and render_id=:render)))
+              and exists(select 1 from episode_director_film where package_id=:package
+                    and shot_count=1 and render_ids=:priorSequence and duration_in_frames=:priorFrames
+                    and object_key=:priorKey and sha256=:priorSha and byte_count=:priorBytes)
+            on conflict(package_id,shot_key) do nothing
+            """).param("package",packageId).param("render",source.renderId()).param("prior",prior.renderId())
+            .param("priorSequence",prior.renderId().toString()).param("priorFrames",prior.frames())
+            .param("priorKey",prior.objectKey()).param("priorSha",prior.sha256()).param("priorBytes",prior.bytes()).update();
+        List<ShotLock> actual=locks(packageId);Film film=currentFilm(packageId);
+        if(actual.size()!=2||!exactEp0072Locks(actual)||film==null||!matchesEp0072Film(film,prior))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 lock chain or original film pointer conflicts.");
     }
 
     record PriorReceipt(UUID id,String sha,String commit) {}
@@ -617,7 +742,7 @@ public final class Ep004DirectorSimpleFilmController {
                 ||request==null||!Boolean.TRUE.equals(request.confirmRetry()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "An audited, explicit Director retry is required.");
-        if("EP0072".equals(episodeKey(packageId)))throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 SHOT01 uses its original MP4 directly; no assembly retry is authorized.");
+        if("EP0072".equals(episodeKey(packageId)))throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 original MP4s are preserved; separate assembly approval is required.");
         List<ShotLock> prefix=consecutive(locks(packageId));
         if(prefix.size()<2)throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "There is no consecutive multi-SHOT film to retry.");

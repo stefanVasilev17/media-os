@@ -49,7 +49,7 @@ export function Ep0072Shot01RenderPanel({packageId,refreshVersion,disabled=false
   {candidate&&<>
    <p role="status">READY · 100% · 929 frames · 30 FPS</p>
    <video key={candidate.videoUrl} controls playsInline preload="metadata" style={{width:'100%'}} src={candidate.videoUrl}/>
-   {candidate.locked?<p className="director-minimal-locked" role="status">SHOT locked · Included in Full Video</p>:
+   {candidate.locked?<p className="director-minimal-locked" role="status">SHOT locked · Original MP4 preserved</p>:
     candidate.canLock?<button type="button" className="director-minimal-lock" disabled={disabled||checking||busy} onClick={()=>void lock()}>
      {busy?'Locking…':'Lock SHOT & add to Full Video'}
     </button>:<p role="status">The saved MP4 is not lockable. Refresh verification.</p>}

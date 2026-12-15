@@ -126,6 +126,7 @@ public class Ep0072Shot02DirectorRenderService {
 
     private Readiness evaluate(UUID packageId, Selected take) {
         var blockers=new ArrayList<String>();
+        blockers.add("EP0072_SHOT02_DIRECTOR_APPROVED_V3_PINNED");
         if(previous(packageId)==null)blockers.add("DIRECTOR_LOCKED_SHOT01_V10_PREDECESSOR_NOT_VERIFIED");
         if(Boolean.TRUE.equals(jdbc.sql("select exists(select 1 from episode_director_shot_lock where package_id=:package and shot_key='SHOT02')").param("package",packageId).query(Boolean.class).single()))blockers.add("SHOT02_ALREADY_LOCKED");
         if(take==null) {
@@ -168,10 +169,10 @@ public class Ep0072Shot02DirectorRenderService {
                 select r.id from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
                  where p.id=:packageId and p.episode_key='EP0072' and p.source_sha256=:source and p.director_issuer=:issuer and p.director_subject=:subject
                    and r.project_id='11111111-1111-1111-1111-111111111111'::uuid and r.composition_id=:composition and r.profile='REVIEW'
-                   and (r.status in ('QUEUED','RUNNING') or r.input_props->>'expectedSourceCommit'=:commit)
-                 order by (r.status in ('QUEUED','RUNNING')) desc,r.created_at desc,r.id desc limit 1
+                   and r.id=:render and r.status='SUCCEEDED' and r.input_props->>'expectedSourceCommit'=:commit
+                   and r.duration_in_frames=:frames and r.input_props->>'shotKey'='SHOT02'
                 """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION)
-                .param("commit",approvedCommit)
+                .param("render",UUID.fromString(DIRECTOR_APPROVED_RENDER)).param("commit",DIRECTOR_APPROVED_VISUAL_COMMIT).param("frames",DIRECTOR_APPROVED_FRAMES)
                 .query(UUID.class).optional().orElse(null);
         return id==null?Map.of("status","EMPTY","compositionId",COMPOSITION):renders.render(id);
     }

@@ -188,21 +188,25 @@ describe('EP0072 approved V10 historical asset lock integration',()=>{
 });
 
 const ep0072Shot02Panel=readFileSync(new URL('../components/Ep0072Shot02RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP0072 SHOT02 private Director review integration',()=>{
- it('exposes a separate owner-scoped SHOT02 panel without changing the locked SHOT01 panel',()=>{
+describe('EP0072 SHOT02 immutable V3 approval integration',()=>{
+ it('exposes an exact historical SHOT02 lock, never a new render',()=>{
   expect(page).toContain("episode?.episodeKey==='EP0072'&&activeShot==='SHOT02'");
   expect(page).toContain('ep0072Shot02?<Ep0072Shot02RenderPanel');
   expect(page).toContain('ep0072Shot01?<Ep0072Shot01RenderPanel');
-  expect(ep0072Shot02Panel).toContain('EP0072-SHOT02-P1-C03-V1-VISUAL');
-  expect(ep0072Shot02Panel).toContain("base+'/ep0072-render-readiness'");
-  expect(ep0072Shot02Panel).toContain("base+'/ep0072-render-status'");
+  expect(ep0072Shot02Panel).toContain('2c67e4b3-45e2-4fc5-a479-a233ba4005ec');
+  expect(ep0072Shot02Panel).toContain('6d05981aba95d94a7a4d7468763fdc578f796a04');
+  expect(ep0072Shot02Panel).toContain("base+'/candidates/SHOT02'");
+  expect(ep0072Shot02Panel).toContain('exact.durationInFrames!==1594');
+  expect(ep0072Shot02Panel).not.toContain('confirmCpuRender:true');
  });
- it('requires matching approved voice and explicit Director CPU consent',()=>{
-  expect(ep0072Shot02Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
+ it('requires explicit audited confirmation, exact two-lock receipt and no assembly',()=>{
   expect(ep0072Shot02Panel).toContain('window.confirm');
-  expect(ep0072Shot02Panel).toContain("directorMutation(base+'/ep0072-render'");
-  expect(ep0072Shot02Panel).toContain('confirmCpuRender:true');
-  expect(ep0072Shot02Panel).not.toContain('voice/generate');
-  expect(ep0072Shot02Panel).not.toContain('/film/locks/');
+  expect(ep0072Shot02Panel).toContain("directorMutation(base+'/locks/SHOT02'");
+  expect(ep0072Shot02Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
+  expect(ep0072Shot02Panel).toContain("film.state!=='ASSEMBLY_REQUIRED'");
+  expect(ep0072Shot02Panel).toContain('film.locks[0].renderId!==PREVIOUS_RENDER');
+  expect(ep0072Shot02Panel).toContain('film.locks[1].renderId!==APPROVED_RENDER');
+  expect(ep0072Shot02Panel).toContain('film.videoUrl!==null');
+  expect(page).toContain('No combined MP4 has been assembled.');
  });
 });

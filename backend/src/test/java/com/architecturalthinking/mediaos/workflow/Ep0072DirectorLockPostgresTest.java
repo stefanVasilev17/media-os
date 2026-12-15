@@ -48,6 +48,27 @@ class Ep0072DirectorLockPostgresTest {
             assertEquals(render.toString(),sql.queryForObject("select render_ids from episode_director_film",String.class));
             assertEquals(source.objectKey(),sql.queryForObject("select object_key from episode_director_film",String.class));
             assertEquals(929,sql.queryForObject("select duration_in_frames from episode_director_film",Integer.class));
+            UUID second=UUID.fromString(Ep0072Shot02Timing.DIRECTOR_APPROVED_RENDER);
+            var shot2=new Ep004DirectorSimpleFilmController.VideoSource("SHOT02",second,MediaObjectStore.videoKey(second),"c".repeat(64),4096,1594,
+                Ep0072Shot02Timing.DIRECTOR_APPROVED_VISUAL_COMMIT,UUID.randomUUID().toString(),1);
+            var originalFilm=sql.queryForMap("select * from episode_director_film");
+            sql.update("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(?,?,?)",packageId,"SHOT02",other);
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot02(packageId,source,shot2));
+            assertEquals(other,sql.queryForObject("select render_id from episode_director_shot_lock where shot_key='SHOT02'",UUID.class));
+            sql.update("delete from episode_director_shot_lock where shot_key='SHOT02'");
+            sql.update("update episode_director_film set sha256=?","d".repeat(64));
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot02(packageId,source,shot2));
+            assertEquals(1,sql.queryForObject("select count(*) from episode_director_shot_lock",Integer.class));
+            sql.update("update episode_director_film set sha256=?",source.sha256());
+            controller.lockEp0072Shot02(packageId,source,shot2);
+            var secondLockedAt=sql.queryForMap("select locked_at from episode_director_shot_lock where shot_key='SHOT02'").get("locked_at");
+            controller.lockEp0072Shot02(packageId,source,shot2);
+            controller.lockEp0072(packageId,source);
+            assertEquals(2,sql.queryForObject("select count(*) from episode_director_shot_lock",Integer.class));
+            assertEquals(second,sql.queryForObject("select render_id from episode_director_shot_lock where shot_key='SHOT02'",UUID.class));
+            assertEquals(secondLockedAt,sql.queryForMap("select locked_at from episode_director_shot_lock where shot_key='SHOT02'").get("locked_at"));
+            assertEquals(lockedAt,sql.queryForMap("select locked_at from episode_director_shot_lock where shot_key='SHOT01'").get("locked_at"));
+            assertEquals(originalFilm,sql.queryForMap("select * from episode_director_film"));
         }finally{root.execute("drop schema "+schema+" cascade");}
     }
 }

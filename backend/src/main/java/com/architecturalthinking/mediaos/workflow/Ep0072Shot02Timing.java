@@ -14,6 +14,9 @@ public final class Ep0072Shot02Timing {
     public static final String SOURCE_SHA=Ep0072Shot01Timing.SOURCE_SHA;
     public static final String NARRATION_SHA="f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664";
     public static final String VISUAL_CONTRACT="P1-C03-V1";
+    public static final String DIRECTOR_APPROVED_RENDER="2c67e4b3-45e2-4fc5-a479-a233ba4005ec";
+    public static final String DIRECTOR_APPROVED_VISUAL_COMMIT="6d05981aba95d94a7a4d7468763fdc578f796a04";
+    public static final int DIRECTOR_APPROVED_FRAMES=1594;
     public static final String PREVIOUS_RENDER=Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER;
     public static final String PREVIOUS_COMMIT=Ep0072Shot01Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
     public static final int FPS=30,MIN_FRAMES=600,MAX_FRAMES=9000;
