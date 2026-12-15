@@ -28,3 +28,12 @@ export function premiumMotion(frame:number,cues:readonly number[],duration:numbe
  cameraY:8*Math.cos(frame*.018)-14*rsa,
  cameraScale:1+.035*c*(1-tap)+.045*rsa+.025*result-.018*handoff};
 }
+
+/** V3 keeps the approved semantic timing while exposing ordered internal visual stages. */
+export const TOY_RSA=Object.freeze({p:61,q:53,n:3233,e:17,phi:3120,d:2753});
+export function recoveryStages(keys:number){
+ return {split:ease(keys*2.7),derive:ease((keys-.38)*2.5),output:ease((keys-.78)/.22)};
+}
+export function readerActivation(tap:number,terminalReveal:number){
+ return ease((tap-.45)/.55)*clamp01(terminalReveal);
+}

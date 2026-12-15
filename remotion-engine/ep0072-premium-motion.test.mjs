@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {premiumMotion} from './src/episodes/ep0072/premiumMotion.ts';
+import {premiumMotion,recoveryStages,readerActivation,TOY_RSA} from './src/episodes/ep0072/premiumMotion.ts';
 const cues=[12,94,210,345,480,620,740,850],duration=929;
 const at=(f,c=cues,d=duration)=>premiumMotion(f,c,d);
 test('semantic reveals never anticipate the verified provider cue',()=>{
@@ -38,4 +38,31 @@ test('final reveal works with only two frames remaining and invalid cues reject'
  assert.equal(at(927,c).handoff,0);assert.equal(at(928,c).handoff,1);
  assert.throws(()=>at(0,[0,0,2,3,4,5,6,7]));
  assert.throws(()=>at(929));
+});
+
+test('RSA toy arithmetic is accurate and stages reveal in order',()=>{
+ const {p,q,n,e,phi,d}=TOY_RSA;
+ assert.equal(p*q,n);
+ assert.equal((p-1)*(q-1),phi);
+ assert.equal((e*d)%phi,1);
+ assert.deepEqual(recoveryStages(0),{split:0,derive:0,output:0});
+ assert.equal(recoveryStages(.37).derive,0);
+ assert.equal(recoveryStages(.77).output,0);
+ for(let i=0;i<=100;i++){
+  const a=recoveryStages(i/100);
+  assert.ok(a.split>=a.derive&&a.derive>=a.output);
+ }
+ const done=recoveryStages(1);
+ assert.ok(done.split===1&&done.derive===1&&done.output>.999999);
+});
+test('contactless reader lights only after card approach and terminal reveal',()=>{
+ assert.equal(readerActivation(.45,1),0);
+ assert.equal(readerActivation(1,0),0);
+ assert.ok(readerActivation(.7,1)>0&&readerActivation(.7,1)<1);
+ assert.equal(readerActivation(1,1),1);
+ for(let f=0;f<duration;f++){
+  const s=at(f);
+  assert.ok(readerActivation(s.tap,s.pos)>=0&&readerActivation(s.tap,s.pos)<=1);
+  if(f<cues[1])assert.equal(readerActivation(s.tap,s.pos),0);
+ }
 });
