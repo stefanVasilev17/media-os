@@ -1,0 +1,35 @@
+name: EP0072 SHOT03 V4 isolated native QA
+on:
+  push:
+    branches:
+      - qa/ep0072-shot03-v4-68b6057
+    paths:
+      - '.github/workflows/ep0072-shot03-v4-isolated-qa.yml'
+permissions:
+  contents: read
+jobs:
+  native-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '68b60570f19203a7cd814326b6165383f13729f8'
+          persist-credentials: false
+      - name: Verify immutable source and native worker build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "68b60570f19203a7cd814326b6165383f13729f8"
+          test "$(git rev-parse HEAD:remotion-engine/src/episodes/ep0072/shot03Architecture.ts)" = "f9eda4151e6c5af975d3309e8b6412f4eabb2bea"
+          docker build --progress=plain --file Dockerfile.remotion-worker --tag mediaos-ep0072-shot03-v4-qa:68b6057 . 2>&1 | tee "$RUNNER_TEMP/native-build.log"
+          grep -F 'EP0072_SHOT03_NATIVE_SYNTHETIC_PIXELS_PASS 21/21' "$RUNNER_TEMP/native-build.log"
+          grep -F 'EP0072_SHOT03_V3_NATIVE_PREVIEW_META' "$RUNNER_TEMP/native-build.log"
+      - name: Upload native build receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ep0072-shot03-v4-native-qa-68b6057
+          path: ${{ runner.temp }}/native-build.log
+          if-no-files-found: warn
+          retention-days: 7
