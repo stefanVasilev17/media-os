@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/ep0072-shot03-v4-isolated-qa.yml'
   pull_request:
+    types: [opened, reopened]
     branches:
       - feature/ep0072-shot03-v1-recovery-20261215
     paths:
@@ -16,7 +17,7 @@ jobs:
   native-qa:
     if: github.event_name == 'push' || github.head_ref == 'qa/ep0072-shot03-v4-68b6057'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,14 +29,47 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "68b60570f19203a7cd814326b6165383f13729f8"
           test "$(git rev-parse HEAD:remotion-engine/src/episodes/ep0072/shot03Architecture.ts)" = "f9eda4151e6c5af975d3309e8b6412f4eabb2bea"
+          test "$(git rev-parse HEAD^{tree})" = "77ebcf1e5e96f4083308a5946114a00b52d2c6ec"
           docker build --progress=plain --file Dockerfile.remotion-worker --tag mediaos-ep0072-shot03-v4-qa:68b6057 . 2>&1 | tee "$RUNNER_TEMP/native-build.log"
           grep -F 'EP0072_SHOT03_NATIVE_SYNTHETIC_PIXELS_PASS 21/21' "$RUNNER_TEMP/native-build.log"
           grep -F 'EP0072_SHOT03_V3_NATIVE_PREVIEW_META' "$RUNNER_TEMP/native-build.log"
+      - name: Capture actual native QA frames from the tested image
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qa-frames"
+          docker image inspect --format '{{.Id}}' mediaos-ep0072-shot03-v4-qa:68b6057 > "$RUNNER_TEMP/qa-frames/image-id.txt"
+          git rev-parse HEAD HEAD^{tree} HEAD:remotion-engine/src/episodes/ep0072/shot03Architecture.ts > "$RUNNER_TEMP/qa-frames/source-identity.txt"
+          docker run --rm --network none --entrypoint /bin/sh \
+            --mount "type=bind,source=$RUNNER_TEMP/qa-frames,target=/qa-output" \
+            mediaos-ep0072-shot03-v4-qa:68b6057 -ec '
+              cd /app/remotion-engine
+              export DISPLAY=:99
+              Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/qa-xvfb.log 2>&1 &
+              xvfb_pid=$!
+              trap "kill $xvfb_pid 2>/dev/null || true" EXIT
+              sleep 1
+              node --input-type=module -e "
+                import {readFileSync,writeFileSync} from \"node:fs\";
+                const src=readFileSync(\"ep0072-shot03-native-frame-smoke.mjs\",\"utf8\");
+                const needle=\"  console.log(\x27EP0072_SHOT03_NATIVE_FIXTURE_FRAME_PASS \x27+frame+\x27 \x27+hash);\";
+                if(src.split(needle).length!==2)throw new Error(\"unexpected native smoke source\");
+                const capture=\"  await (await import(\x27node:fs/promises\x27)).copyFile(output,\x27/qa-output/frame-\x27+frame+\x27.png\x27);\\n\";
+                writeFileSync(\"ep0072-shot03-qa-capture.mjs\",src.replace(needle,capture+needle));
+              "
+              node --experimental-strip-types ep0072-shot03-qa-capture.mjs
+            ' 2>&1 | tee "$RUNNER_TEMP/native-capture.log"
+          grep -F 'EP0072_SHOT03_NATIVE_SYNTHETIC_PIXELS_PASS 21/21' "$RUNNER_TEMP/native-capture.log"
+          test "$(find "$RUNNER_TEMP/qa-frames" -maxdepth 1 -name 'frame-*.png' | wc -l)" -eq 21
+          (cd "$RUNNER_TEMP/qa-frames" && sha256sum frame-*.png > SHA256SUMS)
       - name: Upload native build receipt
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ep0072-shot03-v4-native-qa-68b6057
-          path: ${{ runner.temp }}/native-build.log
+          path: |
+            ${{ runner.temp }}/native-build.log
+            ${{ runner.temp }}/native-capture.log
+            ${{ runner.temp }}/qa-frames
           if-no-files-found: warn
           retention-days: 7
