@@ -5,10 +5,16 @@ on:
       - qa/ep0072-shot03-v4-68b6057
     paths:
       - '.github/workflows/ep0072-shot03-v4-isolated-qa.yml'
+  pull_request:
+    branches:
+      - feature/ep0072-shot03-v1-recovery-20261215
+    paths:
+      - '.github/workflows/ep0072-shot03-v4-isolated-qa.yml'
 permissions:
   contents: read
 jobs:
   native-qa:
+    if: github.event_name == 'push' || github.head_ref == 'qa/ep0072-shot03-v4-68b6057'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
