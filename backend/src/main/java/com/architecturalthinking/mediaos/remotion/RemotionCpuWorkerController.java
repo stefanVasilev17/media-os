@@ -124,6 +124,7 @@ public class RemotionCpuWorkerController {
                     && !"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)
                     && !"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(scope)
                     && !"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(scope)
+                    && !"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(scope)
@@ -211,6 +212,12 @@ public class RemotionCpuWorkerController {
                 where project_id=:projectId and composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
                 """).param("projectId",PROJECT_ID).update();
         }
+        if(scope.isEmpty()||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(scope)){
+            jdbc.sql("""
+                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
+                where project_id=:projectId and composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
+                """).param("projectId",PROJECT_ID).update();
+        }
         if(scope.isEmpty()||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)){
             jdbc.sql("""
                 update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
@@ -261,7 +268,7 @@ public class RemotionCpuWorkerController {
                     error='Recovered stale CPU render after worker heartbeat timeout.',
                     claimed_at=null, started_at=null, updated_at=now()
                 where project_id=:projectId
-                  and composition_id not in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL','EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL','EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
+                  and composition_id not in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL','EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
                   and status='RUNNING'
                   and updated_at < now() - interval '90 seconds'
                 """)
@@ -795,6 +802,59 @@ public class RemotionCpuWorkerController {
                         where cap.worker_id=:workerId and cap.source_commit=:sourceSha
                           and cap.build_checked=true
                           and cap.bundled_scenes @> '["EP0072-SHOT03"]'::jsonb
+                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
+                """, """
+                  and (composition_id<>'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                    or (:targetComposition='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                      and input_props->>'expectedSourceCommit'=:sourceSha
+                      and input_props->>'directorCpuApproved'='true'
+                      and profile='REVIEW' and episode_id is null
+                      and input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                      and input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
+                      and input_props->>'visualContract'='CHALLENGE-PROOF-V1'
+                      and exists(select 1 from production_preflight_audit a where a.id::text=remotion_render.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                      and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=remotion_render.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=remotion_render.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=remotion_render.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=remotion_render.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)+54=remotion_render.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN')))
+                      and input_props->>'previewOnly'='false'
+                      and input_props->>'episodeKey'='EP0072' and input_props->>'shotKey'='SHOT04'
+                      and input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                      and input_props->>'audioSha256' ~ '^[a-f0-9]{64}$'
+                      and input_props->>'narrationSha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
+                      and input_props->>'voiceTakeId' is not null
+                      and jsonb_typeof(input_props->'cueFrames')='object'
+                      and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT04')
+                      and remotion_render.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
+                      and remotion_render.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                      and remotion_render.input_props->>'previousFrameCount'='846' and remotion_render.input_props->>'previousLastEncodedFrame'='845'
+                      and remotion_render.input_props->>'previousVideoSha256'='bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf' and remotion_render.input_props->>'previousPngSha256'='28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239' and remotion_render.input_props->>'audioOffsetFrames'='54'
+
+                      and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
+                          where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=remotion_render.input_props->>'packageId'
+                            and l.shot_key='SHOT03' and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid
+                            and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
+                            and prior.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
+                            and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=846
+                            and prior.input_props->>'expectedSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                            and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                            and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT03'
+                         and prior.input_props->>'visualContract'='LOCAL-TRUST-V1' and prior.input_props->>'narrationSha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
+                            and prior.video_sha256=remotion_render.input_props->>'previousVideoSha256'
+                            and prior.video_object_key='mediaos/media/video/v1/78328b4d-6d3f-48e9-8ea9-5dc4beb86500.mp4'
+                            and prior.video_object_bytes=2044877)
+                      and exists(select 1 from episode_factory_worker_capability cap
+                        where cap.worker_id=:workerId and cap.source_commit=:sourceSha
+                          and cap.build_checked=true
+                          and cap.bundled_scenes @> '["EP0072-SHOT04"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
                     or (:targetComposition='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
@@ -1940,6 +2000,47 @@ public class RemotionCpuWorkerController {
                          and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
                          and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
                          and t.generated_alignment->>'mediaos_spoken_script_sha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)+54=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """).param("render",renderId).query(Boolean.class).single()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
+        }
+        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL").param("render",renderId).query(Boolean.class).single())){
+            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT04' for update of s").query(UUID.class).single();
+            if(!Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                  and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
+                  and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT04')
+                  and r.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
+                  and r.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                  and r.input_props->>'previousFrameCount'='846' and r.input_props->>'previousLastEncodedFrame'='845'
+                  and r.input_props->>'previousVideoSha256'='bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf' and r.input_props->>'previousPngSha256'='28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239' and r.input_props->>'audioOffsetFrames'='54'
+
+                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
+                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
+                        and l.shot_key='SHOT03' and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid
+                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
+                        and prior.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
+                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=846
+                        and prior.input_props->>'expectedSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT03'
+                         and prior.input_props->>'visualContract'='LOCAL-TRUST-V1' and prior.input_props->>'narrationSha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
+                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
+                        and prior.video_object_key='mediaos/media/video/v1/78328b4d-6d3f-48e9-8ea9-5dc4beb86500.mp4'
+                        and prior.video_object_bytes=2044877)
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
                          and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
                          and ceil(t.duration_seconds*30)+54=r.duration_in_frames
                          and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))

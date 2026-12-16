@@ -60,7 +60,8 @@ public final class Ep0072Shot04SourceProof {
         }}
     }
     public static void main(String[] args)throws Exception{
-        require(args.length==1&&"VERIFY_LOCKED_SHOT03_AND_SHOT04_SOURCE".equals(args[0]),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
+        require(args.length==1&&("VERIFY_LOCKED_SHOT03_AND_SHOT04_SOURCE".equals(args[0])||"VERIFY_SHOT04_READY_INPUTS".equals(args[0])),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
+        boolean strict="VERIFY_SHOT04_READY_INPUTS".equals(args[0]);
         Class.forName("org.postgresql.Driver");
         String videoKey=MediaObjectStore.videoKey(java.util.UUID.fromString(PREVIOUS_RENDER));
         Voice voice;
@@ -89,6 +90,7 @@ public final class Ep0072Shot04SourceProof {
                      and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT03_EP0072_RENDER')
                 """)){stmt.setString(1,PACKAGE);stmt.setString(2,SOURCE_SHA);stmt.setString(3,PREVIOUS_RENDER);stmt.setString(4,PREVIOUS_COMMIT);stmt.setString(5,videoKey);stmt.setString(6,PREVIOUS_VIDEO_SHA);stmt.setLong(7,PREVIOUS_BYTES);try(var rs=stmt.executeQuery()){require(rs.next()&&rs.getInt(1)==1,"EXACT_SHOT03_LOCKED_VIDEO_MANIFEST");}}
             voice=source(c);c.rollback();
+            if(strict)require(voice!=null,"DIRECTOR_APPROVED_CURRENT_TAKE_REQUIRED");
         }
         try(var store=new MediaObjectStore(true,false,env("MEDIAOS_MEDIA_OBJECT_S3_ENDPOINT"),env("MEDIAOS_MEDIA_OBJECT_S3_BUCKET"),env("MEDIAOS_MEDIA_OBJECT_S3_REGION"),env("MEDIAOS_MEDIA_OBJECT_S3_ACCESS_KEY_ID"),env("MEDIAOS_MEDIA_OBJECT_S3_SECRET_ACCESS_KEY"))){
             byte[] video=store.downloadVideoVerified(videoKey,PREVIOUS_VIDEO_SHA,PREVIOUS_BYTES);

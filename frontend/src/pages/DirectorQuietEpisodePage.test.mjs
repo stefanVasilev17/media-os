@@ -233,3 +233,18 @@ describe('EP0072 SHOT03 exact V5 historical approval',()=>{
   expect(ep0072Shot03Panel).toContain('Lock SHOT03 V5');
  });
 });
+
+const ep0072Shot04Panel=readFileSync(new URL('../components/Ep0072Shot04RenderPanel.tsx',import.meta.url),'utf8');
+describe('EP0072 SHOT04 protected Director render',()=>{
+ it('exposes dedicated render panel and requires current voice and explicit consent',()=>{
+  expect(page).toContain('ep0072Shot04?<Ep0072Shot04RenderPanel');
+  expect(ep0072Shot04Panel).toContain('EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL');
+  expect(ep0072Shot04Panel).toContain("'/shots/SHOT04'");
+  expect(ep0072Shot04Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
+  expect(ep0072Shot04Panel).toContain('window.confirm');
+  expect(ep0072Shot04Panel).toContain('confirmCpuRender:true');
+  expect(ep0072Shot04Panel).toContain('maximumFrames:ready.durationInFrames');
+  expect(ep0072Shot04Panel).toContain('Render SHOT04');
+  expect(ep0072Shot04Panel).not.toContain('/voice/generate');
+ });
+});

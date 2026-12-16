@@ -18,6 +18,7 @@ public final class Ep0072Shot04Timing {
     public static final String PREVIOUS_RENDER = "78328b4d-6d3f-48e9-8ea9-5dc4beb86500";
     public static final String PREVIOUS_COMMIT = "201ae58d7c65018858e13118af43aa2956e3be0f";
     public static final String PREVIOUS_VIDEO_SHA = "bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf";
+    public static final String PREVIOUS_PNG_SHA = "28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239";
     public static final int FPS = 30, HOLD = 18, LEAD = 54, PREVIOUS_FRAMES = 846;
     public static final int MIN_FRAMES = 55, MAX_FRAMES = 9054;
     public static final String VISUAL_CONTRACT = "CHALLENGE-PROOF-V1";
@@ -70,7 +71,7 @@ public final class Ep0072Shot04Timing {
             throw new IllegalArgumentException("PREDECESSOR_PNG_SIZE_INVALID");
         try {
             String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-            if (verifiedPngSha==null||!verifiedPngSha.matches("[a-f0-9]{64}")||!verifiedPngSha.equals(hash)) throw new IllegalArgumentException("PREDECESSOR_PNG_SHA_MISMATCH");
+            if (!PREVIOUS_PNG_SHA.equals(verifiedPngSha)||!PREVIOUS_PNG_SHA.equals(hash)) throw new IllegalArgumentException("PREDECESSOR_PNG_SHA_MISMATCH");
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA256_UNAVAILABLE", e);
         }

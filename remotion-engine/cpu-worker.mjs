@@ -1,4 +1,5 @@
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
+import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
 import {approvedAudioType,verifyApprovedAudioProbe} from './ep0072-approved-audio.mjs';
 import {ep007Shot03FrameArgs} from './ep007-shot03-frame-extraction.mjs';
 import {extractShot12Predecessor,verifyShot12EncodedSeam} from './ep005-shot12-predecessor.mjs';
@@ -4906,6 +4907,7 @@ async function render(job) {
   let ep0072Shot02Scratch=null;
   let ep0072Shot02Source=null;
   let ep0072Shot03Scratch=null,ep0072Shot03Prepared=null;
+  let ep0072Shot04Scratch=null,ep0072Shot04Prepared=null;
   let ep007Shot03Scratch=null;
   let ep007Shot03Source=null;
   let ep007Shot04Scratch=null;
@@ -5195,6 +5197,11 @@ async function render(job) {
       await leaseClient.refresh();
       ep0072Shot03Prepared=await prepareShot03(job,inputProps,FACTORY_SOURCE_SHA,ep0072Shot03Scratch,{run:runProcess,capture:captureNative,get:suffix=>workloadTokens.request(BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+'/'+suffix,{method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})})});
     }
+    if(job.compositionId===EP0072_SHOT04_COMPOSITION){
+      ep0072Shot04Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep0072-shot04-'+job.renderId+'-'));
+      await leaseClient.refresh();
+      ep0072Shot04Prepared=await prepareShot04(job,inputProps,FACTORY_SOURCE_SHA,ep0072Shot04Scratch,{run:runProcess,capture:captureNative,get:suffix=>workloadTokens.request(BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+'/'+suffix,{method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})})});
+    }
     if(job.compositionId==='EP0072-SHOT02-P1-C03-V1-VISUAL'){
       await muxEp0072Shot02ApprovedVoice(job,null,inputProps);
       ep0072Shot02Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep0072-shot02-seam-'+job.renderId+'-'));
@@ -5346,6 +5353,7 @@ async function render(job) {
     if(job.compositionId==='EP007-SHOT01-RSA-TRUST-V1-VISUAL')await muxEp007Shot01ApprovedVoice(job,outputPath,inputProps);
     if(job.compositionId==='EP0072-SHOT01-P2-V4-VISUAL')await muxEp0072Shot01ApprovedVoice(job,outputPath,inputProps);
     if(job.compositionId===EP0072_SHOT03_COMPOSITION)await finishShot03(job,inputProps,FACTORY_SOURCE_SHA,outputPath,ep0072Shot03Prepared,ep0072Shot03Scratch,{run:runProcess,capture:captureNative});
+    if(job.compositionId===EP0072_SHOT04_COMPOSITION)await finishShot04(job,inputProps,FACTORY_SOURCE_SHA,outputPath,ep0072Shot04Prepared,ep0072Shot04Scratch,{run:runProcess,capture:captureNative});
     if(job.compositionId==='EP0072-SHOT02-P1-C03-V1-VISUAL'){
       await muxEp0072Shot02ApprovedVoice(job,outputPath,inputProps);
       await verifyEp0072Shot02SeamAndMotion(job,outputPath,ep0072Shot02Source.last,ep0072Shot02Scratch);
@@ -5473,6 +5481,7 @@ async function render(job) {
     if(ep007Shot02Scratch)await fs.rm(ep007Shot02Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep0072Shot02Scratch)await fs.rm(ep0072Shot02Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep0072Shot03Scratch)await fs.rm(ep0072Shot03Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(ep0072Shot04Scratch)await fs.rm(ep0072Shot04Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep007Shot03Scratch)await fs.rm(ep007Shot03Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep007Shot04Scratch)await fs.rm(ep007Shot04Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep007Shot05Scratch)await fs.rm(ep007Shot05Scratch,{recursive:true,force:true}).catch(()=>undefined);
