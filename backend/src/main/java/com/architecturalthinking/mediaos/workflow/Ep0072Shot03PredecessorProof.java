@@ -82,7 +82,7 @@ public final class Ep0072Shot03PredecessorProof {
         return List.copyOf(assets);
     }
     private record ApprovedVoice(String id,String key,String sha,long bytes,String type,Ep0072Shot03Timing.Timeline timeline) {}
-    private static ApprovedVoice checkApprovedVoice(Connection c)throws Exception{
+    private static ApprovedVoice checkApprovedVoice(Connection c,boolean allowApprovedLock)throws Exception{
         try(var stmt=c.prepareStatement("""
             select r.narration,s.original_visual_story::text as story,t.id::text as take,t.generated_alignment::text as alignment,
                    t.duration_seconds,t.audio_sha256,t.audio_object_key,t.audio_size_bytes,t.content_type,t.output_format
@@ -94,8 +94,8 @@ public final class Ep0072Shot03PredecessorProof {
                and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256 ~ '^[a-f0-9]{64}$'
                and t.audio_size_bytes between 512 and 25165824
                and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))
-               and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT03')
-            """)){stmt.setString(1,PACKAGE);stmt.setString(2,SOURCE);stmt.setQueryTimeout(15);try(var rs=stmt.executeQuery()){
+               and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT03' and (not ? or l.render_id::text<>?))
+            """)){stmt.setString(1,PACKAGE);stmt.setString(2,SOURCE);stmt.setBoolean(3,allowApprovedLock);stmt.setString(4,Ep0072Shot03Timing.DIRECTOR_APPROVED_RENDER);stmt.setQueryTimeout(15);try(var rs=stmt.executeQuery()){
             require(rs.next(),"SHOT03_CURRENT_APPROVED_TAKE_MISSING_OR_BLOCKED");
             String narration=rs.getString("narration"),story=rs.getString("story"),alignment=rs.getString("alignment");
             require(NARRATION.equals(EpisodePackageValidator.sha256(narration))&&alignment!=null&&NARRATION.equals(JSON.readTree(alignment).path("mediaos_spoken_script_sha256").asText()),"SHOT03_APPROVED_NARRATION_MISMATCH");
@@ -131,14 +131,15 @@ public final class Ep0072Shot03PredecessorProof {
         }}
     }
     public static void main(String[] args)throws Exception{
-        require(args.length==1&&("VERIFY_LOCKED_SHOT02_ONLY".equals(args[0])||"VERIFY_SHOT03_READY_INPUTS".equals(args[0])),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
-        boolean strict="VERIFY_SHOT03_READY_INPUTS".equals(args[0]);
+        require(args.length==1&&("VERIFY_LOCKED_SHOT02_ONLY".equals(args[0])||"VERIFY_SHOT03_READY_INPUTS".equals(args[0])||"VERIFY_SHOT03_LOCK_CANDIDATE".equals(args[0])),"EXPLICIT_READ_ONLY_PROBE_ARGUMENT");
+        boolean lockCandidate="VERIFY_SHOT03_LOCK_CANDIDATE".equals(args[0]);
+        boolean strict=lockCandidate||"VERIFY_SHOT03_READY_INPUTS".equals(args[0]);
         Class.forName("org.postgresql.Driver");
         List<Asset> assets;String voiceStatus;ApprovedVoice approved=null;
         try(Connection c=DriverManager.getConnection(env("DATABASE_URL"),env("DATABASE_USER"),env("DATABASE_PASSWORD"))){
             c.setReadOnly(true);c.setAutoCommit(false);
             try(var st=c.createStatement();var rs=st.executeQuery("show transaction_read_only")){require(rs.next()&&"on".equals(rs.getString(1)),"READ_ONLY_TRANSACTION_REQUIRED");}
-            assets=readLocked(c);voiceStatus=checkScript(c);if(strict)approved=checkApprovedVoice(c);c.rollback();
+            assets=readLocked(c);voiceStatus=checkScript(c);if(strict)approved=checkApprovedVoice(c,lockCandidate);c.rollback();
         }
         try(var store=new MediaObjectStore(true,false,env("MEDIAOS_MEDIA_OBJECT_S3_ENDPOINT"),env("MEDIAOS_MEDIA_OBJECT_S3_BUCKET"),env("MEDIAOS_MEDIA_OBJECT_S3_REGION"),env("MEDIAOS_MEDIA_OBJECT_S3_ACCESS_KEY_ID"),env("MEDIAOS_MEDIA_OBJECT_S3_SECRET_ACCESS_KEY"))){
             for(var a:assets)store.verifyVideoManifest(a.key(),a.sha(),a.bytes());
@@ -163,6 +164,37 @@ public final class Ep0072Shot03PredecessorProof {
                     boolean supported="audio/mpeg".equals(approved.type())?"mp3".equals(format.path("format_name").asText())&&"mp3".equals(stream.path("codec_name").asText()):"wav".equals(format.path("format_name").asText())&&stream.path("codec_name").asText().startsWith("pcm_");
                     require(streams.size()==1&&"audio".equals(stream.path("codec_type").asText())&&supported&&Double.isFinite(duration)&&duration>0&&duration<=expected+.002&&expected-duration<=1.0/30+.002,"SHOT03_APPROVED_AUDIO_NATIVE_PROBE_MISMATCH");
                     System.out.println("EP0072_SHOT03_READY_INPUTS_PASS take="+approved.id()+" audioSha="+approved.sha()+" frames="+approved.timeline().durationInFrames()+" audioOffset=54 cues="+approved.timeline().cueFrames()+" predecessor="+Ep0072Shot03Timing.PREVIOUS_PNG_SHA+" source="+env("RAILWAY_GIT_COMMIT_SHA"));
+                    if(lockCandidate){
+                        require(Ep0072Shot03Timing.DIRECTOR_APPROVED_TAKE.equals(approved.id())&&
+                            Ep0072Shot03Timing.DIRECTOR_APPROVED_AUDIO_SHA.equals(approved.sha())&&
+                            approved.timeline().durationInFrames()==846&&Ep0072Shot03Timing.DIRECTOR_APPROVED_CUES.equals(approved.timeline().cueFrames()),"EXACT_V5_VOICE_TIMELINE");
+                        Ep004DirectorSimpleFilmController.VideoSource candidate;
+                        try(Connection c=DriverManager.getConnection(env("DATABASE_URL"),env("DATABASE_USER"),env("DATABASE_PASSWORD"))){
+                            c.setReadOnly(true);c.setAutoCommit(false);
+                            try(var st=c.createStatement();var rs=st.executeQuery("show transaction_read_only")){require(rs.next()&&"on".equals(rs.getString(1)),"READ_ONLY_TRANSACTION_REQUIRED");}
+                            var ds=new org.springframework.jdbc.datasource.SingleConnectionDataSource(c,true);
+                            var controller=new Ep004DirectorSimpleFilmController(org.springframework.jdbc.core.simple.JdbcClient.create(ds),store);
+                            candidate=controller.verifiedEp0072Shot03(java.util.UUID.fromString(PACKAGE),java.util.UUID.fromString(Ep0072Shot03Timing.DIRECTOR_APPROVED_RENDER));
+                            c.rollback();
+                        }
+                        Path finalVideo=dir.resolve("approved-shot03.mp4");
+                        Files.write(finalVideo,store.downloadVideoVerified(candidate.objectKey(),candidate.sha256(),candidate.bytes()));
+                        JsonNode finalProbe=JSON.readTree(run(dir,"ffprobe","-v","error","-count_frames","-show_entries","stream=codec_type,codec_name,width,height,r_frame_rate,nb_read_frames:format=duration","-of","json",finalVideo.toString()));
+                        JsonNode finalStreams=finalProbe.path("streams"),fv=finalStreams.path(0),fa=finalStreams.path(1);
+                        require(finalStreams.size()==2&&"video".equals(fv.path("codec_type").asText())&&"h264".equals(fv.path("codec_name").asText())&&fv.path("width").asInt()==1920&&fv.path("height").asInt()==1080&&"30/1".equals(fv.path("r_frame_rate").asText())&&fv.path("nb_read_frames").asInt()==846&&"audio".equals(fa.path("codec_type").asText())&&"aac".equals(fa.path("codec_name").asText())&&Math.abs(finalProbe.path("format").path("duration").asDouble(-1)-28.2)<=.08,"V5_FINAL_NATIVE_FORMAT");
+                        for(int index:new int[]{0,17}){
+                            Path encoded=dir.resolve("v5-encoded-"+index+".png");
+                            run(dir,"ffmpeg","-v","error","-i",finalVideo.toString(),"-map","0:v:0","-vf","select=eq(n\\,"+index+")","-frames:v","1","-c:v","png","-threads","1",encoded.toString());
+                            String metric=run(dir,"ffmpeg","-hide_banner","-i",last.toString(),"-i",encoded.toString(),"-filter_complex","[0:v][1:v]psnr","-f","null","-");
+                            var match=java.util.regex.Pattern.compile("average:(inf|[0-9.]+)").matcher(metric);
+                            require(match.find(),"V5_NATIVE_PSNR_MISSING");
+                            require("inf".equals(match.group(1))||Double.parseDouble(match.group(1))>=34,"V5_NATIVE_SEAM_HOLD_MISMATCH");
+                        }
+                        String motion=run(dir,"ffmpeg","-v","error","-i",finalVideo.toString(),"-map","0:v:0","-an","-frames:v","54","-f","framemd5","-");
+                        var hashes=motion.lines().filter(line->!line.isBlank()&&!line.startsWith("#")).map(line->line.substring(line.lastIndexOf(',')+1).trim()).toList();
+                        require(hashes.size()==54&&new java.util.HashSet<>(hashes.subList(18,54)).size()>=5,"V5_NATIVE_TRANSITION_MOTION");
+                        System.out.println("EP0072_SHOT03_V5_LOCK_CANDIDATE_PASS render="+candidate.renderId()+" source="+candidate.sourceCommit()+" videoSha="+candidate.sha256()+" bytes="+candidate.bytes()+" frames="+candidate.frames()+" voice="+candidate.voiceTakeId()+" originalFilm=PASS audit=PASS seam=PASS motion=PASS readOnly=true");
+                    }
                 }
                 run(dir,"ffmpeg","-v","error","-i",last.toString(),"-vf","scale=640:360","-frames:v","1","-q:v","4",preview.toString());
                 System.out.println("EP0072_SHOT03_LOCKED_PREDECESSOR_PROOF_PASS render="+previous.id()+" bytes="+bytes.length+" videoSha="+sha(bytes)+" decodedFrames=1594 frame=1593 pngSha="+sha(Files.readAllBytes(last))+" originalLocks=2 originalFilmPointer=PASS");

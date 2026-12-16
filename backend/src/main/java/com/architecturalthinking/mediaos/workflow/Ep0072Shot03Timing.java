@@ -22,6 +22,14 @@ public final class Ep0072Shot03Timing {
     public static final int FPS = 30, HOLD = 18, LEAD = 54, PREVIOUS_FRAMES = 1594;
     public static final int MIN_FRAMES = 55, MAX_FRAMES = 9054;
     public static final String VISUAL_CONTRACT = "LOCAL-TRUST-V1";
+    // Exact Director-approved private V5 MP4, independent of future application releases.
+    public static final String DIRECTOR_APPROVED_RENDER = "78328b4d-6d3f-48e9-8ea9-5dc4beb86500";
+    public static final String DIRECTOR_APPROVED_VISUAL_COMMIT = "201ae58d7c65018858e13118af43aa2956e3be0f";
+    public static final String DIRECTOR_APPROVED_TAKE = "74d84b87-a43f-45cf-ac1c-a8a9d5003325";
+    public static final String DIRECTOR_APPROVED_AUDIO_SHA = "67909ef2557b88effb72fee013e32b28cbe0c9a5b3d4deeff37b47ad264ac96d";
+    public static final int DIRECTOR_APPROVED_FRAMES = 846;
+    public static final long DIRECTOR_APPROVED_BYTES = 2044877L;
+    public static final Map<String,Integer> DIRECTOR_APPROVED_CUES = Map.of("SHOT03-B01",165,"SHOT03-B02",304,"SHOT03-B03",623,"SHOT03-B04",787);
     public static final long PREVIOUS_BYTES = 6781914L;
     public static final List<String> IDS = List.of("SHOT03-B01", "SHOT03-B02", "SHOT03-B03", "SHOT03-B04");
     public static final List<String> ANCHORS = List.of(

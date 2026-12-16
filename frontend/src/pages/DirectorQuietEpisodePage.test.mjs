@@ -210,3 +210,26 @@ describe('EP0072 SHOT02 immutable V3 approval integration',()=>{
   expect(page).toContain('No combined MP4 has been assembled.');
  });
 });
+
+const ep0072Shot03Panel=readFileSync(new URL('../components/Ep0072Shot03RenderPanel.tsx',import.meta.url),'utf8');
+describe('EP0072 SHOT03 exact V5 historical approval',()=>{
+ it('retrieves only the existing exact V5 MP4, independent of the current application SHA',()=>{
+  expect(page).toContain('ep0072Shot03?<Ep0072Shot03RenderPanel');
+  expect(ep0072Shot03Panel).toContain('78328b4d-6d3f-48e9-8ea9-5dc4beb86500');
+  expect(ep0072Shot03Panel).toContain('201ae58d7c65018858e13118af43aa2956e3be0f');
+  expect(ep0072Shot03Panel).toContain("base+'/candidates/SHOT03'");
+  expect(ep0072Shot03Panel).toContain('exact.durationInFrames!==846');
+  expect(ep0072Shot03Panel).not.toContain('confirmCpuRender:true');
+ });
+ it('requires explicit audited manual lock and the exact three-lock receipt without assembly',()=>{
+  expect(ep0072Shot03Panel).toContain('window.confirm');
+  expect(ep0072Shot03Panel).toContain("directorMutation(base+'/locks/SHOT03'");
+  expect(ep0072Shot03Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
+  expect(ep0072Shot03Panel).toContain('film.locks.length!==3');
+  expect(ep0072Shot03Panel).toContain('film.locks[1].renderId!==SECOND_RENDER');
+  expect(ep0072Shot03Panel).toContain('film.locks[2].renderId!==APPROVED_RENDER');
+  expect(ep0072Shot03Panel).toContain('film.videoUrl!==null');
+  expect(ep0072Shot03Panel).toContain('locked:true,canLock:false');
+  expect(ep0072Shot03Panel).toContain('Lock SHOT03 V5');
+ });
+});
