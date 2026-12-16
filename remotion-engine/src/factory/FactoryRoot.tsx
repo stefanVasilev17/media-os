@@ -19,7 +19,7 @@ export const FactorySceneRouter:React.FC<FactorySceneProps>=(props)=>{
       ||key.startsWith('EP001-')||key.startsWith('EP002-')){
     throw Error('FACTORY_PROTECTED_OR_INVALID_EPISODE');
   }
-  if(key==='EP0072-SHOT01'||key==='EP0072-SHOT02'||key==='EP0072-SHOT03')throw Error('EP0072_REQUIRES_DEDICATED_DIRECTOR_RENDER');
+  if(key==='EP0072-SHOT01'||key==='EP0072-SHOT02'||key==='EP0072-SHOT03'||key==='EP0072-SHOT04')throw Error('EP0072_REQUIRES_DEDICATED_DIRECTOR_RENDER');
   const Scene=factoryScenes[key];
   if(!Scene)throw Error('FACTORY_SCENE_NOT_BUILT_FOR_THIS_WORKER_'+key);
   return <Scene {...props}/>;

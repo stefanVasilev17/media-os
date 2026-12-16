@@ -53,6 +53,7 @@ RUN node --test ep0072-approved-audio.test.mjs
 RUN node --experimental-strip-types --test ep0072-premium-motion.test.mjs
 RUN node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
 RUN node --experimental-strip-types --test ep0072-shot03-timing.test.mjs ep0072-shot03-architecture.test.mjs ep0072-shot03-worker.test.mjs
+RUN node --experimental-strip-types --test ep0072-shot04-architecture.test.mjs
 RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs ep005-shot08-layout.test.mjs ep005-shot09-model.test.mjs ep005-shot09-state.test.mjs ep005-shot10-model.test.mjs ep005-shot10-state.test.mjs ep005-shot10-overlay.test.mjs ep005-shot11-model.test.mjs ep005-shot11-state.test.mjs ep005-shot12-model.test.mjs ep005-shot12-state.test.mjs
 RUN node acquire-ep005-logo.mjs
 RUN node --test at-premium-behavior-v1.test.mjs
@@ -92,7 +93,7 @@ ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV GALLIUM_DRIVER=llvmpipe
 ENV MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
 # Build-only native smoke: exercise browser scene with a valid synthetic UUID and cues; never contact production or generate voice.
-RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/ep007-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; node ep007-shot01-native-frame-smoke.mjs; node ep007-shot02-native-frame-smoke.mjs; node ep007-shot03-native-frame-smoke.mjs; node ep0072-v4-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot02-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot03-native-frame-smoke.mjs
+RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/ep007-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; node ep007-shot01-native-frame-smoke.mjs; node ep007-shot02-native-frame-smoke.mjs; node ep007-shot03-native-frame-smoke.mjs; node ep0072-v4-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot02-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot03-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot04-native-frame-smoke.mjs
 RUN cd /app/remotion-engine && node ep007-shot03-native-ffmpeg-smoke.mjs
 RUN cd /app/remotion-engine && node ep0072-shot02-native-ffmpeg-smoke.mjs
 RUN cd /app/remotion-engine && node --test ep0072-shot03-native-media.test.mjs
