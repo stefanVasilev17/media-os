@@ -11,4 +11,18 @@ test('V2 uses the original cue clock and replaces the boundary lesson instead of
 test('readability budget: fixed large text, no full-diagram fade or multiple simultaneous packet paths',()=>{for(let f=0;f<t.duration;f++){const m=architectureMarkup(f,t),labels=[...m.matchAll(/<text[^>]+>([^<]+)<\/text>/g)];assert.ok(labels.length<=11,'label budget at '+f);for(const x of m.matchAll(/font-size="(\d+)"/g))assert.ok(Number(x[1])>=33);const words=labels.flatMap(x=>x[1].split(/\s+/));assert.ok(words.length<=48,'word budget at '+f);assert.ok((m.match(/<circle /g)||[]).length<=4,'packet budget at '+f);}});
 test('each stable phase is static after its finite cue animation',()=>{assert.equal(architectureMarkup(240,t),architectureMarkup(280,t));assert.equal(architectureMarkup(360,t),architectureMarkup(600,t));assert.equal(architectureMarkup(710,t),architectureMarkup(770,t));assert.equal(architectureMarkup(820,t),architectureMarkup(845,t));});
 
-test('V3 uses the reference-derived glass material, scoped typeface and meaningful certificate icons',()=>{const m=architectureMarkup(845,t);assert.ok(m.includes('font-family="Manrope Variable"'));assert.equal((m.match(/data-material="at-premium-glass-v1"/g)||[]).length,4);for(const icon of ['key','certificate','chip'])assert.ok(m.includes('data-icon="'+icon+'"'));assert.ok(m.includes('#143243')&&m.includes('#03121D')&&m.includes('#03151F')&&m.includes('#27DCE7')&&m.includes('#FFD078'));assert.ok(m.includes('url(#at-glass-edge)')&&m.includes('url(#at-warm-pill)'));assert.ok(!m.includes('Arial'));});
+test('V5 uses restrained system panels, neutral arrows, semantic icons and the original typeface',()=>{
+ const m=architectureMarkup(845,t);
+ assert.ok(m.includes('font-family="Manrope Variable"'));
+ assert.equal((m.match(/data-material="s03v5-system-node"/g)||[]).length,3);
+ assert.equal((m.match(/data-terminal="s03v5-system-panel"/g)||[]).length,1);
+ assert.equal((m.match(/data-flow="s03v5-system-arrow"/g)||[]).length,3);
+ assert.equal((m.match(/data-material="s03v5-amber-notice"/g)||[]).length,2);
+ for(const icon of ['key','certificate','chip'])assert.ok(m.includes('data-icon="'+icon+'"'));
+ for(const color of ['#0C1B26','#203747','#8296A3','#DCE7EE','#20E6E7','#FFD078'])assert.ok(m.includes(color));
+ assert.ok(!/filter=|<filter|<pattern|linearGradient|radialGradient|s03v4-|at-glass-|Arial/.test(m));
+ for(const route of Object.values(ROUTES)){const [x,y]=route[0],[end,ey]=route.at(-1);assert.equal(y,ey);assert.ok(m.includes(`M${x+5} ${y}H${end-24}`));assert.ok(m.includes(`M${end-24} ${ey-11}L${end-5} ${ey}L${end-24} ${ey+11}Z`));}
+});
+test('V5 cue motion is a single finite highlight on the existing straight shaft',()=>{
+ for(let f=0;f<t.duration;f++){const m=architectureMarkup(f,t);const highlights=[...m.matchAll(/data-flow-packet="s03v5-on-shaft" d="M([\d.]+) ([\d.]+)H([\d.]+)"/g)];assert.equal(highlights.length,(m.match(/data-flow-packet=/g)||[]).length);assert.ok(highlights.length<=2);for(const h of highlights){const [,xs,ys,xe]=h.map(Number);assert.ok(Object.values(ROUTES).some(r=>r[0][1]===ys&&xs>=r[0][0]+5&&xe<=r.at(-1)[0]-24&&xe>=xs&&xe-xs<=38.000001));}}
+});

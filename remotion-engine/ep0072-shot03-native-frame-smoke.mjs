@@ -36,7 +36,9 @@ try{
   if(frame>=18&&frame<=53)hashes.add(hash);
   if(frame===190){
    assert.ok(count(rgb,980,260,1820,620,white)>3000,'terminal labels absent');
-   assert.ok(count(rgb,660,385,980,465,cyan)>500,'local technical rail absent');
+   assert.ok(count(rgb,1200,385,1790,465,cyan)>500,'semantic cyan chip-check label absent');
+   assert.ok(count(rgb,700,400,940,425,cyan)<20&&count(rgb,700,455,940,480,cyan)<20,'decorative off-shaft energy rails present');
+   assert.ok(count(rgb,660,433,980,447,white)>500,'straight local system arrow absent');
    assert.ok(count(rgb,100,260,660,620,amber)>100,'realistic card chip not present in the left lane');
   }
   if(frame===330){
@@ -45,8 +47,8 @@ try{
   }
   if(frame===690){
    for(const [left,right] of [[100,560],[730,1190],[1360,1820]])assert.ok(count(rgb,left,780,right,904,white)>1000,'certificate node text absent');
-   assert.ok(count(rgb,560,810,730,870,cyan)>100,'CA to issuer rail absent');
-   assert.ok(count(rgb,1190,810,1360,870,cyan)>100,'issuer to chip rail absent');
+   assert.ok(count(rgb,560,835,730,849,white)>350,'straight CA to issuer arrow absent');
+   assert.ok(count(rgb,1190,835,1360,849,white)>350,'straight issuer to chip arrow absent');
   }
   if(frame===814){
    assert.ok(count(rgb,400,945,1520,1030,amber)>500,'RSA explanation absent');
@@ -56,16 +58,16 @@ try{
    // Capture an actual browser-rendered fixture, not a generated concept.
    const pixel=(x,y)=>Array.from(rgb.subarray((y*1920+x)*3,(y*1920+x)*3+3));
    const hi=pixel(1018,301),lo=pixel(1018,460);
-   assert.ok(hi[1]>lo[1]+8&&hi[2]>lo[2]+8,'glass panel must have measurable depth gradient');
-   assert.ok(count(rgb,120,810,200,880,cyan)>100,'key icon absent');
-   assert.ok(count(rgb,750,810,830,880,cyan)>100,'certificate icon absent');
-   assert.ok(count(rgb,1380,810,1460,880,cyan)>100,'chip icon absent');
-   const jpeg=path.join(dir,'v3-native-preview.jpg');
+   assert.ok(hi[1]>lo[1]+8&&hi[2]>lo[2]+8,'flat terminal header must remain distinct from body');
+   assert.ok(count(rgb,120,810,200,880,white)>100,'key icon absent');
+   assert.ok(count(rgb,750,810,830,880,white)>100,'certificate icon absent');
+   assert.ok(count(rgb,1380,810,1460,880,white)>100,'chip icon absent');
+   const jpeg=path.join(dir,'v5-native-preview.jpg');
    ff(['-i',output,'-vf','scale=960:540','-frames:v','1','-q:v','5',jpeg]);
    const encoded=(await readFile(jpeg)).toString('base64');
    const parts=encoded.match(/.{1,1400}/g)||[];
-   console.log('EP0072_SHOT03_V3_NATIVE_PREVIEW_META parts='+parts.length+' sha256='+digest(await readFile(jpeg))+' palette='+JSON.stringify(AT_PREMIUM_PALETTE)+' sampled='+JSON.stringify({hi,lo}));
-   for(let i=0;i<parts.length;i++)console.log('EP0072_SHOT03_V3_NATIVE_PREVIEW '+(i+1)+'/'+parts.length+' '+parts[i]);
+   console.log('EP0072_SHOT03_V5_NATIVE_PREVIEW_META parts='+parts.length+' sha256='+digest(await readFile(jpeg))+' palette='+JSON.stringify(AT_PREMIUM_PALETTE)+' sampled='+JSON.stringify({hi,lo}));
+   for(let i=0;i<parts.length;i++)console.log('EP0072_SHOT03_V5_NATIVE_PREVIEW '+(i+1)+'/'+parts.length+' '+parts[i]);
   }
   console.log('EP0072_SHOT03_NATIVE_FIXTURE_FRAME_PASS '+frame+' '+hash);
  }
