@@ -1,0 +1,63 @@
+{
+  "sourceCommit": "d83f323831f7141ea17c0e4c9e0d8bb5f691a5c9",
+  "deployment": "79aff151-4d70-4188-9daa-ef1e94db7422",
+  "snapshot": "25cc4db8-2ab7-4efa-9157-ae1978c53132",
+  "nativeResolution": "1920x1080",
+  "jpegResolution": "960x540",
+  "fps": 30,
+  "frames": 360,
+  "nativeStills": "6/6 PASS",
+  "deterministicRepeat": "PASS frame 165",
+  "nativeStillsElapsedMs": 18912,
+  "stills": [
+    {
+      "frame": 0,
+      "blob": "21f91fcc010252cb231d1f05c79845fb20ef12d3",
+      "jpegSha256": "d5f2768923e3bf1a46b728c922c841f46fed9c98cadd8f4298f81cfcfbad9dc6",
+      "pngSha256": "ac6c97e400da15ee8a3fb51588f937ef975e5b8d616cdd34a1cf1e7fda5c41dd",
+      "renderMs": 1518,
+      "independentlyVerifiedJpeg": true
+    },
+    {
+      "frame": 72,
+      "blob": "74242e7f09ad58a1a6198a2c3a1fdd2df0ee3fcf",
+      "jpegSha256": "266d95f61174a66ea63b37bdb11e39a5db5f415bfa8c5e9124a54a327da03308",
+      "pngSha256": "bb66e0d62ccb46d22425ade88e6bbe619bf84c7d62c5da8438123a5c0342c602",
+      "renderMs": 1327,
+      "independentlyVerifiedJpeg": true
+    },
+    {
+      "frame": 120,
+      "blob": "0188c02c244df2ab2a02c4797466049a2b6dcda9",
+      "jpegSha256": "350bdc05b9553d0f913ee5c5076b6655bd0f78c951c27933a6595da5d8f146eb",
+      "pngSha256": "ee2b3af2dab2e89b625770d8e64e0d381102025e02fb000294057c4fbf4a54b9",
+      "renderMs": 1238,
+      "independentlyVerifiedJpeg": true
+    },
+    {
+      "frame": 165,
+      "blob": "344901c5e226e71d5d6dd0b21e8a75331f81aab3",
+      "jpegSha256": "52bc8d10352158c914c7d75385f59c398783c93f432ef95c97010c297140b799",
+      "pngSha256": "c02a34be164e92e3f989353c8980c7ff661417e48990de53a938d3b9d609264c",
+      "renderMs": 1197,
+      "independentlyVerifiedJpeg": true
+    },
+    {
+      "frame": 245,
+      "blob": "5129a10755828e6cc2b73055e7be7c5e60e607b4",
+      "jpegSha256": "281cf8f8783fd02a72bc296c3036ab362b044599f1297189033b173de41824e2",
+      "pngSha256": "7510dae7a46cfd93e3d4c2f1082aa69c31aab342f3f8ea3605799481443c1843",
+      "renderMs": 1307,
+      "independentlyVerifiedJpeg": true
+    },
+    {
+      "frame": 359,
+      "blob": "7e79d0d736135aa14061259e57a81fa3ce3b2619",
+      "jpegSha256": "7a40ef3227247b0f5d67e418a824d08a922aa2ce91539b9896b32ea4d5d47cee",
+      "pngSha256": "e1fc9b88a803c4ff0cc09e421fce873ed7c079a31b5db01e468df60ea32458ca",
+      "renderMs": 1259,
+      "independentlyVerifiedJpeg": true
+    }
+  ],
+  "productionPromotion": false
+}
