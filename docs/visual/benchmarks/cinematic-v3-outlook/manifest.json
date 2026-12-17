@@ -1,0 +1,158 @@
+{
+  "sourceCommit": "baf35c10d651c7848deb32bb27d7c61c7c55c633",
+  "baselineSource": "d83f323831f7141ea17c0e4c9e0d8bb5f691a5c9",
+  "baselineEvidence": "ee008d4359a52a5a5cb496f27818d1de7d06177f",
+  "snapshot": "d4b75cdd-f375-41a4-a5cb-92e71f25d20f",
+  "deployment": "281479c7-6dab-4982-aefb-0abce90620ac",
+  "productionSourceCommit": "70957429aace53fd7c3e814675e123f633744b1b",
+  "activationBlocked": true,
+  "buildExitCode": 86,
+  "nativeStills": "15/15 PASS",
+  "deterministicRepeat": "PASS frame 165",
+  "nativeStillResolution": "1920x1080",
+  "jpegResolution": "960x540",
+  "meanStillMs": 1348,
+  "stills": [
+    {
+      "id": "asset-0-a",
+      "blob": "add8dfcf7a0113686f4ca98e16ba1f886fe7c169",
+      "sha256": "113e0b00290c407da97707260bcc470c9741b2c182badb84dccf08054c2b3f07",
+      "bytes": 26757,
+      "renderMs": 1994,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-0-b",
+      "blob": "642b1476dd5d4cb96cffe976e9b3dff9bb404b49",
+      "sha256": "52499dafa27cb6a632aeab86be9dd34c39d629c883ac95c6bf68b1cb2df7db93",
+      "bytes": 26854,
+      "renderMs": 1239,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-1-a",
+      "blob": "e93e8240d887cb7dd480c911514264bab2024d5d",
+      "sha256": "77baad692b8fd528c920d314b74bc041caeffa86725ba22d3908402fa2915d5c",
+      "bytes": 25577,
+      "renderMs": 1198,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-1-b",
+      "blob": "88b51c1e4c21163e73458fed38795d2922606ea4",
+      "sha256": "e578c3524f438e224e8b9a53148702fa12ec18687feab97e7076076a21a76e77",
+      "bytes": 26084,
+      "renderMs": 1183,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-2-a",
+      "blob": "c5ac2ba20c6ea13d3f71eb99c9e4beaf09db7735",
+      "sha256": "2ace90cadd374d8fa89be3086beaabd23d19ad380156f1a941b530554f256729",
+      "bytes": 23308,
+      "renderMs": 1197,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-2-b",
+      "blob": "7b906381a88b84fdd89d0068bb6b3d750c4db075",
+      "sha256": "c6ef0b3cfe692efea1cc0313df0f39a6cdcd345756c2279e7d8ed8bf43ed8602",
+      "bytes": 23672,
+      "renderMs": 1226,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-3-a",
+      "blob": "89791f644991f101b95e0c4a507aa6931c2da07d",
+      "sha256": "48a1c8765ec005a0b6b1c87693b3ca9e4efb17e3c0c731b82ad3b496849b99a1",
+      "bytes": 24484,
+      "renderMs": 1193,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-3-b",
+      "blob": "51c4415bf21f58d7fba4e87ad1a1e5b67336bdfd",
+      "sha256": "90d1db36d475e31b99b4972fc0036b919936ffa24bb0e8b0c38601746e68a242",
+      "bytes": 24833,
+      "renderMs": 1169,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-4-a",
+      "blob": "bbc4d5d336dc21285cf48de138a3f51d0ebddb14",
+      "sha256": "dec52871f203b0be1b1ff15270664baed07cde6d81d40195ff82643d8ab0b9b3",
+      "bytes": 20560,
+      "renderMs": 1390,
+      "independentlyVerified": true
+    },
+    {
+      "id": "asset-4-b",
+      "blob": "acc84eed53acfba6c459092752b66a0469f4f6c1",
+      "sha256": "01fbf0caf263d146b47375a7c5f4be6beaf5375f3fba394a0b3011dd99d1da60",
+      "bytes": 20503,
+      "renderMs": 1135,
+      "independentlyVerified": true
+    },
+    {
+      "id": "outlook-0",
+      "blob": "196956facdfb05504acdbc3a68a8ec3a37d86d07",
+      "sha256": "360216c419c37dc9f0d858e58c0703bd57fdd34f7d7d6abec75698539b4d1f70",
+      "bytes": 40354,
+      "renderMs": 1542,
+      "independentlyVerified": true
+    },
+    {
+      "id": "outlook-120",
+      "blob": "d50ab2274aa5548029412acd29b444e9fdebbb20",
+      "sha256": "f68edea4ce31aba3ae81790b01750e18530625a21d98a288685f36db0ff74082",
+      "bytes": 43880,
+      "renderMs": 1566,
+      "independentlyVerified": true
+    },
+    {
+      "id": "outlook-165",
+      "blob": "4a9572b315190da50f1b296b2299d4eb36053236",
+      "sha256": "b595ed522c9b93b4d761c5ac6e595d4443016e1c17e38f5068a42d6b8f5817a1",
+      "bytes": 44064,
+      "renderMs": 1403,
+      "independentlyVerified": true
+    },
+    {
+      "id": "outlook-245",
+      "blob": "424c8a3b986ef68617a26104b86c3770b9be687c",
+      "sha256": "e427152fe8db60b6a32e4c779242b72f1faba12567837f48a3d57f51e71a660d",
+      "bytes": 33507,
+      "renderMs": 1331,
+      "independentlyVerified": true
+    },
+    {
+      "id": "outlook-359",
+      "blob": "a06d8ce8bc8228157fb486019534b1eafd411efc",
+      "sha256": "0732e485ca585b78645e46dcf5b047a01947cc46a7cd687a40402a11423d28ba",
+      "bytes": 39307,
+      "renderMs": 1455,
+      "independentlyVerified": true
+    }
+  ],
+  "preview": {
+    "blob": "0a33f54967a1c535cba412fd1706d1020881fa1a",
+    "sha256": "f23d059e9565667782fea566109f6fa90f85a2ca82eb3c794f5606a92b473fd6",
+    "bytes": 129298,
+    "renderMs": 21550,
+    "frames": 180,
+    "fps": 15,
+    "width": 640,
+    "height": 360,
+    "durationSeconds": 12,
+    "codec": "h264",
+    "independentlyVerified": true
+  },
+  "baselinePreviewRenderMs": 16214,
+  "visualInspection": {
+    "closeUps": 5,
+    "outlookStills": 5,
+    "secondAngleStills": "SHA verified, not visually inspected",
+    "continuousVideo": "encoded bytes and probe verified; not independently watched in real time"
+  },
+  "productionPromotion": false
+}

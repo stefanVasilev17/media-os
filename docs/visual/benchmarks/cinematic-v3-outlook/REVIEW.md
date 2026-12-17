@@ -1,0 +1,11 @@
+# Premium Asset Library V3 — actual native review
+
+15/15 full-resolution native stills passed. All 15 JPEG derivatives and the 12-second H.264 preview were independently reconstructed and SHA-256 verified. Five asset first-angle close-ups and all five Outlook stills were visually inspected. Second-angle outputs were hash-verified, but not separately visually reviewed. Frame 165 repeated native pixel hash matched. Preview bytes and ffprobe build receipt verified; continuous motion has not been independently watched in real time.
+
+## Findings
+
+The server now has differentiated hot-swap bays, bevel edges and richer materials. The laptop is recognizable and replaces the flat client icon. Port detail on the router and gateway reads clearly in the close-ups. The network layout no longer shows visible route/label intersections at the reviewed frames, and the graph is isolated from the network. The prior V2 frame 165 was independently reconstructed for comparison.
+
+Compared with ByteMonk screenshots, V3 is a material and composition improvement but not yet photorealistic or editorially approved. Hardware still reads as stylized, chunky product illustrations; top/side panels are relatively uniform, router and gateway silhouettes are too similar, and the mail service glyph is oversized and block-like. Failure signaling is subtle at architecture scale. The graph still has overlapping editorial hierarchy (two headings) and small status text. Current route anchors are lateral screen-space positions, not exact 3D connector sockets. No full motion playback inspection, actual Blender/GLB export, AO bake, physically simulated contact shadow, GPU comparison or measured draw-call/triangle budget. Close-up rotation is implemented and tested at two sampled angles per asset. No separate showcase video rendered.
+
+Preview render: V2 16.214s, V3 21.550s (same 640x360, 15fps, 180 frames); +32.9%, below 180s budget. V3 still mean 1.348s, max 1.994s, below 12s budget. No inference of full-HD video throughput. Runtime dependency tree unchanged; npm audit emitted 13 vulnerabilities (2 moderate, 11 high), not remediated. Existing documented locked baseline TS diagnostic accepted, zero new diagnostics. No production promotion. Intentional build-only exit 86, production source pins unchanged.
