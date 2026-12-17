@@ -97,4 +97,6 @@ RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/
 RUN cd /app/remotion-engine && node ep007-shot03-native-ffmpeg-smoke.mjs
 RUN cd /app/remotion-engine && node ep0072-shot02-native-ffmpeg-smoke.mjs
 RUN cd /app/remotion-engine && node --test ep0072-shot03-native-media.test.mjs
+# Isolated benchmark only. No image may be activated from this branch.
+RUN set -eu; export DISPLAY=:98; Xvfb :98 -screen 0 1920x1080x24 -nolisten tcp >/tmp/cinematic-xvfb.log 2>&1 & xp=$!; trap 'kill "$xp" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; node --experimental-strip-types --test cinematic-v2-benchmark.test.mjs; node cinematic-v2-native-benchmark.mjs; echo AT_CINEMATIC_V2_BUILD_ONLY_COMPLETE_ACTIVATION_BLOCKED; exit 86
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

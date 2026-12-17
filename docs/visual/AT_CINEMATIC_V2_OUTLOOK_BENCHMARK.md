@@ -1,0 +1,7 @@
+# Cinematic Visual Engine V2 — isolated Outlook benchmark
+
+Director-approved quality experiment, not a production episode. 12 seconds, 1920x1080 native stills at 30 fps; muted 640x360 15 fps preview. Original EP004 and EP0072 media/source/locks untouched. No factory registration or production render endpoint. ByteMonk screenshots inform composition hierarchy, dark atmosphere, fine connections and semantic state changes; no copied logos, layout or branding. Synthetic normalized demand/served metrics, not incident telemetry.
+
+Procedural reusable Three.js PBR server asset (beveled chassis, trays, ports, fasteners, metallic materials, emissive LED with local additive sprite). Shared screen-space projection and camera-like world transform keep routes and nodes aligned. Locally bundled Manrope. Subtle grid/grain/vignette, no global bloom. No new dependencies. Blender/GLB is a future asset authoring option; not required for this first procedural benchmark. Evaluate actual software WebGL frame time before adding expensive full-screen effects or GPU infrastructure.
+
+QA: deterministic state, exact ports, healthy/degraded/recovering sequence, 6 native stills and repeated same-frame pixel identity, JPEG SHA receipts, short native MP4 probe and render duration. Visual inspection is separate from tests. The candidate Dockerfile terminates the benchmark build deliberately after receipts; existing production source/guards stay untouched. Do not promote.
