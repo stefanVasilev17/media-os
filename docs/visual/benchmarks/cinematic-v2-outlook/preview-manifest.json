@@ -1,0 +1,31 @@
+{
+  "sourceCommit": "d83f323831f7141ea17c0e4c9e0d8bb5f691a5c9",
+  "snapshot": "25cc4db8-2ab7-4efa-9157-ae1978c53132",
+  "deployment": "79aff151-4d70-4188-9daa-ef1e94db7422",
+  "preview": {
+    "bytes": 108104,
+    "sha256": "a2b82b2c0d42b17c74991223bc3ead1c3b7a298729503d141b2a177ae6cc2df9",
+    "renderMs": 16214,
+    "probe": {
+      "streams": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 640,
+          "height": 360,
+          "r_frame_rate": "15/1",
+          "nb_read_frames": "180"
+        }
+      ],
+      "format": {
+        "duration": "12.000000"
+      }
+    }
+  },
+  "independentlyVerifiedMp4Sha256": "a2b82b2c0d42b17c74991223bc3ead1c3b7a298729503d141b2a177ae6cc2df9",
+  "productionActivationBlocked": true,
+  "buildExitCode": 86,
+  "productionSourceCommit": "70957429aace53fd7c3e814675e123f633744b1b",
+  "videoBlob": "461c6b01f772e3ac764df45af5161421a54501c3",
+  "review": "Native stills inspected; MP4 bytes and ffprobe receipt verified; continuous motion has not been independently watched in a video player."
+}
