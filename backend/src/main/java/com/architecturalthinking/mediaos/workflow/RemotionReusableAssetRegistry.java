@@ -28,6 +28,7 @@ public class RemotionReusableAssetRegistry {
     private final String catalogSha256;
     private final Map<String,Asset> byAlias;
     private final RemotionPremiumCandidateCatalog premium;
+    private final RemotionCinematicCandidateCatalog cinematic;
 
     public RemotionReusableAssetRegistry(ObjectMapper mapper) {
         try(InputStream in=new ClassPathResource(RESOURCE).getInputStream()){
@@ -64,6 +65,14 @@ public class RemotionReusableAssetRegistry {
                     .error("Premium candidate catalog unavailable; EP006+ preflight blocked",error);
         }
         this.premium=loaded;
+        RemotionCinematicCandidateCatalog cinematicLoaded=null;
+        try {
+            cinematicLoaded=RemotionCinematicCandidateCatalog.load(mapper);
+        } catch(Exception error) {
+            org.slf4j.LoggerFactory.getLogger(RemotionReusableAssetRegistry.class)
+                    .error("Cinematic candidate catalog unavailable; Library First preflight blocked",error);
+        }
+        this.cinematic=cinematicLoaded;
     }
 
     static String normalize(String declared){
@@ -120,6 +129,80 @@ public class RemotionReusableAssetRegistry {
                 ?EpisodePackageValidator.sha256(catalogSha256+"|"+premium().fingerprint()+"|"+premium().commit())
                 :catalogSha256;
     }
+    public record LibraryMatch(String assetId,String component,String status,String sourcePath,
+                               String gitBlobSha,String sourceCommit,List<String> capabilities) {}
+    public record LibraryDecision(String resolution,Asset asset,List<LibraryMatch> matches) {}
+
+    RemotionCinematicCandidateCatalog cinematic() {
+        if(cinematic==null)throw new IllegalStateException("Cinematic candidate catalog unavailable; Library First preflight blocked.");
+        return cinematic;
+    }
+
+    public int librarySize() {
+        return catalog.assets().size()+premium().size()+cinematic().size();
+    }
+
+    public String libraryFingerprint() {
+        return EpisodePackageValidator.sha256(fingerprintForEpisode("EP006")+"|"+
+                cinematic().fingerprint()+"|"+RemotionCinematicCandidateCatalog.SOURCE_COMMIT);
+    }
+
+    public LibraryDecision libraryFirst(String alias) {
+        return libraryFirst(alias,Set.of());
+    }
+
+    public LibraryDecision libraryFirst(String alias,Set<String> requiredCapabilities) {
+        if(requiredCapabilities==null||requiredCapabilities.size()>20
+                ||requiredCapabilities.stream().anyMatch(c->c==null||!c.matches("[A-Z0-9_]{1,60}")))
+            throw new IllegalArgumentException("Invalid requested asset capabilities.");
+        // Load all catalogs before deciding a request is missing, even if an older match exists.
+        var candidates=cinematic();
+        var premiumCatalog=premium();
+        String key=RemotionCinematicCandidateCatalog.normalize(alias);
+        var found=candidates.lookup(key);
+        boolean explicitVersion=key.contains("@");
+        String base=explicitVersion?key.substring(0,key.indexOf('@')):key;
+        Asset legacy=resolve(base);
+        Asset prior=premiumCatalog.resolve(base);
+        if(legacy!=null && !explicitVersion && requiredCapabilities.isEmpty()
+                && "DIRECTOR_LOCKED_REUSE_ONLY".equals(legacy.status()))
+            return new LibraryDecision("REUSE_EXISTING_WITHOUT_MODIFICATION",legacy,List.of());
+        java.util.ArrayList<LibraryMatch> matches=new java.util.ArrayList<>();
+        if(legacy!=null)matches.add(match(legacy,catalog.sourceGitCommit(),List.of()));
+        if(prior!=null)matches.add(match(prior,premiumCatalog.commit(),List.of()));
+        for(var entry:found.matches())
+            matches.add(match(entry.asset(),RemotionCinematicCandidateCatalog.SOURCE_COMMIT,entry.capabilities()));
+        if(matches.isEmpty())return new LibraryDecision("NEW_ASSET_PROPOSAL_REQUIRED",null,List.of());
+        if(explicitVersion && found.matches().isEmpty())
+            return new LibraryDecision("REVIEW_EXISTING_VERSION_MISMATCH",
+                    legacy!=null?reviewOnly(legacy):prior,List.copyOf(matches));
+        if(legacy!=null&&!explicitVersion) {
+            String resolution=requiredCapabilities.isEmpty()?"REVIEW_EXISTING_BEFORE_REUSE":"REVIEW_EXISTING_CAPABILITY_MISMATCH";
+            Asset reviewAsset=reviewOnly(legacy);
+            return new LibraryDecision(resolution,reviewAsset,List.copyOf(matches));
+        }
+        if(prior!=null&&!explicitVersion)return new LibraryDecision(
+                requiredCapabilities.isEmpty()?"PREMIUM_CANDIDATE_REQUIRES_BUILD_RENDER_AND_DIRECTOR_REVIEW":"REVIEW_EXISTING_CAPABILITY_MISMATCH",
+                prior,List.copyOf(matches));
+        var compatible=found.matches().stream().filter(e->e.capabilities().containsAll(requiredCapabilities)).toList();
+        String resolution=found.versionMismatch()?"REVIEW_EXISTING_VERSION_MISMATCH":
+                compatible.isEmpty()?"REVIEW_EXISTING_CAPABILITY_MISMATCH":
+                found.semanticMatch()?"REVIEW_EXISTING_SEMANTIC_MATCH":
+                "CINEMATIC_CANDIDATE_REQUIRES_BUILD_RENDER_AND_DIRECTOR_REVIEW";
+        var selected=compatible.isEmpty()?found.matches().getFirst():compatible.getFirst();
+        return new LibraryDecision(resolution,selected.asset(),List.copyOf(matches));
+    }
+
+    private static Asset reviewOnly(Asset asset) {
+        return new Asset(asset.assetId(),asset.component(),asset.sourcePath(),asset.gitBlobSha(),
+                "EXISTING_REQUIRES_DIRECTOR_REVIEW",asset.aliases());
+    }
+
+    private static LibraryMatch match(Asset asset,String commit,List<String> capabilities) {
+        return new LibraryMatch(asset.assetId(),asset.component(),asset.status(),asset.sourcePath(),
+                asset.gitBlobSha(),commit,capabilities);
+    }
+
     public Asset resolve(String alias){
         String key=normalize(alias);
         if(key.length()>80 || !key.matches("[A-Z][A-Z0-9_]*"))return null;

@@ -1,0 +1,101 @@
+[
+  {
+    "catalog": "remotion-premium-assets-v1.json",
+    "pins": [
+      {
+        "path": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+        "expected": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+        "observed": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.mjs",
+        "expected": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11",
+        "observed": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.d.mts",
+        "expected": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3",
+        "observed": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3",
+        "match": true
+      }
+    ]
+  },
+  {
+    "catalog": "remotion-cinematic-assets-v1.json",
+    "pins": [
+      {
+        "path": "remotion-engine/package.json",
+        "expected": "07dcc191e9b003a6b4082e37aacdbc060eb2302b",
+        "observed": "07dcc191e9b003a6b4082e37aacdbc060eb2302b",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+        "expected": "90e75c78a098a2782945d94273df996b72da6837",
+        "observed": "90e75c78a098a2782945d94273df996b72da6837",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v3/StudioLighting.tsx",
+        "expected": "828e490ffededfe84b354cbc95ea0326b617974f",
+        "observed": "828e490ffededfe84b354cbc95ea0326b617974f",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v3/assetRegistry.ts",
+        "expected": "4fe5d540a8c2979d1ef2d193c605b2205fc778a5",
+        "observed": "4fe5d540a8c2979d1ef2d193c605b2205fc778a5",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v4/Asset.tsx",
+        "expected": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+        "observed": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v4/catalog.ts",
+        "expected": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
+        "observed": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-v4/geometry.ts",
+        "expected": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
+        "observed": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/tsconfig.json",
+        "expected": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed",
+        "observed": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed",
+        "match": true
+      }
+    ]
+  },
+  {
+    "catalog": "remotion-motion-candidates-v1.json",
+    "pins": [
+      {
+        "path": "remotion-engine/src/cinematic-motion/presets.ts",
+        "expected": "95292144fcad8ca575633a99b8430a8280138822",
+        "observed": "95292144fcad8ca575633a99b8430a8280138822",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-motion/timeline.ts",
+        "expected": "7a7447122d8e0c140cfea82a23473844e7b47c03",
+        "observed": "7a7447122d8e0c140cfea82a23473844e7b47c03",
+        "match": true
+      },
+      {
+        "path": "remotion-engine/src/cinematic-motion/Scene.tsx",
+        "expected": "b67320d9832e59b73c8c1d1cb16cd25e430750bb",
+        "observed": "b67320d9832e59b73c8c1d1cb16cd25e430750bb",
+        "match": true
+      }
+    ]
+  }
+]

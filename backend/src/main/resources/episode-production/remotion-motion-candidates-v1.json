@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "mediaos.remotion-motion-candidates.v1",
+  "minimumEpisode": 6,
+  "assetSourceCommit": "f83cbbc4e49481c74ca126f81dfe8df8b19ac515",
+  "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE",
+  "fps": 30,
+  "targetAssets": {
+    "ANY_CINEMATIC": [
+      "enterprise-server@3",
+      "network-gateway@3",
+      "traffic-router@3",
+      "client-laptop@3",
+      "mail-service@3",
+      "enterprise-server@4",
+      "network-gateway@4",
+      "traffic-router@4",
+      "database@1",
+      "memory-cache@1",
+      "message-broker@1",
+      "object-storage@1",
+      "dns-resolver@1",
+      "network-firewall@1",
+      "rate-limiter@1",
+      "circuit-breaker@1",
+      "scheduler@1",
+      "identity-provider@1",
+      "credential-vault@1",
+      "payment-terminal@1",
+      "payment-card@1",
+      "bank-issuer@1",
+      "transaction-ledger@1",
+      "risk-engine@1",
+      "monitoring-dashboard@1",
+      "container-orchestrator@1"
+    ],
+    "V4_STATE": [
+      "enterprise-server@4",
+      "network-gateway@4",
+      "traffic-router@4",
+      "database@1",
+      "memory-cache@1",
+      "message-broker@1",
+      "object-storage@1",
+      "dns-resolver@1",
+      "network-firewall@1",
+      "rate-limiter@1",
+      "circuit-breaker@1",
+      "scheduler@1",
+      "identity-provider@1",
+      "credential-vault@1",
+      "payment-terminal@1",
+      "risk-engine@1",
+      "monitoring-dashboard@1",
+      "container-orchestrator@1"
+    ],
+    "ROUTER_V4": [
+      "traffic-router@4"
+    ],
+    "BREAKER_V1": [
+      "circuit-breaker@1"
+    ],
+    "V4_PORT_PAIR": [
+      "enterprise-server@4",
+      "network-gateway@4",
+      "traffic-router@4",
+      "database@1",
+      "memory-cache@1",
+      "message-broker@1",
+      "object-storage@1",
+      "dns-resolver@1",
+      "network-firewall@1",
+      "rate-limiter@1",
+      "circuit-breaker@1",
+      "scheduler@1",
+      "identity-provider@1",
+      "credential-vault@1",
+      "payment-terminal@1",
+      "bank-issuer@1",
+      "transaction-ledger@1",
+      "risk-engine@1",
+      "monitoring-dashboard@1",
+      "container-orchestrator@1"
+    ],
+    "CAMERA": [
+      "enterprise-server@3",
+      "network-gateway@3",
+      "traffic-router@3",
+      "client-laptop@3",
+      "mail-service@3",
+      "enterprise-server@4",
+      "network-gateway@4",
+      "traffic-router@4",
+      "database@1",
+      "memory-cache@1",
+      "message-broker@1",
+      "object-storage@1",
+      "dns-resolver@1",
+      "network-firewall@1",
+      "rate-limiter@1",
+      "circuit-breaker@1",
+      "scheduler@1",
+      "identity-provider@1",
+      "credential-vault@1",
+      "payment-terminal@1",
+      "payment-card@1",
+      "bank-issuer@1",
+      "transaction-ledger@1",
+      "risk-engine@1",
+      "monitoring-dashboard@1",
+      "container-orchestrator@1"
+    ]
+  },
+  "presets": [
+    {
+      "id": "asset-arrive@1",
+      "title": "Reveal component",
+      "channel": "visibility",
+      "target": "ANY_CINEMATIC",
+      "aliases": [
+        "ARRIVE",
+        "REVEAL"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "asset-collapse@1",
+      "title": "Collapse component",
+      "channel": "visibility",
+      "target": "ANY_CINEMATIC",
+      "aliases": [
+        "COLLAPSE",
+        "EXIT"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-activate@1",
+      "title": "Activate",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "ACTIVATE",
+        "ACTIVE"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-wait@1",
+      "title": "Wait for dependency",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "WAIT",
+        "WAITING"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-success@1",
+      "title": "Confirmed success",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "SUCCESS",
+        "CONFIRMED"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-failure@1",
+      "title": "Explicit failure",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "FAILURE",
+        "FAIL"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-restore@1",
+      "title": "Resume processing",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "RESTORE",
+        "RECOVER"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "state-quiet@1",
+      "title": "Return to quiet",
+      "channel": "state",
+      "target": "V4_STATE",
+      "aliases": [
+        "QUIET",
+        "IDLE"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "route-select@1",
+      "title": "Select route",
+      "channel": "route",
+      "target": "ROUTER_V4",
+      "aliases": [
+        "ROUTE_SELECT",
+        "ROUTING_DECISION"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "breaker-open@1",
+      "title": "Open circuit",
+      "channel": "breaker",
+      "target": "BREAKER_V1",
+      "aliases": [
+        "BREAKER_OPEN",
+        "OPEN_CIRCUIT"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "breaker-close@1",
+      "title": "Close circuit",
+      "channel": "breaker",
+      "target": "BREAKER_V1",
+      "aliases": [
+        "BREAKER_CLOSE",
+        "CLOSE_CIRCUIT"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "request-travel@1",
+      "title": "Request transfer",
+      "channel": "flow",
+      "target": "V4_PORT_PAIR",
+      "aliases": [
+        "REQUEST",
+        "REQUEST_TRAVEL"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "response-return@1",
+      "title": "Response transfer",
+      "channel": "flow",
+      "target": "V4_PORT_PAIR",
+      "aliases": [
+        "RESPONSE",
+        "RETURN"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "transfer-blocked@1",
+      "title": "Blocked transfer",
+      "channel": "flow",
+      "target": "V4_PORT_PAIR",
+      "aliases": [
+        "BLOCKED_TRANSFER",
+        "BLOCKED"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "retry-transfer@1",
+      "title": "Explicit retry",
+      "channel": "flow",
+      "target": "V4_PORT_PAIR",
+      "aliases": [
+        "RETRY",
+        "RETRY_TRANSFER"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "camera-focus@1",
+      "title": "Focus on decision",
+      "channel": "camera",
+      "target": "CAMERA",
+      "aliases": [
+        "FOCUS",
+        "PUSH_IN"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    },
+    {
+      "id": "camera-wide@1",
+      "title": "Reveal architecture context",
+      "channel": "camera",
+      "target": "CAMERA",
+      "aliases": [
+        "WIDE",
+        "PULL_BACK"
+      ],
+      "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE"
+    }
+  ],
+  "phase2BaseCommit": "17a965cac89b006ec12d2e36247c59606867d31c",
+  "sources": [
+    {
+      "path": "remotion-engine/src/cinematic-motion/presets.ts",
+      "gitBlobSha": "95292144fcad8ca575633a99b8430a8280138822"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-motion/timeline.ts",
+      "gitBlobSha": "7a7447122d8e0c140cfea82a23473844e7b47c03"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-motion/Scene.tsx",
+      "gitBlobSha": "b67320d9832e59b73c8c1d1cb16cd25e430750bb"
+    }
+  ]
+}

@@ -2,10 +2,13 @@ import {useEffect,useState} from 'react';
 import {Box,RefreshCw,ShieldAlert,CheckCircle2} from 'lucide-react';
 import '../styles/episodeCodeWorkerPreflight.css';
 import {EpisodeCodeWorkerBatchManifestPanel} from './EpisodeCodeWorkerBatchManifestPanel';
+import {DeterministicSceneReview,type DeterministicScenePlan} from './DeterministicSceneReview';
 
+type LibraryMatch={assetId:string;component:string;status:string;sourcePath:string;gitBlobSha:string;sourceCommit:string;capabilities:string[]};
 type AssetMatch={
   requestedKey:string;resolution:string;component:string|null;
   assetStatus:string|null;sourcePath:string|null;verifiedGitBlobSha:string|null;
+  candidateMatches?:LibraryMatch[];
 };
 type Cue={beatId:string;anchor:string;startSeconds:number;endSeconds:number;
   startFrame:number;endFrame:number};
@@ -13,8 +16,10 @@ type ShotPlan={
   shotKey:string;shotIndex:number;proposedFilePath:string;narrationRevision:number;
   selectedTakeId:string;measuredAudioSeconds:number;durationInFrames:number;
   visualGoal:string;cameraDirection:string;assets:AssetMatch[];
-  verifiedCues:Cue[];unresolvedAssets:number;codeProposalAllowed:boolean;
+  verifiedCues:Cue[];unresolvedAssets:number;codeProposalAllowed:boolean;deterministicScenePlan?:DeterministicScenePlan;
 };
+type MotionPreset={id:string;title:string;channel:string;target:string;aliases:string[];status:string};
+type MotionLibrary={schemaVersion:string;catalogSha256:string;status:string;fps:number;registeredPresets:number;presets:MotionPreset[];targetAssets:Record<string,string[]>};
 type Preflight={
   packageId:string;jobId:string;episodeKey:string;state:string;
   sourceSha256:string;readinessFingerprint:string;
@@ -23,7 +28,7 @@ type Preflight={
   productionInputCandidateSha256:string;dependencyStatus:string;
   repository:string;allowedOutputPrefix:string;registeredAssets:number;
   totalShots:number;missingAssetKeys:number;providerDispatchEnabled:boolean;
-  canStartAgent:boolean;nextAction:string;shots:ShotPlan[];
+  canStartAgent:boolean;nextAction:string;shots:ShotPlan[];motionLibrary?:MotionLibrary;
 };
 
 async function load(packageId:string,jobId:string):Promise<Preflight>{
@@ -78,7 +83,7 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
       </div>
       <div className="episode-code-worker-metrics">
         <div><strong>{result.totalShots}</strong><span>SHOT plans</span></div>
-        <div><strong>{result.registeredAssets}</strong><span>Catalog primitives</span></div>
+        <div><strong>{result.registeredAssets}</strong><span>Catalog asset versions</span></div>
         <div><strong>{result.missingAssetKeys}</strong><span>Unresolved asset keys</span></div>
         <div><strong>{result.sameVoiceSnapshot?'MATCH':'STALE'}</strong><span>Current voice snapshot</span></div>
       </div>
@@ -89,6 +94,15 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
       <p className="episode-code-worker-small">Allowed output directory: <code>
         {result.allowedOutputPrefix}</code>. This is a read-only proposal plan,
         not permission to edit source code.</p>
+      {result.motionLibrary&&<details className="episode-code-worker-shots">
+        <summary><strong>Reusable animations · {result.motionLibrary.registeredPresets} candidates</strong></summary>
+        <p className="episode-code-worker-small">Bound to verified cue frames at {result.motionLibrary.fps} fps. Discovery only; no motion or asset is approved for production.</p>
+        <div className="episode-code-worker-assets">
+          {result.motionLibrary.presets.map(preset=><div key={preset.id}>
+            <strong>{preset.title}</strong><span>{preset.id} · {preset.channel} · {(result.motionLibrary?.targetAssets[preset.target]??[]).length} compatible asset versions</span>
+          </div>)}
+        </div>
+      </details>}
       <div className="episode-code-worker-shots">
         {result.shots.map(shot=><details key={shot.shotKey}>
           <summary>
@@ -96,14 +110,15 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
               <small>{shot.measuredAudioSeconds}s real voice
                 {' · '}{shot.verifiedCues.length} verified cues
                 {' · '}{shot.unresolvedAssets} missing asset keys</small></span>
-            {shot.unresolvedAssets===0
+            {shot.unresolvedAssets===0&&shot.assets.every(a=>a.resolution==='REUSE_EXISTING_WITHOUT_MODIFICATION')
               ?<CheckCircle2 size={17}/>:<ShieldAlert size={17}/>}
           </summary>
           <div className="episode-code-worker-detail">
             <p><strong>Planned new file:</strong> <code>{shot.proposedFilePath}</code></p>
             <p><strong>Visual goal:</strong> {shot.visualGoal||'See original visual story'}</p>
             <p><strong>Camera:</strong> {shot.cameraDirection||'See original direction'}</p>
-            <strong>Explicit asset resolution</strong>
+            {shot.deterministicScenePlan&&<DeterministicSceneReview plan={shot.deterministicScenePlan}/>}
+            <strong>Library First · explicit asset resolution</strong>
             {shot.assets.length===0?<p>No explicit asset keys in the source. Agent must
               review the scene before requesting reuse or new primitives.</p>:
               <div className="episode-code-worker-assets">
@@ -111,6 +126,10 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
                   <strong>{asset.requestedKey}</strong>
                   <span>{asset.component??'NEW ASSET REQUIRED'}
                     {' · '}{asset.resolution.replaceAll('_',' ')}</span>
+                  {!!asset.candidateMatches?.length&&<span>
+                    Existing versions: {asset.candidateMatches.map(match=>match.assetId).join(', ')}
+                    {' · '}Review before use; no new object proposal.
+                  </span>}
                 </div>)}
               </div>}
             <strong>Real HEAR → SEE cue frames</strong>

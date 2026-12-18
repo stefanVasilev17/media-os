@@ -203,7 +203,19 @@ public class EpisodePackageScenePlanningService {
                         BigDecimal.valueOf(c.startSeconds()),BigDecimal.valueOf(c.endSeconds()))).toList());
         var ref=new ScenePlanPreview.Reference(pin.pinnedCommit(),pin.registryCatalogSha256(),pin.productionDependencySha256());
         AssetResolver resolver=key->{
-            var asset=assets.resolveForEpisode(source.episodeKey(),key);
+            // Consult every registered version before a new component decision. Existing
+            // typed pilot scenes retain the exact immutable legacy reference and receipt gates;
+            // known cinematic/premium candidates are never substituted into an approved prototype.
+            final RemotionReusableAssetRegistry.Asset asset;
+            if (RemotionPremiumCandidateCatalog.eligible(source.episodeKey())) {
+                try {
+                    var decision=assets.libraryFirst(key);
+                    if(!"REUSE_EXISTING_WITHOUT_MODIFICATION".equals(decision.resolution()))return null;
+                    asset=decision.asset();
+                } catch(IllegalArgumentException|IllegalStateException unavailable) {
+                    return null;
+                }
+            } else asset=assets.resolveForEpisode(source.episodeKey(),key);
             if (asset==null || !"DIRECTOR_LOCKED_REUSE_ONLY".equals(asset.status())) return null;
             boolean pinned=pin.files().stream().anyMatch(f->asset.sourcePath().equals(f.path())
                     && asset.gitBlobSha().equals(f.expectedHistoricalBlobSha())

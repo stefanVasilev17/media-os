@@ -61,7 +61,7 @@ public class RemotionGitDependencyPinService {
     /** Immutable reference evidence for read-only planning; never worker attestation. */
     public Pin verifyLegacyReference(String commit) {
         if(!isSha(commit))throw new IllegalArgumentException("Invalid immutable reference commit.");
-        return verifyExactSources(github,registry.fingerprint(),legacyPaths(),commit,false);
+        return verifyExactSources(github,registry.fingerprint(),legacyPaths(),commit,null);
     }
 
     private Map<String,String> legacyPaths() {
@@ -82,19 +82,53 @@ public class RemotionGitDependencyPinService {
         if(!RemotionPremiumCandidateCatalog.eligible(episode))
             throw new IllegalArgumentException("Premium candidates are restricted to EP006+.");
         var catalog=registry.premium();
-        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit(),true);
+        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit());
+    }
+
+    public Pin verifyCinematicCandidate(String episode) {
+        if(!RemotionPremiumCandidateCatalog.eligible(episode))
+            throw new IllegalArgumentException("Cinematic candidates are restricted to EP006+ planning.");
+        var catalog=registry.cinematic();
+        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),
+                RemotionCinematicCandidateCatalog.SOURCE_COMMIT,"CINEMATIC");
+    }
+
+    public Pin verifyMotionCandidate(String episode) {
+        if(!RemotionPremiumCandidateCatalog.eligible(episode))
+            throw new IllegalArgumentException("Motion candidates are restricted to EP006+ planning.");
+        final RemotionMotionCandidateCatalog catalog;
+        try {
+            catalog=RemotionMotionCandidateCatalog.load(new ObjectMapper(),registry);
+        } catch(Exception error) {
+            return new Pin("GIT_DEPENDENCIES_BLOCKED",REPOSITORY,"IMMUTABLE_CANDIDATE_COMMIT",
+                    RemotionDeterministicScenePlanner.MOTION_BASE,null,null,0,List.of(),List.of("MOTION_CATALOG_UNAVAILABLE"),false);
+        }
+        Map<String,String> expected=new LinkedHashMap<>();
+        for(var source:catalog.view().sources())expected.put(source.path(),source.gitBlobSha());
+        return verifyExactSources(github,catalog.view().catalogSha256(),expected,
+                RemotionDeterministicScenePlanner.MOTION_BASE,"MOTION");
     }
 
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                   Map<String,String> expected) {
-        return verifyExactSources(github,catalogSha,expected,null,false);
+        return verifyExactSources(github,catalogSha,expected,null,null);
     }
 
     private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
-                                          Map<String,String> expected,String referenceCommit,boolean candidate) {
-        if((referenceCommit!=null&&!isSha(referenceCommit))
-                ||(candidate&&(!isSha(referenceCommit)||!expected.keySet().equals(RemotionPremiumCandidateCatalog.PATHS))))
-            throw new IllegalArgumentException("Invalid premium source dependency set.");
+                                          Map<String,String> expected,String candidateCommit) {
+        return verifyExactSources(github,catalogSha,expected,candidateCommit,"PREMIUM");
+    }
+
+    private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
+                                          Map<String,String> expected,String candidateCommit,String candidateKind) {
+        boolean candidate=candidateCommit!=null&&candidateKind!=null;
+        if((candidateCommit!=null&&!isSha(candidateCommit))||(candidate&&!expected.keySet().equals(
+                switch(candidateKind) {
+                    case "CINEMATIC" -> RemotionCinematicCandidateCatalog.PATHS;
+                    case "MOTION" -> Set.of("remotion-engine/src/cinematic-motion/presets.ts","remotion-engine/src/cinematic-motion/timeline.ts","remotion-engine/src/cinematic-motion/Scene.tsx");
+                    default -> RemotionPremiumCandidateCatalog.PATHS;
+                })))
+            throw new IllegalArgumentException("Invalid candidate source dependency set.");
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
         if(expected.isEmpty() || expected.size()>20
@@ -102,7 +136,7 @@ public class RemotionGitDependencyPinService {
             throw new IllegalArgumentException("A bounded trusted registry fingerprint is required.");
         String head=null;
         try {
-            head=referenceCommit!=null?referenceCommit:github.branchHead(REPOSITORY,"main");
+            head=candidateCommit!=null?candidateCommit:github.branchHead(REPOSITORY,"main");
             if(!isSha(head))throw new IOException("Untrusted GitHub branch commit.");
         } catch(InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -129,20 +163,22 @@ public class RemotionGitDependencyPinService {
                 }
                 String state=!isSha(observed)?"MISSING_OR_UNVERIFIED"
                         :entry.getValue()!=null && !entry.getValue().equals(observed)
-                            ?(candidate?"CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE":"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE")
-                            :entry.getValue()!=null?(candidate?"MATCH_PREMIUM_CANDIDATE_BASELINE":"MATCH_DIRECTOR_REVIEWED_BASELINE")
+                            ?(candidate?"CHANGED_FROM_"+candidateKind+"_CANDIDATE_BASELINE":"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE")
+                            :entry.getValue()!=null?(candidate?"MATCH_"+candidateKind+"_CANDIDATE_BASELINE":"MATCH_DIRECTOR_REVIEWED_BASELINE")
                             :"PINNED_CURRENT_GIT_DEPENDENCY";
                 if("MISSING_OR_UNVERIFIED".equals(state)
                         || "CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE".equals(state)
-                        || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state))
+                        || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state)
+                        || "CHANGED_FROM_CINEMATIC_CANDIDATE_BASELINE".equals(state)
+                        || "CHANGED_FROM_MOTION_CANDIDATE_BASELINE".equals(state))
                     blockers.add("GIT_DEPENDENCY_INVALID_OR_DRIFTED");
                 files.add(new BlobEvidence(path,entry.getValue(),observed,state));
             }
         }
         boolean valid=blockers.isEmpty() && files.size()==expected.size();
         String snapshot=valid?dependencyDigest(REPOSITORY,head,catalogSha,files):null;
-        return new Pin(valid?(candidate?"PREMIUM_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
-                REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":referenceCommit!=null?"IMMUTABLE_LEGACY_REFERENCE":"main",head,catalogSha,snapshot,
+        return new Pin(valid?(candidate?candidateKind+"_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
+                REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":candidateCommit!=null?"IMMUTABLE_LEGACY_REFERENCE":"main",head,catalogSha,snapshot,
                 (int)files.stream().filter(f->f.status().startsWith("MATCH_")
                         || f.status().startsWith("PINNED_")).count(),
                 List.copyOf(files),List.copyOf(blockers),false);
