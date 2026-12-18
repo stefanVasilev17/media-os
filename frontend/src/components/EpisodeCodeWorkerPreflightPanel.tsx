@@ -3,9 +3,11 @@ import {Box,RefreshCw,ShieldAlert,CheckCircle2} from 'lucide-react';
 import '../styles/episodeCodeWorkerPreflight.css';
 import {EpisodeCodeWorkerBatchManifestPanel} from './EpisodeCodeWorkerBatchManifestPanel';
 
+type LibraryMatch={assetId:string;component:string;status:string;sourcePath:string;gitBlobSha:string;sourceCommit:string;capabilities:string[]};
 type AssetMatch={
   requestedKey:string;resolution:string;component:string|null;
   assetStatus:string|null;sourcePath:string|null;verifiedGitBlobSha:string|null;
+  candidateMatches?:LibraryMatch[];
 };
 type Cue={beatId:string;anchor:string;startSeconds:number;endSeconds:number;
   startFrame:number;endFrame:number};
@@ -78,7 +80,7 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
       </div>
       <div className="episode-code-worker-metrics">
         <div><strong>{result.totalShots}</strong><span>SHOT plans</span></div>
-        <div><strong>{result.registeredAssets}</strong><span>Catalog primitives</span></div>
+        <div><strong>{result.registeredAssets}</strong><span>Catalog asset versions</span></div>
         <div><strong>{result.missingAssetKeys}</strong><span>Unresolved asset keys</span></div>
         <div><strong>{result.sameVoiceSnapshot?'MATCH':'STALE'}</strong><span>Current voice snapshot</span></div>
       </div>
@@ -96,14 +98,14 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
               <small>{shot.measuredAudioSeconds}s real voice
                 {' · '}{shot.verifiedCues.length} verified cues
                 {' · '}{shot.unresolvedAssets} missing asset keys</small></span>
-            {shot.unresolvedAssets===0
+            {shot.unresolvedAssets===0&&shot.assets.every(a=>a.resolution==='REUSE_EXISTING_WITHOUT_MODIFICATION')
               ?<CheckCircle2 size={17}/>:<ShieldAlert size={17}/>}
           </summary>
           <div className="episode-code-worker-detail">
             <p><strong>Planned new file:</strong> <code>{shot.proposedFilePath}</code></p>
             <p><strong>Visual goal:</strong> {shot.visualGoal||'See original visual story'}</p>
             <p><strong>Camera:</strong> {shot.cameraDirection||'See original direction'}</p>
-            <strong>Explicit asset resolution</strong>
+            <strong>Library First · explicit asset resolution</strong>
             {shot.assets.length===0?<p>No explicit asset keys in the source. Agent must
               review the scene before requesting reuse or new primitives.</p>:
               <div className="episode-code-worker-assets">
@@ -111,6 +113,10 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
                   <strong>{asset.requestedKey}</strong>
                   <span>{asset.component??'NEW ASSET REQUIRED'}
                     {' · '}{asset.resolution.replaceAll('_',' ')}</span>
+                  {!!asset.candidateMatches?.length&&<span>
+                    Existing versions: {asset.candidateMatches.map(match=>match.assetId).join(', ')}
+                    {' · '}Review before use; no new object proposal.
+                  </span>}
                 </div>)}
               </div>}
             <strong>Real HEAR → SEE cue frames</strong>

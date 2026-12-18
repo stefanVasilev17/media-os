@@ -75,6 +75,14 @@ public class RemotionGitDependencyPinService {
         return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),catalog.commit());
     }
 
+    public Pin verifyCinematicCandidate(String episode) {
+        if(!RemotionPremiumCandidateCatalog.eligible(episode))
+            throw new IllegalArgumentException("Cinematic candidates are restricted to EP006+ planning.");
+        var catalog=registry.cinematic();
+        return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),
+                RemotionCinematicCandidateCatalog.SOURCE_COMMIT,true);
+    }
+
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                   Map<String,String> expected) {
         return verifyExactSources(github,catalogSha,expected,null);
@@ -82,9 +90,16 @@ public class RemotionGitDependencyPinService {
 
     private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                           Map<String,String> expected,String candidateCommit) {
+        return verifyExactSources(github,catalogSha,expected,candidateCommit,false);
+    }
+
+    private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
+                                          Map<String,String> expected,String candidateCommit,boolean cinematic) {
         boolean candidate=candidateCommit!=null;
-        if(candidate&&(!isSha(candidateCommit)||!expected.keySet().equals(RemotionPremiumCandidateCatalog.PATHS)))
-            throw new IllegalArgumentException("Invalid premium source dependency set.");
+        String candidateKind=cinematic?"CINEMATIC":"PREMIUM";
+        if(candidate&&(!isSha(candidateCommit)||!expected.keySet().equals(
+                cinematic?RemotionCinematicCandidateCatalog.PATHS:RemotionPremiumCandidateCatalog.PATHS)))
+            throw new IllegalArgumentException("Invalid candidate source dependency set.");
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
         if(expected.isEmpty() || expected.size()>20
@@ -119,19 +134,20 @@ public class RemotionGitDependencyPinService {
                 }
                 String state=!isSha(observed)?"MISSING_OR_UNVERIFIED"
                         :entry.getValue()!=null && !entry.getValue().equals(observed)
-                            ?(candidate?"CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE":"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE")
-                            :entry.getValue()!=null?(candidate?"MATCH_PREMIUM_CANDIDATE_BASELINE":"MATCH_DIRECTOR_REVIEWED_BASELINE")
+                            ?(candidate?"CHANGED_FROM_"+candidateKind+"_CANDIDATE_BASELINE":"CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE")
+                            :entry.getValue()!=null?(candidate?"MATCH_"+candidateKind+"_CANDIDATE_BASELINE":"MATCH_DIRECTOR_REVIEWED_BASELINE")
                             :"PINNED_CURRENT_GIT_DEPENDENCY";
                 if("MISSING_OR_UNVERIFIED".equals(state)
                         || "CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE".equals(state)
-                        || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state))
+                        || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state)
+                        || "CHANGED_FROM_CINEMATIC_CANDIDATE_BASELINE".equals(state))
                     blockers.add("GIT_DEPENDENCY_INVALID_OR_DRIFTED");
                 files.add(new BlobEvidence(path,entry.getValue(),observed,state));
             }
         }
         boolean valid=blockers.isEmpty() && files.size()==expected.size();
         String snapshot=valid?dependencyDigest(REPOSITORY,head,catalogSha,files):null;
-        return new Pin(valid?(candidate?"PREMIUM_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
+        return new Pin(valid?(candidate?candidateKind+"_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED":"GIT_DEPENDENCIES_PINNED_AND_VERIFIED"):"GIT_DEPENDENCIES_BLOCKED",
                 REPOSITORY,candidate?"IMMUTABLE_CANDIDATE_COMMIT":"main",head,catalogSha,snapshot,
                 (int)files.stream().filter(f->f.status().startsWith("MATCH_")
                         || f.status().startsWith("PINNED_")).count(),
