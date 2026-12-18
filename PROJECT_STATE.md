@@ -1,3 +1,7 @@
+## 2026-12-18 — Railway Sandbox USD 1 spending gate
+
+Director authorized maximum incremental USD 1 only if reliably enforceable. Railway get-bill confirmed Hobby, USD 2.35 usage, USD 5 current bill, USD 8.76 projected bill, usage hard/soft limits null; agent hard limit USD 5 is not a VM cap. Sandbox metered usage and idle timeout do not establish an absolute cost ceiling. Exact VM rates not verified. No sandbox created, no production changes, no tests or render. Preserve existing gates and Phase 5 approval.
+
 ## 2026-12-18 — Railway isolated execution recovery dry-run
 
 Railway create-sandbox dryRun returned empty origin, /work/workspace, zero services, zero dangling references and zero withheld variables; nothing created. Proposed 4 vCPU/8 GB, sleep 10 minutes, destroy 60 minutes. Railway documentation search confirms metered CPU, memory and outbound traffic; exact rates and actual command/artifact access not verified. No paid resource authorized or created. Pilot candidate tree 10ed3a7fcbcb5530296fd03191f6c9ce9523d86e yielded no paths matching LocalExecution/PostV140/TransactionalBridge naming; original bridge not recovered. Phase 5 remains pending integration, compilation, tests, deployment and real render. All existing gates preserved.
