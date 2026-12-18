@@ -1,5 +1,10 @@
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-18 — Premium Asset Library V4 Phase 4: deterministic candidate integration verified
+
+Parent phase c1cbc3d732e72a69e7074d9f5c1ff152a57789b4. Actual existing preflight and batch contracts expose a cue-bound deterministic review-only scene, 52 asset versions and 17 motion candidates, exact source/cue/Take/revision match, no duplicate reuse or automatic promotion. Native 24-frame preview generated from Java alignment-verifier/JDBC test fixture (not actual production audio), identical repeat SHA; 721 Java tests passed on disposable PostgreSQL 17.12, 0 failures, one intentionally aborted production-clone test; 185 frontend and 30 Node checks passed. Exact main and verified pilot application source forward-ports independently scoped and tested. No production deploy, no paid operations, no production voice/SHOT acceptance. Phase 5 must reconcile the authoritative actual runtime and preserve all existing gates. [Detailed contract and evidence](docs/visual/AT_DETERMINISTIC_REMOTION_AGENT_PHASE4_20261218.md), [exact scope ledger](docs/visual/AT_PHASE4_FORWARD_PORT_LEDGER_20261218.json).
+
+
 ## 2026-11-21 — EP004 SHOT03 real voice + exact SHOT02 MP4 frame-2123 60-frame silent Director render pipeline — SOURCE DEPLOYED, NO MP4 CPU SPEND
 
 **DIRECTOR ORDER:** Director said “Генерирах voice shot 03. Искам готов шот за рендеринг. Не забравяй че трябва да започва с края на shot 02. Също така voice-a да не започва веднага при старт на shot 03!”. Executor implemented the direct authenticated in-app render path, not an additional storyboard. **The generated original SHOT03 Take is not regenerated or altered**, and only Director may approve it/current revision and give explicit CPU spend consent. Do not treat generating a Take as equivalent to its Director approval.

@@ -1,5 +1,6 @@
 package com.architecturalthinking.mediaos.workflow;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,7 @@ public class EpisodeCodeWorkerPreflightService {
     private final EpisodeMultiShotExecutionService jobs;
     private final EpisodePackageVoiceReadinessService readiness;
     private final RemotionReusableAssetRegistry assets;
+    private final RemotionMotionCandidateCatalog motions;
 
     public EpisodeCodeWorkerPreflightService(JdbcClient jdbc,ObjectMapper mapper,
             EpisodeMultiShotExecutionService jobs,
@@ -37,11 +39,26 @@ public class EpisodeCodeWorkerPreflightService {
         this.jobs=jobs;
         this.readiness=readiness;
         this.assets=assets;
+        RemotionMotionCandidateCatalog loaded=null;
+        try {
+            loaded=RemotionMotionCandidateCatalog.load(mapper,assets);
+        } catch(Exception error) {
+            org.slf4j.LoggerFactory.getLogger(EpisodeCodeWorkerPreflightService.class)
+                    .error("Motion library unavailable; future code-worker planning blocked",error);
+        }
+        this.motions=loaded;
     }
 
     public record AssetMatch(String requestedKey,String resolution,
                              String component,String assetStatus,
-                             String sourcePath,String verifiedGitBlobSha) {}
+                             String sourcePath,String verifiedGitBlobSha,
+                             @JsonInclude(JsonInclude.Include.NON_EMPTY)
+                             List<RemotionReusableAssetRegistry.LibraryMatch> candidateMatches) {
+        public AssetMatch(String requestedKey,String resolution,String component,String assetStatus,
+                          String sourcePath,String verifiedGitBlobSha) {
+            this(requestedKey,resolution,component,assetStatus,sourcePath,verifiedGitBlobSha,List.of());
+        }
+    }
     public record Cue(String beatId,String anchor,double startSeconds,double endSeconds,
                       int startFrame,int endFrame) {}
     public record ShotPlan(String shotKey,int shotIndex,String proposedFilePath,
@@ -49,7 +66,17 @@ public class EpisodeCodeWorkerPreflightService {
                            BigDecimal measuredAudioSeconds,int durationInFrames,
                            String visualGoal,String cameraDirection,
                            List<AssetMatch> assets,List<Cue> verifiedCues,
-                           int unresolvedAssets,boolean codeProposalAllowed) {}
+                           int unresolvedAssets,boolean codeProposalAllowed,
+                           @JsonInclude(JsonInclude.Include.NON_NULL)
+                           RemotionDeterministicScenePlanner.Plan deterministicScenePlan) {
+        public ShotPlan(String shotKey,int shotIndex,String proposedFilePath,int narrationRevision,
+                        String selectedTakeId,BigDecimal measuredAudioSeconds,int durationInFrames,
+                        String visualGoal,String cameraDirection,List<AssetMatch> assets,List<Cue> verifiedCues,
+                        int unresolvedAssets,boolean codeProposalAllowed) {
+            this(shotKey,shotIndex,proposedFilePath,narrationRevision,selectedTakeId,measuredAudioSeconds,
+                    durationInFrames,visualGoal,cameraDirection,assets,verifiedCues,unresolvedAssets,codeProposalAllowed,null);
+        }
+    }
     public record Preflight(UUID packageId,UUID jobId,String episodeKey,
                             String state,String sourceSha256,String readinessFingerprint,
                             String currentReadinessFingerprint,boolean sameVoiceSnapshot,
@@ -58,9 +85,15 @@ public class EpisodeCodeWorkerPreflightService {
                             String dependencyStatus,String repository,String allowedOutputPrefix,
                             int registeredAssets,int totalShots,int missingAssetKeys,
                             boolean providerDispatchEnabled,boolean canStartAgent,
-                            String nextAction,List<ShotPlan> shots) {}
+                            String nextAction,List<ShotPlan> shots,
+                            @JsonInclude(JsonInclude.Include.NON_NULL)
+                            RemotionMotionCandidateCatalog.View motionLibrary) {}
     record Source(String key,int shotIndex,int revision,String take,
-                  BigDecimal measuredSeconds,String visual,String verifiedCues) {}
+                  BigDecimal measuredSeconds,String visual,String verifiedCues,boolean sourceMatchesCurrent) {
+        Source(String key,int shotIndex,int revision,String take,BigDecimal measuredSeconds,String visual,String verifiedCues) {
+            this(key,shotIndex,revision,take,measuredSeconds,visual,verifiedCues,true);
+        }
+    }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Preflight plan(UUID packageId,UUID jobId) {
@@ -72,17 +105,18 @@ public class EpisodeCodeWorkerPreflightService {
                 && current.eligibleForAiBudgetReview();
 
         List<Source> sources=jdbc.sql("""
-                select shot_key,shot_index,narration_revision,approved_take_id,
-                       measured_audio_seconds,original_visual_story::text,
-                       verified_cues::text
-                  from episode_multi_shot_execution_task
-                 where job_id=:job order by shot_index
-                """).param("job",jobId).query((rs,n)->new Source(
+                select t.shot_key,t.shot_index,t.narration_revision,t.approved_take_id,
+                       t.measured_audio_seconds,t.original_visual_story::text,t.verified_cues::text,
+                       coalesce(t.original_visual_story=s.original_visual_story,false) as source_matches_current
+                  from episode_multi_shot_execution_task t
+                  left join episode_package_shot s on s.package_id=:package and s.shot_key=t.shot_key
+                 where t.job_id=:job order by t.shot_index
+                """).param("job",jobId).param("package",packageId).query((rs,n)->new Source(
                 rs.getString("shot_key"),rs.getInt("shot_index"),
                 rs.getInt("narration_revision"),
                 rs.getObject("approved_take_id",UUID.class).toString(),
                 rs.getBigDecimal("measured_audio_seconds"),
-                rs.getString("original_visual_story"),rs.getString("verified_cues")))
+                rs.getString("original_visual_story"),rs.getString("verified_cues"),rs.getBoolean("source_matches_current")))
                 .list();
 
         if(sources.isEmpty() || sources.size()!=job.totalTasks()
@@ -91,6 +125,11 @@ public class EpisodeCodeWorkerPreflightService {
 
         List<ShotPlan> shotPlans=new ArrayList<>();
         int missing=0;
+        int premiumCandidates=0;
+        int cinematicCandidates=0;
+        boolean premiumEpisode=RemotionPremiumCandidateCatalog.eligible(job.episodeKey());
+        if(premiumEpisode&&motions==null)throw conflict("Library First motion catalog unavailable; candidate planning blocked.");
+        var scenePlanner=premiumEpisode?new RemotionDeterministicScenePlanner(mapper,assets,motions):null;
         for(int i=0;i<sources.size();i++){
             Source source=sources.get(i);
             String expected=String.format(Locale.ROOT,"SHOT%02d",i+1);
@@ -112,19 +151,11 @@ public class EpisodeCodeWorkerPreflightService {
             for(JsonNode beat:story.path("visualBeats"))addAssetKeys(beat.path("assets"),requested);
             List<AssetMatch> resolved=new ArrayList<>();
             for(String key:requested){
-                var found=assets.resolve(key);
-                if(found==null){
-                    resolved.add(new AssetMatch(key,"NEW_ASSET_PROPOSAL_REQUIRED",
-                            null,null,null,null));
-                    missing++;
-                }else{
-                    resolved.add(new AssetMatch(key,
-                            "DIRECTOR_LOCKED_REUSE_ONLY".equals(found.status())
-                                ?"REUSE_EXISTING_WITHOUT_MODIFICATION"
-                                :"REVIEW_EXISTING_BEFORE_REUSE",
-                            found.component(),found.status(),
-                            found.sourcePath(),found.gitBlobSha()));
-                }
+                AssetMatch match=resolveAsset(assets,job.episodeKey(),key);
+                resolved.add(match);
+                if("NEW_ASSET_PROPOSAL_REQUIRED".equals(match.resolution()))missing++;
+                if(RemotionPremiumCandidateCatalog.VISUAL.equals(match.sourcePath()))premiumCandidates++;
+                if(isCinematic(match))cinematicCandidates++;
             }
 
             List<Cue> timed=new ArrayList<>();
@@ -146,6 +177,16 @@ public class EpisodeCodeWorkerPreflightService {
                         begin,end,startFrame,endFrame));
             }
 
+            RemotionDeterministicScenePlanner.Plan scenePlan=null;
+            if(scenePlanner!=null&&RemotionDeterministicScenePlanner.requested(story,resolved)) {
+                var snapshot=job.tasks().get(i);
+                boolean sameShot=source.key().equals(snapshot.shotKey())
+                        &&source.revision()==snapshot.narrationRevision()
+                        &&source.take().equals(snapshot.approvedTakeId())
+                        &&source.measuredSeconds().compareTo(snapshot.measuredAudioSeconds())==0;
+                boolean currentCues=source.sourceMatchesCurrent()&&sameCurrentCues(current,source,timed,i);
+                scenePlan=scenePlanner.plan(packageId,job,source,story,resolved,timed,frameCount,same&&sameShot&&currentCues);
+            }
             shotPlans.add(new ShotPlan(source.key(),source.shotIndex(),
                     proposalFilePath(prefix,source.shotIndex()),
                     source.revision(),source.take(),source.measuredSeconds(),
@@ -153,25 +194,76 @@ public class EpisodeCodeWorkerPreflightService {
                     story.path("cameraDirection").asText(""),
                     List.copyOf(resolved),List.copyOf(timed),
                     (int)resolved.stream().filter(x->x.component()==null).count(),
-                    false));
+                    false,scenePlan));
         }
 
+        String catalogFingerprint=premiumEpisode?assets.libraryFingerprint():assets.fingerprint();
+        String referenceCommit=premiumEpisode?RemotionCinematicCandidateCatalog.SOURCE_COMMIT:assets.catalog().sourceGitCommit();
+        String catalogVersion=premiumEpisode?assets.catalog().schemaVersion()+"+"+RemotionPremiumCandidateCatalog.SCHEMA
+                +"+"+RemotionCinematicCandidateCatalog.SCHEMA:assets.catalog().schemaVersion();
         String snapshotHash=EpisodePackageValidator.sha256(
                 job.sourceSha256()+"|"+job.readinessFingerprint()+"|"+
-                assets.fingerprint()+"|"+assets.catalog().sourceGitCommit());
+                catalogFingerprint+"|"+referenceCommit);
         String dependencyStatus=!same?"STALE_VOICE_READINESS"
                 :missing>0?"MISSING_ASSET_DECISIONS_AND_GIT_REVALIDATION"
+                :cinematicCandidates>0?"CINEMATIC_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED"
+                :premiumCandidates>0?"PREMIUM_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED"
                 :"PINNED_GIT_DEPENDENCIES_AND_DIRECTOR_START_REQUIRED";
         return new Preflight(packageId,jobId,job.episodeKey(),job.state(),
                 job.sourceSha256(),job.readinessFingerprint(),
                 current.readinessFingerprint(),same,
-                assets.catalog().schemaVersion(),assets.fingerprint(),
-                assets.catalog().sourceGitCommit(),snapshotHash,
+                catalogVersion,catalogFingerprint,
+                referenceCommit,snapshotHash,
                 dependencyStatus,job.repository(),prefix,
-                assets.catalog().assets().size(),sources.size(),missing,
+                premiumEpisode?assets.librarySize():assets.catalog().assets().size(),sources.size(),missing,
                 false,false,
+                cinematicCandidates>0?"LIBRARY FIRST: reuse candidate versions are discoverable, not authorized for production. Review the exact version and source evidence; provider dispatch remains disabled.":
+                premiumCandidates>0?"Premium assets are discoverable candidates only. Revalidate exact candidate Git dependencies, complete native build and visual Director review. Provider dispatch remains disabled.":
                 "Review explicit asset matches and missing assets. Pin and revalidate actual Git blobs and shared dependencies; then implement a separately approved, budget-metered Agent Code Worker. This preview never calls OpenAI or changes GitHub.",
-                List.copyOf(shotPlans));
+                List.copyOf(shotPlans),premiumEpisode?motions.view():null);
+    }
+
+    private static boolean sameCurrentCues(EpisodePackageVoiceReadinessService.EpisodeReadiness readiness,
+                                           Source source,List<Cue> timed,int index) {
+        if(readiness.shots()==null||readiness.shots().size()<=index)return false;
+        var shot=readiness.shots().get(index);
+        if(!"VOICE_READY".equals(shot.status())||!shot.approvedCurrentRevision()||shot.unresolvedPaidRequest()
+                ||!source.key().equals(shot.shotKey())||source.revision()!=shot.revision()
+                ||!source.take().equals(shot.selectedTakeId())||shot.measuredDurationSeconds()==null
+                ||source.measuredSeconds().compareTo(shot.measuredDurationSeconds())!=0
+                ||shot.verifiedCues()==null||shot.verifiedCues().size()!=timed.size())return false;
+        for(int i=0;i<timed.size();i++) {
+            var a=timed.get(i);var b=shot.verifiedCues().get(i);
+            if(!Objects.equals(a.beatId(),b.beatId())||!Objects.equals(a.anchor(),b.cueAnchor())
+                    ||Double.compare(a.startSeconds(),b.startSeconds())!=0
+                    ||Double.compare(a.endSeconds(),b.endSeconds())!=0)return false;
+        }
+        return true;
+    }
+
+    static boolean isCinematic(AssetMatch match) {
+        return RemotionCinematicCandidateCatalog.V3.equals(match.sourcePath())
+                || RemotionCinematicCandidateCatalog.V4.equals(match.sourcePath());
+    }
+
+    static AssetMatch resolveAsset(RemotionReusableAssetRegistry registry,String episode,String key) {
+        if(RemotionPremiumCandidateCatalog.eligible(episode)) {
+            final RemotionReusableAssetRegistry.LibraryDecision decision;
+            try {
+                decision=registry.libraryFirst(key);
+            } catch(IllegalArgumentException | IllegalStateException error) {
+                throw conflict("Library First asset lookup blocked: invalid request or unavailable trusted catalog.");
+            }
+            var asset=decision.asset();
+            if(asset==null)return new AssetMatch(key,decision.resolution(),null,null,null,null);
+            return new AssetMatch(key,decision.resolution(),asset.component(),asset.status(),
+                    asset.sourcePath(),asset.gitBlobSha(),decision.matches());
+        }
+        var found=registry.resolve(key);
+        if(found==null)return new AssetMatch(key,"NEW_ASSET_PROPOSAL_REQUIRED",null,null,null,null);
+        return new AssetMatch(key,"DIRECTOR_LOCKED_REUSE_ONLY".equals(found.status())
+                ?"REUSE_EXISTING_WITHOUT_MODIFICATION":"REVIEW_EXISTING_BEFORE_REUSE",
+                found.component(),found.status(),found.sourcePath(),found.gitBlobSha());
     }
 
     static String safePrefix(String episode,String repository,String existingPrefix) {

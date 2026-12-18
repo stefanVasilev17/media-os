@@ -1,16 +1,18 @@
 import {useEffect,useRef,useState} from 'react';
 import {FileCheck2,GitBranch,RefreshCw,ShieldAlert,ShieldCheck} from 'lucide-react';
+import {DeterministicSceneReview,type DeterministicScenePlan} from './DeterministicSceneReview';
 
 type GitFile={path:string;expectedHistoricalBlobSha:string|null;
   observedGitBlobSha:string|null;status:string};
+type LibraryMatch={assetId:string;component:string;status:string;sourcePath:string;gitBlobSha:string;sourceCommit:string;capabilities:string[]};
 type Asset={requestedKey:string;resolution:string;component:string|null;
-  sourcePath:string|null;sourceGitBlobSha:string|null;reviewStatus:string};
+  sourcePath:string|null;sourceGitBlobSha:string|null;reviewStatus:string;candidateMatches?:LibraryMatch[]};
 type Cue={beatId:string;anchor:string;startFrame:number;endFrame:number};
 type ShotPrompt={shotKey:string;shotIndex:number;outputPath:string;
   componentExport:string;narrationRevision:number;currentNarration:string;
   voiceDirection:string;approvedTakeId:string;measuredVoiceSeconds:number;
   durationInFrames:number;originalApprovedVisualStory:Record<string,unknown>;
-  verifiedCues:Cue[];assets:Asset[];proposedNewAssetKeys:string[]};
+  verifiedCues:Cue[];assets:Asset[];proposedNewAssetKeys:string[];deterministicScenePlan?:DeterministicScenePlan};
 type BatchManifest={schemaVersion:string;packageId:string;jobId:string;
   episodeKey:string;sourceSha256:string;readinessFingerprint:string;
   assetCatalogSha256:string;repository:string;allowedCodePath:string;
@@ -18,7 +20,9 @@ type BatchManifest={schemaVersion:string;packageId:string;jobId:string;
   verifiedGitFiles:GitFile[];productionInputSha256:string|null;
   status:string;blockers:string[];proposalContractSchema:string;
   codeWorkerTrustPolicy:string;canStartAgent:boolean;
-  providerDispatchEnabled:boolean;shots:ShotPrompt[]};
+  providerDispatchEnabled:boolean;shots:ShotPrompt[];
+  cinematicCandidateSourcePin?:{status:string;pinnedCommit:string|null;verifiedPaths:number;files:GitFile[];blockers:string[]};
+  motionCandidateSourcePin?:{status:string;pinnedCommit:string|null;verifiedPaths:number;files:GitFile[];blockers:string[]}};
 
 type StartApproval={approvalId:string;jobId:string;packageId:string;
   state:string;productionInputSha256:string;pinnedGitCommit:string;
@@ -136,6 +140,19 @@ export function EpisodeCodeWorkerBatchManifestPanel({packageId,jobId}:{
           </span>
         </div>)}
       </details>
+      {result.cinematicCandidateSourcePin&&<details>
+        <summary>Cinematic candidate source evidence · review only</summary>
+        <p>{result.cinematicCandidateSourcePin.status.replaceAll('_',' ')}
+          {' · '}{result.cinematicCandidateSourcePin.verifiedPaths} verified files
+          {' · '}Commit: <code>{result.cinematicCandidateSourcePin.pinnedCommit??'UNAVAILABLE'}</code></p>
+        <p>Matching Git files does not authorize production use.</p>
+        {result.cinematicCandidateSourcePin.files.map(file=><div className="episode-git-manifest-file" key={file.path}>
+          <FileCheck2 size={15}/><span><strong>{file.path}</strong><small>{file.status.replaceAll('_',' ')}</small></span>
+        </div>)}
+      </details>}
+      {result.motionCandidateSourcePin&&<p><strong>Motion source pin:</strong> {result.motionCandidateSourcePin.status.replaceAll('_',' ')}
+        {' · '}{result.motionCandidateSourcePin.verifiedPaths} verified files
+        {' · '}{result.motionCandidateSourcePin.pinnedCommit??'unavailable'}. Review only.</p>}
       <h5>One typed production manifest · {result.shots.length} SHOTs</h5>
       {result.shots.map(shot=><details key={shot.shotKey}>
         <summary><strong>{shot.shotKey} · {shot.durationInFrames} frames</strong>
@@ -149,7 +166,8 @@ export function EpisodeCodeWorkerBatchManifestPanel({packageId,jobId}:{
           <details><summary>Current narration (data only)</summary>
             <p>{shot.currentNarration}</p></details>
           <p><strong>Asset use:</strong> {shot.assets.length===0?'No declared assets':
-            shot.assets.map(x=>x.requestedKey+' → '+(x.component??'NEW ASSET')).join(', ')}</p>
+            shot.assets.map(x=>x.requestedKey+' → '+(x.candidateMatches?.map(m=>m.assetId).join(' / ')||x.component||'NEW ASSET')+' ('+x.reviewStatus.replaceAll('_',' ')+')').join(', ')}</p>
+          {shot.deterministicScenePlan&&<DeterministicSceneReview plan={shot.deterministicScenePlan}/>}
           <p><strong>Verified audio cues:</strong> {shot.verifiedCues.map(c=>
             c.beatId+' ['+c.startFrame+'–'+c.endFrame+']').join(', ')}</p>
         </div>
