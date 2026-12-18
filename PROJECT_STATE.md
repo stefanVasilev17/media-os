@@ -1,3 +1,7 @@
+## 2026-12-18 — Phase 5 conflict-free existing source forward-port
+
+Five existing paths (RemotionReusableAssetRegistry, EpisodeCodeWorkerBatchManifestService, EpisodeCodeWorkerPreflightService, and both matching frontend panels) had exact Pilot parent blobs and were updated to exact Pilot candidate blobs; all five update receipts matched expected SHA. Last source commit 4a490b1b21c39f5db42b34dafebb1ec8df823a36. RemotionGitDependencyPinService differs from Pilot parent and requires scoped reconciliation; EpisodePackageScenePlanningService absent from production baseline, not copied. Candidate is incomplete and not build/release ready. Railway documentation search confirms HTTP command/session token and CLI exec/SSH interfaces exist, but authenticated access, exact rates, absolute TTL and enforceable USD 1 cap not verified; no sandbox created. No production changes, tests or render. Preserve all gates.
+
 ## 2026-12-18 — Railway Sandbox USD 1 spending gate
 
 Director authorized maximum incremental USD 1 only if reliably enforceable. Railway get-bill confirmed Hobby, USD 2.35 usage, USD 5 current bill, USD 8.76 projected bill, usage hard/soft limits null; agent hard limit USD 5 is not a VM cap. Sandbox metered usage and idle timeout do not establish an absolute cost ceiling. Exact VM rates not verified. No sandbox created, no production changes, no tests or render. Preserve existing gates and Phase 5 approval.
