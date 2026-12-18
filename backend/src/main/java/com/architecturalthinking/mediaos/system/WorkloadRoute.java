@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record WorkloadRoute(String scope, UUID jobId) {
     public static WorkloadRoute resolve(String path) {
+        if(path!=null&&path.startsWith("/api/v1/worker/control-code/"))return controlCodeRoute(null,path);
         if (path.startsWith("/api/v1/worker/verification/"))
             return verificationRoute(null,path);
         if (path.startsWith("/api/v1/worker/spline/snapshot/"))
@@ -26,6 +27,7 @@ public record WorkloadRoute(String scope, UUID jobId) {
 
     public static WorkloadRoute resolve(String method, String path) {
         if (method == null || path == null) return null;
+        if(path.startsWith("/api/v1/worker/control-code/"))return controlCodeRoute(method,path);
 
         if (path.startsWith("/api/v1/worker/verification/"))
             return verificationRoute(method,path);
@@ -134,6 +136,16 @@ public record WorkloadRoute(String scope, UUID jobId) {
             return null;
         }
         return route;
+    }
+
+    private static WorkloadRoute controlCodeRoute(String method,String path){
+        if(method!=null&&!"POST".equals(method))return null;
+        if(path.equals("/api/v1/worker/control-code/claim"))return new WorkloadRoute("CONTROL_CODE",null);
+        if(path.matches("^/api/v1/worker/control-code/[0-9a-fA-F-]{36}/complete$")){
+            String id=path.substring("/api/v1/worker/control-code/".length(),path.length()-"/complete".length());
+            try{if(UUID.fromString(id).toString().equalsIgnoreCase(id))return new WorkloadRoute("CONTROL_CODE",null);}catch(IllegalArgumentException ignored){}
+        }
+        return null;
     }
 
     private static WorkloadRoute verificationRoute(String method,String path) {

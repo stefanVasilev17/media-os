@@ -1,0 +1,89 @@
+package com.architecturalthinking.mediaos.ai;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.postgresql.ds.PGSimpleDataSource;
+import java.nio.file.*;
+import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
+
+class JdbcGatewayIntegrationTest {
+    @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
+    void migrationDefaultsDenyAndApprovalCannotBeReused() throws Exception {
+        var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os"); ds.setPortNumbers(new int[]{standard?5432:55483});
+        ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");
+        String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
+        try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
+        ds.setCurrentSchema(schema);
+        try {
+            try(var c=ds.getConnection();var s=c.createStatement()){
+                s.execute(Files.readString(Path.of("src/main/resources/db/migration/V141__independent_ai_gateway_budget.sql")));
+            }
+            var budget=new JdbcAiBudget(ds);
+            var scope=new Scope("owner","episode","task",UUID.randomUUID().toString());
+            assertFalse(budget.reserve(UUID.randomUUID(),scope,"deepseek",10));
+            try(var c=ds.getConnection();var s=c.createStatement()){
+                s.execute("INSERT INTO ai_gateway_budget_limit VALUES ('GLOBAL','*',100),('PROVIDER','deepseek',100),('TASK','episode/task',100)");
+            }
+            var id=UUID.randomUUID();assertTrue(budget.reserve(id,scope,"deepseek",10));
+            budget.uncertain(id);
+            assertThrows(IllegalStateException.class,()->budget.reserve(UUID.randomUUID(),scope,"deepseek",10));
+            try(var c=ds.getConnection();var s=c.createStatement();var r=s.executeQuery("SELECT state,held_micros FROM ai_gateway_reservation")){
+                assertTrue(r.next());assertEquals("UNCERTAIN",r.getString(1));assertEquals(10,r.getLong(2));assertFalse(r.next());
+            }
+        } finally {
+            ds.setCurrentSchema("public");
+            try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP SCHEMA "+schema+" CASCADE");}
+        }
+    }
+    @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
+    void signedReconciliationAndDurableReplayRequireScopedSingleUseApproval() throws Exception {
+        var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});
+        boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os");
+        ds.setPortNumbers(new int[]{standard?5432:55483});ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");
+        String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
+        try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
+        ds.setCurrentSchema(schema);
+        var context=org.springframework.security.core.context.SecurityContextHolder.getContext();
+        var jwt=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("synthetic").header("alg","none").issuer("https://example.test").subject("director").build();
+        context.setAuthentication(new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,
+            java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DIRECTOR"))));
+        try {
+            try(var c=ds.getConnection();var s=c.createStatement()){
+                for(String f:java.util.List.of("V43__one_time_preview_authorizations.sql","V96__ai_preview_actor_binding.sql","V141__independent_ai_gateway_budget.sql","V142__ai_gateway_tool_replay.sql"))
+                    s.execute(Files.readString(Path.of("src/main/resources/db/migration",f)));
+                s.execute("INSERT INTO ai_gateway_budget_limit VALUES ('GLOBAL','*',100),('PROVIDER','deepseek',100),('TASK','episode/task',100)");
+            }
+            var actor=com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector().auditName();
+            var scope=new Scope(actor,"episode","task",UUID.randomUUID().toString());
+            var budget=new JdbcAiBudget(ds);UUID id=UUID.randomUUID();
+            assertTrue(budget.reserve(id,scope,"deepseek",10));budget.uncertain(id);
+            var pair=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            var time=java.time.Instant.now();var receipt=new SignedBillingEvidence.Receipt(id,"invoice",4,time,"");
+            var signature=java.security.Signature.getInstance("Ed25519");signature.initSign(pair.getPrivate());
+            signature.update(SignedBillingEvidence.canonical(receipt));
+            receipt=new SignedBillingEvidence.Receipt(id,"invoice",4,time,java.util.Base64.getEncoder().encodeToString(signature.sign()));
+            new SignedBillingEvidence(pair.getPublic(),java.time.Clock.systemUTC()).reconcile(budget,receipt);
+            var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(ds);
+            assertEquals(4L,jdbc.sql("select held_micros from ai_gateway_reservation where id=:id").param("id",id).query(Long.class).single());
+            var previews=new com.architecturalthinking.mediaos.system.PreviewAuthorizationService(jdbc);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds));
+            var service=new DurableToolReplay(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),previews);
+            var assistant=new Result("synthetic","",java.util.List.of(new ToolCall("call","read","{}")),new Usage(1,1),"tool_calls","preserved");
+            var spec=new Tool("read","read only",java.util.Map.of("type","object","properties",java.util.Map.of(),"required",java.util.List.of(),"additionalProperties",false));
+            tx.executeWithoutResult(status->service.stage(id,scope,assistant,java.util.List.of(spec),java.util.List.of(new ToolReplay.ToolResult("call","server result"))));
+            assertThrows(IllegalStateException.class,()->service.preview(id,"other","task"));
+            // Recreate service to verify recovery from durable journal rather than process memory.
+            var reopened=new DurableToolReplay(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),previews);
+            var token=tx.execute(status->reopened.preview(id,"episode","task")).token().toString();
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->tx.execute(status->reopened.claim(id,"episode","task",UUID.randomUUID().toString())));
+            String payload=tx.execute(status->reopened.claim(id,"episode","task",token));
+            assertTrue(payload.contains("preserved"));assertTrue(payload.contains("server result"));
+            assertThrows(IllegalStateException.class,()->reopened.claim(id,"episode","task",token));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            ds.setCurrentSchema("public");
+            try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP SCHEMA "+schema+" CASCADE");}
+        }
+    }
+}

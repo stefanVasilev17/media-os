@@ -63,6 +63,7 @@ public class EpisodeResearchAgentService {
         response.put("zeroTokenPreview", true);
         response.put("maxOutputTokens", 9000);
         response.put("model", research.model());
+        if(research.gatewayMaxChargeMicros()!=null) response.put("maxChargeMicros",research.gatewayMaxChargeMicros());
         response.put("canRun", canRun);
         response.put("autoLock", false);
         response.put("requiresDirectorReview", true);
@@ -70,7 +71,7 @@ public class EpisodeResearchAgentService {
                 ? List.of("Paid AI is OFF.")
                 : !research.configured() ? List.of("Research OpenAI is not configured.") : List.of());
         if (canRun) {
-            var authorization = tokens.issue(OPERATION, prepared.payload());
+            var authorization = tokens.issue(OPERATION, prepared.payload() + java.util.Objects.toString(research.gatewayPreviewBinding(),""));
             response.put("authorizationToken", authorization.token().toString());
             response.put("expiresAt", authorization.expiresAt().toString());
         } else {
@@ -88,7 +89,8 @@ public class EpisodeResearchAgentService {
         paid.requirePaidAiEnabled("episode-scoped Research");
         if (!research.configured())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Research AI is not configured.");
-        tokens.consume(previewToken, OPERATION, prepared.payload());
+        if(research.gatewayEnabled()) com.architecturalthinking.mediaos.system.AiGatewayCostConsent.require(research.gatewayMaxChargeMicros());
+        if(!research.gatewayEnabled()) tokens.consume(previewToken, OPERATION, prepared.payload());
 
         Map<String,Object> input = new LinkedHashMap<>();
         input.put("episodeId", episodeId.toString());
@@ -105,14 +107,12 @@ public class EpisodeResearchAgentService {
         UUID callId = paid.beginCall("RESEARCH", OPERATION, research.model(), 9000);
         AiUsageCapture.clear();
         EpisodeBuildAgentClient.TruthAudit proposal;
-        try {
+        try (var lease = research.gatewayEnabled() ? tokens.consumeResearchGatewayLease(previewToken,prepared.payload()+java.util.Objects.toString(research.gatewayPreviewBinding(),""),episodeId,callId,research.model()) : (AutoCloseable) () -> {}) {
             proposal = research.auditTruthForEpisode(episodeId, input, prepared.rulesAppendix());
-            var usage = AiUsageCapture.take();
-            if (usage != null)
-                paid.recordUsage(callId, usage.inputTokens(), usage.outputTokens(),
-                        usage.totalTokens(), usage.cachedInputTokens(), usage.reasoningTokens());
+            persistUsage(callId);
             paid.completeSuccess(callId);
         } catch (Exception error) {
+            persistUsage(callId);
             paid.completeFailure(callId, error.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Research generation failed. No Research DRAFT was saved.", error);
@@ -134,6 +134,13 @@ public class EpisodeResearchAgentService {
         return Map.of("episodeId", episodeId, "stage", "RESEARCH",
                 "status", "READY_FOR_REVIEW", "directorLocked", false,
                 "draftRevision", expectedRevision+1, "workspace", updated);
+    }
+
+    private void persistUsage(UUID callId) {
+        var usage = AiUsageCapture.take();
+        if (usage != null)
+            paid.recordUsage(callId, usage.inputTokens(), usage.outputTokens(),
+                    usage.totalTokens(), usage.cachedInputTokens(), usage.reasoningTokens());
     }
 
     public Map<String,Object> attachSources(UUID episodeId, int expectedRevision,

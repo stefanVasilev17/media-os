@@ -63,6 +63,7 @@ public class EpisodeScopedAgentService {
         result.put("canRun", blockers.isEmpty());
         result.put("blockers", blockers);
         result.put("model", creative.model());
+        if(creative.gatewayMaxChargeMicros()!=null) result.put("maxChargeMicros",creative.gatewayMaxChargeMicros());
         result.put("maxOutputTokens", "SCRIPT".equals(run.stage()) ? 14000 : 12000);
         result.put("automaticDirectorLock", false);
         result.put("contextRuleCount", run.ruleCount());
@@ -75,7 +76,7 @@ public class EpisodeScopedAgentService {
             var issued = previewAuthorization.issue(run.operation(),
                     previewAuthorization.episodeCreativePayload(episodeId, run.stage(), run.action(),
                             run.message(), expectedRevision, run.upstreamRevision())
-                            + "|RULES=" + run.firstPass().fingerprint());
+                            + "|RULES=" + run.firstPass().fingerprint() + java.util.Objects.toString(creative.gatewayPreviewBinding(),""));
             result.put("authorizationToken", issued.token());
             result.put("authorizationExpiresAt", issued.expiresAt());
             result.put("authorizationSingleUse", true);

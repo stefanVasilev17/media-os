@@ -18,6 +18,7 @@ import {Ep003Shot08V4DirectorReview} from './components/Ep003Shot08V4DirectorRev
 import {Ep003Shot09V3DirectorReview} from './components/Ep003Shot09V3DirectorReview';
 import {Ep003CumulativeFullVideo} from './components/Ep003CumulativeFullVideo';
 import {Ep003CorrectedTenShotFullWip} from './components/Ep003CorrectedTenShotFullWip';
+import { ControlCenterHome, ControlCenterPage } from './pages/ControlCenterPage';
 import { EpisodePreparationPage } from './pages/EpisodePreparationPage';
 import { ProductionMemoryImportPage } from './pages/ProductionMemoryImportPage';
 import { DirectorRuleStudioPage } from './pages/DirectorRuleStudioPage';
@@ -151,7 +152,13 @@ export function App() {
   let page: ReactNode;
 
   const preparationRoute = /^#\/episodes\/([0-9a-fA-F-]{36})\/prepare(?:\?|$)/.exec(hash);
-  if (hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003') {
+  const controlPath = /^#\/episodes\/([0-9a-fA-F-]{36})\/control(?:\?|$)/.exec(hash);
+  if (hash === '#/control') {
+    page = <ControlCenterHome />;
+  } else if (controlPath || hash.startsWith('#/control/development')) {
+    const id=controlPath?.[1]||null;
+    page=<ControlCenterPage key={hash} episodeId={id} agent={routeParams.get('agent')||(id?'director':'development')} taskId={routeParams.get('task')||undefined}/>;
+  } else if (hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003') {
     page = <ThreeFinishedEpisodes episode={hash.endsWith('EP001') ? 'EP001' : hash.endsWith('EP002') ? 'EP002' : 'EP003'} />;
   } else if (hash === '#/episode-packages/import' || hash.startsWith('#/episode-packages/import?')) {
     const packageId=new URLSearchParams(hash.split('?',2)[1]||'').get('packageId');

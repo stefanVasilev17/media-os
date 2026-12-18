@@ -1,4 +1,4 @@
-import { takePreviewAuthorization } from './agentPreviewApi';
+import { takePreviewAuthorizationHeaders } from './agentPreviewApi';
 
 export type TopicCandidate = {
   id: string;
@@ -118,7 +118,7 @@ export async function previewEpisodeBuild(): Promise<EpisodeBuildPreview> {
 export async function generateTopicCandidates(): Promise<EpisodeBuildState> {
   const response = await fetch('/api/v1/director/build/topics/generate', {
     method: 'POST',
-    headers: { 'X-MediaOS-Preview-Authorization': takePreviewAuthorization('TOPIC_CANDIDATES') }
+    headers: takePreviewAuthorizationHeaders('TOPIC_CANDIDATES')
   });
   if (!response.ok) throw new Error(await readError(response));
   return response.json();

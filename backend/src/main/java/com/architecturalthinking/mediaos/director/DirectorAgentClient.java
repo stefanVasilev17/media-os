@@ -32,6 +32,10 @@ public class DirectorAgentClient {
     private final HttpClient httpClient;
     private final String apiKey;
     private final String model;
+    private com.architecturalthinking.mediaos.ai.DirectorGatewayBridge directorGateway;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void directorGateway(com.architecturalthinking.mediaos.ai.DirectorGatewayBridge gateway) { this.directorGateway = gateway; }
 
     public DirectorAgentClient(
             ObjectMapper objectMapper,
@@ -51,11 +55,19 @@ public class DirectorAgentClient {
     }
 
     public boolean configured() {
-        return !apiKey.isBlank();
+        return directorGateway != null ? directorGateway.configured() : !apiKey.isBlank() && !model.startsWith("deepseek-");
     }
 
     public String model() {
-        return model;
+        return directorGateway != null ? directorGateway.model() : model;
+    }
+
+    public String gatewayPreviewBinding() {
+        return directorGateway == null ? "" : "|GATEWAY_MODEL=" + directorGateway.model() + "|MAX_CHARGE_MICROS=" + directorGateway.maxChargeMicros();
+    }
+
+    public Long gatewayMaxChargeMicros() {
+        return directorGateway == null ? null : directorGateway.maxChargeMicros();
     }
 
     public DirectorReply generate(String mode, List<TranscriptMessage> transcript, Map<String, Object> context) {
@@ -69,7 +81,7 @@ public class DirectorAgentClient {
             enrichedContext.remove("productionMemory");
 
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("model", model);
+            payload.put("model", model());
             payload.put("max_output_tokens", 3000);
             String directorMessage = transcript.stream()
                     .filter(m -> "USER".equalsIgnoreCase(m.sender()))
@@ -95,6 +107,11 @@ public class DirectorAgentClient {
             payload.put("input", input);
             payload.put("text", Map.of("format", structuredOutputFormat()));
 
+            if (directorGateway != null) {
+                JsonNode validated = directorGateway.generate(payload);
+                return objectMapper.treeToValue(validated, DirectorReply.class);
+            }
+
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.openai.com/v1/responses"))
                     .timeout(Duration.ofSeconds(100))
@@ -103,7 +120,7 @@ public class DirectorAgentClient {
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
                     .build();
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = com.architecturalthinking.mediaos.ai.LegacyResponsesCompatibility.send(httpClient, request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 String upstreamMessage = extractUpstreamError(response.body());
                 log.warn("Director OpenAI request failed status={} model={} message={}", response.statusCode(), model, upstreamMessage);

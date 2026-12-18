@@ -41,7 +41,7 @@ public class EpisodeResearchAgentController {
         return agent.attachSources(episodeId, req.expectedRevision(),req.sources(),auditId);
     }
 
-    @PostMapping("/run")
+    @PostMapping(value="/run",headers="!X-MediaOS-Stream")
     public Map<String,Object> generate(@PathVariable UUID episodeId,
                                        @Valid @RequestBody Request request,
                                        HttpServletRequest http) {
@@ -50,5 +50,42 @@ public class EpisodeResearchAgentController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Audited episode preflight required.");
         return agent.generate(episodeId, request.expectedRevision(),
                 http.getHeader(AiSpendGuardAspect.PREVIEW_AUTHORIZATION_HEADER), auditId);
+    }
+    @PostMapping(value="/run",headers="X-MediaOS-Stream=progress",produces="text/event-stream")
+    public void generateStreaming(@PathVariable UUID episodeId,
+                                  @Valid @RequestBody Request request,
+                                  HttpServletRequest http,
+                                  jakarta.servlet.http.HttpServletResponse response) throws Exception {
+        com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector();
+        // Same endpoint, same security/preflight and single-use preview checks. No async context transfer.
+        if (!(http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> audit)
+                || !(audit.get("auditId") instanceof UUID))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Audited episode preflight required.");
+        response.setContentType("text/event-stream");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control","no-store");
+        response.setHeader("X-Accel-Buffering","no");
+        var writer=response.getWriter();
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        java.util.function.BiConsumer<String,Object> send=(kind,data)->{
+            try {
+                writer.write("event: "+kind+"\ndata: "+mapper.writeValueAsString(data)+"\n\n");
+                writer.flush();
+                if(writer.checkError()) throw new IllegalStateException("PROGRESS_CLIENT_DISCONNECTED");
+            } catch(com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new IllegalStateException("PROGRESS_ENCODING_FAILED",e);
+            }
+        };
+        var last=new java.util.concurrent.atomic.AtomicReference<String>();
+        try(var scope=com.architecturalthinking.mediaos.ai.GatewayProgress.open(status->{
+            if(!status.equals(last.getAndSet(status))) send.accept("progress",Map.of("status",status));
+        })) {
+            var result=generate(episodeId,request,http);
+            send.accept("result",result);
+        } catch(Exception failure) {
+            // No retries, no raw provider errors; a committed draft is discoverable by refresh.
+            if(!response.isCommitted()) throw failure;
+            send.accept("error",Map.of("message","Research did not return a confirmed result. Refresh before deciding on another paid call."));
+        }
     }
 }

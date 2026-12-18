@@ -31,6 +31,15 @@ public class EpisodeBuildAgentClient {
     private final HttpClient httpClient;
     private final String apiKey;
     private final String model;
+    @org.springframework.beans.factory.annotation.Value("${mediaos.ai.episode-gateway.enabled:false}")
+    private boolean gatewayEnabled;
+    private com.architecturalthinking.mediaos.ai.DirectorGatewayBridge gateway;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void gateway(com.architecturalthinking.mediaos.ai.DirectorGatewayBridge gateway){this.gateway=gateway;}
+    public boolean gatewayEnabled(){return gatewayEnabled;}
+    public String gatewayPreviewBinding(){return gatewayEnabled && gateway!=null ? "|GATEWAY_MODEL="+gateway.model()+"|MAX_CHARGE_MICROS="+gateway.maxChargeMicros() : "";}
+    public Long gatewayMaxChargeMicros(){return gatewayEnabled && gateway!=null ? gateway.maxChargeMicros() : null;}
+
 
     public EpisodeBuildAgentClient(
             ObjectMapper objectMapper,
@@ -46,11 +55,11 @@ public class EpisodeBuildAgentClient {
     }
 
     public boolean configured() {
-        return !apiKey.isBlank();
+        return gatewayEnabled ? gateway!=null && gateway.configured() : !apiKey.isBlank() && !model.startsWith("deepseek-");
     }
 
     public String model() {
-        return model;
+        return gatewayEnabled && gateway!=null ? gateway.model() : model;
     }
 
     public TopicBatch suggestTopics(Map<String, Object> context) {
@@ -122,7 +131,7 @@ public class EpisodeBuildAgentClient {
 
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("model", model);
+            payload.put("model", model());
             payload.put("max_output_tokens", maxOutputTokens);
             payload.put("reasoning", Map.of("effort", "medium"));
             payload.put("instructions", instructions);
@@ -132,6 +141,10 @@ public class EpisodeBuildAgentClient {
             )));
             payload.put("text", Map.of("format", format));
 
+            if(gatewayEnabled) {
+                JsonNode validated=gateway.generate(operation.equals("episode_scoped_truth") ? "research" : "topic",payload);
+                return objectMapper.treeToValue(validated,resultType);
+            }
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.openai.com/v1/responses"))
                     .timeout(Duration.ofSeconds(180))
@@ -140,7 +153,7 @@ public class EpisodeBuildAgentClient {
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
                     .build();
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = com.architecturalthinking.mediaos.ai.LegacyResponsesCompatibility.send(httpClient, request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 String upstream = extractUpstreamError(response.body());
                 log.warn("Episode build OpenAI request failed operation={} status={} model={} message={}", operation, response.statusCode(), model, upstream);
