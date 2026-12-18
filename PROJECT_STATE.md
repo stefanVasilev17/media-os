@@ -1,3 +1,7 @@
+## 2026-12-18 — Phase 5 additive source checkpoint
+
+All 32 new non-documentation Pilot candidate paths copied; 32 identical Git blobs verified against 10ed3a7fcbcb5530296fd03191f6c9ce9523d86e at integration commit 200a4fcb212f9d8cf97e77e2f7c93da54844ac36. Existing service integration, dependency resolution, compilation, regression tests, deployment, production acceptance and actual SHOT render remain pending. No release claim. Preserve existing gates.
+
 ## 2026-12-18 — Phase 5 production forward-port checkpoint
 
 Isolated candidate based on production source 70957429aace53fd7c3e814675e123f633744b1b. AT-OPS-0001 recorded in AGENTS.md. Main candidate 6fc7ea895b482d6eee97eb1cf480fd4d80f5ac7b and pilot candidate 10ed3a7fcbcb5530296fd03191f6c9ce9523d86e diverge from production; scoped forward-port required. Benchmark worker branch includes intentional exit 86; actual failure log not verified. No integration tests, deployment, production acceptance or next SHOT render performed at this checkpoint. Preserve V140, P3, Option B, strict PCM and existing gates.
