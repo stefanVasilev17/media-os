@@ -1,0 +1,539 @@
+{
+  "schemaVersion": "mediaos.remotion-cinematic-candidates.v1",
+  "minimumEpisode": 6,
+  "sourceCommit": "f83cbbc4e49481c74ca126f81dfe8df8b19ac515",
+  "status": "REVIEW_ONLY_NEVER_AUTO_PROMOTE",
+  "dependencies": [
+    {
+      "path": "remotion-engine/package.json",
+      "gitBlobSha": "07dcc191e9b003a6b4082e37aacdbc060eb2302b"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v3/StudioLighting.tsx",
+      "gitBlobSha": "828e490ffededfe84b354cbc95ea0326b617974f"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v3/assetRegistry.ts",
+      "gitBlobSha": "4fe5d540a8c2979d1ef2d193c605b2205fc778a5"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v4/catalog.ts",
+      "gitBlobSha": "bf7369a188509cd18da8afc6856d7d3a3f465fc8"
+    },
+    {
+      "path": "remotion-engine/src/cinematic-v4/geometry.ts",
+      "gitBlobSha": "8c7ce49491ebb41578bad9f7f39c583d9e113d37"
+    },
+    {
+      "path": "remotion-engine/tsconfig.json",
+      "gitBlobSha": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed"
+    }
+  ],
+  "assets": [
+    {
+      "assetId": "enterprise-server@3",
+      "aliases": [
+        "ENTERPRISE_SERVER",
+        "COMPUTE_SERVER",
+        "SERVER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "version": "3",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE"
+      ],
+      "component": "PremiumAsset",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837",
+      "title": "Enterprise compute",
+      "role": "server"
+    },
+    {
+      "assetId": "network-gateway@3",
+      "aliases": [
+        "NETWORK_GATEWAY",
+        "GATEWAY"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "version": "3",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE"
+      ],
+      "component": "PremiumAsset",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837",
+      "title": "Network gateway",
+      "role": "gateway"
+    },
+    {
+      "assetId": "traffic-router@3",
+      "aliases": [
+        "TRAFFIC_ROUTER",
+        "ROUTER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "version": "3",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE"
+      ],
+      "component": "PremiumAsset",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837",
+      "title": "Traffic router",
+      "role": "router"
+    },
+    {
+      "assetId": "client-laptop@3",
+      "aliases": [
+        "CLIENT_LAPTOP",
+        "LAPTOP",
+        "CLIENT_DEVICE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "version": "3",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE"
+      ],
+      "component": "PremiumAsset",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837",
+      "title": "Client device",
+      "role": "client"
+    },
+    {
+      "assetId": "mail-service@3",
+      "aliases": [
+        "MAIL_SERVICE",
+        "EMAIL_SERVICE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+      "version": "3",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE"
+      ],
+      "component": "PremiumAsset",
+      "gitBlobSha": "90e75c78a098a2782945d94273df996b72da6837",
+      "title": "Mail service",
+      "role": "service"
+    },
+    {
+      "assetId": "enterprise-server@4",
+      "aliases": [
+        "ENTERPRISE_SERVER",
+        "COMPUTE_SERVER",
+        "SERVER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "4",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Enterprise Server",
+      "role": "compute"
+    },
+    {
+      "assetId": "network-gateway@4",
+      "aliases": [
+        "NETWORK_GATEWAY",
+        "GATEWAY"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "4",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Network Gateway",
+      "role": "routing"
+    },
+    {
+      "assetId": "traffic-router@4",
+      "aliases": [
+        "TRAFFIC_ROUTER",
+        "ROUTER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "4",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Traffic Router",
+      "role": "routing"
+    },
+    {
+      "assetId": "database@1",
+      "aliases": [
+        "DATABASE",
+        "SQL_DATABASE",
+        "POSTGRESQL",
+        "USER_DATABASE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Database",
+      "role": "data"
+    },
+    {
+      "assetId": "memory-cache@1",
+      "aliases": [
+        "CACHE",
+        "REDIS",
+        "MEMORY_CACHE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Memory Cache",
+      "role": "data"
+    },
+    {
+      "assetId": "message-broker@1",
+      "aliases": [
+        "MESSAGE_BROKER",
+        "KAFKA",
+        "QUEUE",
+        "EVENT_BROKER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Message Broker",
+      "role": "async"
+    },
+    {
+      "assetId": "object-storage@1",
+      "aliases": [
+        "OBJECT_STORAGE",
+        "S3",
+        "BLOB_STORAGE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Object Storage",
+      "role": "data"
+    },
+    {
+      "assetId": "dns-resolver@1",
+      "aliases": [
+        "DNS",
+        "DNS_RESOLVER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "DNS Resolver",
+      "role": "network"
+    },
+    {
+      "assetId": "network-firewall@1",
+      "aliases": [
+        "FIREWALL",
+        "NETWORK_FIREWALL"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Firewall",
+      "role": "security"
+    },
+    {
+      "assetId": "rate-limiter@1",
+      "aliases": [
+        "RATE_LIMITER",
+        "THROTTLE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Rate Limiter",
+      "role": "resilience"
+    },
+    {
+      "assetId": "circuit-breaker@1",
+      "aliases": [
+        "CIRCUIT_BREAKER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Circuit Breaker",
+      "role": "resilience"
+    },
+    {
+      "assetId": "scheduler@1",
+      "aliases": [
+        "SCHEDULER",
+        "JOB_SCHEDULER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Scheduler",
+      "role": "async"
+    },
+    {
+      "assetId": "identity-provider@1",
+      "aliases": [
+        "IDENTITY_PROVIDER",
+        "IDP"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Identity Provider",
+      "role": "security"
+    },
+    {
+      "assetId": "credential-vault@1",
+      "aliases": [
+        "CREDENTIAL_VAULT",
+        "SECRET_STORE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Credential Vault",
+      "role": "security"
+    },
+    {
+      "assetId": "payment-terminal@1",
+      "aliases": [
+        "PAYMENT_TERMINAL",
+        "POS_TERMINAL"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Payment Terminal",
+      "role": "payments"
+    },
+    {
+      "assetId": "payment-card@1",
+      "aliases": [
+        "PAYMENT_CARD",
+        "BANK_CARD"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Payment Card",
+      "role": "payments"
+    },
+    {
+      "assetId": "bank-issuer@1",
+      "aliases": [
+        "ISSUER_BANK",
+        "BANK_ISSUER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Issuer Bank",
+      "role": "payments"
+    },
+    {
+      "assetId": "transaction-ledger@1",
+      "aliases": [
+        "TRANSACTION_LEDGER",
+        "LEDGER"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Transaction Ledger",
+      "role": "payments"
+    },
+    {
+      "assetId": "risk-engine@1",
+      "aliases": [
+        "RISK_ENGINE",
+        "FRAUD_ENGINE"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Risk Engine",
+      "role": "security"
+    },
+    {
+      "assetId": "monitoring-dashboard@1",
+      "aliases": [
+        "MONITORING",
+        "METRICS_DASHBOARD"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Monitoring",
+      "role": "observability"
+    },
+    {
+      "assetId": "container-orchestrator@1",
+      "aliases": [
+        "CONTAINER_ORCHESTRATOR",
+        "KUBERNETES"
+      ],
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "sourcePath": "remotion-engine/src/cinematic-v4/Asset.tsx",
+      "version": "1",
+      "capabilities": [
+        "3D_GEOMETRY",
+        "FRAME_STATE",
+        "PORT_ANCHORS"
+      ],
+      "component": "AssetV4",
+      "gitBlobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+      "title": "Container Orchestrator",
+      "role": "compute"
+    }
+  ]
+}
