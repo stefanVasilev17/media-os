@@ -144,4 +144,44 @@ class RemotionGitDependencyPinServiceTest {
                 source(BASE,HEAD),CATALOG,Map.of(REGISTRY,BASE));
         assertFalse(pin.canDispatchProvider());
     }
+
+    @Test
+    void cinematicImmutablePinRejectsDriftAndNeverDispatches() {
+        var registry=new RemotionReusableAssetRegistry(new com.fasterxml.jackson.databind.ObjectMapper());
+        var expected=registry.cinematic().dependencies();
+        var evidence=new RemotionGitDependencyPinService.GitHubEvidenceSource() {
+            @Override
+            public String branchHead(String repo,String branch) {
+                fail("Candidate must not resolve a mutable branch"); return null;
+            }
+            @Override
+            public String fileBlob(String repo,String path,String commit) {
+                assertEquals(RemotionGitDependencyPinService.REPOSITORY,repo);
+                assertEquals(RemotionCinematicCandidateCatalog.SOURCE_COMMIT,commit);
+                return expected.get(path);
+            }
+        };
+        var service=new RemotionGitDependencyPinService(evidence,registry);
+        var pin=service.verifyCinematicCandidate("EP008");
+        assertEquals("CINEMATIC_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED",pin.status());
+        assertEquals(expected.size(),pin.verifiedPaths());
+        assertFalse(pin.canDispatchProvider());
+        assertThrows(IllegalArgumentException.class,()->service.verifyCinematicCandidate("EP001"));
+
+        var drift=new RemotionGitDependencyPinService.GitHubEvidenceSource() {
+            @Override
+            public String branchHead(String repo,String branch) {
+                fail("Candidate must not resolve a mutable branch"); return null;
+            }
+            @Override
+            public String fileBlob(String repo,String path,String commit) {
+                return path.equals(RemotionCinematicCandidateCatalog.V4)?"0".repeat(40):expected.get(path);
+            }
+        };
+        var blocked=new RemotionGitDependencyPinService(drift,registry).verifyCinematicCandidate("EP008");
+        assertEquals("GIT_DEPENDENCIES_BLOCKED",blocked.status());
+        assertNull(blocked.productionDependencySha256());
+        assertFalse(blocked.canDispatchProvider());
+        assertTrue(blocked.blockers().contains("GIT_DEPENDENCY_INVALID_OR_DRIFTED"));
+    }
 }
