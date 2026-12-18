@@ -1,3 +1,7 @@
+## AT-OPS-0001 — Director-approved NEXT ACTION BUTTON (2026-12-18)
+
+Every project execution response must end with an interactive NEXT ACTION BUTTON containing the complete context-aware prompt for the next necessary action. Preserve existing Director approvals, verified checkpoints and security boundaries. Continue approved phases autonomously without repeated technical approvals. The button must not substitute for available authorized execution. Request Director input only for a new phase, material creative/product decision, required access or separately required spending/consent. Preserve all existing release, prototype and render gates. Report actual blockers and evidence honestly.
+
 # MediaOS — Agent Startup and Handoff Rules
 
 ## TOP PRIORITY — Director-approved modern architecture: Three.js + premium glass + reference fidelity (AT-VIS-0025, 2026-12-16)
