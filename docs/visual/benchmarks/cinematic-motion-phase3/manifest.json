@@ -1,0 +1,189 @@
+{
+  "phase2BaseCommit": "17a965cac89b006ec12d2e36247c59606867d31c",
+  "renderEnvironment": {
+    "remotion": "4.0.532",
+    "three": "0.178.0",
+    "chromium": "Chromium 149.0.7790.0",
+    "gl": "swangle",
+    "fps": 30,
+    "width": 960,
+    "height": 540
+  },
+  "stillCount": 15,
+  "repeatExact": true,
+  "video": {
+    "stream": {
+      "codec_name": "h264",
+      "width": 960,
+      "height": 540,
+      "pix_fmt": "yuvj420p",
+      "r_frame_rate": "30/1",
+      "duration": "0.800000",
+      "nb_frames": "24",
+      "side_data_list": [
+        {}
+      ]
+    },
+    "uniqueDecodedFrames": 24,
+    "sha256": "172d13c5ddf2b37d77ffb8d4225b9c6b136e326f151d30ff85c5917dfa382117"
+  },
+  "entries": [
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 0,
+      "file": "AT-Motion-Request-f0.png",
+      "bytes": 69346,
+      "sha256": "3516ce4835b837522a2ec7009febcf1fbbd3538fc5a448556aa7429ff630b5e2",
+      "ms": 1124
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 15,
+      "file": "AT-Motion-Request-f15.png",
+      "bytes": 69517,
+      "sha256": "67cb07b63553fdb9a3a20bac714b2bbc231493ba9e09472c5e11a97a22bd8ff6",
+      "ms": 1324
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 42,
+      "file": "AT-Motion-Request-f42.png",
+      "bytes": 75377,
+      "sha256": "0dd3894b432584da39021db8f19043845c2ff1e0eb28af35b9daea0428da69b5",
+      "ms": 1354
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 66,
+      "file": "AT-Motion-Request-f66.png",
+      "bytes": 86874,
+      "sha256": "ecbc69e661ef83692efb906b65e10b56512e07dfe813af5acc880eadd1b09c45",
+      "ms": 1294
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 95,
+      "file": "AT-Motion-Request-f95.png",
+      "bytes": 86484,
+      "sha256": "46d37878daf8d9ca218ec79dfa92a77b7d51affc0f0372635e83f772afdbd4d1",
+      "ms": 1220
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 132,
+      "file": "AT-Motion-Request-f132.png",
+      "bytes": 87726,
+      "sha256": "fe90aff2b7a662c1a4f8935a95ad4e60438cc2917eb67037b321649f16241dda",
+      "ms": 1141
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "still",
+      "frame": 155,
+      "file": "AT-Motion-Request-f155.png",
+      "bytes": 88057,
+      "sha256": "61602d2bb6c273f4d66a54aba024fb4e5a0434ce1de6930419e4edb5a572b6d1",
+      "ms": 1354
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "video",
+      "frame": [
+        78,
+        101
+      ],
+      "file": "request-transfer.mp4",
+      "bytes": 25125,
+      "sha256": "172d13c5ddf2b37d77ffb8d4225b9c6b136e326f151d30ff85c5917dfa382117",
+      "ms": 4100
+    },
+    {
+      "id": "AT-Motion-Request",
+      "kind": "determinism-repeat",
+      "frame": 95,
+      "file": "AT-Motion-Request-f95-repeat.png",
+      "bytes": 86484,
+      "sha256": "46d37878daf8d9ca218ec79dfa92a77b7d51affc0f0372635e83f772afdbd4d1",
+      "ms": 1068
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 12,
+      "file": "AT-Motion-Recovery-f12.png",
+      "bytes": 82967,
+      "sha256": "2149c9cc32f651b9833d9fd89e7c7a8fb40b5afacd76b832f6accca1268943cf",
+      "ms": 1350
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 24,
+      "file": "AT-Motion-Recovery-f24.png",
+      "bytes": 44829,
+      "sha256": "e7dcbc646838b873c909c668e79d49fc644325f15ff24b31d40d94aa19698fb5",
+      "ms": 1012
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 61,
+      "file": "AT-Motion-Recovery-f61.png",
+      "bytes": 88011,
+      "sha256": "11cbd6ee99265fc6f0586b3882d90d6d5cab99193c910226d8ad19f5a9618c9f",
+      "ms": 1196
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 83,
+      "file": "AT-Motion-Recovery-f83.png",
+      "bytes": 72295,
+      "sha256": "635df501b8a3d5cfccf92419889ba2a2c2acb0b9b43bc2e310674e347fd3d5d3",
+      "ms": 1275
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 110,
+      "file": "AT-Motion-Recovery-f110.png",
+      "bytes": 77153,
+      "sha256": "37033a9758ef5b3071a21d267cbb6b6c28034bd90685c6eb1d820685f577652d",
+      "ms": 1043
+    },
+    {
+      "id": "AT-Motion-Recovery",
+      "kind": "still",
+      "frame": 135,
+      "file": "AT-Motion-Recovery-f135.png",
+      "bytes": 72173,
+      "sha256": "af9bbadbac574fdd8fdd8b19d08ec57d251fef8a6e67525c368bbf224d5ca614",
+      "ms": 1144
+    },
+    {
+      "id": "AT-Motion-Legacy",
+      "kind": "still",
+      "frame": 12,
+      "file": "AT-Motion-Legacy-f12.png",
+      "bytes": 25037,
+      "sha256": "8c39857d0b2ab186eb4dd8a49f425a4e8dac80e400d986eac4a19b8e167b38a5",
+      "ms": 1798
+    },
+    {
+      "id": "AT-Motion-Legacy",
+      "kind": "still",
+      "frame": 60,
+      "file": "AT-Motion-Legacy-f60.png",
+      "bytes": 35293,
+      "sha256": "ae2833fab78128e4a9c4c1d0905434519bb238d3b56cfd1af5b86ffd6c66becc",
+      "ms": 1595
+    }
+  ],
+  "contactSheetSha256": "65e46b44758ad2d17cf8b4b36c3b3f2d7d0b5cda7a9bab360c6dfd42da031a29"
+}

@@ -57,6 +57,9 @@ class RemotionLibraryFirstIntegrationTest {
         var service=new EpisodeCodeWorkerPreflightService(jdbc,mapper,jobs,readiness,registry);
         var plan=service.plan(pkg,jobId);
         assertEquals(52,plan.registeredAssets());
+        assertNotNull(plan.motionLibrary());
+        assertEquals(17,plan.motionLibrary().registeredPresets());
+        assertEquals("REVIEW_ONLY_NEVER_AUTO_PROMOTE",plan.motionLibrary().status());
         assertEquals(0,plan.missingAssetKeys());
         assertEquals("CINEMATIC_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED",plan.dependencyStatus());
         assertEquals(60,plan.shots().getFirst().durationInFrames());

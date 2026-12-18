@@ -17,6 +17,8 @@ type ShotPlan={
   visualGoal:string;cameraDirection:string;assets:AssetMatch[];
   verifiedCues:Cue[];unresolvedAssets:number;codeProposalAllowed:boolean;
 };
+type MotionPreset={id:string;title:string;channel:string;target:string;aliases:string[];status:string};
+type MotionLibrary={schemaVersion:string;catalogSha256:string;status:string;fps:number;registeredPresets:number;presets:MotionPreset[];targetAssets:Record<string,string[]>};
 type Preflight={
   packageId:string;jobId:string;episodeKey:string;state:string;
   sourceSha256:string;readinessFingerprint:string;
@@ -25,7 +27,7 @@ type Preflight={
   productionInputCandidateSha256:string;dependencyStatus:string;
   repository:string;allowedOutputPrefix:string;registeredAssets:number;
   totalShots:number;missingAssetKeys:number;providerDispatchEnabled:boolean;
-  canStartAgent:boolean;nextAction:string;shots:ShotPlan[];
+  canStartAgent:boolean;nextAction:string;shots:ShotPlan[];motionLibrary?:MotionLibrary;
 };
 
 async function load(packageId:string,jobId:string):Promise<Preflight>{
@@ -91,6 +93,15 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
       <p className="episode-code-worker-small">Allowed output directory: <code>
         {result.allowedOutputPrefix}</code>. This is a read-only proposal plan,
         not permission to edit source code.</p>
+      {result.motionLibrary&&<details className="episode-code-worker-shots">
+        <summary><strong>Reusable animations · {result.motionLibrary.registeredPresets} candidates</strong></summary>
+        <p className="episode-code-worker-small">Bound to verified cue frames at {result.motionLibrary.fps} fps. Discovery only; no motion or asset is approved for production.</p>
+        <div className="episode-code-worker-assets">
+          {result.motionLibrary.presets.map(preset=><div key={preset.id}>
+            <strong>{preset.title}</strong><span>{preset.id} · {preset.channel} · {(result.motionLibrary?.targetAssets[preset.target]??[]).length} compatible asset versions</span>
+          </div>)}
+        </div>
+      </details>}
       <div className="episode-code-worker-shots">
         {result.shots.map(shot=><details key={shot.shotKey}>
           <summary>

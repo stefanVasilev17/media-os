@@ -28,6 +28,7 @@ public class EpisodeCodeWorkerPreflightService {
     private final EpisodeMultiShotExecutionService jobs;
     private final EpisodePackageVoiceReadinessService readiness;
     private final RemotionReusableAssetRegistry assets;
+    private final RemotionMotionCandidateCatalog motions;
 
     public EpisodeCodeWorkerPreflightService(JdbcClient jdbc,ObjectMapper mapper,
             EpisodeMultiShotExecutionService jobs,
@@ -38,6 +39,14 @@ public class EpisodeCodeWorkerPreflightService {
         this.jobs=jobs;
         this.readiness=readiness;
         this.assets=assets;
+        RemotionMotionCandidateCatalog loaded=null;
+        try {
+            loaded=RemotionMotionCandidateCatalog.load(mapper,assets);
+        } catch(Exception error) {
+            org.slf4j.LoggerFactory.getLogger(EpisodeCodeWorkerPreflightService.class)
+                    .error("Motion library unavailable; future code-worker planning blocked",error);
+        }
+        this.motions=loaded;
     }
 
     public record AssetMatch(String requestedKey,String resolution,
@@ -66,7 +75,9 @@ public class EpisodeCodeWorkerPreflightService {
                             String dependencyStatus,String repository,String allowedOutputPrefix,
                             int registeredAssets,int totalShots,int missingAssetKeys,
                             boolean providerDispatchEnabled,boolean canStartAgent,
-                            String nextAction,List<ShotPlan> shots) {}
+                            String nextAction,List<ShotPlan> shots,
+                            @JsonInclude(JsonInclude.Include.NON_NULL)
+                            RemotionMotionCandidateCatalog.View motionLibrary) {}
     record Source(String key,int shotIndex,int revision,String take,
                   BigDecimal measuredSeconds,String visual,String verifiedCues) {}
 
@@ -171,6 +182,7 @@ public class EpisodeCodeWorkerPreflightService {
                 :cinematicCandidates>0?"CINEMATIC_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED"
                 :premiumCandidates>0?"PREMIUM_CANDIDATE_BUILD_RENDER_REVIEW_AND_SOURCE_PIN_REQUIRED"
                 :"PINNED_GIT_DEPENDENCIES_AND_DIRECTOR_START_REQUIRED";
+        if(premiumEpisode&&motions==null)throw conflict("Library First motion catalog unavailable; candidate planning blocked.");
         return new Preflight(packageId,jobId,job.episodeKey(),job.state(),
                 job.sourceSha256(),job.readinessFingerprint(),
                 current.readinessFingerprint(),same,
@@ -182,7 +194,7 @@ public class EpisodeCodeWorkerPreflightService {
                 cinematicCandidates>0?"LIBRARY FIRST: reuse candidate versions are discoverable, not authorized for production. Review the exact version and source evidence; provider dispatch remains disabled.":
                 premiumCandidates>0?"Premium assets are discoverable candidates only. Revalidate exact candidate Git dependencies, complete native build and visual Director review. Provider dispatch remains disabled.":
                 "Review explicit asset matches and missing assets. Pin and revalidate actual Git blobs and shared dependencies; then implement a separately approved, budget-metered Agent Code Worker. This preview never calls OpenAI or changes GitHub.",
-                List.copyOf(shotPlans));
+                List.copyOf(shotPlans),premiumEpisode?motions.view():null);
     }
 
     static boolean isCinematic(AssetMatch match) {
