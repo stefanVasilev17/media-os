@@ -53,7 +53,7 @@ RUN node --test ep0072-approved-audio.test.mjs
 RUN node --experimental-strip-types --test ep0072-premium-motion.test.mjs
 RUN node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
 RUN node --experimental-strip-types --test ep0072-shot03-timing.test.mjs ep0072-shot03-architecture.test.mjs ep0072-shot03-worker.test.mjs
-RUN node --experimental-strip-types --test ep0072-shot04-architecture.test.mjs ep0072-shot04-worker.test.mjs
+RUN node --experimental-strip-types --test ep0072-shot04-architecture.test.mjs ep0072-shot04-worker.test.mjs ep0072-shot04-premium-v2.test.mjs
 RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs ep005-shot08-layout.test.mjs ep005-shot09-model.test.mjs ep005-shot09-state.test.mjs ep005-shot10-model.test.mjs ep005-shot10-state.test.mjs ep005-shot10-overlay.test.mjs ep005-shot11-model.test.mjs ep005-shot11-state.test.mjs ep005-shot12-model.test.mjs ep005-shot12-state.test.mjs
 RUN node acquire-ep005-logo.mjs
 RUN node --test at-premium-behavior-v1.test.mjs

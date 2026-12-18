@@ -1,0 +1,94 @@
+{
+  "baseline": "70957429aace53fd7c3e814675e123f633744b1b",
+  "librarySource": "7226e71bf7d272b0715e26690246f91563479223",
+  "libraryImmutableSource": "f83cbbc4e49481c74ca126f81dfe8df8b19ac515",
+  "scope": "Native Remotion V1/V2 synthetic cue and predecessor comparison; not production audio or media; PNG hashes refer to local QA files, comparison JPEG is persisted",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "duration": 1800,
+  "frames": [
+    17,
+    54,
+    190,
+    345,
+    675,
+    1080,
+    1310,
+    1799
+  ],
+  "outputs": {
+    "V1-1080.png": {
+      "sha256": "10a91291a26bf45abb329ce875b5c934f43bf7d21394b46822d01cefed36b73d",
+      "bytes": 869034
+    },
+    "V1-1310.png": {
+      "sha256": "4fbc0f6c1fe6da0d75cbb83a6436719ae3b90a1c41e1a1508afb31b385a3672e",
+      "bytes": 868590
+    },
+    "V1-17.png": {
+      "sha256": "6957ffeca4cd4fb7fc1558fc5d232ef9a09e667945e36bf18f3bbe2611098ec4",
+      "bytes": 34435
+    },
+    "V1-1799.png": {
+      "sha256": "e9f381f8c05ef5cf4eae57b193d5e8039c4c6114899378f742acc562f28d0d21",
+      "bytes": 868737
+    },
+    "V1-190.png": {
+      "sha256": "b3375f646f39a0b6a5289e6841f5cb1a1149baaadd00ad886258495882c17ebc",
+      "bytes": 862289
+    },
+    "V1-345.png": {
+      "sha256": "d0dc2db6a4029afc45a32ab9630b2fb8627b4b13d1cd07e09f5b7020eb360968",
+      "bytes": 869240
+    },
+    "V1-54.png": {
+      "sha256": "40b1372dfe70bbc7bbcfb0626b36504c63e0ac634383cd9a27bdccecea7d9fdd",
+      "bytes": 868531
+    },
+    "V1-675.png": {
+      "sha256": "36974483d1d1b665cb5ec4d2fb61484562090468ced5b11005af4e5c580b2ba6",
+      "bytes": 869857
+    },
+    "V2-1080.png": {
+      "sha256": "6380e8b9535a30284e0ccea50a58229d4425cb7ded488902933bffaad41594ae",
+      "bytes": 295925
+    },
+    "V2-1310.png": {
+      "sha256": "ddfd9c72acbdf4d69e81e991cb6b00a1391c0ecc654a1f3dfd68b6fe4ceb3e13",
+      "bytes": 297401
+    },
+    "V2-17.png": {
+      "sha256": "6957ffeca4cd4fb7fc1558fc5d232ef9a09e667945e36bf18f3bbe2611098ec4",
+      "bytes": 34435
+    },
+    "V2-1799.png": {
+      "sha256": "973c89bba8af1a9cc920e5a0a442bc446265a66281884bbffcfdf1e96accdb0d",
+      "bytes": 294758
+    },
+    "V2-190.png": {
+      "sha256": "4f8eb034d1792e46173ff91feab187efda483b1be3b8e82a9978dda8868e7eff",
+      "bytes": 286397
+    },
+    "V2-345.png": {
+      "sha256": "5d5d81c513bd3997a41d56ca4c7700c08061cd1e3411e83f47fd3e86626720ee",
+      "bytes": 295553
+    },
+    "V2-54.png": {
+      "sha256": "7c829e68a2824aa79ef50665aa779746893f613264fc727af652f78971278038",
+      "bytes": 264810
+    },
+    "V2-675.png": {
+      "sha256": "6e0c60de75b1c56cca8213f11ae5ec4e46624874cc4a0396dc5b5d2effa1e6c6",
+      "bytes": 295540
+    },
+    "synthetic.png": {
+      "sha256": "9af7b337a76a602f56d74bb7f2d7298e360876d7895646ba52a3b639da033938",
+      "bytes": 8611
+    },
+    "comparison.jpg": {
+      "sha256": "688d43a29e3da0a0dd615c253ff6e953769df043a8a635cbd8ef1caaa3587f59",
+      "bytes": 304252
+    }
+  }
+}

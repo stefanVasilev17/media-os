@@ -14,13 +14,13 @@ function chassis(){
  '<path d="M981 361H1819" stroke="#536976" stroke-width="1.5"/>'+text(1400,333,'Payment terminal',48,WHITE,780,'middle');
 }
 function protectedChip(){
- return '<g data-boundary="secure-chip"><path d="M148 620V724" stroke="#8296A3" stroke-width="2" stroke-dasharray="6 7"/>'+
+ return '<g data-boundary="secure-chip"><path d="M250 570V724" stroke="#8296A3" stroke-width="2" stroke-dasharray="6 7"/>'+
  '<rect x="100" y="724" width="560" height="202" rx="20" fill="'+PANEL+'" stroke="#8E7955" stroke-width="2.5"/>'+
  text(132,768,'Inside the secure chip',33,MUTED,700)+
  icon('key',130,794,70)+text(222,840,'Private key',43,AMBER,780)+text(222,891,'Never leaves the chip',32,MUTED,650)+'</g>';
 }
 function arrow(direction:'right'|'left',y:number,label:string,clock:number){
- const start=direction==='right'?675:965,end=direction==='right'?965:675,head=direction==='right'?end-20:end+20;
+ const start=direction==='right'?620:980,end=direction==='right'?980:620,head=direction==='right'?end-20:end+20;
  const x=Math.max(Math.min(start,head),Math.min(Math.max(start,head),start+(head-start)*ease(clock)));
  const tail=direction==='right'?Math.max(start,x-34):Math.min(start,x+34);
  return '<g data-route="'+direction+'"><path d="M'+start+' '+y+'H'+head+'" fill="none" stroke="'+ARROW+'" stroke-width="4"/>'+
@@ -29,17 +29,16 @@ function arrow(direction:'right'|'left',y:number,label:string,clock:number){
  (clock>0&&clock<1?'<path data-packet="public-data" d="M'+tail+' '+y+'H'+x+'" stroke="'+CY+'" stroke-width="4"/>':'')+'</g>';
 }
 function terminal(title:string,sub:string,detail:string){
- return icon('key',1039,403,90)+
- '<path d="M1160 391V548" stroke="#607682" stroke-width="1.8"/>'+
+ return '<path d="M1160 391V588" stroke="#607682" stroke-width="1.8"/>'+
  text(1480,439,title,43,CY,790,'middle')+text(1480,491,sub,33,WHITE,650,'middle')+
  text(1480,557,detail,30,MUTED,650,'middle');
 }
 function registry(){
- return text(1035,410,'Public keys only',35,CY,760)+
+ return text(1190,410,'Public keys only',35,CY,760)+
  ['Card A','Card B','Card C'].map((name,i)=>{
  const y=455+i*53;
- return '<path d="M1036 '+(y+16)+'H1760" stroke="#536976" stroke-width="1"/>'+
- icon('certificate',1045,y-31,40)+text(1108,y,name,34,WHITE,700)+text(1705,y,'Verified',31,CY,720,'end')+
+ return '<path d="M1190 '+(y+16)+'H1760" stroke="#536976" stroke-width="1"/>'+
+ icon('certificate',1190,y-31,40)+text(1250,y,name,34,WHITE,700)+text(1705,y,'Verified',31,CY,720,'end')+
  '<path d="M1720 '+(y-12)+'l8 8 15-18" fill="none" stroke="'+CY+'" stroke-width="3.5" stroke-linecap="round"/>';
  }).join('');
 }
