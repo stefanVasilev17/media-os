@@ -1,3 +1,7 @@
+## 2026-12-18 — Phase 5 static compatibility and regression preparation
+
+Compared production Task, Job and EpisodeReadiness record signatures against Library First integration test constructors; statically consistent. Added targeted cinematic immutable pin regression covering exact commit, no mutable branch resolution, EP001 rejection, blob drift blocking, null digest and no provider dispatch (87dcbe8fa182406c64ca5c6a3dcf3d1df374fd4a). Test not executed. No sandbox command/terminal connector discovered; enforceable USD 1 cap remains unverified. No build, deployment, paid resource or render. Pilot-only planning API remains excluded pending compatibility validation.
+
 ## 2026-12-18 — Phase 5 dependency pin reconciliation
 
 Three exact source versions compared: Pilot parent 75e6ca3cb23fe30e91a0fdfdc1235c35ef03b7a5, Pilot candidate 0fe0776ea903eef4d5fa6414b0b819996511ac53, production candidate 7b2da2ee4ad885d45e9cbbe7b40369690a7b5d01. Scoped cinematic/motion candidate pin implementation transferred, retaining production scope by excluding Pilot-only immutable legacy reference API; dependency digest, safeReadPath and GitHub read-only transport tail verified text-identical to production. Source commit 95001177e3ec7713ee6fbbc6c751440fee54ea88. Pilot-only scene planning not imported; dependency compatibility and regression tests remain required. No runtime verification, deployment, paid resources or render. USD 1 enforceable spending gate remains unresolved.
