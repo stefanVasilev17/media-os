@@ -1,0 +1,86 @@
+{
+  "compositionId": "AT-Deterministic-Review",
+  "compositionSha256": "49e0b2102976793b573c41d0202e778cdb3f62f0b10dd3b1f4e889fa91c16dc4",
+  "fixture": "isolated provider-format alignment fixture; no production voice used",
+  "fps": 30,
+  "durationInFrames": 240,
+  "results": [
+    {
+      "kind": "still",
+      "frame": 0,
+      "file": "f0.png",
+      "bytes": 9796,
+      "sha256": "edb0359d293eb1188ca0273e69ef2a744a6a9456041e5dffd44487b1f03b7ed6",
+      "ms": 767
+    },
+    {
+      "kind": "still",
+      "frame": 23,
+      "file": "f23.png",
+      "bytes": 22075,
+      "sha256": "89e5cea7e6ef48df82b7d20af1f76ba12aeff36ca7036ed6960b933e8b7767ec",
+      "ms": 1323
+    },
+    {
+      "kind": "still",
+      "frame": 68,
+      "file": "f68.png",
+      "bytes": 49317,
+      "sha256": "0035cbcde75f54d0223b047ce4df7f11f056603aad709309c5be2e561e17000d",
+      "ms": 1363
+    },
+    {
+      "kind": "still",
+      "frame": 126,
+      "file": "f126.png",
+      "bytes": 58395,
+      "sha256": "ee2ed99dedfa70a90fdc3f19b7dc0d25b796f0306ab227416995ebc6fca3ea6f",
+      "ms": 1218
+    },
+    {
+      "kind": "still",
+      "frame": 185,
+      "file": "f185.png",
+      "bytes": 58392,
+      "sha256": "c6afea6a344ec6f872b2ab8270c1ae959ce4c7d95e27cb955fa91e80c665290b",
+      "ms": 1148
+    },
+    {
+      "kind": "still",
+      "frame": 239,
+      "file": "f239.png",
+      "bytes": 57939,
+      "sha256": "94b99a6e5c320c861312fc73bc7cb4080eeed1aeaaa2bc5bb5a4d35453752dfa",
+      "ms": 1191
+    },
+    {
+      "kind": "repeat",
+      "frame": 126,
+      "file": "f126-repeat.png",
+      "bytes": 58395,
+      "sha256": "ee2ed99dedfa70a90fdc3f19b7dc0d25b796f0306ab227416995ebc6fca3ea6f",
+      "ms": 1101
+    },
+    {
+      "kind": "video",
+      "frame": [
+        94,
+        117
+      ],
+      "file": "request-preview.mp4",
+      "bytes": 15134,
+      "sha256": "6c0249d827e338e743f0583a29f51445c48f802520c3cff75976000ebe830245",
+      "ms": 3139
+    }
+  ],
+  "encodingVerification": {
+    "codec": "h264",
+    "width": 960,
+    "height": 540,
+    "fps": 30,
+    "frames": 24,
+    "uniqueDecodedFrames": 24
+  },
+  "mainBasedOverlaySameFrameAndVideoSha256": true,
+  "pilotBasedOverlaySameFrameAndVideoSha256": true
+}

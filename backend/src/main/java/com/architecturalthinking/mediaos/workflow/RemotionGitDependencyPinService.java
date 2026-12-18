@@ -80,7 +80,23 @@ public class RemotionGitDependencyPinService {
             throw new IllegalArgumentException("Cinematic candidates are restricted to EP006+ planning.");
         var catalog=registry.cinematic();
         return verifyExactSources(github,catalog.fingerprint(),catalog.dependencies(),
-                RemotionCinematicCandidateCatalog.SOURCE_COMMIT,true);
+                RemotionCinematicCandidateCatalog.SOURCE_COMMIT,"CINEMATIC");
+    }
+
+    public Pin verifyMotionCandidate(String episode) {
+        if(!RemotionPremiumCandidateCatalog.eligible(episode))
+            throw new IllegalArgumentException("Motion candidates are restricted to EP006+ planning.");
+        final RemotionMotionCandidateCatalog catalog;
+        try {
+            catalog=RemotionMotionCandidateCatalog.load(new ObjectMapper(),registry);
+        } catch(Exception error) {
+            return new Pin("GIT_DEPENDENCIES_BLOCKED",REPOSITORY,"IMMUTABLE_CANDIDATE_COMMIT",
+                    RemotionDeterministicScenePlanner.MOTION_BASE,null,null,0,List.of(),List.of("MOTION_CATALOG_UNAVAILABLE"),false);
+        }
+        Map<String,String> expected=new LinkedHashMap<>();
+        for(var source:catalog.view().sources())expected.put(source.path(),source.gitBlobSha());
+        return verifyExactSources(github,catalog.view().catalogSha256(),expected,
+                RemotionDeterministicScenePlanner.MOTION_BASE,"MOTION");
     }
 
     static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
@@ -90,15 +106,18 @@ public class RemotionGitDependencyPinService {
 
     private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
                                           Map<String,String> expected,String candidateCommit) {
-        return verifyExactSources(github,catalogSha,expected,candidateCommit,false);
+        return verifyExactSources(github,catalogSha,expected,candidateCommit,"PREMIUM");
     }
 
     private static Pin verifyExactSources(GitHubEvidenceSource github,String catalogSha,
-                                          Map<String,String> expected,String candidateCommit,boolean cinematic) {
+                                          Map<String,String> expected,String candidateCommit,String candidateKind) {
         boolean candidate=candidateCommit!=null;
-        String candidateKind=cinematic?"CINEMATIC":"PREMIUM";
         if(candidate&&(!isSha(candidateCommit)||!expected.keySet().equals(
-                cinematic?RemotionCinematicCandidateCatalog.PATHS:RemotionPremiumCandidateCatalog.PATHS)))
+                switch(candidateKind) {
+                    case "CINEMATIC" -> RemotionCinematicCandidateCatalog.PATHS;
+                    case "MOTION" -> Set.of("remotion-engine/src/cinematic-motion/presets.ts","remotion-engine/src/cinematic-motion/timeline.ts","remotion-engine/src/cinematic-motion/Scene.tsx");
+                    default -> RemotionPremiumCandidateCatalog.PATHS;
+                })))
             throw new IllegalArgumentException("Invalid candidate source dependency set.");
         List<BlobEvidence> files=new ArrayList<>();
         List<String> blockers=new ArrayList<>();
@@ -140,7 +159,8 @@ public class RemotionGitDependencyPinService {
                 if("MISSING_OR_UNVERIFIED".equals(state)
                         || "CHANGED_FROM_DIRECTOR_REVIEWED_BASELINE".equals(state)
                         || "CHANGED_FROM_PREMIUM_CANDIDATE_BASELINE".equals(state)
-                        || "CHANGED_FROM_CINEMATIC_CANDIDATE_BASELINE".equals(state))
+                        || "CHANGED_FROM_CINEMATIC_CANDIDATE_BASELINE".equals(state)
+                        || "CHANGED_FROM_MOTION_CANDIDATE_BASELINE".equals(state))
                     blockers.add("GIT_DEPENDENCY_INVALID_OR_DRIFTED");
                 files.add(new BlobEvidence(path,entry.getValue(),observed,state));
             }

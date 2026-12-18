@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Box,RefreshCw,ShieldAlert,CheckCircle2} from 'lucide-react';
 import '../styles/episodeCodeWorkerPreflight.css';
 import {EpisodeCodeWorkerBatchManifestPanel} from './EpisodeCodeWorkerBatchManifestPanel';
+import {DeterministicSceneReview,type DeterministicScenePlan} from './DeterministicSceneReview';
 
 type LibraryMatch={assetId:string;component:string;status:string;sourcePath:string;gitBlobSha:string;sourceCommit:string;capabilities:string[]};
 type AssetMatch={
@@ -15,7 +16,7 @@ type ShotPlan={
   shotKey:string;shotIndex:number;proposedFilePath:string;narrationRevision:number;
   selectedTakeId:string;measuredAudioSeconds:number;durationInFrames:number;
   visualGoal:string;cameraDirection:string;assets:AssetMatch[];
-  verifiedCues:Cue[];unresolvedAssets:number;codeProposalAllowed:boolean;
+  verifiedCues:Cue[];unresolvedAssets:number;codeProposalAllowed:boolean;deterministicScenePlan?:DeterministicScenePlan;
 };
 type MotionPreset={id:string;title:string;channel:string;target:string;aliases:string[];status:string};
 type MotionLibrary={schemaVersion:string;catalogSha256:string;status:string;fps:number;registeredPresets:number;presets:MotionPreset[];targetAssets:Record<string,string[]>};
@@ -116,6 +117,7 @@ export function EpisodeCodeWorkerPreflightPanel({packageId,jobId}:{
             <p><strong>Planned new file:</strong> <code>{shot.proposedFilePath}</code></p>
             <p><strong>Visual goal:</strong> {shot.visualGoal||'See original visual story'}</p>
             <p><strong>Camera:</strong> {shot.cameraDirection||'See original direction'}</p>
+            {shot.deterministicScenePlan&&<DeterministicSceneReview plan={shot.deterministicScenePlan}/>}
             <strong>Library First · explicit asset resolution</strong>
             {shot.assets.length===0?<p>No explicit asset keys in the source. Agent must
               review the scene before requesting reuse or new primitives.</p>:

@@ -68,7 +68,18 @@ public class EpisodeCodeWorkerBatchManifestService {
                              String approvedTakeId,BigDecimal measuredVoiceSeconds,
                              int durationInFrames,JsonNode originalApprovedVisualStory,
                              List<Cue> verifiedCues,List<AssetDecision> assets,
-                             List<String> proposedNewAssetKeys) {}
+                             List<String> proposedNewAssetKeys,
+                             @JsonInclude(JsonInclude.Include.NON_NULL)
+                             RemotionDeterministicScenePlanner.Plan deterministicScenePlan) {
+        public ShotPrompt(String shotKey,int shotIndex,String outputPath,String componentExport,
+                          int narrationRevision,String currentNarration,String voiceDirection,String approvedTakeId,
+                          BigDecimal measuredVoiceSeconds,int durationInFrames,JsonNode originalApprovedVisualStory,
+                          List<Cue> verifiedCues,List<AssetDecision> assets,List<String> proposedNewAssetKeys) {
+            this(shotKey,shotIndex,outputPath,componentExport,narrationRevision,currentNarration,voiceDirection,
+                    approvedTakeId,measuredVoiceSeconds,durationInFrames,originalApprovedVisualStory,
+                    verifiedCues,assets,proposedNewAssetKeys,null);
+        }
+    }
     public record BatchManifest(String schemaVersion,UUID packageId,UUID jobId,
                                 String episodeKey,String sourceSha256,
                                 String readinessFingerprint,String assetCatalogSha256,
@@ -81,7 +92,11 @@ public class EpisodeCodeWorkerBatchManifestService {
                                 boolean canStartAgent,boolean providerDispatchEnabled,
                                 List<ShotPrompt> shots,
                                 @JsonInclude(JsonInclude.Include.NON_NULL)
-                                RemotionGitDependencyPinService.Pin cinematicCandidateSourcePin) {
+                                RemotionGitDependencyPinService.Pin cinematicCandidateSourcePin,
+                                @JsonInclude(JsonInclude.Include.NON_NULL)
+                                RemotionGitDependencyPinService.Pin motionCandidateSourcePin,
+                                @JsonInclude(JsonInclude.Include.NON_NULL)
+                                RemotionGitDependencyPinService.Pin premiumCandidateSourcePin) {
         public BatchManifest(String schemaVersion,UUID packageId,UUID jobId,
                              String episodeKey,String sourceSha256,String readinessFingerprint,String assetCatalogSha256,
                              String repository,String allowedCodePath,String pinnedGitCommit,String productionDependencySha256,
@@ -91,7 +106,7 @@ public class EpisodeCodeWorkerBatchManifestService {
             this(schemaVersion,packageId,jobId,episodeKey,sourceSha256,readinessFingerprint,assetCatalogSha256,
                     repository,allowedCodePath,pinnedGitCommit,productionDependencySha256,verifiedGitFiles,
                     productionInputSha256,status,blockers,proposalContractSchema,codeWorkerTrustPolicy,
-                    canStartAgent,providerDispatchEnabled,shots,null);
+                    canStartAgent,providerDispatchEnabled,shots,null,null,null);
         }
     }
     record WorkingSource(String shotKey,int revision,String narration,
@@ -108,6 +123,17 @@ public class EpisodeCodeWorkerBatchManifestService {
         boolean cinematicRequested=planned.shots().stream().flatMap(shot->shot.assets().stream())
                 .anyMatch(EpisodeCodeWorkerPreflightService::isCinematic);
         var cinematicPin=cinematicRequested?pins.verifyCinematicCandidate(job.episodeKey()):null;
+        boolean sceneRequested=planned.shots().stream().anyMatch(shot->shot.deterministicScenePlan()!=null);
+        var motionPin=sceneRequested?pins.verifyMotionCandidate(job.episodeKey()):null;
+        boolean premiumRequested=RemotionPremiumCandidateCatalog.eligible(job.episodeKey())
+                &&planned.shots().stream().flatMap(shot->shot.assets().stream())
+                .anyMatch(asset->RemotionPremiumCandidateCatalog.VISUAL.equals(asset.sourcePath()));
+        var premiumPin=premiumRequested?pins.verifyPremiumCandidate(job.episodeKey()):null;
+        boolean existingReviewRequested=RemotionPremiumCandidateCatalog.eligible(job.episodeKey())
+                &&planned.shots().stream().flatMap(shot->shot.assets().stream())
+                .anyMatch(asset->asset.component()!=null
+                        &&!"REUSE_EXISTING_WITHOUT_MODIFICATION".equals(asset.resolution())
+                        &&!EpisodeCodeWorkerPreflightService.isCinematic(asset));
 
         if(job.tasks().size()!=planned.shots().size()
                 || job.totalTasks()!=planned.totalShots())
@@ -159,7 +185,7 @@ public class EpisodeCodeWorkerBatchManifestService {
                     shot.narrationRevision(),stored.narration(),stored.direction(),
                     shot.selectedTakeId(),shot.measuredAudioSeconds(),
                     shot.durationInFrames(),source,cues,
-                    List.copyOf(resolved),List.copyOf(missing)));
+                    List.copyOf(resolved),List.copyOf(missing),shot.deterministicScenePlan()));
         }
 
         boolean jobPrepared="PREPARED_NO_DISPATCH".equals(job.state());
@@ -176,7 +202,22 @@ public class EpisodeCodeWorkerBatchManifestService {
                 blockers.add("CINEMATIC_CANDIDATE_SOURCE_NOT_VERIFIED");
         }
 
-        String sha=gitVerified&&!cinematicRequested?EpisodePackageValidator.sha256(encode(
+        if(sceneRequested) {
+            blockers.add("DETERMINISTIC_SCENE_REQUIRES_NATIVE_VALIDATION_AND_DIRECTOR_REVIEW");
+            if(motionPin==null||!"MOTION_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED".equals(motionPin.status()))
+                blockers.add("MOTION_CANDIDATE_SOURCE_NOT_VERIFIED");
+            if(shotPrompts.stream().anyMatch(shot->shot.deterministicScenePlan()!=null
+                    &&RemotionDeterministicScenePlanner.BLOCKED.equals(shot.deterministicScenePlan().status())))
+                blockers.add("DETERMINISTIC_SCENE_COMPOSITION_BLOCKED");
+        }
+
+        if(existingReviewRequested)blockers.add("EXISTING_ASSET_REVIEW_REQUIRED");
+        if(premiumRequested) {
+            blockers.add("PREMIUM_CANDIDATE_REQUIRES_DIRECTOR_REVIEW");
+            if(premiumPin==null||!"PREMIUM_CANDIDATE_SOURCE_VERIFIED_REVIEW_REQUIRED".equals(premiumPin.status()))
+                blockers.add("PREMIUM_CANDIDATE_SOURCE_NOT_VERIFIED");
+        }
+        String sha=gitVerified&&!cinematicRequested&&!sceneRequested&&!existingReviewRequested?EpisodePackageValidator.sha256(encode(
                 new FingerprintInputs(jobId,job.sourceSha256(),job.readinessFingerprint(),
                         planned.assetCatalogSha256(),pinned.pinnedCommit(),
                         pinned.productionDependencySha256(),List.copyOf(shotPrompts)))):null;
@@ -189,7 +230,7 @@ public class EpisodeCodeWorkerBatchManifestService {
                 job.repository(),planned.allowedOutputPrefix(),
                 pinned.pinnedCommit(),pinned.productionDependencySha256(),
                 pinned.files(),sha,status,List.copyOf(blockers),CONTRACT,TRUST_POLICY,
-                false,false,List.copyOf(shotPrompts),cinematicPin);
+                false,false,List.copyOf(shotPrompts),cinematicPin,motionPin,premiumPin);
     }
 
     static AssetDecision assetDecision(EpisodeCodeWorkerPreflightService.AssetMatch asset) {

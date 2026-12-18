@@ -1,0 +1,582 @@
+{
+  "schemaVersion": "mediaos.phase4.forward-port-ledger.v1",
+  "sourcePhase3Commit": "c1cbc3d732e72a69e7074d9f5c1ff152a57789b4",
+  "policy": "No wholesale merge, no deletions, no release authorization. Apply only exact blob-mapped paths after confirming authoritative runtime; pilot-specific legacy source reference and prototype gates preserved.",
+  "baselines": [
+    {
+      "name": "main",
+      "commit": "946acf941c4aef285eebb0dbc21faf8d98ed5c6f",
+      "tree": "40a427813d9f263db51103ea94ac3ffe419fcc88",
+      "changes": [
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/EpisodeCodeWorkerBatchManifestService.java",
+          "expectedBaselineBlob": "be1cc13556d5dc9e9f1803cceecd7681ae303840",
+          "proposedBlob": "91c4ae8312a6351c44505f36ff5b546892dd33c5",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/EpisodeCodeWorkerPreflightService.java",
+          "expectedBaselineBlob": "c336396711612b1578c55522a9428c6da12f38dd",
+          "proposedBlob": "bb4963967b625fc2057df444348b1db2231bc53e",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionCinematicCandidateCatalog.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "ce7d0ef865a01d75cf9f47ef36ed96425e3a7c16",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionDeterministicScenePlanner.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "cdda3e3d37d02c43083cb7e00c522aefdebf9d54",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionGitDependencyPinService.java",
+          "expectedBaselineBlob": "55391b1816408b0d65698e2d048c5564157c3eb1",
+          "proposedBlob": "a860dfc102fd5867940de931a715129e5f7730e9",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionMotionCandidateCatalog.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "d46bcada79b1c99f8978b27e611c6ff789634fc6",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionPremiumCandidateCatalog.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "2e933d5c9352a9934fe25587f813df55c4a3ec0f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionReusableAssetRegistry.java",
+          "expectedBaselineBlob": "001ea95ad3788b23e0cae000b2b7260905059fe9",
+          "proposedBlob": "9ca09639a9c036f848e8bf0b4076ee335300b8c0",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-cinematic-assets-v1.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "c07c231eaab2bf3f478bd2699d803e29ae4124d8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-motion-candidates-v1.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "f98c887417d6e827893ae239fe40c59fde29ca69",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-premium-assets-v1.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "58207785245d1e49655ad507ca29072b798d9dcd",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionCinematicCandidateCatalogTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7dbb5eee23d04767e54517cf20d43b94349cb02f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionDeterministicScenePlannerTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "6affbaa9ef303cb09c3fff882976c90d8fc1420e",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionLibraryFirstIntegrationTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "b2c7989e530e1e8722f9448e804368d498079bf8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionMotionCandidateCatalogTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "a17017c9b8f6456625185fba558b0d3dc0af0e6b",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionPremiumCandidateCatalogTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "ce9f37dbd61266e727791be989e2c9adc68d000c",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "frontend/src/components/DeterministicSceneReview.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9823a0979c2fa3bdae3f0efe767cfd811b2af1a1",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "frontend/src/components/EpisodeCodeWorkerBatchManifestPanel.tsx",
+          "expectedBaselineBlob": "30f41527814978b004dc0204b0724103d32ccb3b",
+          "proposedBlob": "9a4cac8a9eb9e6d1104847dc6c92aa8db5ee95bc",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "frontend/src/components/EpisodeCodeWorkerPreflightPanel.tsx",
+          "expectedBaselineBlob": "6ca01ecf793d2a987d3b09cca88f12a80c466b33",
+          "proposedBlob": "232a716ae1f62fd6524e2bdefe9aea0790d1aab7",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "remotion-engine/cinematic-agent-native.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "0d87d5aa089486c9689aa161878fe822aba32d45",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-agent.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "78f963edd15b56c6cafb585067a63ac93193c14f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-motion-native.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "e836d18112db567b64424ef08d49d29ea0e13db9",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-motion.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "30727fbfbe843ea5442ed64d6450154e407661a2",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-v4-catalog-contract.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "540473bd203e7a81b29358df762dd049cbf1776f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-v4.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7ec7d6e61491ea0e9f64fa9fed66d8232873b6d0",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/package.json",
+          "expectedBaselineBlob": "ada9be96360acb6e961a4a8c2cb36e17e04f84bb",
+          "proposedBlob": "07dcc191e9b003a6b4082e37aacdbc060eb2302b",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-agent/contract.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "705d716723488b6695d54ccf7d5b9a0ccd5b31f2",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-agent/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "d112b177fe134b823e58d8c549f6ba9587401e9e",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/Scene.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "b67320d9832e59b73c8c1d1cb16cd25e430750bb",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/demos.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "a6c82881ec1edee26d68e9d814f1f73754c62433",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "47c8ac73e3d957cf583cd4485e7e077934ce4653",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/presets.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "95292144fcad8ca575633a99b8430a8280138822",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/timeline.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7a7447122d8e0c140cfea82a23473844e7b47c03",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "90e75c78a098a2782945d94273df996b72da6837",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/StudioLighting.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "828e490ffededfe84b354cbc95ea0326b617974f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/assetRegistry.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "4fe5d540a8c2979d1ef2d193c605b2205fc778a5",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/Asset.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/Preview.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "80bb5e0c4e46e3b591a29395fadbbf577a6929ab",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/catalog.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/geometry.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9d326710c7bf29f036e0e29ac64acdf83ac24db3",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.d.mts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/tsconfig.json",
+          "expectedBaselineBlob": "0e06c84efd849937cbd91b6ea9567a242373052d",
+          "proposedBlob": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "remotion-engine/test-fixtures/cinematic-agent-scene.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "5921e0da791df0f5cb07463dc0b88b1badf597bd",
+          "decision": "ADDITIVE_SOURCE"
+        }
+      ],
+      "preservedAlreadyPresent": []
+    },
+    {
+      "name": "pilot",
+      "commit": "1733e0606004003a5ba365fc8dcb3dc8bc7a5658",
+      "tree": "088627407f0ba5383efc8b91cffb33b2ac669f82",
+      "changes": [
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/EpisodeCodeWorkerBatchManifestService.java",
+          "expectedBaselineBlob": "be1cc13556d5dc9e9f1803cceecd7681ae303840",
+          "proposedBlob": "91c4ae8312a6351c44505f36ff5b546892dd33c5",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/EpisodeCodeWorkerPreflightService.java",
+          "expectedBaselineBlob": "cea509ffd7beff929219446972b8bacff03939d7",
+          "proposedBlob": "bb4963967b625fc2057df444348b1db2231bc53e",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/EpisodePackageScenePlanningService.java",
+          "expectedBaselineBlob": "dff5abdd57321f752824347d5aaa259aeb8997fd",
+          "proposedBlob": "b3b161cb8fc383ce34e33a0f7e96cabc067630d4",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionCinematicCandidateCatalog.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "ce7d0ef865a01d75cf9f47ef36ed96425e3a7c16",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionDeterministicScenePlanner.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "cdda3e3d37d02c43083cb7e00c522aefdebf9d54",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionGitDependencyPinService.java",
+          "expectedBaselineBlob": "75e6ca3cb23fe30e91a0fdfdc1235c35ef03b7a5",
+          "proposedBlob": "0fe0776ea903eef4d5fa6414b0b819996511ac53",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionMotionCandidateCatalog.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "d46bcada79b1c99f8978b27e611c6ff789634fc6",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionReusableAssetRegistry.java",
+          "expectedBaselineBlob": "fea0cedbd31fb7bb789783177ba7cf83f9aea57e",
+          "proposedBlob": "9ca09639a9c036f848e8bf0b4076ee335300b8c0",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-cinematic-assets-v1.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "c07c231eaab2bf3f478bd2699d803e29ae4124d8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-motion-candidates-v1.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "f98c887417d6e827893ae239fe40c59fde29ca69",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionCinematicCandidateCatalogTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7dbb5eee23d04767e54517cf20d43b94349cb02f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionDeterministicScenePlannerTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "6affbaa9ef303cb09c3fff882976c90d8fc1420e",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionLibraryFirstIntegrationTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "b2c7989e530e1e8722f9448e804368d498079bf8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionMotionCandidateCatalogTest.java",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "a17017c9b8f6456625185fba558b0d3dc0af0e6b",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "frontend/src/components/DeterministicSceneReview.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9823a0979c2fa3bdae3f0efe767cfd811b2af1a1",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "frontend/src/components/EpisodeCodeWorkerBatchManifestPanel.tsx",
+          "expectedBaselineBlob": "30f41527814978b004dc0204b0724103d32ccb3b",
+          "proposedBlob": "9a4cac8a9eb9e6d1104847dc6c92aa8db5ee95bc",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "frontend/src/components/EpisodeCodeWorkerPreflightPanel.tsx",
+          "expectedBaselineBlob": "6ca01ecf793d2a987d3b09cca88f12a80c466b33",
+          "proposedBlob": "232a716ae1f62fd6524e2bdefe9aea0790d1aab7",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "remotion-engine/cinematic-agent-native.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "0d87d5aa089486c9689aa161878fe822aba32d45",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-agent.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "78f963edd15b56c6cafb585067a63ac93193c14f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-motion-native.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "e836d18112db567b64424ef08d49d29ea0e13db9",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-motion.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "30727fbfbe843ea5442ed64d6450154e407661a2",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-v4-catalog-contract.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "540473bd203e7a81b29358df762dd049cbf1776f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/cinematic-v4.test.mjs",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7ec7d6e61491ea0e9f64fa9fed66d8232873b6d0",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/package.json",
+          "expectedBaselineBlob": "ada9be96360acb6e961a4a8c2cb36e17e04f84bb",
+          "proposedBlob": "07dcc191e9b003a6b4082e37aacdbc060eb2302b",
+          "decision": "TARGETED_DIFF_REVIEWED"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-agent/contract.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "705d716723488b6695d54ccf7d5b9a0ccd5b31f2",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-agent/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "d112b177fe134b823e58d8c549f6ba9587401e9e",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/Scene.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "b67320d9832e59b73c8c1d1cb16cd25e430750bb",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/demos.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "a6c82881ec1edee26d68e9d814f1f73754c62433",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "47c8ac73e3d957cf583cd4485e7e077934ce4653",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/presets.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "95292144fcad8ca575633a99b8430a8280138822",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-motion/timeline.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "7a7447122d8e0c140cfea82a23473844e7b47c03",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/PremiumAssets.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "90e75c78a098a2782945d94273df996b72da6837",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/StudioLighting.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "828e490ffededfe84b354cbc95ea0326b617974f",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v3/assetRegistry.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "4fe5d540a8c2979d1ef2d193c605b2205fc778a5",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/Asset.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/Preview.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "80bb5e0c4e46e3b591a29395fadbbf577a6929ab",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/catalog.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/geometry.ts",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/src/cinematic-v4/index.tsx",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "9d326710c7bf29f036e0e29ac64acdf83ac24db3",
+          "decision": "ADDITIVE_SOURCE"
+        },
+        {
+          "path": "remotion-engine/test-fixtures/cinematic-agent-scene.json",
+          "expectedBaselineBlob": null,
+          "proposedBlob": "5921e0da791df0f5cb07463dc0b88b1badf597bd",
+          "decision": "ADDITIVE_SOURCE"
+        }
+      ],
+      "preservedAlreadyPresent": [
+        {
+          "path": "backend/src/main/java/com/architecturalthinking/mediaos/workflow/RemotionPremiumCandidateCatalog.java",
+          "expectedBaselineBlob": "2e933d5c9352a9934fe25587f813df55c4a3ec0f",
+          "proposedBlob": "2e933d5c9352a9934fe25587f813df55c4a3ec0f",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "backend/src/main/resources/episode-production/remotion-premium-assets-v1.json",
+          "expectedBaselineBlob": "58207785245d1e49655ad507ca29072b798d9dcd",
+          "proposedBlob": "58207785245d1e49655ad507ca29072b798d9dcd",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "backend/src/test/java/com/architecturalthinking/mediaos/workflow/RemotionPremiumCandidateCatalogTest.java",
+          "expectedBaselineBlob": "ce9f37dbd61266e727791be989e2c9adc68d000c",
+          "proposedBlob": "ce9f37dbd61266e727791be989e2c9adc68d000c",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.d.mts",
+          "expectedBaselineBlob": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3",
+          "proposedBlob": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.mjs",
+          "expectedBaselineBlob": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11",
+          "proposedBlob": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+          "expectedBaselineBlob": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+          "proposedBlob": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        },
+        {
+          "path": "remotion-engine/tsconfig.json",
+          "expectedBaselineBlob": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed",
+          "proposedBlob": "1da8d9ffdd6e8a053dd32fd50ab452b4ed8f53ed",
+          "decision": "PRESERVE_ALREADY_PRESENT"
+        }
+      ]
+    }
+  ]
+}
