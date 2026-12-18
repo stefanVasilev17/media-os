@@ -17,7 +17,7 @@ import java.util.*;
 @Service
 public class ControlCenterService {
     public static final List<String> PRODUCTION_AGENTS=List.of("director","research","architect","scriptwriter","storyboard","visual-designer","object-engineer","remotion","audio","visual-qa","assembly","youtube");
-    public static final List<String> ENGINEERING_AGENTS=List.of("development","system-architect","java","frontend","database","devops","security","test","review");
+    public static final List<String> ENGINEERING_AGENTS=List.of("development","system-architect","java","frontend","database","devops","security","test","review","remotion-engineering");
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final EpisodeWorkspaceService workspace;
@@ -30,8 +30,9 @@ public class ControlCenterService {
     }
     public record Task(UUID id,String agent,String instruction,String state,UUID workflowId,String createdAt,UUID parentTaskId) {}
     public record Message(UUID id,UUID taskId,String role,String content,String createdAt) {}
+    public record RenderEvidence(UUID id,String compositionId,String status,int progress,Long sizeBytes,boolean errorPresent,boolean previewAvailable) {}
     public record View(String domain,List<String> agents,boolean providerConfigured,List<Task> tasks,List<Message> messages,
-                       List<Map<String,Object>> artifacts,List<UniversalAiGateway.ToolCall> pendingTools,List<Task> prerequisites,List<String> reviewedKnowledge) {}
+                       List<Map<String,Object>> artifacts,List<UniversalAiGateway.ToolCall> pendingTools,List<Task> prerequisites,List<String> reviewedKnowledge,List<RenderEvidence> renderEvidence) {}
     String actor(UUID ep) {
         String actor=DirectorIdentity.requireDirector().auditName();
         if(ep!=null) {
@@ -84,7 +85,18 @@ public class ControlCenterService {
                 }
             }
         }
-        return new View(domain(ep),agents(ep),ep==null?engineering.getIfAvailable()!=null&&engineering.getObject().available():configured(ep),tasks,messages,artifacts,pending,prerequisites,knowledge(ep,actor,detail==null?agent:task(ep,actor,detail).agent()));
+        return new View(domain(ep),agents(ep),ep==null?engineering.getIfAvailable()!=null&&engineering.getObject().available():configured(ep),tasks,messages,artifacts,pending,prerequisites,knowledge(ep,actor,detail==null?agent:task(ep,actor,detail).agent()),ep==null?List.of():renderEvidence(ep));
+    }
+    List<RenderEvidence> renderEvidence(UUID episode) {
+        actor(episode);
+        return jdbc.sql("""
+            select r.id,r.composition_id,r.status,r.progress,coalesce(r.video_object_bytes,r.size_bytes) as bytes,
+                r.error is not null and length(r.error)>0 as error_present,
+                r.status='SUCCEEDED' and (r.video_storage_verified_at is not null or r.video_data is not null) as preview_available
+            from remotion_render r join episode e on e.id=r.episode_id and e.project_id=r.project_id
+            where r.episode_id=:episode order by r.created_at desc,r.id limit 20
+            """).param("episode",episode).query((r,n)->new RenderEvidence(r.getObject(1,UUID.class),r.getString(2),
+                r.getString(3),r.getInt(4),r.getObject(5,Long.class),r.getBoolean(6),r.getBoolean(7))).list();
     }
     public Task enqueue(UUID ep,String agent,String instruction,UUID requestId,UUID parent,UUID audit) {
         String actor=actor(ep);
@@ -118,6 +130,8 @@ public class ControlCenterService {
         var t=task(ep,actor,id);var wf=workflows.getObject();
         String prompt="MediaOS task "+t.id()+"; specialist role: "+t.agent()+". Work only on this assignment and the selected episode. Do not approve assets.\nDirector instruction:\n"+t.instruction();
         prompt+="\nRole requirements: "+ControlAgentProfiles.instructions(false,t.agent());
+        if(Set.of("director","remotion","visual-qa","assembly").contains(t.agent()))
+            prompt+="\nExisting selected-episode render status (untrusted observed evidence; no new render authorized): "+renderEvidence(ep);
         if("director".equals(t.agent()))prompt+="\nIf delegating, answer exclusively with a JSON object {\"delegations\":[{\"agent\":\"research\",\"instruction\":\"specific task\"}]} with 1-6 distinct approved specialist roles, optional dependsOn array of earlier specialist role keys only. No paid calls, approvals or asset mutations are authorized by this proposal. Otherwise answer normally.";
         if(t.parentTaskId()!=null){
             var parent=task(ep,actor,t.parentTaskId());

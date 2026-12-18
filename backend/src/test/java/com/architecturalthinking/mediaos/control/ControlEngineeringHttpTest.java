@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ControlEngineeringHttpTest {
     static final AtomicInteger CALLS=new AtomicInteger();
     @Configuration @EnableAutoConfiguration(exclude={HibernateJpaAutoConfiguration.class,JpaRepositoriesAutoConfiguration.class})
-    @Import({LocalDirectorSecurityConfiguration.class,GlobalCreationPreflightFilter.class,ControlCenterController.class,ControlCenterService.class,ControlOperationsController.class,ControlDelegationService.class,ControlExecutionService.class,ControlEngineeringController.class,ControlEngineeringService.class,PreviewAuthorizationService.class,AiRuntimePolicyService.class})
+    @Import({LocalDirectorSecurityConfiguration.class,GlobalCreationPreflightFilter.class,ControlCenterController.class,ControlCenterService.class,ControlOperationsController.class,ControlDelegationService.class,ControlExecutionService.class,ControlEngineeringController.class,ControlEngineeringService.class,ControlGitHubService.class,ControlGitHubController.class,PreviewAuthorizationService.class,AiRuntimePolicyService.class})
     static class App {
         @Bean UniversalAiGateway gateway(DataSource ds,AiRuntimePolicyService policy){
             var route=new Route("deepseek","deepseek-v4-pro",Protocol.CHAT_COMPLETIONS,"FAKE",Set.of(Capability.TEXT,Capability.JSON_OBJECT,Capability.THINKING),true,100);
@@ -78,6 +78,10 @@ class ControlEngineeringHttpTest {
         mvc.perform(get(c+"/model").with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk()).andExpect(jsonPath("$.draft.state").value("REVIEWED"));
         mvc.perform(get(c+"/model").with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
         mvc.perform(get(c+"/model").with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
+        mvc.perform(get(c+"/github").with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(write(c+"/github/preview",Map.of())).andExpect(status().isConflict());
+        mvc.perform(get(c+"/github").with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
+        mvc.perform(get(c+"/github").with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
         assertEquals(2L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ControlEngineeringService.validate("java","{\"baseCommit\":\""+ControlEngineeringService.BASE+"\",\"files\":[{\"path\":\"backend/src/main/resources/db/migration/V999__unsafe.sql\",\"content\":\"bad\"}]}"));
     }

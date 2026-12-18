@@ -78,6 +78,20 @@ class ControlCenterHttpTest {
                 .param("id",e).param("project",ProductionOverviewService.PROJECT_ID).param("number",e.equals(EP)?"EP098":"EP099").update();
             when(workspace.episode(e)).thenReturn(Map.of("episodeNumber",e.equals(EP)?"EP098":"EP099","status","DRAFT"));
         }
+        for(var e:List.of(EP,OTHER)){
+            jdbc.sql("""
+                insert into remotion_render(id,project_id,episode_id,composition_id,render_key,engine_version,input_props,render_hash,profile,status,width,height,fps,duration_in_frames,progress,error)
+                values(:id,:project,:episode,:composition,'synthetic','test','{}'::jsonb,:hash,'FAST_PREVIEW','FAILED',640,360,30,30,20,'synthetic error not copied into model context')
+                """).param("id",UUID.randomUUID()).param("project",ProductionOverviewService.PROJECT_ID).param("episode",e)
+                .param("composition",e.equals(EP)?"M03-SELECTED":"M03-OTHER").param("hash",UUID.randomUUID().toString()).update();
+        }
+        String renderView=mvc.perform(get(base(EP)+"?agent=remotion").with(authentication(session(ACTOR,"ROLE_DIRECTOR"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.renderEvidence.length()").value(1))
+            .andExpect(jsonPath("$.renderEvidence[0].compositionId").value("M03-SELECTED"))
+            .andExpect(jsonPath("$.renderEvidence[0].status").value("FAILED"))
+            .andExpect(jsonPath("$.renderEvidence[0].errorPresent").value(true))
+            .andReturn().getResponse().getContentAsString();
+        assertFalse(renderView.contains("M03-OTHER"));assertFalse(renderView.contains("synthetic error not copied"));
         when(workspace.episode(ProductionOverviewService.EPISODE_ID)).thenReturn(Map.of("episodeNumber","EP001","status","DRAFT"));
         when(memory.preflight(anyString(),anyString(),any())).thenAnswer(i->{
             UUID audit=UUID.randomUUID(),ep=i.getArgument(2);

@@ -1,7 +1,7 @@
 export type ControlTask = {id:string; agent:string; instruction:string; state:string; workflowId:string|null; createdAt:string; parentTaskId?:string|null};
 export type ControlView = {
   domain:'PRODUCTION'|'ENGINEERING'; agents:string[]; providerConfigured:boolean;
-  tasks:ControlTask[]; prerequisites?:ControlTask[]; reviewedKnowledge?:string[]; messages:{id:string;taskId:string;role:string;content:string;createdAt:string}[];
+  tasks:ControlTask[]; renderEvidence?:{id:string;compositionId:string;status:string;progress:number;sizeBytes?:number|null;errorPresent:boolean;previewAvailable:boolean}[]; prerequisites?:ControlTask[]; reviewedKnowledge?:string[]; messages:{id:string;taskId:string;role:string;content:string;createdAt:string}[];
   artifacts:{call_id:string;title:string;content:string}[]; pendingTools:{id:string;name:string;arguments:string}[];
 };
 export type PaidPreview = {token:string;expiresAt:string;model:string;maxChargeMicros:number;maxOutputTokens:number};
@@ -13,7 +13,7 @@ export type EngineeringDraft={callId:string;baseCommit:string;resultJson:string;
 export type KnowledgePreview={token:string;expiresAt:string;note:string;sha:string};
 export type GitHubPreview={token:string;expiresAt:string;repository:string;baseRef:string;baseCommit:string;proposalSha:string;branch:string;paths:string[]};
 export type GitHubPublication={state:string;branch:string;baseCommit:string;proposalSha:string;commitSha?:string;prNumber?:number};
-export type GitHubFeedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[];complete:boolean};
+export type GitHubFeedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[];complete:boolean;releaseCommit?:string|null;railway?:{service:string;state:string;description:string;detailsUrl:string}[]};
 export type GitHubStatus={enabled:boolean;publication:Partial<GitHubPublication>};
 export type ReviewPreview={token:string;expiresAt:string;digest:string;decision:string};
 export type ProviderStatus={provider:string;model:string;secretPresent:boolean;gatewayEnabled:boolean;toolWorkflowEnabled:boolean;engineeringEnabled?:boolean;selectedEpisodePin?:string;maxChargeMicros:number;inputRate:number;outputRate:number};

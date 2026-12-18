@@ -51,7 +51,7 @@ public class ControlGitHubService {
     public record Published(String state, String branch, String baseCommit, String proposalSha,
                             String commitSha, Integer prNumber) {}
     private record Plan(UUID task, String actor, ControlEngineeringService.Draft draft,
-                        String branch, List<Map<String,Object>> files) {}
+                        String branch, List<Map<String,Object>> files, String role, List<String> sources) {}
 
     boolean available() {
         return enabled && token != null && !token.isBlank() && ControlGitHubScope.validBaseRef(baseRef);
@@ -61,7 +61,7 @@ public class ControlGitHubService {
         if (!available()) throw denied("GitHub draft publishing is disabled or not configured.");
         String actor=center.actor(null);
         var t=center.task(null,actor,task);
-        if (!"java".equals(t.agent()) || !"COMPLETE".equals(t.state())) throw denied("Completed Java proposal required.");
+        if (!ControlGitHubScope.canPropose(t.agent()) || !"COMPLETE".equals(t.state())) throw denied("Completed role-scoped proposal required.");
         var d=engineering.draft(task).orElseThrow(()->denied("No proposal."));
         if (!"REVIEWED".equals(d.state()) || !ControlFixture.sha(d.resultJson()).equals(d.resultSha()))
             throw denied("Integrity-verified owner-reviewed proposal required.");
@@ -75,11 +75,11 @@ public class ControlGitHubService {
             for(var f:n.path("files")){
                 String path=f.path("path").asText(), content=f.path("content").asText();
                 if(!f.isObject() || f.size()!=2 || !f.path("path").isTextual() || !f.path("content").isTextual()
-                        || !ControlGitHubScope.allowedPath(path) || !seen.add(path) || content.isBlank() || content.length()>20000)
+                        || !ControlGitHubScope.allowedPath(t.agent(),path) || !seen.add(path) || content.isBlank() || content.length()>20000)
                     throw denied("Proposal paths or contents are outside the approved extension scope.");
                 files.add(Map.of("path",path,"mode","100644","type","blob","content",content));
             }
-            return new Plan(task,actor,d,"mediaos/m03-task-"+task, List.copyOf(files));
+            return new Plan(task,actor,d,"mediaos/m03-task-"+task, List.copyOf(files),t.agent(),ControlGitHubScope.sourcePaths(t.instruction()));
         } catch(ResponseStatusException e) { throw e; }
         catch(Exception e) { throw denied("Invalid source proposal."); }
     }
@@ -131,12 +131,16 @@ public class ControlGitHubService {
             if(!p.draft().baseCommit().equals(commit.path("sha").asText()))throw denied("Base commit mismatch.");
             String baseTree=sha(commit.path("tree").path("sha"));
             Map<String,String> before=treeEntries(baseTree);
-            for(var f:p.files()) if(before.containsKey((String)f.get("path")))throw denied("Only new extension files are permitted.");
+            for(var f:p.files()) {
+                String path=(String)f.get("path");
+                if(before.containsKey(path) && (!p.sources().contains(path) || !ControlGitHubScope.canReplace(p.role(),path) || !before.get(path).startsWith("100644:blob:")))
+                    throw denied("Existing files require explicit verified source selection and role scope.");
+            }
             String tree=sha(request("POST","/git/trees",Map.of("base_tree",baseTree,"tree",p.files())).path("sha"));
             Map<String,String> expected=new HashMap<>(before);
             for(var f:p.files())expected.put((String)f.get("path"),"100644:blob:"+ControlGitHubScope.blobSha((String)f.get("content")));
             if(!expected.equals(treeEntries(tree)))throw denied("GitHub tree contains unexpected changes.");
-            String commitSha=sha(request("POST","/git/commits",Map.of("message","MediaOS reviewed extension proposal "+task,
+            String commitSha=sha(request("POST","/git/commits",Map.of("message","MediaOS reviewed scoped proposal "+task,
                     "tree",tree,"parents",List.of(p.draft().baseCommit()))).path("sha"));
             jdbc.sql("update ai_control_github_proposal set state='COMMITTED',commit_sha=:sha,updated_at=now() where task_id=:task and state='STARTED'")
                     .param("sha",commitSha).param("task",task).update();
@@ -146,9 +150,9 @@ public class ControlGitHubService {
             jdbc.sql("update ai_control_github_proposal set state='BRANCH_CREATED',updated_at=now() where task_id=:task and state='COMMITTED'")
                     .param("task",task).update();
             checkBase(p);
-            var pr=request("POST","/pulls",Map.of("title","MediaOS reviewed extension "+task,"head",p.branch(),
+            var pr=request("POST","/pulls",Map.of("title","MediaOS reviewed scoped change "+task,"head",p.branch(),
                     "base",baseRef,"draft",true,"maintainer_can_modify",false,
-                    "body","Owner-reviewed proposal SHA-256 "+p.draft().resultSha()+". Draft only. No merge or deployment authorized."));
+                    "body","Owner-reviewed role-scoped proposal SHA-256 "+p.draft().resultSha()+". Draft only. No merge or deployment authorized."));
             int number=pr.path("number").asInt();
             if(number<=0 || !pr.path("draft").asBoolean() || !commitSha.equals(pr.path("head").path("sha").asText()))
                 throw denied("Pull request confirmation mismatch.");
@@ -163,7 +167,8 @@ public class ControlGitHubService {
     }
 
     public record Check(String name,String status,String conclusion) {}
-    public record Feedback(String commitSha, List<Check> checks, boolean complete) {}
+    public record Deployment(String service,String state,String description,String detailsUrl) {}
+    public record Feedback(String commitSha, List<Check> checks, boolean complete, String releaseCommit, List<Deployment> railway) {}
     public Feedback feedback(UUID task,UUID audit){
         if(!available())throw denied("GitHub feedback is disabled.");
         String actor=center.actor(null);audit(actor,audit);
@@ -180,13 +185,61 @@ public class ControlGitHubService {
         }
         boolean complete=!checks.isEmpty() && response.path("total_count").asInt(-1)==checks.size() &&
                 checks.stream().allMatch(c->"completed".equals(c.status()));
-        var feedback=new Feedback(pub.commitSha(),List.copyOf(checks),complete);
+        var pr=request("GET","/pulls/"+pub.prNumber(),null);
+        if(!pub.commitSha().equals(pr.path("head").path("sha").asText())
+                || !pub.branch().equals(pr.path("head").path("ref").asText())
+                || !REPO.equals(pr.path("head").path("repo").path("full_name").asText())
+                || !baseRef.equals(pr.path("base").path("ref").asText()))
+            throw denied("Published PR identity changed.");
+        String release=pr.path("merged").asBoolean(false)?sha(pr.path("merge_commit_sha")):null;
+        var deployments=railwayStatuses(release==null?pub.commitSha():release);
+        var feedback=new Feedback(pub.commitSha(),List.copyOf(checks),complete,release,deployments);
         try {
             jdbc.sql("insert into ai_control_github_feedback(id,task_id,audit_id,commit_sha,result_json) values(:id,:task,:audit,:sha,:json)")
                 .param("id",UUID.randomUUID()).param("task",task).param("audit",audit).param("sha",pub.commitSha())
                 .param("json",json.writeValueAsString(feedback)).update();
         }catch(Exception e){throw denied("Check evidence not persisted.");}
         return feedback;
+    }
+
+    List<Deployment> railwayStatuses(String commit) {
+        var n=request("GET","/commits/"+commit+"/status?per_page=50",null);
+        if(!commit.equals(n.path("sha").asText()) || !n.path("statuses").isArray())
+            throw denied("Exact commit status evidence unavailable.");
+        var deployments=new ArrayList<Deployment>();
+        for(var item:n.path("statuses")) {
+            String context=item.path("context").asText(), url=item.path("target_url").asText();
+            String service=ControlGitHubScope.railwayService(context,url);
+            if(service==null)continue;
+            String state=item.path("state").asText(), description=item.path("description").asText();
+            if(!Set.of("success","failure","error","pending").contains(state))continue;
+            deployments.add(new Deployment(service,state,description.substring(0,Math.min(180,description.length())),url));
+        }
+        return List.copyOf(deployments);
+    }
+
+    public record SourceFile(String path,String blobSha,String content) {}
+    List<SourceFile> readSources(String commit,List<String> paths) {
+        if(!available() || commit==null || !commit.matches("[0-9a-f]{40}") || paths.size()>3)
+            throw denied("Pinned source reading is not available.");
+        var files=new ArrayList<SourceFile>();
+        for(String path:paths) {
+            if(!ControlGitHubScope.readablePath(path))throw denied("Source path not allowed.");
+            var n=request("GET","/contents/"+path+"?ref="+commit,null);
+            if(!"file".equals(n.path("type").asText()) || !path.equals(n.path("path").asText())
+                    || !"base64".equals(n.path("encoding").asText()) || n.path("size").asInt(-1)<0 || n.path("size").asInt()>24000)
+                throw denied("Source is unavailable or exceeds the size limit.");
+            try {
+                String encoded=n.path("content").asText().replace("\n","");
+                byte[] bytes=Base64.getDecoder().decode(encoded);
+                if(bytes.length!=n.path("size").asInt())throw denied("Source size mismatch.");
+                String content=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+                String blob=sha(n.path("sha"));
+                if(!blob.equals(ControlGitHubScope.blobSha(content)))throw denied("Source digest mismatch.");
+                files.add(new SourceFile(path,blob,content));
+            }catch(java.nio.charset.CharacterCodingException | IllegalArgumentException e){throw denied("Source decoding failed.");}
+        }
+        return List.copyOf(files);
     }
 
     private Map<String,String> treeEntries(String tree) {

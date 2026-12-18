@@ -27,7 +27,8 @@ final class ControlAgentProfiles {
         Map.entry("devops","Describe isolated reproducible build and operational gates; do not invoke external deployment or create infrastructure."),
         Map.entry("security","Review authorization, scoped credentials, secret handling, cost ceilings and fail-closed paths; do not weaken gates."),
         Map.entry("test","Specify reproducible positive, negative, concurrency and recovery acceptance cases independent of implementation."),
-        Map.entry("review","Identify concrete evidence gaps and regressions; separate reviewed draft from verified execution or release.")
+        Map.entry("review","Identify concrete evidence gaps and regressions; separate reviewed draft from verified execution or release."),
+        Map.entry("remotion-engineering","Propose reusable Remotion control extensions and scrutinize real source/preview evidence. Never modify production episodes, pinned compositions, locked audio or render gates.")
     );
     private ControlAgentProfiles(){}
     static String instructions(boolean engineering,String role){
