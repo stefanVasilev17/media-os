@@ -56,6 +56,7 @@ public class AiSpendGuardAspect {
                 previewAuthorization.directorPayload(mode, message)
                         + "|RULES=" + firstPass.prepareForStage(ProductionOverviewService.EPISODE_ID,
                         "DIRECTOR", "DIRECTOR", message, "").fingerprint()
+                        + java.util.Objects.toString(target.gatewayPreviewBinding(), "")
         );
     }
 
@@ -72,7 +73,7 @@ public class AiSpendGuardAspect {
                 previewAuthorization.topicPayload()
                         + "|RULES=" + firstPass.prepareForStage(ProductionOverviewService.EPISODE_ID,
                         "TOPIC", "TOPIC_CANDIDATES",
-                        "Suggest evergreen architecture topics with high reuse and human/business relevance.", "").fingerprint()
+                        "Suggest evergreen architecture topics with high reuse and human/business relevance.", "").fingerprint() + java.util.Objects.toString(target.gatewayPreviewBinding(),"")
         );
     }
 
@@ -141,7 +142,8 @@ public class AiSpendGuardAspect {
                 target.model(),
                 outputLimit,
                 automaticRepair,
-                previewPayload
+                previewPayload == null ? null : previewPayload + java.util.Objects.toString(target.gatewayPreviewBinding(), ""),
+                context.containsKey("scopedEpisodeId") ? String.valueOf(context.get("scopedEpisodeId")) : ProductionOverviewService.EPISODE_ID.toString()
         );
     }
 
@@ -154,6 +156,9 @@ public class AiSpendGuardAspect {
             boolean automaticRepair,
             String previewPayload
     ) throws Throwable {
+        return guardedCall(joinPoint,agentKey,operation,model,requestedOutputTokenLimit,automaticRepair,previewPayload,ProductionOverviewService.EPISODE_ID.toString());
+    }
+    private Object guardedCall(ProceedingJoinPoint joinPoint,String agentKey,String operation,String model,int requestedOutputTokenLimit,boolean automaticRepair,String previewPayload,String episode) throws Throwable {
         AiRuntimePolicyService.Policy policy = policyService.policy();
 
         if (!policy.paidAiEnabled()) {
@@ -177,6 +182,7 @@ public class AiSpendGuardAspect {
         }
 
         DirectorIdentity.requireDirector();
+        if(model!=null && model.startsWith("deepseek-")) AiGatewayCostConsent.requireBinding(previewPayload);
         try {
             previewAuthorization.consume(currentPreviewToken(), operation, previewPayload);
         } catch (ResponseStatusException ex) {
@@ -189,7 +195,12 @@ public class AiSpendGuardAspect {
         UUID callId = policyService.beginCall(agentKey, operation, model, requestedOutputTokenLimit);
         AiUsageCapture.clear();
         try {
-            Object result = joinPoint.proceed();
+            Object result;
+            try (var lease = model != null && model.startsWith("deepseek-")
+                    ? AiGatewayLease.open(callId, currentPreviewToken(), episode, operation, model, requestedOutputTokenLimit)
+                    : (AutoCloseable) () -> {}) {
+                result = joinPoint.proceed();
+            }
             persistUsage(callId);
             policyService.completeSuccess(callId);
             return result;

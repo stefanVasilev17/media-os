@@ -1,0 +1,101 @@
+package com.architecturalthinking.mediaos.ai;
+
+import javax.sql.DataSource;
+import java.sql.*;
+import java.util.UUID;
+import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
+
+public final class JdbcAiBudget implements Budget {
+    private final DataSource source;
+    public JdbcAiBudget(DataSource source) { this.source=source; }
+    @FunctionalInterface private interface Work<T> { T run(Connection c) throws SQLException; }
+    private <T> T transaction(Work<T> work) {
+        try(Connection c=source.getConnection()) {
+            c.setAutoCommit(false);
+            c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            try {
+                try(var lock=c.prepareStatement("SELECT id FROM ai_gateway_budget_lock WHERE id=1 FOR UPDATE");
+                    var rows=lock.executeQuery()) {
+                    if(!rows.next()) throw new SQLException("Budget lock missing");
+                }
+                T result=work.run(c); c.commit(); return result;
+            } catch(SQLException | RuntimeException e) {
+                try { c.rollback(); } catch(SQLException ignored) {}
+                throw e;
+            }
+        } catch(SQLException e) { throw new IllegalStateException("AI budget transaction failed",e); }
+    }
+    private long limit(Connection c,String kind,String key) throws SQLException {
+        try(var s=c.prepareStatement("SELECT limit_micros FROM ai_gateway_budget_limit WHERE kind=? AND scope_key=?")) {
+            s.setString(1,kind); s.setString(2,key);
+            try(var r=s.executeQuery()) { return r.next()?r.getLong(1):0; }
+        }
+    }
+    private long sum(Connection c,String sql,String... args) throws SQLException {
+        try(var s=c.prepareStatement(sql)) {
+            for(int i=0;i<args.length;i++) s.setString(i+1,args[i]);
+            try(var r=s.executeQuery()) { r.next(); return r.getBigDecimal(1).longValueExact(); }
+        }
+    }
+    @Override public boolean reserve(UUID id,Scope scope,String provider,long charge) {
+        if(charge<=0) return false;
+        return transaction(c->{
+            try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=?")) {
+                p.setObject(1,id); try(var r=p.executeQuery()) { if(r.next()) return false; }
+            }
+            if(ToolWorkflow.TASK.equals(scope.taskId())) {
+                try(var p=c.prepareStatement("SELECT state FROM ai_gateway_tool_plan WHERE continuation_call_id=?")) {
+                    p.setObject(1,id);
+                    try(var r=p.executeQuery()) { if(r.next() && !"CLAIMED".equals(r.getString(1))) return false; }
+                }
+            }
+            String taskKey=scope.episodeId()+"/"+scope.taskId();
+            if(charge>limit(c,"GLOBAL","*")-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
+               charge>limit(c,"PROVIDER",provider)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE provider=?",provider) ||
+               charge>limit(c,"TASK",taskKey)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
+                return false;
+            try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")) {
+                p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
+                p.setString(5,scope.approvalId());p.setString(6,provider);p.setLong(7,charge);
+                return p.executeUpdate()==1;
+            }
+        });
+    }
+    @Override public void settle(UUID id,long charge) {
+        if(charge<0) throw new IllegalArgumentException("Invalid charge");
+        transition(id,"SETTLED",charge);
+    }
+    @Override public void uncertain(UUID id) { transition(id,"UNCERTAIN",null); }
+    @Override public void release(UUID id) { transition(id,"RELEASED",0L); }
+    public record Reconciliation(UUID reservationId,String evidenceId,long chargeMicros) {}
+    public interface EvidenceVerifier { boolean verified(Reconciliation evidence); }
+    void reconcile(Reconciliation evidence,EvidenceVerifier verifier) {
+        var actor=com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector();
+        if(evidence==null || evidence.evidenceId()==null || evidence.evidenceId().isBlank() || evidence.chargeMicros()<0 ||
+           verifier==null || !verifier.verified(evidence)) throw new IllegalArgumentException("RECONCILIATION_EVIDENCE_REQUIRED");
+        transaction(c->{
+            try(var p=c.prepareStatement("UPDATE ai_gateway_reservation SET state='SETTLED',held_micros=? WHERE id=? AND state='UNCERTAIN' AND held_micros>=?")) {
+                p.setLong(1,evidence.chargeMicros());p.setObject(2,evidence.reservationId());p.setLong(3,evidence.chargeMicros());
+                if(p.executeUpdate()!=1) throw new IllegalStateException("Reconciliation transition denied");
+            }
+            try(var p=c.prepareStatement("INSERT INTO ai_gateway_reconciliation(reservation_id,evidence_id,actor_id,settled_micros) VALUES (?,?,?,?)")) {
+                p.setObject(1,evidence.reservationId());p.setString(2,evidence.evidenceId());p.setString(3,actor.auditName());p.setLong(4,evidence.chargeMicros());p.executeUpdate();
+            }
+            return null;
+        });
+    }
+    private void transition(UUID id,String state,Long amount) {
+        transaction(c->{
+            String sql=amount==null?
+                "UPDATE ai_gateway_reservation SET state=? WHERE id=? AND state='RESERVED'":
+                "UPDATE ai_gateway_reservation SET state=?, held_micros=? WHERE id=? AND state='RESERVED' AND held_micros>=?";
+            try(var p=c.prepareStatement(sql)) {
+                p.setString(1,state);
+                if(amount==null) p.setObject(2,id);
+                else {p.setLong(2,amount);p.setObject(3,id);p.setLong(4,amount);}
+                if(p.executeUpdate()!=1) throw new IllegalStateException("Invalid reservation transition");
+            }
+            return null;
+        });
+    }
+}

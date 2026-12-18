@@ -31,6 +31,7 @@ export function AgentActionPreviewCard({
         {preview.plannedPaidCalls} paid call · {preview.model} · output cap {preview.maxOutputTokens.toLocaleString()} tokens
       </p>
 
+      {preview.maxChargeMicros != null && <p>Maximum authorized charge: USD {(preview.maxChargeMicros / 1000000).toFixed(6)}</p>}
       {preview.blockers.length > 0 && (
         <div className="agent-action-preview-blockers">
           {preview.blockers.map(item => <p key={item}>{item}</p>)}

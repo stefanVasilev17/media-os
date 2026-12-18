@@ -59,7 +59,9 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         if (path.startsWith("/api/v1/auth/")) return true;
         // Telemetry and non-artifact worker progress must not grow the audit table
         // on every poll. The creation request and final render write remain guarded.
-        if (path.equals("/api/v1/worker/verification/claim")
+        if (path.equals("/api/v1/worker/control-code/claim")
+                || path.matches("^/api/v1/worker/control-code/[0-9a-fA-F-]{36}/complete$")
+                || path.equals("/api/v1/worker/verification/claim")
                 || path.matches("^/api/v1/worker/verification/[0-9a-fA-F-]{36}/complete$")
                 || path.equals("/api/v1/worker/runner/heartbeat")
                 || path.equals("/api/v1/remotion/renders/worker/claim")
@@ -119,6 +121,24 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                     Map.of("continuation", "FACTORY_DIRECTOR_AUTHORIZED_RENDER"));
             chain.doFilter(request, response);
             return;
+        }
+        // Engineering intake stores an isolated request only; never use EP001 as an engineering audit anchor.
+        if ((path.equals("/api/v1/control/development/tasks") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|github/(?:preview|publish|feedback)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
+            try {
+                String actor=DirectorIdentity.requireDirector().auditName();
+                if(request.getHeader("X-MediaOS-Episode-Id")!=null || jdbc==null)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"Engineering intake cannot target an episode.");
+                UUID audit=UUID.randomUUID();
+                jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,:actor)")
+                    .param("id",audit).param("actor",actor).update();
+                request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("auditId",audit,"domain","ENGINEERING"));
+                response.setHeader("X-MediaOS-Preflight",audit.toString());
+            } catch(ResponseStatusException ex) {
+                reject(response,ex.getStatusCode().value(),"ENGINEERING_PREFLIGHT_BLOCKED",ex.getReason());return;
+            } catch(Exception ex) {
+                reject(response,503,"ENGINEERING_PREFLIGHT_UNAVAILABLE","Engineering intake audit unavailable.");return;
+            }
+            chain.doFilter(request,response);return;
         }
         String scope = scopeFor(path);
         String action = (request.getMethod() + "_" + path.replaceAll("[^A-Za-z0-9]+", "_"))
@@ -1913,6 +1933,24 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             } catch (IllegalArgumentException ex) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid episode ID.");
             }
+        }
+
+        // Billing is not a legacy EP001 write. Resolve the persisted reservation scope
+        // before preflight; the controller also requires the signed receipt to match it.
+        if(path.equals("/api/v1/system/ai-billing/reconcile")) {
+            UUID reservation;
+            try {reservation=UUID.fromString(request.getHeader("X-MediaOS-Reservation-Id"));}
+            catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Billing reservation ID required.");}
+            if(jdbc==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Billing reservation lookup unavailable.");
+            String stored=jdbc.sql("select episode_id from ai_gateway_reservation where id=:id")
+                .param("id",reservation).query(String.class).optional()
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation unavailable."));
+            UUID episode;
+            try {episode=UUID.fromString(stored);}
+            catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation scope invalid.");}
+            if(headerId!=null&&!headerId.equals(episode)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing episode scope mismatch.");
+            request.setAttribute("MEDIA_OS_BILLING_RESERVATION",reservation);
+            return episode;
         }
 
         // Worker final callbacks must use their persisted render's episode, not the

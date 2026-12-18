@@ -96,6 +96,7 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
   const [approvalNote, setApprovalNote] = useState('');
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiProgress,setAiProgress] = useState('');
   const [error, setError] = useState('');
 
   async function load() {
@@ -138,7 +139,7 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
       setEditing(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
-    } finally { setBusy(false); }
+    } finally { setBusy(false);setAiProgress(''); }
   }
 
   const currentStage: PreparationStage | undefined = stages.find(stage =>
@@ -340,7 +341,7 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
                             disabled={busy || !preview.canRun || !preview.authorizationToken}
                             onClick={() => void perform(() => episodePreparationApi.generate(
                               episodeId,stage,item.revision,preview.authorizationToken!,
-                              previewAction,previewAction === 'REVISE' ? correction.trim() : ''))}>
+                              previewAction,previewAction === 'REVISE' ? correction.trim() : '',preview.maxChargeMicros,setAiProgress))}>
                             {revising ? 'Generate Revision' : 'Generate Draft'} (paid AI)
                           </button>)}
                     {readyToLock && !revising &&
@@ -349,6 +350,8 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
                           setApprovalOpen(true);setPreview(null);setPreviewStage(null);
                         }}>Review & Lock</button>}
                   </div>
+                  {busy && aiProgress && <p role="status">{aiProgress === 'RECEIVING' ? 'Receiving AI response…' : 'Validating response and usage…'}</p>}
+                  {preview && previewStage === stage && preview.maxChargeMicros != null && <p>Maximum authorized charge: USD {(preview.maxChargeMicros / 1000000).toFixed(6)}</p>}
                   {preview && previewStage === stage && !preview.canRun &&
                     <p className="episode-preparation-message">{preview.blockers.join(' ')}</p>}
                 </>}

@@ -1,4 +1,4 @@
-import { takePreviewAuthorization } from './agentPreviewApi';
+import { takePreviewAuthorizationHeaders } from './agentPreviewApi';
 
 export type CreativeStageKey = 'SCRIPT' | 'SCENE';
 
@@ -168,7 +168,7 @@ export function generateCreativeStage<TArtifact>(stageKey: CreativeStageKey) {
   const operation = `${stageKey}_GENERATE`;
   return request<CreativeStageState<TArtifact>>(`/api/v1/creative/${stageKey.toLowerCase()}/generate`, {
     method: 'POST',
-    headers: { 'X-MediaOS-Preview-Authorization': takePreviewAuthorization(operation) }
+    headers: takePreviewAuthorizationHeaders(operation)
   });
 }
 
@@ -178,7 +178,7 @@ export function sendCreativeMessage<TArtifact>(stageKey: CreativeStageKey, messa
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-MediaOS-Preview-Authorization': takePreviewAuthorization(operation)
+      ...takePreviewAuthorizationHeaders(operation)
     },
     body: JSON.stringify({ message })
   });

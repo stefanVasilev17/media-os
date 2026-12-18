@@ -41,6 +41,7 @@ export function EpisodeSelectorPage() {
       <header className="episode-selector-header">
         <h1>Episodes</h1>
         <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+          <button type="button" className="episode-selector-create" onClick={() => {window.location.hash='#/control';}}>AI Control Center</button>
           <button type="button" className="episode-selector-create"
             onClick={() => { window.location.hash = '#/episode-packages/import'; }}>Import Episode Package</button>
           <button type="button" className="episode-selector-create"

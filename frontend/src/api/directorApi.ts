@@ -1,4 +1,4 @@
-import { takePreviewAuthorization } from './agentPreviewApi';
+import { takePreviewAuthorizationHeaders } from './agentPreviewApi';
 
 export type DirectorMode = 'DISCUSS' | 'CHALLENGE' | 'IMPROVE' | 'IMPACT';
 
@@ -93,12 +93,12 @@ export async function loadDirectorRoom(): Promise<DirectorRoom> {
 }
 
 export async function sendDirectorMessage(message: string, mode: DirectorMode): Promise<DirectorMessageResult> {
-  const previewAuthorization = takePreviewAuthorization(`DIRECTOR_${mode}`);
+  const previewAuthorization = takePreviewAuthorizationHeaders(`DIRECTOR_${mode}`);
   const response = await fetch('/api/v1/director/messages', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-MediaOS-Preview-Authorization': previewAuthorization
+      ...previewAuthorization
     },
     body: JSON.stringify({ message, mode })
   });
