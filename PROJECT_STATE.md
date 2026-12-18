@@ -1,3 +1,7 @@
+## 2026-12-18 — Railway isolated execution recovery dry-run
+
+Railway create-sandbox dryRun returned empty origin, /work/workspace, zero services, zero dangling references and zero withheld variables; nothing created. Proposed 4 vCPU/8 GB, sleep 10 minutes, destroy 60 minutes. Railway documentation search confirms metered CPU, memory and outbound traffic; exact rates and actual command/artifact access not verified. No paid resource authorized or created. Pilot candidate tree 10ed3a7fcbcb5530296fd03191f6c9ce9523d86e yielded no paths matching LocalExecution/PostV140/TransactionalBridge naming; original bridge not recovered. Phase 5 remains pending integration, compilation, tests, deployment and real render. All existing gates preserved.
+
 ## 2026-12-18 — Phase 5 additive source checkpoint
 
 All 32 new non-documentation Pilot candidate paths copied; 32 identical Git blobs verified against 10ed3a7fcbcb5530296fd03191f6c9ce9523d86e at integration commit 200a4fcb212f9d8cf97e77e2f7c93da54844ac36. Existing service integration, dependency resolution, compilation, regression tests, deployment, production acceptance and actual SHOT render remain pending. No release claim. Preserve existing gates.
