@@ -11,6 +11,10 @@ export type CodePreview={token:string;expiresAt:string;baseSha:string;source:str
 export type CodeStatus={enabled:boolean;job:Partial<{id:string;state:string;source:string;sourceSha:string;testOutput:string;compileExit:number;testExit:number}>};
 export type EngineeringDraft={callId:string;baseCommit:string;resultJson:string;resultSha:string;state:string};
 export type KnowledgePreview={token:string;expiresAt:string;note:string;sha:string};
+export type GitHubPreview={token:string;expiresAt:string;repository:string;baseRef:string;baseCommit:string;proposalSha:string;branch:string;paths:string[]};
+export type GitHubPublication={state:string;branch:string;baseCommit:string;proposalSha:string;commitSha?:string;prNumber?:number};
+export type GitHubFeedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[];complete:boolean};
+export type GitHubStatus={enabled:boolean;publication:Partial<GitHubPublication>};
 export type ReviewPreview={token:string;expiresAt:string;digest:string;decision:string};
 export type ProviderStatus={provider:string;model:string;secretPresent:boolean;gatewayEnabled:boolean;toolWorkflowEnabled:boolean;engineeringEnabled?:boolean;selectedEpisodePin?:string;maxChargeMicros:number;inputRate:number;outputRate:number};
 const base=(episode:string|null)=>episode?'/api/v1/episodes/'+encodeURIComponent(episode)+'/control':'/api/v1/control/development';
@@ -30,6 +34,9 @@ export const controlCenterApi={
   knowledge:(episode:string|null,task:string,note:string,token?:string)=>req<KnowledgePreview>(base(episode)+"/tasks/"+encodeURIComponent(task)+"/knowledge/"+(token?"promote":"preview"),"POST",{note,...(token?{token}:{})}),
   engineeringDraft:(task:string)=>req<{draft:Partial<EngineeringDraft>}>(base(null)+'/tasks/'+encodeURIComponent(task)+'/model'),
   engineeringModel:(task:string,token?:string,cap?:number)=>req<PaidPreview|EngineeringDraft>(base(null)+'/tasks/'+encodeURIComponent(task)+'/model/'+(token?'start':'preview'),'POST',token?{token}:{},cap),
+  githubFeedback:(task:string)=>req<GitHubFeedback>(base(null)+"/tasks/"+encodeURIComponent(task)+"/github/feedback","POST",{}),
+  githubStatus:(task:string)=>req<GitHubStatus>(base(null)+"/tasks/"+encodeURIComponent(task)+"/github"),
+  githubPublish:(task:string,token?:string)=>req<GitHubPreview|GitHubPublication>(base(null)+"/tasks/"+encodeURIComponent(task)+"/github/"+(token?"publish":"preview"),"POST",token?{token}:{}),
   engineeringReview:(task:string,decision:string,token?:string)=>req<ReviewPreview|EngineeringDraft>(base(null)+'/tasks/'+encodeURIComponent(task)+'/review/'+(token?'apply':'preview'),'POST',{decision,...(token?{token}:{})}),
   action:<T>(episode:string,task:string,action:string,tool?:string,token?:string,cap?:number)=>
     req<T>(base(episode)+'/tasks/'+encodeURIComponent(task)+'/actions/'+encodeURIComponent(action),'POST',{tool,token},cap)

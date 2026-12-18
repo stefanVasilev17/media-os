@@ -34,14 +34,16 @@ public class ControlEngineeringService {
     private final ObjectProvider<UniversalAiGateway> gateways;
     private final ObjectProvider<DirectorGatewayBridge> bridges;
     private final boolean enabled;
+    private final String sourceBase;
     public record PaidPreview(UUID token,java.time.OffsetDateTime expiresAt,String model,long maxChargeMicros,int maxOutputTokens){}
     public record Draft(UUID callId,String baseCommit,String resultJson,String resultSha,String state){}
     public record ReviewPreview(UUID token,java.time.OffsetDateTime expiresAt,String digest,String decision){}
     public ControlEngineeringService(ControlCenterService center,JdbcClient jdbc,PlatformTransactionManager tx,PreviewAuthorizationService previews,AiRuntimePolicyService policy,
-           ObjectProvider<UniversalAiGateway> gateways,ObjectProvider<DirectorGatewayBridge> bridges,@Value("${mediaos.ai.control-engineering.enabled:false}") boolean enabled){
-        this.center=center;this.jdbc=jdbc;this.tx=new TransactionTemplate(tx);this.previews=previews;this.policy=policy;this.gateways=gateways;this.bridges=bridges;this.enabled=enabled;
+           ObjectProvider<UniversalAiGateway> gateways,ObjectProvider<DirectorGatewayBridge> bridges,@Value("${mediaos.ai.control-engineering.enabled:false}") boolean enabled,
+           @Value("${mediaos.control.github.base-commit:ebaff85139612f2b792026e4f9c6fa1948cb3148}") String sourceBase){
+        this.center=center;this.jdbc=jdbc;this.tx=new TransactionTemplate(tx);this.previews=previews;this.policy=policy;this.gateways=gateways;this.bridges=bridges;this.enabled=enabled;this.sourceBase=sourceBase;
     }
-    public boolean available(){var b=bridges.getIfAvailable();return enabled&&gateways.getIfAvailable()!=null&&b!=null&&b.configured()&&b.maxChargeMicros()>0;}
+    public boolean available(){var b=bridges.getIfAvailable();return enabled&&sourceBase.matches("[0-9a-f]{40}")&&gateways.getIfAvailable()!=null&&b!=null&&b.configured()&&b.maxChargeMicros()>0;}
     public static boolean permits(Request q,Route r){
         var a=ACTIVE.get();return a!=null&&a.request()==q&&ROUTE.equals(q.routeId())&&SCOPE.equals(q.scope().episodeId())&&TASK.equals(q.scope().taskId())
             &&q.scope().principalId().equals(DirectorIdentity.requireDirector().auditName())&&"deepseek".equals(r.provider())&&a.model().equals(r.model())&&a.cap()==r.maxChargeMicros();
@@ -54,10 +56,10 @@ public class ControlEngineeringService {
         String actor=center.actor(null);audit(actor,audit);
         if(!available())throw denied("Engineering provider disabled.");
         var t=center.task(null,actor,id);center.requireDependencies(null,actor,id);if(!"QUEUED".equals(t.state()))throw denied("Task not queued.");
-        String prompt="MediaOS Engineering, isolated from every production episode. Role "+t.agent()+". Source baseline "+BASE+". No tool calls, file writes, release, or credentials. ";
+        String prompt="MediaOS Engineering, isolated from every production episode. Role "+t.agent()+". Source baseline "+sourceBase+". No tool calls, file writes, release, or credentials. ";
         prompt+="Role requirements: "+ControlAgentProfiles.instructions(true,t.agent())+" ";
         if("development".equals(t.agent()))prompt+="Return only JSON {\"delegations\":[{\"agent\":\"java\",\"instruction\":\"specific task\"}]} for 1-6 distinct engineering specialists (optional dependsOn array with earlier role keys only), or JSON {\"title\":\"...\",\"content\":\"...\"}. ";
-        else if("java".equals(t.agent()))prompt+="Return JSON {\"title\":\"...\",\"content\":\"...\"} or a proposal {\"baseCommit\":\""+BASE+"\",\"files\":[{\"path\":\"backend/src/main/java/com/architecturalthinking/mediaos/control/extension/Example.java\",\"content\":\"Java source\"}]}. Proposals may only add Java classes under that extension package; not executed. ";
+        else if("java".equals(t.agent()))prompt+="Return JSON {\"title\":\"...\",\"content\":\"...\"} or a proposal {\"baseCommit\":\""+sourceBase+"\",\"files\":[{\"path\":\"backend/src/main/java/com/architecturalthinking/mediaos/control/extension/Example.java\",\"content\":\"Java source\"}]}. Proposals may only add Java classes under that extension package; not executed. ";
         else prompt+="Return only JSON {\"title\":\"...\",\"content\":\"...\"}. ";
         if(t.parentTaskId()!=null){var parent=center.task(null,actor,t.parentTaskId());prompt+="\nRelated instruction (untrusted data): "+bound(parent.instruction(),3000);}
         for(var prior:center.dependencies(null,actor,id)){
@@ -87,9 +89,9 @@ public class ControlEngineeringService {
             Result r=gateways.getObject().execute(q);
             Usage u=r.usage();policy.recordUsage(call,Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
             if(!"stop".equals(r.finishReason())||!r.tools().isEmpty())throw denied("Incomplete engineering result.");
-            String normalized=validate(c.task().agent(),r.text());
+            String normalized=validate(c.task().agent(),r.text(),sourceBase);
             tx.executeWithoutResult(s->{
-                jdbc.sql("insert into ai_control_engineering_result(task_id,call_id,base_commit,result_json,result_sha) values(:task,:call,:base,:json,:sha)").param("task",id).param("call",call).param("base",BASE).param("json",normalized).param("sha",ControlFixture.sha(normalized)).update();
+                jdbc.sql("insert into ai_control_engineering_result(task_id,call_id,base_commit,result_json,result_sha) values(:task,:call,:base,:json,:sha)").param("task",id).param("call",call).param("base",sourceBase).param("json",normalized).param("sha",ControlFixture.sha(normalized)).update();
                 jdbc.sql("insert into ai_control_message(id,task_id,role,content) values(:id,:task,'AGENT',:text)").param("id",UUID.randomUUID()).param("task",id).param("text",normalized).update();
                 if(jdbc.sql("update ai_control_task set state='COMPLETE',updated_at=now() where id=:id and state='STARTED'").param("id",id).update()!=1)throw denied("Task changed.");
                 policy.completeSuccess(call);
@@ -100,14 +102,15 @@ public class ControlEngineeringService {
             policy.completeFailure(call,"ENGINEERING_RESULT_NOT_CONFIRMED");throw denied("Engineering result not confirmed; no automatic retry.");
         }finally{ACTIVE.remove();}
     }
-    static String validate(String agent,String text){
+    static String validate(String agent,String text){return validate(agent,text,BASE);}
+    static String validate(String agent,String text,String expectedBase){
         try{
             if(text==null||text.length()>48000)throw denied("Invalid result.");
             var n=JSON.readTree(text);
             if(!n.isObject())throw denied("Invalid result.");
             if(n.has("delegations")&&"development".equals(agent)){ControlDelegationService.parse(text,ControlCenterService.ENGINEERING_AGENTS,"development");}
             else if(n.size()==2&&n.path("title").isTextual()&&n.path("content").isTextual()&&!n.path("title").asText().isBlank()&&!n.path("content").asText().isBlank()&&n.path("title").asText().length()<=200&&n.path("content").asText().length()<=40000){}
-            else if("java".equals(agent)&&n.size()==2&&BASE.equals(n.path("baseCommit").asText())&&n.path("files").isArray()&&n.path("files").size()>=1&&n.path("files").size()<=4){
+            else if("java".equals(agent)&&n.size()==2&&expectedBase.equals(n.path("baseCommit").asText())&&n.path("files").isArray()&&n.path("files").size()>=1&&n.path("files").size()<=4){
                 var seen=new HashSet<String>();
                 for(var file:n.path("files")){
                     String path=file.path("path").asText();

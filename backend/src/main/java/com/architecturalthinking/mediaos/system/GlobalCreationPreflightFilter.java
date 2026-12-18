@@ -123,7 +123,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             return;
         }
         // Engineering intake stores an isolated request only; never use EP001 as an engineering audit anchor.
-        if ((path.equals("/api/v1/control/development/tasks") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
+        if ((path.equals("/api/v1/control/development/tasks") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|github/(?:preview|publish|feedback)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
             try {
                 String actor=DirectorIdentity.requireDirector().auditName();
                 if(request.getHeader("X-MediaOS-Episode-Id")!=null || jdbc==null)
