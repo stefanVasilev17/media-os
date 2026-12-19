@@ -7,7 +7,23 @@ import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
 
 public final class JdbcAiBudget implements Budget {
     private final DataSource source;
-    public JdbcAiBudget(DataSource source) { this.source=source; }
+    private final boolean singleEngineeringTrial;
+    public JdbcAiBudget(DataSource source) { this(source,false); }
+    JdbcAiBudget(DataSource source,boolean singleEngineeringTrial) {
+        this.source=source;this.singleEngineeringTrial=singleEngineeringTrial;
+    }
+    void configureEngineeringTrial(long micros) {
+        if(!singleEngineeringTrial || micros<=0) throw new IllegalArgumentException("Invalid engineering trial");
+        transaction(c->{
+            for(String[] scope:new String[][]{{"GLOBAL","*"},{"PROVIDER","deepseek"},{"TASK","ENGINEERING/CONTROL_ENGINEERING"}}) {
+                try(var p=c.prepareStatement("INSERT INTO ai_gateway_budget_limit(kind,scope_key,limit_micros) VALUES (?,?,?) ON CONFLICT DO NOTHING")) {
+                    p.setString(1,scope[0]);p.setString(2,scope[1]);p.setLong(3,micros);p.executeUpdate();
+                }
+                if(limit(c,scope[0],scope[1])!=micros) throw new IllegalStateException("Existing budget differs from trial");
+            }
+            return null;
+        });
+    }
     @FunctionalInterface private interface Work<T> { T run(Connection c) throws SQLException; }
     private <T> T transaction(Work<T> work) {
         try(Connection c=source.getConnection()) {
@@ -39,7 +55,9 @@ public final class JdbcAiBudget implements Budget {
     }
     @Override public boolean reserve(UUID id,Scope scope,String provider,long charge) {
         if(charge<=0) return false;
+        if(singleEngineeringTrial && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
         return transaction(c->{
+            if(singleEngineeringTrial && sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?","ENGINEERING","CONTROL_ENGINEERING")!=0) return false;
             try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=?")) {
                 p.setObject(1,id); try(var r=p.executeQuery()) { if(r.next()) return false; }
             }
