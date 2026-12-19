@@ -54,7 +54,7 @@ public class AiRuntimePolicyService {
     }
 
     public void requirePaidAiEnabled(String operation) {
-        if ("CONTROL_ENGINEERING_MODEL".equals(operation) ? engineeringPaidAiEnabled() : paidAiEnabled()) return;
+        if (("CONTROL_ENGINEERING_MODEL".equals(operation)||"CONTROL_PACKAGE_PLANNING_MODEL".equals(operation)) ? engineeringPaidAiEnabled() : paidAiEnabled()) return;
         throw new ResponseStatusException(
                 CONFLICT,
                 "Paid AI is OFF in MediaOS Settings. No model request was sent. Enable Paid AI only when you are ready to spend API credits, then retry " + operation + "."

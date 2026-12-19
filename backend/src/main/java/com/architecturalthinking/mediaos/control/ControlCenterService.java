@@ -24,6 +24,8 @@ public class ControlCenterService {
     private final ObjectProvider<ToolWorkflow> workflows;
     private final ObjectProvider<DirectorGatewayBridge> bridge;
     private final ObjectProvider<ControlEngineeringService> engineering;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ObjectProvider<ControlPackagePlanningModelService> packageModel;
     public ControlCenterService(JdbcClient jdbc,PlatformTransactionManager tx,EpisodeWorkspaceService workspace,
                                 ObjectProvider<ToolWorkflow> workflows,ObjectProvider<DirectorGatewayBridge> bridge,ObjectProvider<ControlEngineeringService> engineering) {
         this.jdbc=jdbc; this.tx=new TransactionTemplate(tx); this.workspace=workspace; this.workflows=workflows;this.bridge=bridge;this.engineering=engineering;
@@ -60,7 +62,7 @@ public class ControlCenterService {
             .param("id",id).query(ControlCenterService::row).optional().orElseThrow(()->denied("Unknown task in this scope."));
     }
     private boolean configured(UUID ep) {
-        if(Ep0072PlanningScope.matches(ep))return false;
+        if(Ep0072PlanningScope.matches(ep))return packageModel!=null&&packageModel.getIfAvailable()!=null&&packageModel.getObject().available();
         var b=bridge.getIfAvailable();return ep!=null&&workflows.getIfAvailable()!=null&&workflows.getObject().availableFor(ep)&&b!=null&&b.configured();
     }
     public View view(UUID ep,String agent,UUID detail) {
@@ -147,6 +149,14 @@ public class ControlCenterService {
     }
     public Object action(UUID ep,UUID id,String action,String tool,String token,UUID audit) {
         String actor=actor(ep);
+        if(Ep0072PlanningScope.matches(ep)) {
+            if(!configured(ep))throw denied("Package AI provider unavailable; queued task is preserved.");
+            return switch(action){
+                case "preview-start" -> packageModel.getObject().preview(id,audit);
+                case "start" -> packageModel.getObject().execute(id,token,audit);
+                default -> throw denied("Package planning permits no tools or continuation.");
+            };
+        }
         if(ep==null||audit==null||!jdbc.sql("select exists(select 1 from production_preflight_audit where id=:audit and episode_id=:ep and passed=true)").param("audit",audit).param("ep",ep).query(Boolean.class).single()||!configured(ep))throw denied("AI provider unavailable; queued task is preserved.");
         var t=task(ep,actor,id);var wf=workflows.getObject();
         String prompt="MediaOS task "+t.id()+"; specialist role: "+t.agent()+". Work only on this assignment and the selected episode. Do not approve assets.\nDirector instruction:\n"+t.instruction();

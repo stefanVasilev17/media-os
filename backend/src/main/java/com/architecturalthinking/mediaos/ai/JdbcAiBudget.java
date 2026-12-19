@@ -9,12 +9,18 @@ public final class JdbcAiBudget implements Budget {
     private final DataSource source;
     private final boolean singleEngineeringTrial;
     private final UUID priorApprovedTrial;
+    private final long packageGrantMicros;
     private static final long APPROVED_ADDITIONAL_MICROS=310000L;
     public JdbcAiBudget(DataSource source) { this(source,false); }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial) {
         this(source,singleEngineeringTrial,null);
     }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial) {
+        this(source,singleEngineeringTrial,priorApprovedTrial,0);
+    }
+    JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial,long packageGrantMicros) {
+        if(packageGrantMicros<0||packageGrantMicros>1_000_000L||(packageGrantMicros>0&&(!singleEngineeringTrial||priorApprovedTrial==null)))throw new IllegalArgumentException("Invalid package grant");
+        this.packageGrantMicros=packageGrantMicros;
         if(priorApprovedTrial!=null && !singleEngineeringTrial) throw new IllegalArgumentException("Trial grant requires engineering isolation");
         this.source=source;this.singleEngineeringTrial=singleEngineeringTrial;this.priorApprovedTrial=priorApprovedTrial;
     }
@@ -72,10 +78,15 @@ public final class JdbcAiBudget implements Budget {
     }
     @Override public boolean reserve(UUID id,Scope scope,String provider,long charge) {
         if(charge<=0) return false;
-        if(singleEngineeringTrial && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
+        boolean pkg=packageGrantMicros>0 && com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.SCOPE.equals(scope.episodeId())
+                && com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.TASK.equals(scope.taskId()) && "deepseek".equals(provider);
+        if(singleEngineeringTrial && !pkg && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
         return transaction(c->{
             long additional=0;
-            if(singleEngineeringTrial) {
+            if(pkg) {
+                if(!priorUncertain(c)||charge>com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.CAP) return false;
+                additional=APPROVED_ADDITIONAL_MICROS+packageGrantMicros;
+            } else if(singleEngineeringTrial) {
                 long count=sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?","ENGINEERING","CONTROL_ENGINEERING");
                 if(priorApprovedTrial==null) { if(count!=0) return false; }
                 else {
@@ -95,7 +106,7 @@ public final class JdbcAiBudget implements Budget {
             String taskKey=scope.episodeId()+"/"+scope.taskId();
             if(charge>limit(c,"GLOBAL","*")+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
                charge>limit(c,"PROVIDER",provider)+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE provider=?",provider) ||
-               charge>limit(c,"TASK",taskKey)+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
+               charge>(pkg?packageGrantMicros:limit(c,"TASK",taskKey)+additional)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
                 return false;
             try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")) {
                 p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
