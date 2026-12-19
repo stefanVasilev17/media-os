@@ -30,7 +30,10 @@ public final class JacksonHttpTransport implements ProviderAdapters.StreamingTra
         long start=System.nanoTime();
         var response=request(endpoint,secret,body);
         try(var input=response.body()) {
-            if(response.statusCode()!=200) throw new IllegalStateException("Provider HTTP "+response.statusCode());
+            if(response.statusCode()!=200) {
+                org.slf4j.LoggerFactory.getLogger(JacksonHttpTransport.class).warn("AI provider HTTP status={}",response.statusCode());
+                throw new IllegalStateException("Provider HTTP "+response.statusCode());
+            }
             if(stream && !response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT).startsWith("text/event-stream"))
                 throw new IOException("SSE_CONTENT_TYPE");
             long remaining=Duration.ofSeconds(90).toNanos()-(System.nanoTime()-start);
