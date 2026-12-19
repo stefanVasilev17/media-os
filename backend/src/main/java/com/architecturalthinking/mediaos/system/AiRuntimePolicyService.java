@@ -17,6 +17,8 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 public class AiRuntimePolicyService {
 
     private final JdbcClient jdbc;
+    @org.springframework.beans.factory.annotation.Value("${mediaos.ai.control-engineering.single-trial-micros:0}")
+    private long engineeringTrialMicros;
 
     public AiRuntimePolicyService(JdbcClient jdbc) {
         this.jdbc = jdbc;
@@ -37,16 +39,22 @@ public class AiRuntimePolicyService {
                 .orElse(new Policy(false, false, null));
     }
 
+    public boolean engineeringTrialOnly() { return engineeringTrialMicros>0; }
+
     public boolean paidAiEnabled() {
+        return engineeringTrialMicros==0 && policy().paidAiEnabled();
+    }
+
+    public boolean engineeringPaidAiEnabled() {
         return policy().paidAiEnabled();
     }
 
     public boolean autoRepairEnabled() {
-        return policy().autoRepairEnabled();
+        return engineeringTrialMicros==0 && policy().autoRepairEnabled();
     }
 
     public void requirePaidAiEnabled(String operation) {
-        if (paidAiEnabled()) return;
+        if ("CONTROL_ENGINEERING_MODEL".equals(operation) ? engineeringPaidAiEnabled() : paidAiEnabled()) return;
         throw new ResponseStatusException(
                 CONFLICT,
                 "Paid AI is OFF in MediaOS Settings. No model request was sent. Enable Paid AI only when you are ready to spend API credits, then retry " + operation + "."
@@ -75,7 +83,7 @@ public class AiRuntimePolicyService {
         Policy current = policyForUpdate();
         boolean nextPaid = paidAiEnabled == null ? current.paidAiEnabled() : paidAiEnabled;
         boolean nextRepair = autoRepairEnabled == null ? current.autoRepairEnabled() : autoRepairEnabled;
-        if (!nextPaid) nextRepair = false;
+        if (!nextPaid || engineeringTrialMicros>0) nextRepair = false;
 
         jdbc.sql("""
                 update ai_runtime_policy
@@ -196,7 +204,8 @@ public class AiRuntimePolicyService {
         result.put("paidAiEnabled", current.paidAiEnabled());
         result.put("autoRepairEnabled", current.autoRepairEnabled());
         result.put("updatedAt", current.updatedAt());
-        result.put("safetyMode", current.paidAiEnabled() ? "PAID_AI_ON" : "ZERO_SPEND");
+        result.put("safetyMode", current.paidAiEnabled() ? (engineeringTrialMicros>0 ? "ENGINEERING_TRIAL" : "PAID_AI_ON") : "ZERO_SPEND");
+        result.put("engineeringTrialOnly", engineeringTrialMicros>0);
         result.put("tokenUsageCaptured", true);
         result.put("month", monthSummary());
         result.put("recentCalls", recentCalls());
