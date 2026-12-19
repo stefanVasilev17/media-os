@@ -43,7 +43,7 @@ class ControlEngineeringHttpTest {
             var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.routeFor("deepseek-v4-pro","FAKE");
             var transport=ProviderAdapters.deepSeek((endpoint,key,body)->{
                 int run=CALLS.incrementAndGet();
-                String output=run==1?"{\"delegations\":[{\"agent\":\"java\",\"instruction\":\"Prepare an extension\"}]}":
+                String output=run==3?"{\"delegations\":[{\"agent\":\"Java\",\"instruction\":\"Wrong role key\"}]}":run==1?"{\"delegations\":[{\"agent\":\"java\",\"instruction\":\"Prepare an extension\"}]}":
                     "{\"baseCommit\":\""+ControlEngineeringService.BASE+"\",\"files\":[{\"path\":\"backend/src/main/java/com/architecturalthinking/mediaos/control/extension/Example.java\",\"content\":\"package com.architecturalthinking.mediaos.control.extension; public class Example {}\"}]}";
                 return Map.of("id","fake-"+run,"choices",List.of(Map.of("finish_reason","stop","message",Map.of("content",output))),"usage",Map.of("prompt_tokens",10,"completion_tokens",5));
             });
@@ -86,6 +86,19 @@ class ControlEngineeringHttpTest {
         mvc.perform(get(c+"/github").with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
         mvc.perform(get(c+"/github").with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
         assertEquals(2L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
+        UUID rejected=UUID.randomUUID();String bad=BASE+"/"+rejected;
+        response(write(BASE,Map.of("agent","development","instruction","Prepare another scoped extension","requestId",rejected)));
+        String badToken=response(write(bad+"/model/preview",Map.of())).token();
+        mvc.perform(write(bad+"/model/start",Map.of("token",badToken)).header(AiGatewayCostConsent.HEADER,"304916"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value("UNCERTAIN"));
+        assertEquals("UNCERTAIN",jdbc.sql("select state from ai_control_task where id=:id").param("id",rejected).query(String.class).single());
+        assertEquals(0L,jdbc.sql("select count(*) from ai_control_engineering_result where task_id=:id").param("id",rejected).query(Long.class).single());
+        assertTrue(jdbc.sql("select content from ai_control_message where task_id=:id and role='AGENT'").param("id",rejected).query(String.class).single().contains("JSON schema"));
+        assertEquals(1L,jdbc.sql("select count(*) from ai_call_ledger where failure_message='ENGINEERING_SCHEMA_REJECTED' and status='FAILED'").query(Long.class).single());
+        assertEquals(3L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
+        mvc.perform(write(bad+"/model/start",Map.of("token",badToken)).header(AiGatewayCostConsent.HEADER,"304916")).andExpect(status().isConflict());
+        mvc.perform(write(bad+"/delegation/preview",Map.of("mode","MODEL_RESULT"))).andExpect(status().isConflict());
+        assertEquals(3,CALLS.get());
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ControlEngineeringService.validate("java","{\"baseCommit\":\""+ControlEngineeringService.BASE+"\",\"files\":[{\"path\":\"backend/src/main/resources/db/migration/V999__unsafe.sql\",\"content\":\"bad\"}]}"));
     }
 }
