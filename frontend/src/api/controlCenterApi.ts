@@ -20,7 +20,13 @@ export type ProviderStatus={provider:string;model:string;secretPresent:boolean;g
 const base=(episode:string|null)=>episode?'/api/v1/episodes/'+encodeURIComponent(episode)+'/control':'/api/v1/control/development';
 async function req<T>(path:string,method='GET',body?:object,cap?:number):Promise<T>{
   const r=await fetch(path,{method,cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},...(body?{body:JSON.stringify(body)}:{})});
-  if(!r.ok)throw new Error('Request not confirmed (HTTP '+r.status+'). Refresh before taking another action.');
+  if(!r.ok){
+    if(r.status===409){
+      const error=await r.json().catch(()=>null);
+      if(error?.status==='UNCERTAIN')throw new Error('AI result not confirmed. Refresh to inspect the saved task. Do not retry the same operation.');
+    }
+    throw new Error('Request not confirmed (HTTP '+r.status+'). Refresh before taking another action.');
+  }
   const raw=await r.text();
   try{return JSON.parse(raw) as T;}catch{return raw as T;}
 }
