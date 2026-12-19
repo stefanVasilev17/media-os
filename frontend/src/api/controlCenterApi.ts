@@ -16,7 +16,7 @@ export type GitHubPublication={state:string;branch:string;baseCommit:string;prop
 export type GitHubFeedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[];complete:boolean;releaseCommit?:string|null;deploymentCommit?:string|null;railway?:{service:string;state:string;description:string;detailsUrl:string}[]};
 export type GitHubStatus={enabled:boolean;publication:Partial<GitHubPublication>};
 export type ReviewPreview={token:string;expiresAt:string;digest:string;decision:string};
-export type ProviderStatus={provider:string;model:string;secretPresent:boolean;gatewayEnabled:boolean;toolWorkflowEnabled:boolean;engineeringEnabled?:boolean;selectedEpisodePin?:string;maxChargeMicros:number;inputRate:number;outputRate:number};
+export type ProviderStatus={provider:string;model:string;secretPresent:boolean;gatewayEnabled:boolean;toolWorkflowEnabled:boolean;engineeringEnabled?:boolean;engineeringOngoing?:boolean;selectedEpisodePin?:string;maxChargeMicros:number;inputRate:number;outputRate:number};
 const base=(episode:string|null)=>episode?'/api/v1/episodes/'+encodeURIComponent(episode)+'/control':'/api/v1/control/development';
 async function req<T>(path:string,method='GET',body?:object,cap?:number):Promise<T>{
   const r=await fetch(path,{method,cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},...(body?{body:JSON.stringify(body)}:{})});
