@@ -85,7 +85,7 @@ class ControlEngineeringHttpTest {
         mvc.perform(write(c+"/github/preview",Map.of())).andExpect(status().isConflict());
         mvc.perform(get(c+"/github").with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
         mvc.perform(get(c+"/github").with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
-        assertEquals(2L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
+        assertEquals(2L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED' and principal_id=(select actor_id from ai_control_task where id=:parent)").param("parent",parent).query(Long.class).single());
         UUID rejected=UUID.randomUUID();String bad=BASE+"/"+rejected;
         response(write(BASE,Map.of("agent","development","instruction","Prepare another scoped extension","requestId",rejected)));
         String badToken=response(write(bad+"/model/preview",Map.of())).token();
@@ -94,8 +94,8 @@ class ControlEngineeringHttpTest {
         assertEquals("UNCERTAIN",jdbc.sql("select state from ai_control_task where id=:id").param("id",rejected).query(String.class).single());
         assertEquals(0L,jdbc.sql("select count(*) from ai_control_engineering_result where task_id=:id").param("id",rejected).query(Long.class).single());
         assertTrue(jdbc.sql("select content from ai_control_message where task_id=:id and role='AGENT'").param("id",rejected).query(String.class).single().contains("JSON schema"));
-        assertEquals(1L,jdbc.sql("select count(*) from ai_call_ledger where failure_message='ENGINEERING_SCHEMA_REJECTED' and status='FAILED'").query(Long.class).single());
-        assertEquals(3L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
+        assertEquals(1L,jdbc.sql("select count(*) from ai_call_ledger l join ai_gateway_reservation r on r.id=l.id where l.failure_message='ENGINEERING_SCHEMA_REJECTED' and l.status='FAILED' and r.principal_id=(select actor_id from ai_control_task where id=:parent)").param("parent",parent).query(Long.class).single());
+        assertEquals(3L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED' and principal_id=(select actor_id from ai_control_task where id=:parent)").param("parent",parent).query(Long.class).single());
         mvc.perform(write(bad+"/model/start",Map.of("token",badToken)).header(AiGatewayCostConsent.HEADER,"304916")).andExpect(status().isConflict());
         mvc.perform(write(bad+"/delegation/preview",Map.of("mode","MODEL_RESULT"))).andExpect(status().isConflict());
         assertEquals(3,CALLS.get());

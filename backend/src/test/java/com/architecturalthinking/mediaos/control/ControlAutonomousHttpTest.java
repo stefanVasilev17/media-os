@@ -94,7 +94,7 @@ class ControlAutonomousHttpTest {
         orchestration.runNext();
         mvc.perform(get(BASE+"/"+id).with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.prNumber").value(123)).andExpect(jsonPath("$.usedCalls").value(3)).andExpect(jsonPath("$.steps.length()").value(3));
         assertEquals(3,CALLS.get());
-        assertEquals(3L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED'").query(Long.class).single());
+        assertEquals(3L,jdbc.sql("select count(*) from ai_gateway_reservation where episode_id='ENGINEERING' and state='SETTLED' and principal_id=(select actor_id from ai_engineering_run where id=:run)").param("run",id).query(Long.class).single());
         orchestration.runNext();assertEquals(3,CALLS.get());
         UUID cancelled=UUID.randomUUID();
         var second=new ControlAutonomousService.Input(cancelled,"Cancel before dispatch",3,3000000);
