@@ -40,7 +40,7 @@ public class DirectorGatewayConfiguration {
         var budget=new JdbcAiBudget(dataSource,trialMicros>0);
         if(trialMicros>0) budget.configureEngineeringTrial(trialMicros);
         return new UniversalAiGateway(new RegistryMap(routes),
-            (q,r)->policy.paidAiEnabled() && (trialMicros==0 || ControlEngineeringService.ROUTE.equals(q.routeId())) && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
+            (q,r)->(ControlEngineeringService.ROUTE.equals(q.routeId())?policy.engineeringPaidAiEnabled():policy.paidAiEnabled()) && (trialMicros==0 || ControlEngineeringService.ROUTE.equals(q.routeId())) && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
                 toolsEnabled && ToolWorkflow.permits(q,r) : ControlEngineeringService.ROUTE.equals(q.routeId()) ? engineeringEnabled && ControlEngineeringService.permits(q,r) : AiGatewayLease.matches(q,r) && AiGatewayLease.routeAllowed(q.routeId(),q.scope().taskId())),
             ref->secretRef.equals(ref)?Optional.ofNullable(System.getenv(secretRef)):Optional.empty(),
             budget,pricing,Map.of(Protocol.CHAT_COMPLETIONS,ProviderAdapters.deepSeek(new JacksonHttpTransport(mapper))),upper);
