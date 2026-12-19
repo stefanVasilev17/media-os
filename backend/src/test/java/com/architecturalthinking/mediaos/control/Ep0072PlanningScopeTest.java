@@ -10,7 +10,9 @@ class Ep0072PlanningScopeTest {
         assertTrue(Ep0072PlanningScope.intakePath(base));
         assertTrue(Ep0072PlanningScope.intakePath(base+"/"+UUID.randomUUID()+"/delegation/preview"));
         assertTrue(Ep0072PlanningScope.intakePath(base+"/"+UUID.randomUUID()+"/delegation/apply"));
-        for(String suffix:new String[]{"/render","/actions/start","/knowledge/promote","/other"})
+        assertTrue(Ep0072PlanningScope.intakePath(base+"/"+UUID.randomUUID()+"/actions/start"));
+        assertTrue(Ep0072PlanningScope.intakePath(base+"/"+UUID.randomUUID()+"/actions/preview-start"));
+        for(String suffix:new String[]{"/render","/actions/continue","/knowledge/promote","/other"})
             assertFalse(Ep0072PlanningScope.intakePath(base+"/"+UUID.randomUUID()+suffix));
         assertFalse(Ep0072PlanningScope.intakePath("/api/v1/episodes/"+UUID.randomUUID()+"/control/tasks"));
         assertFalse(Ep0072PlanningScope.matches(null));
