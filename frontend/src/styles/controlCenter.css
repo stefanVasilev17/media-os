@@ -9,3 +9,5 @@
 @media(max-width:720px){.cc-layout{grid-template-columns:1fr}.cc-agents{display:flex;overflow:auto;align-items:center}.cc-agents h2{display:none}.cc-agents a{white-space:nowrap}.control-center{padding:12px}.cc-message{max-width:100%}}
 .cc-knowledge-input { display:block; box-sizing:border-box; width:100%; min-height:84px; background:#0f1724; border:1px solid #334155; border-radius:8px; color:inherit; padding:10px; font:inherit; resize:vertical; margin:8px 0; }
 .cc-thread pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+@media(max-width:720px){.cc-layout{grid-template-columns:minmax(0,1fr)}.cc-agents,.cc-main,.cc-home,.cc-thread,.cc-compose{min-width:0}.cc-agents{max-width:100%;overflow-x:auto}.cc-agents a{flex-shrink:0}.cc-tasklist a>*{min-width:0;overflow-wrap:anywhere}.cc-compose textarea{box-sizing:border-box;width:100%;min-width:0}.cc-message{box-sizing:border-box;min-width:0;max-width:100%}}
