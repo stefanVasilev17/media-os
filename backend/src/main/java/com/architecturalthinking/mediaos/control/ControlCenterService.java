@@ -34,8 +34,11 @@ public class ControlCenterService {
     public record View(String domain,List<String> agents,boolean providerConfigured,List<Task> tasks,List<Message> messages,
                        List<Map<String,Object>> artifacts,List<UniversalAiGateway.ToolCall> pendingTools,List<Task> prerequisites,List<String> reviewedKnowledge,List<RenderEvidence> renderEvidence) {}
     String actor(UUID ep) {
-        String actor=DirectorIdentity.requireDirector().auditName();
-        if(ep!=null) {
+        var identity=DirectorIdentity.requireDirector();
+        String actor=identity.auditName();
+        if(Ep0072PlanningScope.matches(ep)) {
+            Ep0072PlanningScope.requireOwner(jdbc,identity);
+        } else if(ep!=null) {
             var e=workspace.episode(ep);String n=String.valueOf(e.get("episodeNumber"));
             if(!n.matches("EP[0-9]{3}")||Integer.parseInt(n.substring(2))<9||!"DRAFT".equals(e.get("status")))throw denied("Selected episode must be EP009+ DRAFT.");
         }
@@ -43,7 +46,7 @@ public class ControlCenterService {
     }
     private static String domain(UUID ep){return ep==null?"ENGINEERING":"PRODUCTION";}
     private static List<String> agents(UUID ep){return ep==null?ENGINEERING_AGENTS:PRODUCTION_AGENTS;}
-    private String scope(UUID ep){return ep==null?"episode_id is null":"episode_id=:episode";}
+    private String scope(UUID ep){return ep==null?"episode_id is null and package_id is null":Ep0072PlanningScope.matches(ep)?"package_id=:episode and episode_id is null":"episode_id=:episode and package_id is null";}
     private JdbcClient.StatementSpec scoped(String sql,UUID ep,String actor) {
         var q=jdbc.sql(sql).param("actor",actor).param("domain",domain(ep));
         return ep==null?q:q.param("episode",ep);
@@ -57,6 +60,7 @@ public class ControlCenterService {
             .param("id",id).query(ControlCenterService::row).optional().orElseThrow(()->denied("Unknown task in this scope."));
     }
     private boolean configured(UUID ep) {
+        if(Ep0072PlanningScope.matches(ep))return false;
         var b=bridge.getIfAvailable();return ep!=null&&workflows.getIfAvailable()!=null&&workflows.getObject().availableFor(ep)&&b!=null&&b.configured();
     }
     public View view(UUID ep,String agent,UUID detail) {
@@ -89,6 +93,20 @@ public class ControlCenterService {
     }
     List<RenderEvidence> renderEvidence(UUID episode) {
         actor(episode);
+        if(Ep0072PlanningScope.matches(episode)) {
+            return jdbc.sql("""
+                select r.id,r.composition_id,r.status,r.progress,coalesce(r.video_object_bytes,r.size_bytes) as bytes,
+                  r.error is not null and length(r.error)>0 as error_present,
+                  r.status='SUCCEEDED' and (r.video_storage_verified_at is not null or r.video_data is not null) as preview_available
+                from remotion_render r
+                where r.episode_id is null and r.project_id='11111111-1111-1111-1111-111111111111'::uuid
+                  and r.input_props->>'packageId'=:package and r.input_props->>'sourceSha256'=:source
+                  and r.input_props->>'episodeKey'='EP0072'
+                order by r.created_at desc,r.id limit 20
+                """).param("package",episode.toString()).param("source",com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.SOURCE_SHA)
+                .query((r,n)->new RenderEvidence(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
+                         r.getInt(4),r.getObject(5,Long.class),r.getBoolean(6),r.getBoolean(7))).list();
+        }
         return jdbc.sql("""
             select r.id,r.composition_id,r.status,r.progress,coalesce(r.video_object_bytes,r.size_bytes) as bytes,
                 r.error is not null and length(r.error)>0 as error_present,
@@ -106,12 +124,15 @@ public class ControlCenterService {
             if(ep==null) {
                 if(!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)")
                     .param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Engineering audit required.");
+            } else if(Ep0072PlanningScope.matches(ep)) {
+                if(!jdbc.sql("select exists(select 1 from ai_control_package_audit where id=:audit and package_id=:package and actor_id=:actor)")
+                    .param("audit",audit).param("package",ep).param("actor",actor).query(Boolean.class).single())throw denied("Package planning audit required.");
             } else if(!jdbc.sql("select exists(select 1 from production_preflight_audit where id=:audit and episode_id=:ep and passed=true)")
                 .param("audit",audit).param("ep",ep).query(Boolean.class).single())throw denied("Episode preflight required.");
             int n=jdbc.sql("""
-                insert into ai_control_task(id,actor_id,episode_id,domain,agent_key,instruction,state,intake_audit_id,parent_task_id)
-                values(:id,:actor,:ep,:domain,:agent,:instruction,'QUEUED',:audit,:parent) on conflict(id) do nothing
-                """).param("id",requestId).param("actor",actor).param("ep",ep).param("domain",domain(ep))
+                insert into ai_control_task(id,actor_id,episode_id,package_id,domain,agent_key,instruction,state,intake_audit_id,parent_task_id)
+                values(:id,:actor,:ep,:package,:domain,:agent,:instruction,'QUEUED',:audit,:parent) on conflict(id) do nothing
+                """).param("id",requestId).param("actor",actor).param("ep",Ep0072PlanningScope.matches(ep)?null:ep).param("package",Ep0072PlanningScope.matches(ep)?ep:null).param("domain",domain(ep))
                 .param("agent",agent).param("instruction",instruction).param("audit",audit).param("parent",parent).update();
             var t=task(ep,actor,requestId);
             if(!t.agent().equals(agent)||!t.instruction().equals(instruction)||!Objects.equals(t.parentTaskId(),parent))throw denied("Request identity reused with different content.");
@@ -164,6 +185,7 @@ public class ControlCenterService {
         };
     }
     List<String> knowledge(UUID ep,String actor,String agent){
+        if(Ep0072PlanningScope.matches(ep))return List.of();
         return jdbc.sql("select note from ai_control_knowledge where actor_id=:actor and domain=:domain and agent_key=:agent order by created_at desc,id limit 5").param("actor",actor).param("domain",domain(ep)).param("agent",agent).query(String.class).list();
     }
     List<Task> dependencies(UUID ep,String actor,UUID id){

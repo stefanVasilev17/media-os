@@ -47,7 +47,7 @@ public class ControlGitHubService {
     }
 
     public record Preview(UUID token, String expiresAt, String repository, String baseRef,
-                          String baseCommit, String proposalSha, String branch, List<String> paths) {}
+                          String baseCommit, String proposalSha, String branch, List<String> paths, boolean recovery) {}
     public record Published(String state, String branch, String baseCommit, String proposalSha,
                             String commitSha, Integer prNumber) {}
     private record Plan(UUID task, String actor, ControlEngineeringService.Draft draft,
@@ -90,8 +90,8 @@ public class ControlGitHubService {
             throw denied("Engineering audit required.");
     }
 
-    private String binding(Plan p) {
-        return p.task()+"|"+REPO+"|"+baseRef+"|"+p.draft().baseCommit()+"|"+p.draft().resultSha()+"|"+p.branch()+"|DRAFT_ONLY";
+    private String binding(Plan p, boolean recovery) {
+        return p.task()+"|"+REPO+"|"+baseRef+"|"+p.draft().baseCommit()+"|"+p.draft().resultSha()+"|"+p.branch()+"|DRAFT_ONLY"+(recovery?"|RECONCILED_EMPTY_RECOVERY":"");
     }
 
     private void checkBase(Plan p) {
@@ -100,13 +100,52 @@ public class ControlGitHubService {
             throw denied("Repository target moved. Obtain a new proposal pinned to its current commit.");
     }
 
+    private boolean recovery(Plan p) {
+        var existing=status(p.task());
+        if(existing.isEmpty())return false;
+        var old=existing.get();
+        if(!emptyRecoveryCandidate(old,p.branch(),p.draft().baseCommit(),p.draft().resultSha()) ||
+                jdbc.sql("select exists(select 1 from ai_control_github_recovery where task_id=:task)")
+                    .param("task",p.task()).query(Boolean.class).single())
+            throw denied("Publication already attempted; no safe empty recovery available.");
+        if(!jdbc.sql("select exists(select 1 from ai_control_github_proposal where task_id=:task and actor_id=:actor and base_ref=:ref)")
+                .param("task",p.task()).param("actor",p.actor()).param("ref",baseRef).query(Boolean.class).single())
+            throw denied("Original target mismatch.");
+        verifyEmptyRemote(p);
+        return true;
+    }
+
+    static boolean emptyRecoveryCandidate(Published old,String branch,String base,String proposal) {
+        return "UNKNOWN".equals(old.state()) && old.commitSha()==null && old.prNumber()==null
+                && branch.equals(old.branch()) && base.equals(old.baseCommit()) && proposal.equals(old.proposalSha());
+    }
+
+    static boolean remoteAbsenceConfirmed(int branchStatus, JsonNode pulls) {
+        return branchStatus==404 && pulls!=null && pulls.isArray() && pulls.isEmpty();
+    }
+
+    private void verifyEmptyRemote(Plan p) {
+        // A 404 is accepted only for the exact expected branch, with an independently
+        // readable target and a successful, empty all-state PR query.
+        checkBase(p);
+        var ref=send("GET","/git/ref/heads/"+p.branch(),null);
+        try(var in=ref.body()){
+            if(ref.statusCode()!=404) {
+                logStatus("GET","/git/ref/heads/",ref.statusCode());
+                throw denied("Expected branch absence not confirmed.");
+            }
+        }catch(java.io.IOException e){throw denied("Branch reconciliation unavailable.");}
+        var pulls=request("GET","/pulls?state=all&head=stefanVasilev17:"+p.branch()+"&per_page=100",null);
+        if(!remoteAbsenceConfirmed(ref.statusCode(),pulls))throw denied("Existing pull request or incomplete reconciliation.");
+    }
+
     public Preview preview(UUID task, UUID audit) {
         var p=plan(task);audit(p.actor(),audit);
-        if(status(task).isPresent()) throw denied("A publication already exists; reconcile it before any new task.");
         checkBase(p);
-        var a=approvals.issue(OP,binding(p));
+        boolean recover=recovery(p);
+        var a=approvals.issue(OP,binding(p,recover));
         return new Preview(a.token(),a.expiresAt().toString(),REPO,baseRef,p.draft().baseCommit(),
-                p.draft().resultSha(),p.branch(),p.files().stream().map(f->(String)f.get("path")).toList());
+                p.draft().resultSha(),p.branch(),p.files().stream().map(f->(String)f.get("path")).toList(),recover);
     }
 
     public Optional<Published> status(UUID task) {
@@ -119,37 +158,54 @@ public class ControlGitHubService {
     public Published publish(UUID task,String authorization,UUID audit) {
         var p=plan(task);audit(p.actor(),audit);
         checkBase(p);
+        boolean recover=recovery(p);
         tx.executeWithoutResult(s->{
-            if(status(task).isPresent())throw denied("Publication already attempted.");
-            approvals.consume(authorization,OP,binding(p));
-            jdbc.sql("insert into ai_control_github_proposal(task_id,actor_id,audit_id,proposal_sha,base_commit,base_ref,branch,state) values(:task,:actor,:audit,:sha,:base,:ref,:branch,'STARTED')")
+            approvals.consume(authorization,OP,binding(p,recover));
+            if(recover) {
+                int updated=jdbc.sql("update ai_control_github_proposal set state='STARTED',updated_at=now() where task_id=:task and actor_id=:actor and state='UNKNOWN' and commit_sha is null and pr_number is null and base_commit=:base and base_ref=:ref and proposal_sha=:sha and branch=:branch")
+                    .param("task",task).param("actor",p.actor()).param("base",p.draft().baseCommit()).param("ref",baseRef)
+                    .param("sha",p.draft().resultSha()).param("branch",p.branch()).update();
+                if(updated!=1)throw denied("Publication changed during recovery.");
+                jdbc.sql("insert into ai_control_github_recovery(task_id,audit_id) values(:task,:audit)")
+                    .param("task",task).param("audit",audit).update();
+            } else {
+                if(status(task).isPresent())throw denied("Publication already attempted.");
+                jdbc.sql("insert into ai_control_github_proposal(task_id,actor_id,audit_id,proposal_sha,base_commit,base_ref,branch,state) values(:task,:actor,:audit,:sha,:base,:ref,:branch,'STARTED')")
                     .param("task",task).param("actor",p.actor()).param("audit",audit).param("sha",p.draft().resultSha())
                     .param("base",p.draft().baseCommit()).param("ref",baseRef).param("branch",p.branch()).update();
+            }
         });
+        String stage="READ_BASE_COMMIT";
         try {
             var commit=request("GET","/git/commits/"+p.draft().baseCommit(),null);
             if(!p.draft().baseCommit().equals(commit.path("sha").asText()))throw denied("Base commit mismatch.");
             String baseTree=sha(commit.path("tree").path("sha"));
+            stage="READ_BASE_TREE";
             Map<String,String> before=treeEntries(baseTree);
             for(var f:p.files()) {
                 String path=(String)f.get("path");
                 if(before.containsKey(path) && (!p.sources().contains(path) || !ControlGitHubScope.canReplace(p.role(),path) || !before.get(path).startsWith("100644:blob:")))
                     throw denied("Existing files require explicit verified source selection and role scope.");
             }
+            stage="CREATE_TREE";
             String tree=sha(request("POST","/git/trees",Map.of("base_tree",baseTree,"tree",p.files())).path("sha"));
             Map<String,String> expected=new HashMap<>(before);
             for(var f:p.files())expected.put((String)f.get("path"),"100644:blob:"+ControlGitHubScope.blobSha((String)f.get("content")));
+            stage="VERIFY_TREE";
             if(!expected.equals(treeEntries(tree)))throw denied("GitHub tree contains unexpected changes.");
+            stage="CREATE_COMMIT";
             String commitSha=sha(request("POST","/git/commits",Map.of("message","MediaOS reviewed scoped proposal "+task,
                     "tree",tree,"parents",List.of(p.draft().baseCommit()))).path("sha"));
             jdbc.sql("update ai_control_github_proposal set state='COMMITTED',commit_sha=:sha,updated_at=now() where task_id=:task and state='STARTED'")
                     .param("sha",commitSha).param("task",task).update();
             checkBase(p);
+            stage="CREATE_BRANCH";
             var ref=request("POST","/git/refs",Map.of("ref","refs/heads/"+p.branch(),"sha",commitSha));
             if(!commitSha.equals(ref.path("object").path("sha").asText()))throw denied("Branch confirmation mismatch.");
             jdbc.sql("update ai_control_github_proposal set state='BRANCH_CREATED',updated_at=now() where task_id=:task and state='COMMITTED'")
                     .param("task",task).update();
             checkBase(p);
+            stage="CREATE_DRAFT_PR";
             var pr=request("POST","/pulls",Map.of("title","MediaOS reviewed scoped change "+task,"head",p.branch(),
                     "base",baseRef,"draft",true,"maintainer_can_modify",false,
                     "body","Owner-reviewed role-scoped proposal SHA-256 "+p.draft().resultSha()+". Draft only. No merge or deployment authorized."));
@@ -160,6 +216,7 @@ public class ControlGitHubService {
                     .param("number",number).param("task",task).update();
             return status(task).orElseThrow();
         } catch(RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(ControlGitHubService.class).warn("GitHub publication task={} stage={} exception_type={}",task,stage,e.getClass().getSimpleName());
             jdbc.sql("update ai_control_github_proposal set state='UNKNOWN',updated_at=now() where task_id=:task and state<>'PR_OPEN'")
                     .param("task",task).update();
             throw denied("GitHub publication not confirmed; inspect the recorded branch and commit. No automatic retry.");
@@ -259,11 +316,17 @@ public class ControlGitHubService {
     private JsonNode request(String method,String path,Object payload){
         var result=send(method,path,payload);
         try(InputStream in=result.body()){
-            if(result.statusCode()<200 || result.statusCode()>=300)throw denied("GitHub request not confirmed.");
+            if(result.statusCode()<200 || result.statusCode()>=300){logStatus(method,path,result.statusCode());throw denied("GitHub request not confirmed.");}
             byte[] data=in.readNBytes(1024*1024+1);
             if(data.length>1024*1024)throw denied("GitHub response exceeds limit.");
             return json.readTree(data);
         }catch(ResponseStatusException e){throw e;}catch(Exception e){throw denied("GitHub response unavailable.");}
+    }
+
+    private static void logStatus(String method,String path,int status){
+        String endpoint=path.startsWith("/git/trees")?"TREE":path.startsWith("/git/commits")?"COMMIT":
+            path.startsWith("/git/ref")?"REF":path.startsWith("/pulls")?"PULL":path.startsWith("/contents")?"CONTENT":"OTHER";
+        org.slf4j.LoggerFactory.getLogger(ControlGitHubService.class).warn("GitHub upstream method={} endpoint={} status={}",method,endpoint,status);
     }
 
     private HttpResponse<InputStream> send(String method,String path,Object payload){
