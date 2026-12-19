@@ -17,6 +17,11 @@ public class ControlEngineeringController {
     @GetMapping("/model") public Object draft(@PathVariable UUID task){return Map.of("draft",service.draft(task).map(Object.class::cast).orElse(Map.of()));}
     @PostMapping("/review/preview") public Object reviewPreview(@PathVariable UUID task,@RequestBody Consent body,HttpServletRequest request){return service.previewReview(task,body.decision(),audit(request));}
     @PostMapping("/review/apply") public Object review(@PathVariable UUID task,@RequestBody Consent body,HttpServletRequest request){return service.review(task,body.decision(),body.token(),audit(request));}
+    @ExceptionHandler(ControlEngineeringService.ExecutionUncertain.class)
+    public org.springframework.http.ResponseEntity<Map<String,String>> executionUncertain(){
+        return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("status","UNCERTAIN","message","Engineering result not confirmed; refresh to inspect the saved task. No automatic retry."));
+    }
     private UUID audit(HttpServletRequest request){
         DirectorIdentity.requireDirector();
         if(request.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> m&&m.get("auditId") instanceof UUID id)return id;
