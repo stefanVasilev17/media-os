@@ -10,6 +10,7 @@ public final class JdbcAiBudget implements Budget {
     private final boolean singleEngineeringTrial;
     private final UUID priorApprovedTrial;
     private final long packageGrantMicros;
+    private final boolean ongoing;
     private static final long APPROVED_ADDITIONAL_MICROS=310000L;
     public JdbcAiBudget(DataSource source) { this(source,false); }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial) {
@@ -19,6 +20,11 @@ public final class JdbcAiBudget implements Budget {
         this(source,singleEngineeringTrial,priorApprovedTrial,0);
     }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial,long packageGrantMicros) {
+        this(source,singleEngineeringTrial,priorApprovedTrial,packageGrantMicros,false);
+    }
+    JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial,long packageGrantMicros,boolean ongoing) {
+        if(ongoing && (!singleEngineeringTrial || priorApprovedTrial==null))throw new IllegalArgumentException("Daily engineering requires isolated prior trial");
+        this.ongoing=ongoing;
         if(packageGrantMicros<0||packageGrantMicros>1_000_000L||(packageGrantMicros>0&&(!singleEngineeringTrial||priorApprovedTrial==null)))throw new IllegalArgumentException("Invalid package grant");
         this.packageGrantMicros=packageGrantMicros;
         if(priorApprovedTrial!=null && !singleEngineeringTrial) throw new IllegalArgumentException("Trial grant requires engineering isolation");
@@ -83,7 +89,11 @@ public final class JdbcAiBudget implements Budget {
         if(singleEngineeringTrial && !pkg && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
         return transaction(c->{
             long additional=0;
-            if(pkg) {
+            boolean daily=ongoing && !pkg;
+            if(daily){
+                if(!priorUncertain(c)||charge>EngineeringDailyPolicy.cap(EngineeringDailyPolicy.PRO,EngineeringDailyPolicy.MAX_OUTPUT))return false;
+                if(sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id='ENGINEERING' AND task_id='CONTROL_ENGINEERING' AND state='RESERVED' AND created_at>now()-interval '120 seconds'")>0 || sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id='ENGINEERING' AND task_id='CONTROL_ENGINEERING' AND created_at>now()-interval '60 seconds'")>=6)return false;
+            } else if(pkg) {
                 if(!priorUncertain(c)||charge>com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.CAP) return false;
                 additional=APPROVED_ADDITIONAL_MICROS+packageGrantMicros;
             } else if(singleEngineeringTrial) {
@@ -94,8 +104,8 @@ public final class JdbcAiBudget implements Budget {
                     additional=APPROVED_ADDITIONAL_MICROS;
                 }
             }
-            try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=?")) {
-                p.setObject(1,id); try(var r=p.executeQuery()) { if(r.next()) return false; }
+            try(var p=c.prepareStatement(ongoing?"SELECT 1 FROM ai_gateway_reservation WHERE id=? OR approval_id=?":"SELECT 1 FROM ai_gateway_reservation WHERE id=?")) {
+                p.setObject(1,id);if(ongoing)p.setString(2,scope.approvalId()); try(var r=p.executeQuery()) { if(r.next()) return false; }
             }
             if(ToolWorkflow.TASK.equals(scope.taskId())) {
                 try(var p=c.prepareStatement("SELECT state FROM ai_gateway_tool_plan WHERE continuation_call_id=?")) {
@@ -104,9 +114,10 @@ public final class JdbcAiBudget implements Budget {
                 }
             }
             String taskKey=scope.episodeId()+"/"+scope.taskId();
-            if(charge>limit(c,"GLOBAL","*")+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
+            if(ongoing && pkg && charge>packageGrantMicros-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))return false;
+            if(!daily && !(ongoing && pkg) && (charge>limit(c,"GLOBAL","*")+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
                charge>limit(c,"PROVIDER",provider)+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE provider=?",provider) ||
-               charge>(pkg?packageGrantMicros:limit(c,"TASK",taskKey)+additional)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
+               charge>(pkg?packageGrantMicros:limit(c,"TASK",taskKey)+additional)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId())))
                 return false;
             try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")) {
                 p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
