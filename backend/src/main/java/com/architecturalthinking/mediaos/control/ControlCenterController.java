@@ -32,6 +32,11 @@ public class ControlCenterController {
     public Object action(@PathVariable UUID episodeId,@PathVariable UUID task,@PathVariable String action,@RequestBody Action body,HttpServletRequest request){
         return service.action(episodeId,task,action,body.tool(),body.token(),audit(request));
     }
+    @ExceptionHandler(ControlPackagePlanningModelService.ExecutionUncertain.class)
+    public org.springframework.http.ResponseEntity<Map<String,String>> packageExecutionUncertain(){
+        return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("status","UNCERTAIN","message","Planning result not confirmed; no automatic retry."));
+    }
     private UUID audit(HttpServletRequest request){
         DirectorIdentity.requireDirector();
         if(request.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> m&&m.get("auditId") instanceof UUID id)return id;
