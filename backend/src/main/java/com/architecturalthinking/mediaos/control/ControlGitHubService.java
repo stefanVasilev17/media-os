@@ -225,7 +225,8 @@ public class ControlGitHubService {
 
     public record Check(String name,String status,String conclusion) {}
     public record Deployment(String service,String state,String description,String detailsUrl) {}
-    public record Feedback(String commitSha, List<Check> checks, boolean complete, String releaseCommit, List<Deployment> railway) {}
+    @Value("${RAILWAY_GIT_COMMIT_SHA:}") private String runningCommit;
+    public record Feedback(String commitSha, List<Check> checks, boolean complete, String releaseCommit, String deploymentCommit, List<Deployment> railway) {}
     public Feedback feedback(UUID task,UUID audit){
         if(!available())throw denied("GitHub feedback is disabled.");
         String actor=center.actor(null);audit(actor,audit);
@@ -249,8 +250,16 @@ public class ControlGitHubService {
                 || !baseRef.equals(pr.path("base").path("ref").asText()))
             throw denied("Published PR identity changed.");
         String release=pr.path("merged").asBoolean(false)?sha(pr.path("merge_commit_sha")):null;
-        var deployments=railwayStatuses(release==null?pub.commitSha():release);
-        var feedback=new Feedback(pub.commitSha(),List.copyOf(checks),complete,release,deployments);
+        String deploymentCommit=release==null?pub.commitSha():release;
+        if(release!=null&&runningCommit!=null&&runningCommit.matches("[0-9a-f]{40}")&&!release.equals(runningCommit)){
+            var comparison=request("GET","/compare/"+release+"..."+runningCommit,null);
+            if(release.equals(comparison.path("base_commit").path("sha").asText())
+                    &&release.equals(comparison.path("merge_base_commit").path("sha").asText())
+                    &&"ahead".equals(comparison.path("status").asText())&&comparison.path("behind_by").asInt(-1)==0)
+                deploymentCommit=runningCommit;
+        }
+        var deployments=railwayStatuses(deploymentCommit);
+        var feedback=new Feedback(pub.commitSha(),List.copyOf(checks),complete,release,deploymentCommit,deployments);
         try {
             jdbc.sql("insert into ai_control_github_feedback(id,task_id,audit_id,commit_sha,result_json) values(:id,:task,:audit,:sha,:json)")
                 .param("id",UUID.randomUUID()).param("task",task).param("audit",audit).param("sha",pub.commitSha())
