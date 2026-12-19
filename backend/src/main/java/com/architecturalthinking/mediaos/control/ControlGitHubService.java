@@ -75,7 +75,7 @@ public class ControlGitHubService {
             for(var f:n.path("files")){
                 String path=f.path("path").asText(), content=f.path("content").asText();
                 if(!f.isObject() || f.size()!=2 || !f.path("path").isTextual() || !f.path("content").isTextual()
-                        || !ControlGitHubScope.allowedPath(t.agent(),path) || !seen.add(path) || content.isBlank() || content.length()>20000)
+                        || !ControlGitHubScope.allowedPath(t.agent(),path) || !seen.add(path) || content.isBlank() || !com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.fileFits(content))
                     throw denied("Proposal paths or contents are outside the approved extension scope.");
                 files.add(Map.of("path",path,"mode","100644","type","blob","content",content));
             }
