@@ -22,9 +22,11 @@ public class DirectorGatewayConfiguration {
         @Value("${mediaos.ai.director-gateway.max-charge-micros:0}") long cap,
         @Value("${mediaos.ai.tool-workflow.enabled:false}") boolean toolsEnabled,
         @Value("${mediaos.ai.control-engineering.enabled:false}") boolean engineeringEnabled,
-        @Value("${mediaos.ai.control-engineering.single-trial-micros:0}") long trialMicros) {
+        @Value("${mediaos.ai.control-engineering.single-trial-micros:0}") long trialMicros,
+        @Value("${mediaos.ai.control-engineering.additional-trial-prior-call:}") String priorTrial) {
         if(!Set.of("deepseek-v4-pro","deepseek-flash").contains(model) || inputRate < ("deepseek-v4-pro".equals(model)?1_320_000L:300_000L) || outputRate < ("deepseek-v4-pro".equals(model)?3_960_000L:1_200_000L) || cap<=0)
             throw new IllegalStateException("AI_GATEWAY_CONFIGURATION_DENIED");
+        if(!priorTrial.isBlank() && (trialMicros!=310000 || !"deepseek-flash".equals(model))) throw new IllegalStateException("Additional trial configuration denied");
         if(trialMicros<0 || (trialMicros>0 && (!engineeringEnabled || toolsEnabled || trialMicros!=cap)))
             throw new IllegalStateException("AI_ENGINEERING_TRIAL_CONFIGURATION_DENIED");
         String secretRef="DEEPSEEK_API_KEY";
@@ -37,7 +39,7 @@ public class DirectorGatewayConfiguration {
         if(engineeringEnabled) routes.put(ControlEngineeringService.ROUTE,route);
         if(toolsEnabled) routes.put(ToolWorkflow.ROUTE,new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secretRef,
             Set.of(Capability.TEXT,Capability.TOOLS,Capability.THINKING),true,cap));
-        var budget=new JdbcAiBudget(dataSource,trialMicros>0);
+        var budget=new JdbcAiBudget(dataSource,trialMicros>0,priorTrial.isBlank()?null:UUID.fromString(priorTrial));
         if(trialMicros>0) budget.configureEngineeringTrial(trialMicros);
         return new UniversalAiGateway(new RegistryMap(routes),
             (q,r)->(ControlEngineeringService.ROUTE.equals(q.routeId())?policy.engineeringPaidAiEnabled():policy.paidAiEnabled()) && (trialMicros==0 || ControlEngineeringService.ROUTE.equals(q.routeId())) && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
