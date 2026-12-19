@@ -30,6 +30,17 @@ class JdbcGatewayIntegrationTest {
             var next=UUID.randomUUID();assertTrue(extra.reserve(next,scope,"deepseek",301200));extra.settle(next,1800);
             var reopened=new JdbcAiBudget(ds,true,prior);reopened.configureEngineeringTrial(310000);
             assertFalse(reopened.reserve(UUID.randomUUID(),new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString()),"deepseek",1));
+            var packageBudget=new JdbcAiBudget(ds,true,prior,1_000_000L);
+            packageBudget.configureEngineeringTrial(310000);
+            var pkg=new Scope("owner",com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.SCOPE,
+                    com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.TASK,UUID.randomUUID().toString());
+            assertFalse(packageBudget.reserve(UUID.randomUUID(),pkg,"deepseek",310001));
+            assertFalse(packageBudget.reserve(UUID.randomUUID(),scope,"deepseek",1));
+            assertFalse(packageBudget.reserve(UUID.randomUUID(),new Scope("owner","other-package",pkg.taskId(),"approval"),"deepseek",1));
+            for(int j=0;j<3;j++){UUID hold=UUID.randomUUID();assertTrue(packageBudget.reserve(hold,new Scope(pkg.principalId(),pkg.episodeId(),pkg.taskId(),UUID.randomUUID().toString()),"deepseek",301200));packageBudget.uncertain(hold);}
+            var packageReopened=new JdbcAiBudget(ds,true,prior,1_000_000L);
+            assertFalse(packageReopened.reserve(UUID.randomUUID(),pkg,"deepseek",301200));
+            assertFalse(reopened.reserve(UUID.randomUUID(),pkg,"deepseek",1));
             try(var c=ds.getConnection();var ps=c.prepareStatement("SELECT state,held_micros FROM ai_gateway_reservation WHERE id=?")) {
                 ps.setObject(1,prior);try(var r=ps.executeQuery()){assertTrue(r.next());assertEquals("UNCERTAIN",r.getString(1));assertEquals(307200,r.getLong(2));}
             }
