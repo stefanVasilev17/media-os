@@ -41,6 +41,19 @@ class AiRuntimePolicyAuthorizationTest {
     }
 
     @Test
+    void trialAllowsOnlyEngineeringPolicyAndKeepsRepairOff() {
+        var scoped=spy(policy);
+        org.springframework.test.util.ReflectionTestUtils.setField(scoped,"engineeringTrialMicros",310000L);
+        doReturn(new AiRuntimePolicyService.Policy(true,true,null)).when(scoped).policy();
+        assertTrue(scoped.engineeringTrialOnly());
+        assertTrue(scoped.engineeringPaidAiEnabled());
+        assertFalse(scoped.paidAiEnabled());
+        assertFalse(scoped.autoRepairEnabled());
+        assertDoesNotThrow(()->scoped.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL"));
+        assertThrows(ResponseStatusException.class,()->scoped.requirePaidAiEnabled("other"));
+    }
+
+    @Test
     void anonymousCannotEnablePaidAiOrAutoRepair() {
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> policy.update(true, true));

@@ -18,6 +18,7 @@ import {Ep003Shot08V4DirectorReview} from './components/Ep003Shot08V4DirectorRev
 import {Ep003Shot09V3DirectorReview} from './components/Ep003Shot09V3DirectorReview';
 import {Ep003CumulativeFullVideo} from './components/Ep003CumulativeFullVideo';
 import {Ep003CorrectedTenShotFullWip} from './components/Ep003CorrectedTenShotFullWip';
+import { SettingsPage } from './pages/SettingsPage';
 import { ControlCenterHome, ControlCenterPage } from './pages/ControlCenterPage';
 import { EpisodePreparationPage } from './pages/EpisodePreparationPage';
 import { ProductionMemoryImportPage } from './pages/ProductionMemoryImportPage';
@@ -153,7 +154,9 @@ export function App() {
 
   const preparationRoute = /^#\/episodes\/([0-9a-fA-F-]{36})\/prepare(?:\?|$)/.exec(hash);
   const controlPath = /^#\/episodes\/([0-9a-fA-F-]{36})\/control(?:\?|$)/.exec(hash);
-  if (hash === '#/control') {
+  if (hash === '#/settings') {
+    page = <SettingsPage />;
+  } else if (hash === '#/control') {
     page = <ControlCenterHome />;
   } else if (controlPath || hash.startsWith('#/control/development')) {
     const id=controlPath?.[1]||null;
