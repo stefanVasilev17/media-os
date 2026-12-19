@@ -132,6 +132,7 @@ public final class UniversalAiGateway {
             budget.settle(request.id(),charge);
         } catch (Exception failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+            org.slf4j.LoggerFactory.getLogger(UniversalAiGateway.class).warn("AI call {} uncertain, exception_type={}",request.id(),failure.getClass().getSimpleName());
             budget.uncertain(request.id());
             throw new Rejected("UPSTREAM_OR_SETTLEMENT_UNCERTAIN");
         }
