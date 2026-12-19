@@ -19,7 +19,7 @@ public final class Ep0072PlanningScope {
 
     public static boolean intakePath(String path) {
         return TASKS.equals(path) || path.matches(java.util.regex.Pattern.quote(TASKS)
-                + "/[0-9a-fA-F-]{36}/delegation/(?:preview|apply)");
+                + "/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|actions/(?:preview-start|start))");
     }
 
     public static void requireOwner(JdbcClient jdbc, DirectorIdentity.Actor actor) {
