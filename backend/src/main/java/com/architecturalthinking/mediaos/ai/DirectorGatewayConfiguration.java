@@ -14,15 +14,19 @@ import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="mediaos.ai.director-gateway.enabled",havingValue="true")
 public class DirectorGatewayConfiguration {
-    @Bean UniversalAiGateway universalAiGateway(ObjectMapper mapper, DataSource dataSource,AiRuntimePolicyService policy,
+    @Bean @org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
+    UniversalAiGateway universalAiGateway(ObjectMapper mapper, DataSource dataSource,AiRuntimePolicyService policy,
         @Value("${mediaos.ai.director-gateway.model:deepseek-v4-pro}") String model,
         @Value("${mediaos.ai.director-gateway.input-micros-per-million:0}") long inputRate,
         @Value("${mediaos.ai.director-gateway.output-micros-per-million:0}") long outputRate,
         @Value("${mediaos.ai.director-gateway.max-charge-micros:0}") long cap,
         @Value("${mediaos.ai.tool-workflow.enabled:false}") boolean toolsEnabled,
-        @Value("${mediaos.ai.control-engineering.enabled:false}") boolean engineeringEnabled) {
+        @Value("${mediaos.ai.control-engineering.enabled:false}") boolean engineeringEnabled,
+        @Value("${mediaos.ai.control-engineering.single-trial-micros:0}") long trialMicros) {
         if(!Set.of("deepseek-v4-pro","deepseek-flash").contains(model) || inputRate < ("deepseek-v4-pro".equals(model)?1_320_000L:300_000L) || outputRate < ("deepseek-v4-pro".equals(model)?3_960_000L:1_200_000L) || cap<=0)
             throw new IllegalStateException("AI_GATEWAY_CONFIGURATION_DENIED");
+        if(trialMicros<0 || (trialMicros>0 && (!engineeringEnabled || toolsEnabled || trialMicros!=cap)))
+            throw new IllegalStateException("AI_ENGINEERING_TRIAL_CONFIGURATION_DENIED");
         String secretRef="DEEPSEEK_API_KEY";
         var route=new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secretRef,
             Set.of(Capability.TEXT,Capability.JSON_OBJECT,Capability.THINKING,Capability.STREAM),true,cap);
@@ -33,11 +37,13 @@ public class DirectorGatewayConfiguration {
         if(engineeringEnabled) routes.put(ControlEngineeringService.ROUTE,route);
         if(toolsEnabled) routes.put(ToolWorkflow.ROUTE,new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secretRef,
             Set.of(Capability.TEXT,Capability.TOOLS,Capability.THINKING),true,cap));
+        var budget=new JdbcAiBudget(dataSource,trialMicros>0);
+        if(trialMicros>0) budget.configureEngineeringTrial(trialMicros);
         return new UniversalAiGateway(new RegistryMap(routes),
-            (q,r)->policy.paidAiEnabled() && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
+            (q,r)->policy.paidAiEnabled() && (trialMicros==0 || ControlEngineeringService.ROUTE.equals(q.routeId())) && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
                 toolsEnabled && ToolWorkflow.permits(q,r) : ControlEngineeringService.ROUTE.equals(q.routeId()) ? engineeringEnabled && ControlEngineeringService.permits(q,r) : AiGatewayLease.matches(q,r) && AiGatewayLease.routeAllowed(q.routeId(),q.scope().taskId())),
             ref->secretRef.equals(ref)?Optional.ofNullable(System.getenv(secretRef)):Optional.empty(),
-            new JdbcAiBudget(dataSource),pricing,Map.of(Protocol.CHAT_COMPLETIONS,ProviderAdapters.deepSeek(new JacksonHttpTransport(mapper))),upper);
+            budget,pricing,Map.of(Protocol.CHAT_COMPLETIONS,ProviderAdapters.deepSeek(new JacksonHttpTransport(mapper))),upper);
     }
 
     @Bean DirectorGatewayBridge directorGatewayBridge(UniversalAiGateway gateway,ObjectMapper mapper,
