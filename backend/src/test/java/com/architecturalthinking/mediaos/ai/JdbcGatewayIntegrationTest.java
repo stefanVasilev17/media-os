@@ -11,7 +11,7 @@ class JdbcGatewayIntegrationTest {
     @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
     void migrationDefaultsDenyAndApprovalCannotBeReused() throws Exception {
         var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os"); ds.setPortNumbers(new int[]{standard?5432:55483});
-        ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");
+        ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");if(standard)ds.setPassword("media_os");
         String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
         try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
         ds.setCurrentSchema(schema);
@@ -40,7 +40,7 @@ class JdbcGatewayIntegrationTest {
     void signedReconciliationAndDurableReplayRequireScopedSingleUseApproval() throws Exception {
         var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});
         boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os");
-        ds.setPortNumbers(new int[]{standard?5432:55483});ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");
+        ds.setPortNumbers(new int[]{standard?5432:55483});ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");if(standard)ds.setPassword("media_os");
         String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
         try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
         ds.setCurrentSchema(schema);

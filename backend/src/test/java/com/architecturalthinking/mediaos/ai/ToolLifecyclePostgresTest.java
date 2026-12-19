@@ -23,7 +23,7 @@ class ToolLifecyclePostgresTest {
     @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:5432/media_os")
     void expiresReplayScrubsOnlyTransientDataAndFencesStrandedClaimsWithoutReleasingMoney() throws Exception {
         var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});ds.setPortNumbers(new int[]{5432});
-        ds.setDatabaseName("media_os");ds.setUser("media_os");
+        ds.setDatabaseName("media_os");ds.setUser("media_os");ds.setPassword("media_os");
         String schema="tool_lifecycle_"+UUID.randomUUID().toString().replace("-","");
         try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
         ds.setCurrentSchema(schema);
