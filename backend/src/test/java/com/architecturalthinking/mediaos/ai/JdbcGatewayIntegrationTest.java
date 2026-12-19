@@ -9,6 +9,33 @@ import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
 
 class JdbcGatewayIntegrationTest {
     @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
+    void engineeringTrialIsScopedDurableAndNeverRefilled() throws Exception {
+        var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});
+        boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os");
+        ds.setPortNumbers(new int[]{standard?5432:55483});ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");if(standard)ds.setPassword("media_os");
+        String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
+        try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
+        ds.setCurrentSchema(schema);
+        try {
+            try(var c=ds.getConnection();var s=c.createStatement()){
+                s.execute(Files.readString(Path.of("src/main/resources/db/migration/V141__independent_ai_gateway_budget.sql")));
+            }
+            var trial=new JdbcAiBudget(ds,true);
+            trial.configureEngineeringTrial(310000);
+            assertFalse(trial.reserve(UUID.randomUUID(),new Scope("owner","episode","task",UUID.randomUUID().toString()),"deepseek",307200));
+            var id=UUID.randomUUID();
+            assertTrue(trial.reserve(id,new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString()),"deepseek",307200));
+            trial.settle(id,1);
+            var reopened=new JdbcAiBudget(ds,true);
+            reopened.configureEngineeringTrial(310000);
+            assertFalse(reopened.reserve(UUID.randomUUID(),new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString()),"deepseek",307200));
+            assertThrows(IllegalStateException.class,()->reopened.configureEngineeringTrial(320000));
+        } finally {
+            ds.setCurrentSchema("public");
+            try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP SCHEMA "+schema+" CASCADE");}
+        }
+    }
+    @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
     void migrationDefaultsDenyAndApprovalCannotBeReused() throws Exception {
         var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os"); ds.setPortNumbers(new int[]{standard?5432:55483});
         ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");if(standard)ds.setPassword("media_os");
