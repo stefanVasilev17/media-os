@@ -13,7 +13,7 @@ describe('MediaOS independent control center',()=>{
     expect(f).toHaveBeenCalledWith('/api/v1/control/development/tasks',expect.objectContaining({method:'POST',body:JSON.stringify({agent:'java',instruction:'Test change',requestId:task})}));
   });
   it('passes exact cost consent only on paid action and never retries failure',async()=>{
-    const f=vi.fn().mockResolvedValue({ok:false,status:409});vi.stubGlobal('fetch',f);
+    const f=vi.fn().mockResolvedValue({ok:false,status:409,json:async()=>({})});vi.stubGlobal('fetch',f);
     await expect(controlCenterApi.action(episode,task,'continue',undefined,'token',123)).rejects.toThrow('HTTP 409');
     expect(f).toHaveBeenCalledTimes(1);
     expect(f).toHaveBeenCalledWith('/api/v1/episodes/'+episode+'/control/tasks/'+task+'/actions/continue',expect.objectContaining({headers:{'Content-Type':'application/json','X-MediaOS-AI-Max-Charge-Micros':'123'},body:'{"token":"token"}'}));
@@ -46,6 +46,11 @@ describe('Engineering model and review',()=>{
     const f=vi.fn().mockResolvedValue({ok:true,text:async()=>JSON.stringify({})});vi.stubGlobal('fetch',f);
     await controlCenterApi.engineeringModel(task,'reviewed',123);
     expect(f).toHaveBeenCalledWith('/api/v1/control/development/tasks/'+task+'/model/start',expect.objectContaining({headers:{'Content-Type':'application/json','X-MediaOS-AI-Max-Charge-Micros':'123'},body:JSON.stringify({token:'reviewed'})}));
+  });
+  it('reports an uncertain model result without repeating the request',async()=>{
+    const f=vi.fn().mockResolvedValue({ok:false,status:409,json:async()=>({status:'UNCERTAIN'})});vi.stubGlobal('fetch',f);
+    await expect(controlCenterApi.engineeringModel(task,'reviewed',123)).rejects.toThrow('Do not retry');
+    expect(f).toHaveBeenCalledTimes(1);
   });
   it('review does not trigger a paid call or execute a patch',async()=>{
     const f=vi.fn().mockResolvedValue({ok:true,text:async()=>JSON.stringify({})});vi.stubGlobal('fetch',f);

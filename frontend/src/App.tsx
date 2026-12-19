@@ -20,6 +20,7 @@ import {Ep003CumulativeFullVideo} from './components/Ep003CumulativeFullVideo';
 import {Ep003CorrectedTenShotFullWip} from './components/Ep003CorrectedTenShotFullWip';
 import { SettingsPage } from './pages/SettingsPage';
 import { ControlCenterHome, ControlCenterPage } from './pages/ControlCenterPage';
+import { AutonomousDevelopmentPage } from './pages/AutonomousDevelopmentPage';
 import { EpisodePreparationPage } from './pages/EpisodePreparationPage';
 import { ProductionMemoryImportPage } from './pages/ProductionMemoryImportPage';
 import { DirectorRuleStudioPage } from './pages/DirectorRuleStudioPage';
@@ -160,7 +161,7 @@ export function App() {
     page = <ControlCenterHome />;
   } else if (controlPath || hash.startsWith('#/control/development')) {
     const id=controlPath?.[1]||null;
-    page=<ControlCenterPage key={hash} episodeId={id} agent={routeParams.get('agent')||(id?'director':'development')} taskId={routeParams.get('task')||undefined}/>;
+    page=!id&&(!routeParams.get('agent')||routeParams.get('agent')==='development')&&!routeParams.get('task')&&routeParams.get('manual')!=='1'?<AutonomousDevelopmentPage/>:<ControlCenterPage key={hash} episodeId={id} agent={routeParams.get('agent')||(id?'director':'development')} taskId={routeParams.get('task')||undefined}/>;
   } else if (hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003') {
     page = <ThreeFinishedEpisodes episode={hash.endsWith('EP001') ? 'EP001' : hash.endsWith('EP002') ? 'EP002' : 'EP003'} />;
   } else if (hash === '#/episode-packages/import' || hash.startsWith('#/episode-packages/import?')) {
