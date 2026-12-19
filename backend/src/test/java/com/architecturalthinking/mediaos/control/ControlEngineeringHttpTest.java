@@ -32,21 +32,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:5432/media_os")
 @SpringBootTest(classes=ControlEngineeringHttpTest.App.class,webEnvironment=SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
-@TestPropertySource(properties={"spring.datasource.url=${CI_POSTGRES_URL}","spring.datasource.username=media_os","spring.datasource.password=media_os","spring.jpa.hibernate.ddl-auto=none","spring.session.jdbc.initialize-schema=never","mediaos.local-auth.enabled=true","mediaos.director-security.enabled=false","mediaos.google-auth.enabled=false","mediaos.ai.control-engineering.enabled=true"})
+@TestPropertySource(properties={"spring.datasource.url=${CI_POSTGRES_URL}","spring.datasource.username=media_os","spring.datasource.password=media_os","spring.jpa.hibernate.ddl-auto=none","spring.session.jdbc.initialize-schema=never","mediaos.local-auth.enabled=true","mediaos.director-security.enabled=false","mediaos.google-auth.enabled=false","mediaos.ai.control-engineering.enabled=true","mediaos.ai.control-engineering.ongoing-enabled=true","mediaos.ai.control-engineering.single-trial-micros=310000"})
 class ControlEngineeringHttpTest {
     static final AtomicInteger CALLS=new AtomicInteger();
     @Configuration @EnableAutoConfiguration(exclude={HibernateJpaAutoConfiguration.class,JpaRepositoriesAutoConfiguration.class})
     @Import({LocalDirectorSecurityConfiguration.class,GlobalCreationPreflightFilter.class,ControlCenterController.class,ControlCenterService.class,ControlOperationsController.class,ControlDelegationService.class,ControlExecutionService.class,ControlEngineeringController.class,ControlEngineeringService.class,ControlGitHubService.class,ControlGitHubController.class,PreviewAuthorizationService.class,AiRuntimePolicyService.class})
     static class App {
         @Bean UniversalAiGateway gateway(DataSource ds,AiRuntimePolicyService policy){
-            var route=new Route("deepseek","deepseek-v4-pro",Protocol.CHAT_COMPLETIONS,"FAKE",Set.of(Capability.TEXT,Capability.JSON_OBJECT,Capability.THINKING),true,100);
+            var route=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.routeFor("deepseek-flash","FAKE");
+            var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.routeFor("deepseek-v4-pro","FAKE");
             var transport=ProviderAdapters.deepSeek((endpoint,key,body)->{
                 int run=CALLS.incrementAndGet();
                 String output=run==1?"{\"delegations\":[{\"agent\":\"java\",\"instruction\":\"Prepare an extension\"}]}":
                     "{\"baseCommit\":\""+ControlEngineeringService.BASE+"\",\"files\":[{\"path\":\"backend/src/main/java/com/architecturalthinking/mediaos/control/extension/Example.java\",\"content\":\"package com.architecturalthinking.mediaos.control.extension; public class Example {}\"}]}";
                 return Map.of("id","fake-"+run,"choices",List.of(Map.of("finish_reason","stop","message",Map.of("content",output))),"usage",Map.of("prompt_tokens",10,"completion_tokens",5));
             });
-            return new UniversalAiGateway(new RegistryMap(Map.of(ControlEngineeringService.ROUTE,route)),(q,r)->policy.paidAiEnabled()&&ControlEngineeringService.permits(q,r),ref->Optional.of("synthetic"),new JdbcAiBudget(ds),(r,u)->3,Map.of(Protocol.CHAT_COMPLETIONS,transport),(r,q)->10);
+            return new UniversalAiGateway(new RegistryMap(Map.of(com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.FLASH_ROUTE,route,com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.PRO_ROUTE,pro)),(q,r)->policy.engineeringPaidAiEnabled()&&ControlEngineeringService.permits(q,r),ref->Optional.of("synthetic"),new JdbcAiBudget(ds),(r,u)->3,Map.of(Protocol.CHAT_COMPLETIONS,transport),(r,q)->com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.cap(r.model(),q.maxOutputTokens()));
         }
         @Bean DirectorGatewayBridge bridge(UniversalAiGateway g,ObjectMapper m){return new DirectorGatewayBridge(g,m,"deepseek-v4-pro",true,100);}
     }
@@ -60,17 +61,19 @@ class ControlEngineeringHttpTest {
     record JsonNodeWrapper(com.fasterxml.jackson.databind.JsonNode n){String token(){return n.get("token").asText();}}
     @Test void actualGatewayDevelopmentDelegationSpecialistProposalAndReview()throws Exception{
         jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
-        jdbc.sql("insert into ai_gateway_budget_limit values ('GLOBAL','*',1000),('PROVIDER','deepseek',1000),('TASK','ENGINEERING/CONTROL_ENGINEERING',1000) on conflict(kind,scope_key) do update set limit_micros=1000").update();
+        jdbc.sql("insert into ai_gateway_budget_limit values ('GLOBAL','*',3000000),('PROVIDER','deepseek',3000000),('TASK','ENGINEERING/CONTROL_ENGINEERING',3000000) on conflict(kind,scope_key) do update set limit_micros=3000000").update();
         UUID parent=UUID.randomUUID();String root=BASE+"/"+parent;
         response(write(BASE,Map.of("agent","development","instruction","Prepare safe extension","requestId",parent)));
-        String token=response(write(root+"/model/preview",Map.of())).token();
+        var preview=response(write(root+"/model/preview",Map.of()));
+        assertEquals("deepseek-flash",preview.n().get("model").asText());assertEquals(4096,preview.n().get("maxOutputTokens").asInt());assertEquals(304916,preview.n().get("maxChargeMicros").asLong());
+        String token=preview.token();
         mvc.perform(write(root+"/model/start",Map.of("token",token))).andExpect(status().isPreconditionRequired());assertEquals(0,CALLS.get());
-        mvc.perform(write(root+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"100")).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("UNREVIEWED"));
-        mvc.perform(write(root+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"100")).andExpect(status().isConflict());
+        mvc.perform(write(root+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"304916")).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("UNREVIEWED"));
+        mvc.perform(write(root+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"304916")).andExpect(status().isConflict());
         String d=response(write(root+"/delegation/preview",Map.of("mode","MODEL_RESULT"))).token();
         String child=response(write(root+"/delegation/apply",Map.of("mode","MODEL_RESULT","token",d))).n().get(0).get("id").asText();
         String c=BASE+"/"+child;token=response(write(c+"/model/preview",Map.of())).token();
-        mvc.perform(write(c+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"100")).andExpect(status().isOk()).andExpect(jsonPath("$.baseCommit").value(ControlEngineeringService.BASE));
+        mvc.perform(write(c+"/model/start",Map.of("token",token)).header(AiGatewayCostConsent.HEADER,"304916")).andExpect(status().isOk()).andExpect(jsonPath("$.baseCommit").value(ControlEngineeringService.BASE));
         assertEquals(2,CALLS.get());
         var review=response(write(c+"/review/preview",Map.of("decision","REVIEWED")));
         mvc.perform(write(c+"/review/apply",Map.of("token",review.token(),"decision","REJECTED"))).andExpect(status().isConflict());
