@@ -14,11 +14,11 @@ class GatewayConfigurationOfflineTest {
     private final DirectorGatewayConfiguration configuration = new DirectorGatewayConfiguration();
 
     @Test void rejectsUnsupportedModelUnderpricedRatesAndMissingCap() {
-        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "unverified-model", 1320000, 3960000, 10000000, false,false,0,""));
-        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-v4-pro", 1319999, 3960000, 10000000, false,false,0,""));
-        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-flash", 300000, 1199999, 10000000, false,false,0,""));
-        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-flash", 300000, 1200000, 0, false,false,0,""));
-        assertNotNull(configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-v4-pro", 1320000, 3960000, 10000000, true,false,0,""));
+        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "unverified-model", 1320000, 3960000, 10000000, false,false,0,"",0));
+        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-v4-pro", 1319999, 3960000, 10000000, false,false,0,"",0));
+        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-flash", 300000, 1199999, 10000000, false,false,0,"",0));
+        assertThrows(IllegalStateException.class, () -> configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-flash", 300000, 1200000, 0, false,false,0,"",0));
+        assertNotNull(configuration.universalAiGateway(new ObjectMapper(), source, policy, "deepseek-v4-pro", 1320000, 3960000, 10000000, true,false,0,"",0));
     }
 
     @Test void gatewayAndBillingDefaultOffAndMissingSignerFailsStartup() {
