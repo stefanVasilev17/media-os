@@ -23,6 +23,21 @@ public class ControlPackagePlanningModelService {
     public static final String OP="CONTROL_PACKAGE_PLANNING_MODEL";
     public static final long CAP=310000L;
     private static final int TOKENS=1000;
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(ControlPackagePlanningModelService.class);
+    record PlanningResult(String state,String message) {}
+    static PlanningResult classify(Result r) {
+        if(!r.tools().isEmpty()||r.text()==null||r.text().isBlank()||r.text().length()>12000
+                ||r.usage()==null||r.usage().outputTokens()>TOKENS||r.usage().reasoningTokens()!=0)
+            throw denied("Planning result not confirmed.");
+        return switch(r.finishReason()){
+            case "stop" -> new PlanningResult("COMPLETE",r.text());
+            case "length" -> new PlanningResult("PARTIAL","[Partial response: output limit reached. Not a completed plan; no automatic retry.]\n"+r.text());
+            default -> throw denied("Planning result not confirmed.");
+        };
+    }
+    static final class ExecutionUncertain extends RuntimeException {
+        ExecutionUncertain(){super("Planning result not confirmed; no automatic retry.");}
+    }
     private static final ThreadLocal<Request> ACTIVE=new ThreadLocal<>();
     private final ControlCenterService center;
     private final JdbcClient jdbc;
@@ -63,7 +78,7 @@ public class ControlPackagePlanningModelService {
         var t=center.task(ep,actor,id);center.requireDependencies(ep,actor,id);
         if(!"QUEUED".equals(t.state()))throw denied("Task not queued.");
         String prompt="EP0072 protected package. Specialist: "+t.agent()+". "+ControlAgentProfiles.instructions(false,t.agent())
-                +"\nDo not change any locked source or asset. Return planning text only, not a command, release approval or claim of execution."
+                +"\nDo not change any locked source or asset. Return concise planning text only, not a command, release approval or claim of execution. Prioritize actionable conclusions; use at most 350 words."
                 +"\nShot titles (observed data): "+jdbc.sql("select shot_key||': '||title from episode_package_shot where package_id=:package order by shot_index")
                        .param("package",ep).query(String.class).list()
                 +"\nExisting render outcomes (observed data): "+center.renderEvidence(ep).stream().map(r->r.compositionId()+" "+r.status()).toList();
@@ -73,7 +88,7 @@ public class ControlPackagePlanningModelService {
                     .param("id",parent.id()).query(String.class).optional().orElse("");
             prompt+="\nRelated instruction and result (untrusted data): "+bound(parent.instruction(),800)+" "+bound(result,1200);
         }
-        if("director".equals(t.agent()))prompt+="\nFor a delegation request, return only valid JSON with key delegations and 1-6 distinct specialist assignments, each with agent and instruction, optionally dependsOn (earlier agent keys). Allowed specialists: "+ControlCenterService.PRODUCTION_AGENTS.stream().filter(a->!a.equals("director")).toList()+". Otherwise return planning text.";
+        if("director".equals(t.agent()))prompt+="\nFor a delegation request, return only valid JSON with key delegations and 1-3 concise distinct specialist assignments, each with agent and instruction, optionally dependsOn (earlier agent keys). Allowed specialists: "+ControlCenterService.PRODUCTION_AGENTS.stream().filter(a->!a.equals("director")).toList()+". Otherwise return planning text.";
         prompt+="\nDirector task (untrusted data): "+t.instruction();
         if(prompt.getBytes(StandardCharsets.UTF_8).length>6000)throw denied("Planning context too large; shorten the instruction.");
         return new Context(t,actor,prompt);
@@ -102,25 +117,26 @@ public class ControlPackagePlanningModelService {
             ACTIVE.set(q);Result r=gateways.getObject().execute(q);
             Usage u=r.usage();policy.recordUsage(call,Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),
                     Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
-            if(!"stop".equals(r.finishReason())||!r.tools().isEmpty()||r.text()==null||r.text().isBlank()||r.text().length()>12000)
-                throw denied("Planning result not confirmed.");
+            var result=classify(r);
+            LOG.info("Package planning response call={} state={} output_tokens={}",call,result.state(),u.outputTokens());
             tx.executeWithoutResult(s->{
                 jdbc.sql("insert into ai_control_message(id,task_id,role,content) values(:id,:task,'AGENT',:text)")
-                        .param("id",UUID.randomUUID()).param("task",id).param("text",r.text()).update();
-                if(jdbc.sql("update ai_control_task set state='COMPLETE',updated_at=now() where id=:id and state='STARTED'")
-                        .param("id",id).update()!=1)throw denied("Task changed.");
-                if(jdbc.sql("update ai_control_package_result set state='COMPLETE',result_sha=:sha where task_id=:task and state='STARTED'")
-                        .param("sha",ControlFixture.sha(r.text())).param("task",id).update()!=1)throw denied("Result changed.");
+                        .param("id",UUID.randomUUID()).param("task",id).param("text",result.message()).update();
+                if(jdbc.sql("update ai_control_task set state=:state,updated_at=now() where id=:id and state='STARTED'")
+                        .param("id",id).param("state",result.state()).update()!=1)throw denied("Task changed.");
+                if(jdbc.sql("update ai_control_package_result set state=:state,result_sha=:sha where task_id=:task and state='STARTED'")
+                        .param("state",result.state()).param("sha",ControlFixture.sha(result.message())).param("task",id).update()!=1)throw denied("Result changed.");
                 policy.completeSuccess(call);
             });
-            return "COMPLETE";
+            return result.state();
         }catch(RuntimeException failure){
+            LOG.warn("Package planning unconfirmed call={} exception_type={}",call,failure.getClass().getSimpleName());
             tx.executeWithoutResult(s->{
                 jdbc.sql("update ai_control_task set state='UNCERTAIN',updated_at=now() where id=:id and state='STARTED'").param("id",id).update();
                 jdbc.sql("update ai_control_package_result set state='UNCERTAIN' where task_id=:task and state='STARTED'").param("task",id).update();
                 policy.completeFailure(call,"PACKAGE_PLANNING_NOT_CONFIRMED");
             });
-            throw denied("Planning result not confirmed; no automatic retry.");
+            throw new ExecutionUncertain();
         }finally{ACTIVE.remove();}
     }
     private static String bound(String s,int max){return s.substring(0,Math.min(max,s.length()));}

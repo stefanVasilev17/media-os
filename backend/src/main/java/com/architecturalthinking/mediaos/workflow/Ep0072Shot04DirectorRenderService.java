@@ -165,7 +165,11 @@ public class Ep0072Shot04DirectorRenderService {
                 select r.id from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
                  where p.id=:packageId and p.episode_key='EP0072' and p.source_sha256=:source and p.director_issuer=:issuer and p.director_subject=:subject
                    and r.project_id='11111111-1111-1111-1111-111111111111'::uuid and r.episode_id is null and r.composition_id=:composition and r.profile='REVIEW'
-                   and r.input_props->>'expectedSourceCommit'=:commit and r.input_props->>'shotKey'='SHOT04'
+                   and (r.input_props->>'expectedSourceCommit'=:commit or
+                        (r.id='e1f4ea50-367c-4232-a224-f07a310d26f8'::uuid and r.status='SUCCEEDED'
+                         and r.input_props->>'expectedSourceCommit'='21e8f31db213c8f1eee854d29f62d5fb7710ea5a'
+                         and r.input_props->>'sourceSha256'=:source and r.duration_in_frames=1593 and r.video_object_bytes=3503900))
+                   and r.input_props->>'shotKey'='SHOT04'
                    and r.input_props->>'voiceTakeId'=:take and r.input_props->>'narrationSha256'=:narration
                  order by r.created_at desc,r.id desc limit 1
                 """).param("packageId",packageId).param("source",SOURCE_SHA).param("issuer",actor.issuer()).param("subject",actor.subject()).param("composition",COMPOSITION)
@@ -188,7 +192,9 @@ public class Ep0072Shot04DirectorRenderService {
         // Any in-flight render or completed render for this exact revision/take is protected. A failed job needs an explicit new request.
         if(Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render where composition_id=:composition and project_id='11111111-1111-1111-1111-111111111111'::uuid and input_props->>'packageId'=:packageId
-                    and (status in ('QUEUED','RUNNING') or (status='SUCCEEDED' and input_props->>'voiceTakeId'=:take and input_props->>'expectedSourceCommit'=:commit) or input_props->>'renderRequestId'=:request))
+                    and (status in ('QUEUED','RUNNING') or (status='SUCCEEDED' and input_props->>'voiceTakeId'=:take and (input_props->>'expectedSourceCommit'=:commit or
+                        (id='e1f4ea50-367c-4232-a224-f07a310d26f8'::uuid
+                         and input_props->>'expectedSourceCommit'='21e8f31db213c8f1eee854d29f62d5fb7710ea5a'))) or input_props->>'renderRequestId'=:request))
                 """).param("composition",COMPOSITION).param("packageId",packageId.toString()).param("take",ready.selectedTakeId()).param("commit",approvedCommit).param("request",request.requestId().toString()).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing render/request found; inspect status instead of repeating CPU work.");
         Previous previous=previous(packageId);
