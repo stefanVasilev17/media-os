@@ -9,6 +9,35 @@ import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
 
 class JdbcGatewayIntegrationTest {
     @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
+    void additionalGrantPreservesUncertainHoldAndCannotBeReused() throws Exception {
+        var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});
+        boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os");
+        ds.setPortNumbers(new int[]{standard?5432:55483});ds.setDatabaseName(standard?"media_os":"postgres");ds.setUser("media_os");if(standard)ds.setPassword("media_os");
+        String schema="gateway_"+UUID.randomUUID().toString().replace("-","");
+        try(var c=ds.getConnection();var s=c.createStatement()){s.execute("CREATE SCHEMA "+schema);}
+        ds.setCurrentSchema(schema);
+        try {
+            try(var c=ds.getConnection();var s=c.createStatement()){s.execute(Files.readString(Path.of("src/main/resources/db/migration/V141__independent_ai_gateway_budget.sql")));}
+            var initial=new JdbcAiBudget(ds,true);initial.configureEngineeringTrial(310000);
+            var prior=UUID.randomUUID();
+            assertTrue(initial.reserve(prior,new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString()),"deepseek",307200));
+            initial.uncertain(prior);
+            assertThrows(IllegalStateException.class,()->new JdbcAiBudget(ds,true,UUID.randomUUID()).configureEngineeringTrial(310000));
+            var extra=new JdbcAiBudget(ds,true,prior);extra.configureEngineeringTrial(310000);
+            var scope=new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString());
+            assertFalse(extra.reserve(UUID.randomUUID(),scope,"deepseek",310001));
+            assertFalse(extra.reserve(UUID.randomUUID(),new Scope("owner","episode","task",UUID.randomUUID().toString()),"deepseek",1));
+            var next=UUID.randomUUID();assertTrue(extra.reserve(next,scope,"deepseek",301200));extra.settle(next,1800);
+            var reopened=new JdbcAiBudget(ds,true,prior);reopened.configureEngineeringTrial(310000);
+            assertFalse(reopened.reserve(UUID.randomUUID(),new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString()),"deepseek",1));
+            try(var c=ds.getConnection();var ps=c.prepareStatement("SELECT state,held_micros FROM ai_gateway_reservation WHERE id=?")) {
+                ps.setObject(1,prior);try(var r=ps.executeQuery()){assertTrue(r.next());assertEquals("UNCERTAIN",r.getString(1));assertEquals(307200,r.getLong(2));}
+            }
+        } finally {
+            ds.setCurrentSchema("public");try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP SCHEMA "+schema+" CASCADE");}
+        }
+    }
+    @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:(?:55483/postgres|5432/media_os)")
     void engineeringTrialIsScopedDurableAndNeverRefilled() throws Exception {
         var ds=new PGSimpleDataSource();ds.setServerNames(new String[]{"127.0.0.1"});
         boolean standard=System.getenv("CI_POSTGRES_URL").endsWith(":5432/media_os");

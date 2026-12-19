@@ -8,9 +8,15 @@ import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
 public final class JdbcAiBudget implements Budget {
     private final DataSource source;
     private final boolean singleEngineeringTrial;
+    private final UUID priorApprovedTrial;
+    private static final long APPROVED_ADDITIONAL_MICROS=310000L;
     public JdbcAiBudget(DataSource source) { this(source,false); }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial) {
-        this.source=source;this.singleEngineeringTrial=singleEngineeringTrial;
+        this(source,singleEngineeringTrial,null);
+    }
+    JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial) {
+        if(priorApprovedTrial!=null && !singleEngineeringTrial) throw new IllegalArgumentException("Trial grant requires engineering isolation");
+        this.source=source;this.singleEngineeringTrial=singleEngineeringTrial;this.priorApprovedTrial=priorApprovedTrial;
     }
     void configureEngineeringTrial(long micros) {
         if(!singleEngineeringTrial || micros<=0) throw new IllegalArgumentException("Invalid engineering trial");
@@ -21,8 +27,19 @@ public final class JdbcAiBudget implements Budget {
                 }
                 if(limit(c,scope[0],scope[1])!=micros) throw new IllegalStateException("Existing budget differs from trial");
             }
+            if(priorApprovedTrial!=null) {
+                if(micros!=APPROVED_ADDITIONAL_MICROS || !priorUncertain(c))
+                    throw new IllegalStateException("Prior trial reservation not verified");
+                org.slf4j.LoggerFactory.getLogger(JdbcAiBudget.class).info("Engineering prior reservation {} verified UNCERTAIN held_micros=307200; one additional grant ceiling_micros={}",priorApprovedTrial,micros);
+            }
             return null;
         });
+    }
+    private boolean priorUncertain(Connection c) throws SQLException {
+        try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=? AND episode_id='ENGINEERING' AND task_id='CONTROL_ENGINEERING' AND provider='deepseek' AND state='UNCERTAIN' AND held_micros=307200")) {
+            p.setObject(1,priorApprovedTrial);
+            try(var r=p.executeQuery()){return r.next();}
+        }
     }
     @FunctionalInterface private interface Work<T> { T run(Connection c) throws SQLException; }
     private <T> T transaction(Work<T> work) {
@@ -57,7 +74,15 @@ public final class JdbcAiBudget implements Budget {
         if(charge<=0) return false;
         if(singleEngineeringTrial && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
         return transaction(c->{
-            if(singleEngineeringTrial && sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?","ENGINEERING","CONTROL_ENGINEERING")!=0) return false;
+            long additional=0;
+            if(singleEngineeringTrial) {
+                long count=sum(c,"SELECT COUNT(*) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?","ENGINEERING","CONTROL_ENGINEERING");
+                if(priorApprovedTrial==null) { if(count!=0) return false; }
+                else {
+                    if(count!=1 || !priorUncertain(c) || charge>APPROVED_ADDITIONAL_MICROS) return false;
+                    additional=APPROVED_ADDITIONAL_MICROS;
+                }
+            }
             try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=?")) {
                 p.setObject(1,id); try(var r=p.executeQuery()) { if(r.next()) return false; }
             }
@@ -68,9 +93,9 @@ public final class JdbcAiBudget implements Budget {
                 }
             }
             String taskKey=scope.episodeId()+"/"+scope.taskId();
-            if(charge>limit(c,"GLOBAL","*")-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
-               charge>limit(c,"PROVIDER",provider)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE provider=?",provider) ||
-               charge>limit(c,"TASK",taskKey)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
+            if(charge>limit(c,"GLOBAL","*")+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation") ||
+               charge>limit(c,"PROVIDER",provider)+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE provider=?",provider) ||
+               charge>limit(c,"TASK",taskKey)+additional-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId()))
                 return false;
             try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")) {
                 p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
