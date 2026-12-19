@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.ai;
 
 import com.architecturalthinking.mediaos.system.AiGatewayLease;
 import com.architecturalthinking.mediaos.control.ControlEngineeringService;
+import com.architecturalthinking.mediaos.control.ControlAutonomousService;
 import com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService;
 import com.architecturalthinking.mediaos.system.AiRuntimePolicyService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,7 +57,7 @@ public class DirectorGatewayConfiguration {
         var budget=new JdbcAiBudget(dataSource,trialMicros>0,priorTrial.isBlank()?null:UUID.fromString(priorTrial),packageGrant,ongoing);
         if(trialMicros>0) budget.configureEngineeringTrial(trialMicros);
         return new UniversalAiGateway(new RegistryMap(routes),
-            (q,r)->EngineeringDailyPolicy.route(q.routeId()) ? ongoing && policy.engineeringPaidAiEnabled() && ControlEngineeringService.permits(q,r) : ControlPackagePlanningModelService.ROUTE.equals(q.routeId())?packageGrant>0&&policy.engineeringPaidAiEnabled()&&ControlPackagePlanningModelService.permits(q,r):
+            (q,r)->EngineeringDailyPolicy.route(q.routeId()) ? ongoing && policy.engineeringPaidAiEnabled() && (ControlAutonomousService.permits(q,r) || ControlEngineeringService.permits(q,r)) : ControlPackagePlanningModelService.ROUTE.equals(q.routeId())?packageGrant>0&&policy.engineeringPaidAiEnabled()&&ControlPackagePlanningModelService.permits(q,r):
                 (ControlEngineeringService.ROUTE.equals(q.routeId())?policy.engineeringPaidAiEnabled():policy.paidAiEnabled()) && (trialMicros==0 || ControlEngineeringService.ROUTE.equals(q.routeId())) && (ToolWorkflow.ROUTE.equals(q.routeId()) ?
                 toolsEnabled && ToolWorkflow.permits(q,r) : ControlEngineeringService.ROUTE.equals(q.routeId()) ? engineeringEnabled && ControlEngineeringService.permits(q,r) : AiGatewayLease.matches(q,r) && AiGatewayLease.routeAllowed(q.routeId(),q.scope().taskId())),
             ref->secretRef.equals(ref)?Optional.ofNullable(System.getenv(secretRef)):Optional.empty(),
