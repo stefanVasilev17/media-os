@@ -161,7 +161,7 @@ public class AiSpendGuardAspect {
     private Object guardedCall(ProceedingJoinPoint joinPoint,String agentKey,String operation,String model,int requestedOutputTokenLimit,boolean automaticRepair,String previewPayload,String episode) throws Throwable {
         AiRuntimePolicyService.Policy policy = policyService.policy();
 
-        if (!policy.paidAiEnabled()) {
+        if (policyService.engineeringTrialOnly() || !policy.paidAiEnabled()) {
             String reason = "Paid AI is OFF. MediaOS blocked the model call before any API request was sent.";
             policyService.recordBlocked(agentKey, operation, model, requestedOutputTokenLimit, reason);
             throw new ResponseStatusException(CONFLICT, reason + " Enable Paid AI in Settings only when you are ready to spend credits.");
