@@ -122,6 +122,24 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        // Exact EP0072 package planning only, independent of protected production mutation gates.
+        if ("POST".equals(request.getMethod()) && com.architecturalthinking.mediaos.control.Ep0072PlanningScope.intakePath(path)) {
+            try {
+                var actor=DirectorIdentity.requireDirector();
+                com.architecturalthinking.mediaos.control.Ep0072PlanningScope.requireOwner(jdbc,actor);
+                UUID audit=UUID.randomUUID();
+                jdbc.sql("insert into ai_control_package_audit(id,package_id,actor_id) values(:id,:package,:actor)")
+                    .param("id",audit).param("package",com.architecturalthinking.mediaos.control.Ep0072PlanningScope.PACKAGE_ID)
+                    .param("actor",actor.auditName()).update();
+                request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("auditId",audit,"domain","PACKAGE_PLANNING"));
+                response.setHeader("X-MediaOS-Preflight",audit.toString());
+            } catch(ResponseStatusException ex) {
+                reject(response,ex.getStatusCode().value(),"PACKAGE_PLANNING_BLOCKED",ex.getReason());return;
+            } catch(Exception ex) {
+                reject(response,503,"PACKAGE_PLANNING_UNAVAILABLE","Package planning audit unavailable.");return;
+            }
+            chain.doFilter(request,response);return;
+        }
         // Engineering intake stores an isolated request only; never use EP001 as an engineering audit anchor.
         if ((path.equals("/api/v1/control/development/tasks") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|github/(?:preview|publish|feedback)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
             try {
