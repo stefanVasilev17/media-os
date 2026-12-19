@@ -19,6 +19,8 @@ public class AiRuntimePolicyService {
     private final JdbcClient jdbc;
     @org.springframework.beans.factory.annotation.Value("${mediaos.ai.control-engineering.single-trial-micros:0}")
     private long engineeringTrialMicros;
+    @org.springframework.beans.factory.annotation.Value("${mediaos.ai.control-engineering.ongoing-enabled:false}")
+    private boolean engineeringOngoing;
 
     public AiRuntimePolicyService(JdbcClient jdbc) {
         this.jdbc = jdbc;
@@ -204,7 +206,7 @@ public class AiRuntimePolicyService {
         result.put("paidAiEnabled", current.paidAiEnabled());
         result.put("autoRepairEnabled", current.autoRepairEnabled());
         result.put("updatedAt", current.updatedAt());
-        result.put("safetyMode", current.paidAiEnabled() ? (engineeringTrialMicros>0 ? "ENGINEERING_TRIAL" : "PAID_AI_ON") : "ZERO_SPEND");
+        result.put("safetyMode", current.paidAiEnabled() ? (engineeringTrialMicros>0 ? (engineeringOngoing ? "ENGINEERING_DAILY" : "ENGINEERING_TRIAL") : "PAID_AI_ON") : "ZERO_SPEND");
         result.put("engineeringTrialOnly", engineeringTrialMicros>0);
         result.put("tokenUsageCaptured", true);
         result.put("month", monthSummary());

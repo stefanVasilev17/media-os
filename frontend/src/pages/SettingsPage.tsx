@@ -121,7 +121,8 @@ export function SettingsPage() {
       </section>
 
       {aiControl?.safetyMode==='ENGINEERING_TRIAL' && <p>One bounded engineering trial only. Other paid AI routes and automatic repair remain disabled.</p>}
-      {aiControl?.paidAiEnabled && aiControl.safetyMode!=='ENGINEERING_TRIAL' && (
+      {aiControl?.safetyMode==='ENGINEERING_DAILY' && <p>Daily engineering: no aggregate ceiling. Each AI request requires explicit approval with its own maximum charge. Automatic repair remains disabled.</p>}
+      {aiControl?.paidAiEnabled && aiControl.safetyMode!=='ENGINEERING_TRIAL' && aiControl.safetyMode!=='ENGINEERING_DAILY' && (
         <section className="media-os-settings-card policy-card">
           <ShieldCheck size={20} />
           <div>
