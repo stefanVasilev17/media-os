@@ -308,6 +308,108 @@ public class ControlGitHubService {
         return List.copyOf(files);
     }
 
+    /** Exact owned branch and immutable Git tree. No repository discovery outside this repo. */
+    Map<String,String> pinnedTree(String commit) {
+        requireAutonomousBase(commit);
+        var n=request("GET","/git/commits/"+commit,null);
+        if(!commit.equals(n.path("sha").asText()))throw denied("Pinned revision mismatch.");
+        return treeEntries(sha(n.path("tree").path("sha")));
+    }
+
+    private void requireAutonomousBase(String commit){
+        if(!available()||commit==null||!commit.matches("[0-9a-f]{40}"))throw denied("Pinned GitHub integration unavailable.");
+        if(!commit.equals(request("GET","/git/ref/heads/"+baseRef,null).path("object").path("sha").asText()))
+            throw denied("Repository target moved; no autonomous publication.");
+    }
+
+    record AutomaticPublication(int prNumber,String commitSha,String branch){}
+    private record AutomaticPlan(String base,String candidate,String digest){}
+    private void requireAutonomousPublication(UUID run){
+        if(!jdbc.sql("""
+                select exists(select 1 from ai_engineering_run
+                  where id=:run and state='RUNNING' and phase='PUBLISHING'
+                  and publication_started and not cancel_requested and expires_at>now()
+                  and candidate_sha=reviewed_sha)
+                """).param("run",run).query(Boolean.class).single())
+            throw denied("Autonomous publication grant is not active.");
+    }
+    /** Separate task-authorized draft PR. Never marks the proposal owner-reviewed, never merges. */
+    AutomaticPublication publishAutonomous(UUID run){
+        final var p=tx.execute(status->{
+            var plan=jdbc.sql("""
+                select base_commit,candidate_json,candidate_sha from ai_engineering_run
+                where id=:run and state='RUNNING' and phase='PUBLISHING' and not publication_started
+                  and not cancel_requested and expires_at>now() and candidate_sha=reviewed_sha
+                for update
+                """).param("run",run).query((r,i)->new AutomaticPlan(r.getString(1),r.getString(2),r.getString(3)))
+                .optional().orElseThrow(()->denied("No reviewed autonomous candidate."));
+            if(!ControlFixture.sha(plan.candidate()).equals(plan.digest()))throw denied("Candidate digest mismatch.");
+            if(jdbc.sql("update ai_engineering_run set publication_started=true,updated_at=now() where id=:run and not publication_started")
+                .param("run",run).update()!=1)throw denied("Publication already attempted.");
+            return plan;
+        });
+        String branch="mediaos/v54-run-"+run;
+        requireAutonomousPublication(run);
+        requireAutonomousBase(p.base());
+        var commit=request("GET","/git/commits/"+p.base(),null);
+        if(!p.base().equals(commit.path("sha").asText()))throw denied("Base commit mismatch.");
+        String baseTree=sha(commit.path("tree").path("sha"));
+        Map<String,String> before=treeEntries(baseTree), expected=new HashMap<>(before);
+        List<Map<String,Object>> files=new ArrayList<>();
+        try{
+            var items=json.readTree(p.candidate());
+            if(!items.isArray()||items.isEmpty()||items.size()>4)throw denied("Invalid autonomous candidate.");
+            Set<String> seen=new HashSet<>();
+            for(var item:items){
+                var change=ControlAutonomousPolicy.JSON.treeToValue(item,ControlAutonomousPolicy.Change.class);
+                String path=change.path(), content=change.content();
+                if(!ControlGitHubScope.allowedPath(change.role(),path)||!seen.add(path)||content==null||content.isBlank()
+                        ||!com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.fileFits(content)
+                        ||(before.containsKey(path)&&(!ControlAutonomousPolicy.normalBlob(before.get(path))||
+                            !Objects.equals(ControlAutonomousPolicy.blob(before.get(path)),change.originalBlob())))
+                        ||(!before.containsKey(path)&&change.originalBlob()!=null))
+                    throw denied("Autonomous candidate outside verified role and source scope.");
+                files.add(Map.of("path",path,"mode","100644","type","blob","content",content));
+                expected.put(path,"100644:blob:"+ControlGitHubScope.blobSha(content));
+            }
+        }catch(ResponseStatusException e){throw e;}catch(Exception e){throw denied("Invalid autonomous candidate.");}
+        requireAutonomousPublication(run);
+        String tree=sha(request("POST","/git/trees",Map.of("base_tree",baseTree,"tree",files)).path("sha"));
+        if(!expected.equals(treeEntries(tree)))throw denied("Unexpected Git tree changes.");
+        requireAutonomousPublication(run);
+        String commitSha=sha(request("POST","/git/commits",Map.of("message","MediaOS autonomous draft "+run,"tree",tree,"parents",List.of(p.base()))).path("sha"));
+        jdbc.sql("update ai_engineering_run set commit_sha=:sha,branch=:branch,updated_at=now() where id=:run and publication_started")
+            .param("sha",commitSha).param("branch",branch).param("run",run).update();
+        requireAutonomousBase(p.base());requireAutonomousPublication(run);
+        var ref=request("POST","/git/refs",Map.of("ref","refs/heads/"+branch,"sha",commitSha));
+        if(!commitSha.equals(ref.path("object").path("sha").asText()))throw denied("Branch confirmation mismatch.");
+        requireAutonomousBase(p.base());requireAutonomousPublication(run);
+        var pr=request("POST","/pulls",Map.of("title","MediaOS autonomous engineering "+run,"head",branch,"base",baseRef,
+                "draft",true,"maintainer_can_modify",false,"body","AI-reviewed candidate "+p.digest()+". Owner authorized this bounded task and draft publication only. Tests and production release are NOT authorized by this draft."));
+        int number=pr.path("number").asInt();
+        if(number<=0||!pr.path("draft").asBoolean()||!commitSha.equals(pr.path("head").path("sha").asText())
+                ||!branch.equals(pr.path("head").path("ref").asText())||!baseRef.equals(pr.path("base").path("ref").asText()))
+            throw denied("Draft publication not confirmed.");
+        if(jdbc.sql("update ai_engineering_run set pr_number=:pr,updated_at=now() where id=:run and publication_started and pr_number is null")
+            .param("pr",number).param("run",run).update()!=1)throw denied("Draft record not confirmed.");
+        return new AutomaticPublication(number,commitSha,branch);
+    }
+
+    Feedback autonomousFeedback(int prNumber,String commitSha,String branch){
+        if(!available()||prNumber<1||commitSha==null||!commitSha.matches("[0-9a-f]{40}")||branch==null||!branch.matches("mediaos/v54-run-[0-9a-f-]{36}"))throw denied("No confirmed draft.");
+        var pr=request("GET","/pulls/"+prNumber,null);
+        if(!commitSha.equals(pr.path("head").path("sha").asText())||!branch.equals(pr.path("head").path("ref").asText())
+                ||!REPO.equals(pr.path("head").path("repo").path("full_name").asText())||!baseRef.equals(pr.path("base").path("ref").asText()))
+            throw denied("Draft identity changed.");
+        var result=request("GET","/commits/"+commitSha+"/check-runs?per_page=50",null);
+        var rows=result.path("check_runs");if(!rows.isArray())throw denied("Check evidence unavailable.");
+        var checks=new ArrayList<Check>();for(var row:rows)checks.add(new Check(row.path("name").asText(),row.path("status").asText(),row.path("conclusion").asText("")));
+        boolean complete=!checks.isEmpty()&&result.path("total_count").asInt(-1)==checks.size()&&checks.stream().allMatch(c->"completed".equals(c.status()));
+        String release=pr.path("merged").asBoolean(false)?sha(pr.path("merge_commit_sha")):null;
+        String checked=release==null?commitSha:release;
+        return new Feedback(commitSha,List.copyOf(checks),complete,release,checked,railwayStatuses(checked));
+    }
+
     private Map<String,String> treeEntries(String tree) {
         var n=request("GET","/git/trees/"+tree+"?recursive=1",null);
         if(!tree.equals(n.path("sha").asText()) || n.path("truncated").asBoolean(true) || !n.path("tree").isArray())
