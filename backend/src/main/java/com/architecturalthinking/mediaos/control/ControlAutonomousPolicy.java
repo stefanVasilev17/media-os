@@ -52,18 +52,20 @@ final class ControlAutonomousPolicy {
     }
     static List<Assignment> plan(String text,Collection<String> catalog,int maxSpecialists){
         var root=parse(text);var items=root.path("assignments");
-        if(root.size()!=1||!items.isArray()||items.isEmpty()||items.size()>maxSpecialists)throw new IllegalArgumentException("Invalid engineering plan");
+        if(maxSpecialists<1||maxSpecialists>3||root.size()!=1||!items.isArray()||items.isEmpty()||items.size()>maxSpecialists)
+            throw new IllegalArgumentException("Invalid engineering plan");
         var seen=new HashSet<String>();var out=new ArrayList<Assignment>();
         for(var item:items){
             String role=item.path("role").asText(), instruction=item.path("instruction").asText();
             if(!item.isObject()||item.size()!=4||(!SPECIALISTS.contains(role)&&!ADVISORS.contains(role))
                     ||seen.contains(role)||!item.path("instruction").isTextual()||instruction.isBlank()||instruction.length()>4000
-                    ||!item.path("paths").isArray()||item.path("paths").size()>3||!item.path("dependsOn").isArray())
+                    ||!item.path("paths").isArray()||item.path("paths").isEmpty()||item.path("paths").size()>3
+                    ||!item.path("dependsOn").isArray()||item.path("dependsOn").size()>3)
                 throw new IllegalArgumentException("Invalid specialist assignment");
             var paths=new LinkedHashSet<String>();
-            for(var p:item.path("paths"))if(!p.isTextual()||!catalog.contains(p.asText())||!paths.add(p.asText()))
-                throw new IllegalArgumentException("Unverified source path in plan");
-            if(paths.isEmpty())throw new IllegalArgumentException("No verified source context");
+            for(var p:item.path("paths"))if(!p.isTextual()||!catalog.contains(p.asText())||!paths.add(p.asText())
+                    ||SPECIALISTS.contains(role)&&!ControlGitHubScope.allowedPath(role,p.asText()))
+                throw new IllegalArgumentException("Unverified or out-of-role source path in plan");
             var dependencies=new LinkedHashSet<String>();
             for(var d:item.path("dependsOn"))if(!d.isTextual()||!seen.contains(d.asText())||!dependencies.add(d.asText()))
                 throw new IllegalArgumentException("Invalid dependency");
@@ -72,10 +74,16 @@ final class ControlAutonomousPolicy {
         if(out.stream().noneMatch(a->SPECIALISTS.contains(a.role())))throw new IllegalArgumentException("No implementation specialist");
         return List.copyOf(out);
     }
+    static String planJson(List<Assignment> assignments){
+        var rows=new ArrayList<Map<String,Object>>();
+        for(var a:assignments){var row=new LinkedHashMap<String,Object>();row.put("role",a.role());row.put("instruction",a.instruction());row.put("paths",a.paths());row.put("dependsOn",a.dependsOn());rows.add(row);}
+        return json(Map.of("assignments",rows));
+    }
     static List<Change> changes(String text,Assignment assignment,String base,Map<String,String> tree,Map<String,String> verified){
         var n=parse(text);var files=n.path("files");
-        if(n.size()!=2||!base.equals(n.path("baseCommit").asText())||!files.isArray()||files.isEmpty()||files.size()>4)
-            throw new IllegalArgumentException("Expected a scoped code proposal");
+        if(n.size()!=3||!base.equals(n.path("baseCommit").asText())||!files.isArray()||files.isEmpty()||files.size()>4)
+            throw new IllegalArgumentException("Expected a scoped code proposal with a bounded handoff");
+        handoff(n);
         var out=new ArrayList<Change>();var seen=new HashSet<String>();
         for(var f:files){
             String path=f.path("path").asText(),content=f.path("content").asText();
@@ -92,10 +100,42 @@ final class ControlAutonomousPolicy {
     }
     static Verdict verdict(String text){
         var n=parse(text);
-        if(n.size()!=2||!n.path("approved").isBoolean()||!n.path("summary").isTextual()
+        if(n.size()!=3||!n.path("approved").isBoolean()||!n.path("summary").isTextual()
                 ||n.path("summary").asText().isBlank()||n.path("summary").asText().length()>8000)
             throw new IllegalArgumentException("Invalid review result");
+        handoff(n);
         return new Verdict(n.path("approved").asBoolean(),n.path("summary").asText());
+    }
+    static String handoff(JsonNode result){
+        var handoff=result==null?null:result.get("handoff");
+        if(handoff==null||!handoff.isTextual()||handoff.asText().isBlank()||handoff.asText().length()>3000)
+            throw new IllegalArgumentException("Missing or oversized durable handoff");
+        return handoff.asText();
+    }
+    static List<String> dependencies(String text){
+        try {
+            var n=JSON.readTree(text);
+            if(n==null||!n.isArray()||n.size()>3)throw new IllegalArgumentException();
+            var out=new ArrayList<String>();
+            for(var item:n)if(!item.isTextual()||item.asText().isBlank()||!out.add(item.asText()))throw new IllegalArgumentException();
+            return List.copyOf(out);
+        }catch(Exception e){throw new IllegalArgumentException("Invalid persisted dependency list");}
+    }
+    static String handoffFromResult(String result){
+        if(result==null)return null;
+        try{return handoff(JSON.readTree(result));}catch(Exception e){return null;}
+    }
+    static String dependencyContext(String role,String result,int maxChars){
+        if(role==null||role.isBlank()||result==null||result.isBlank()||maxChars<1)
+            throw new IllegalArgumentException("Dependency result exceeds its verified context bound; narrow the task or use a separately authorized run");
+        try {
+            var node=JSON.readTree(result);
+            String context=role+": "+handoff(node);
+            if(context.length()>maxChars)throw new IllegalArgumentException("Oversized durable handoff");
+            return context;
+        } catch(Exception e) {
+            throw new IllegalArgumentException("Dependency result lacks a verified bounded handoff; narrow the task or use a separately authorized run");
+        }
     }
     static List<Change> combine(List<Change> files){
         if(files.isEmpty()||files.size()>4||files.stream().map(Change::path).distinct().count()!=files.size())

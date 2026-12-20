@@ -5,7 +5,7 @@ import '../styles/controlCenter.css';
 
 type Input={id:string;instruction:string;maxCalls:number;maxMicros:number};
 type Preview={token:string;expiresAt:string;runMinutes:number;maxCalls:number;maxMicros:number;baseCommit:string;permissions:string};
-type Step={seq:number;role:string;state:string;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null};
+type Step={seq:number;role:string;state:string;dependencies:string[];handoff:string|null;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null};
 type Run={id:string;instruction:string;state:string;phase:string;baseCommit:string;maxCalls:number;maxMicros:number;usedCalls:number;committedMicros:number;expiresAt:string;cancelRequested:boolean;summary:string|null;prNumber:number|null;commitSha:string|null;branch:string|null;files:string[];steps:Step[]};
 type View={enabled:boolean;runs:Run[]};
 const endpoint='/api/v1/control/development/runs';
@@ -76,7 +76,7 @@ export function AutonomousDevelopmentPage(){
       <p>Recorded charge: {money(current.steps.filter(s=>s.reservationState==='SETTLED').reduce((n,s)=>n+(s.chargedOrHeldMicros||0),0))} · held: {money(current.steps.filter(s=>s.reservationState==='UNCERTAIN'||s.reservationState==='RESERVED').reduce((n,s)=>n+(s.chargedOrHeldMicros||0),0))}</p>
       {active(current)&&<><p>MediaOS continues on the server when this page is closed.</p><button disabled={busy||current.cancelRequested} onClick={()=>void cancel(current.id)}>{current.cancelRequested?'Stopping after current operation':'Stop further operations'}</button></>}
       <details open={current.state!=='READY'}><summary>Agent activity ({current.steps.length})</summary>
-        <ol className="auto-steps">{current.steps.map(s=><li key={s.seq}><span>{phase(s.role)}</span><small>{s.state}</small></li>)}</ol>
+        <ol className="auto-steps">{current.steps.map(s=><li key={s.seq}><span>{phase(s.role)}</span><small>{s.state}{s.dependencies.length?` · depends on ${s.dependencies.map(phase).join(', ')}`:''}</small>{s.handoff&&<p className="auto-handoff">Saved handoff: {s.handoff}</p>}</li>)}</ol>
       </details>
       {current.summary&&<p className="auto-summary">{current.summary}</p>}
       {!!current.files.length&&<details><summary>Changed files ({current.files.length})</summary><ul>{current.files.map(p=><li key={p}><code>{p}</code></li>)}</ul></details>}

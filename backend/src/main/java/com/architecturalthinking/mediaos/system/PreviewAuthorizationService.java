@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
@@ -29,8 +31,18 @@ public class PreviewAuthorizationService {
 
     @Transactional
     public IssuedAuthorization issue(String operation, String payload) {
-        DirectorIdentity.Actor actor = DirectorIdentity.requireDirector();
+        return issue(UUID.randomUUID(), operation, payload);
+    }
+
+    /** The server-generated approval identity is part of the parent planning estimate. */
+    @Transactional
+    public IssuedAuthorization issueParentPlanning(java.util.function.Function<UUID, String> boundPayload) {
         UUID token = UUID.randomUUID();
+        return issue(token, "AUTONOMOUS_PARENT_PLANNING", boundPayload.apply(token));
+    }
+
+    private IssuedAuthorization issue(UUID token, String operation, String payload) {
+        DirectorIdentity.Actor actor = DirectorIdentity.requireDirector();
         OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(TTL_MINUTES);
         jdbc.sql("""
                 insert into ai_preview_authorization(
@@ -49,6 +61,28 @@ public class PreviewAuthorizationService {
 
     @Transactional
     public void consume(String rawToken, String operation, String payload) {
+        consumeMatchingReadyAuthorization(rawToken, operation, payload);
+    }
+
+    /**
+     * Parent lifecycle seam: consume only while the caller's parent-creation transaction is active.
+     * This deliberately does not start or independently commit a transaction. The single guarded
+     * UPDATE is the database-level replay/concurrency gate, identical to standalone consumption.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void consumeParentAuthorizationInCallerTransaction(String rawToken, String operation, String payload) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Parent authorization consumption requires the caller transaction");
+        }
+        String normalizedOperation = normalizeOperation(operation);
+        if (!"AUTONOMOUS_PARENT_PLANNING".equals(normalizedOperation)
+                && !"AUTONOMOUS_PARENT_EXECUTION".equals(normalizedOperation)) {
+            throw new IllegalArgumentException("Unsupported parent authorization phase");
+        }
+        consumeMatchingReadyAuthorization(rawToken, normalizedOperation, payload);
+    }
+
+    private void consumeMatchingReadyAuthorization(String rawToken, String operation, String payload) {
         DirectorIdentity.Actor actor = DirectorIdentity.requireDirector();
         if (rawToken == null || rawToken.isBlank()) {
             throw previewRequired();

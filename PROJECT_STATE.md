@@ -23,6 +23,22 @@ Director screenshot confirmed the main DirectorQuietEpisodePage Video section fe
 
 # MediaOS — CURRENT PROJECT STATE
 
+## 2026-12-20 — FC-02 Product Owner decisions and local-development governance amendment
+
+Stefan Vasilev, MediaOS Product Owner, formally approved ADR-01 through ADR-12 for parent allocation authority. Permanent record: [`docs/engineering/ADR_PARENT_ALLOCATION_AUTHORITY.md`](docs/engineering/ADR_PARENT_ALLOCATION_AUTHORITY.md). Product Owner decisions resolve the allocation derivation, aggregate allocation, dynamic exposure, authorization lifecycle, V159 field scope, legacy and zero semantics, existing ledger/UNCERTAIN handling, financial presentation, no automatic expansion, and ongoing engineering mode.
+
+A separate narrow governance amendment is recorded in C1-FINAL §9 and the ADR: isolated **local-only** V159 implementation/testing and scoped FC-03/FC-04 Java work may proceed without separate stakeholder sign-off after documented technical review and focused automated acceptance. This supersedes only the prior DB/Platform review prerequisite for that local work; it is not DB/Platform approval and does not waive production activation or external, legal, contractual, organizational, platform, Finance, Security, API, Operations, or other applicable requirements. No production or production-clone database, shared environment, provider dispatch, reservation, spending, deployment, merge, external write, GitHub/Railway/EP0072 action, or new infrastructure is authorized.
+
+No V159 or FC-03/FC-04 implementation/test work has occurred yet in this checkpoint. Independent Finance/AI-policy and Finance/Platform approval remains mandatory before paid parent-call accounting/runtime activation; Security and API/Operations approvals remain mandatory for fan-out, inherited-constraint, route/ownership, lock-order, and failure-policy runtime gates. No production release or actual spending authorization. TASK-005 remains PARTIALLY_COMPLETE; C2-B5-D remains open.
+
+## 2026-12-20 — TASK-004 final acceptance reconciliation
+
+**TASK-004 VERIFIED_COMPLETE within the Product Owner’s original twelve scoped criteria and FINAL-A/FINAL-B gates.** Existing latest regression evidence: HTTP 15 + policy 2 + daily policy 2 = 19 passed, 0 failures, 0 errors, 0 skipped. FINAL-A: two passing PostgreSQL fault-injection tests for statement rollback and deferred-constraint commit rollback. Exact named criterion-to-evidence matrix and limitations: `../handover/TASK-004_DURABLE_AGENT_HANDOFFS.md`. No tests rerun during reconciliation.
+
+Checkpoint paths remain accessible and exact hashes verified: base `checkpoints/task004-final-acceptance-source.tar.gz` SHA-256 `9714e66684fa056c54146d937a670ccf1627fe9912f214719bde3f6259173280`; overlay `checkpoints/task004-final-b-incremental-source.tar.gz` SHA-256 `00baadf84419cc68a52072dbe61593ce1bc69ed098e19e437399ccfb520c3e97`, restoring over the exact base. No archives regenerated.
+
+System-wide requirements still mandatory and unverified: arbitrary process crash/power loss, network-level ambiguous commit acknowledgement, broader concurrent worker takeover, ambiguous GitHub publication/reconciliation, production-clone acceptance, full backend regression, browser/E2E. No live/paid calls, live GitHub writes, deployment, production DB operation, or port 5432 use.
+
 ## 2026-11-28 — Post-production Workflow Optimization V3, phase 1 candidate
 
 Director requested reducing administrative friction. Combined preview + explicit approval archives exact original thumbnail bytes and appends design/asset approvals atomically with current master and both optimistic revisions, preserving prior history, rights QA and existing private-storage bounds. Legacy exact-hash path retained. Actionable blocker links and specific private-upload rejection reasons; Distribution reader Review shortcut. No auto-attested QA, no media changes, no paid calls or new services. Candidate pending build/runtime and authenticated Director verification. Unified multi-check review and reliable automatic SRT remain later phases.

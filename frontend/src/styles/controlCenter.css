@@ -34,7 +34,7 @@
 .auto-runs .auto-selected{border-color:#85b6fa;background:#26364b}
 .auto-status{display:grid;gap:6px;color:#c5d5e8}
 .auto-steps{display:grid;gap:12px;padding-left:22px}
-.auto-steps li{overflow-wrap:anywhere}
+.auto-steps li{overflow-wrap:anywhere}.auto-handoff{margin:6px 0 0;color:#a6bdd8;font-size:13px;white-space:pre-wrap}
 .auto-steps small{display:block}
 .auto-summary{white-space:pre-wrap}
 .auto-pr{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #42658d;border-radius:8px;padding:14px;background:#22344b;overflow-wrap:anywhere}

@@ -89,6 +89,27 @@ public final class UniversalAiGateway {
     public static final class Rejected extends RuntimeException {
         public Rejected(String code) { super(code); }
     }
+    /** Pricing snapshot for local planning only; performs no authorization, reservation or dispatch. */
+    public ParentAllocationEstimator.Estimate estimateParentAllocation(ParentAllocationEstimator.Identity identity,
+                                                                       int planningReviewCalls) {
+        // Future planning/review prompt sizes are not known at start. Use the existing
+        // worst-case engineering route and token limits, never an instruction-size proxy.
+        String routeId = EngineeringDailyPolicy.PRO_ROUTE;
+        var route = registry.resolve(routeId);
+        if (route == null || !route.enabled() || !"deepseek".equals(route.provider())
+                || !EngineeringDailyPolicy.PRO.equals(route.model())
+                || !(pricing instanceof TokenPricing tokenPricing)) {
+            throw new IllegalStateException("Verified parent gateway pricing unavailable");
+        }
+        var rates = tokenPricing.ratesFor(route);
+        if (rates == null) throw new IllegalStateException("Verified parent gateway pricing unavailable");
+        return ParentAllocationEstimator.estimate(new ParentAllocationEstimator.Input(identity,
+                routeId, route.model(), new ParentAllocationEstimator.VerifiedPricing(routeId,
+                route.model(), rates.uncachedInputMicrosPerMillion(), rates.cachedInputMicrosPerMillion(),
+                rates.outputMicrosPerMillion()), 1_000_000L, EngineeringDailyPolicy.MAX_OUTPUT,
+                planningReviewCalls, route.maxChargeMicros()));
+    }
+
     private final Registry registry;
     private final Authorization authorization;
     private final Secrets secrets;

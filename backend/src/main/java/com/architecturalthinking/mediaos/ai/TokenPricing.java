@@ -13,6 +13,10 @@ public final class TokenPricing implements Pricing {
     }
     private final Map<String,Rates> rates;
     public TokenPricing(Map<String,Rates> rates) { this.rates=Map.copyOf(rates); }
+    Rates ratesFor(Route route) {
+        return rates.get(route.provider()+"/"+route.model());
+    }
+
     @Override public long actualChargeMicros(Route route,Usage usage) {
         Rates r=rates.get(route.provider()+"/"+route.model());
         if(r==null) throw new IllegalArgumentException("Pricing missing");

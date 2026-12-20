@@ -43,6 +43,7 @@ public class ControlAutonomousService {
     private final String base;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
     private final AtomicBoolean scheduled=new AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicReference<Job> activeJob=new java.util.concurrent.atomic.AtomicReference<>();
 
     public ControlAutonomousService(JdbcClient jdbc,PlatformTransactionManager manager,PreviewAuthorizationService approvals,
             AiRuntimePolicyService policy,ObjectProvider<UniversalAiGateway> gateways,ControlGitHubService github,ControlEngineeringService engineering,
@@ -53,11 +54,12 @@ public class ControlAutonomousService {
     }
     public record Input(UUID id,String instruction,int maxCalls,long maxMicros){}
     public record Preview(UUID token,OffsetDateTime expiresAt,int runMinutes,int maxCalls,long maxMicros,String baseCommit,String permissions){}
-    public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){}
+    public record Step(int seq,String role,String state,List<String> dependencies,String handoff,long maxMicros,Long chargedOrHeldMicros,String reservationState){}
     public record Run(UUID id,String instruction,String state,String phase,String baseCommit,int maxCalls,long maxMicros,int usedCalls,long committedMicros,
-                      OffsetDateTime expiresAt,boolean cancelRequested,String summary,Integer prNumber,String commitSha,String branch,List<String> files,List<Step> steps){}
+                      OffsetDateTime expiresAt,boolean cancelRequested,String summary,Integer prNumber,String commitSha,String branch,List<String> files,List<Step> steps,List<Assignment> plan){}
+    private record SavedPlan(String base,String instructionSha,String catalogSha,String planJson,String planSha){}
     public record View(boolean enabled,List<Run> runs){}
-    private record Job(UUID id,String actor,String instruction,String base,int maxCalls,long maxMicros){}
+    private record Job(UUID id,String actor,String instruction,String base,int maxCalls,long maxMicros,UUID workerToken){}
     private record Lease(UUID call,int seq){}
     static long maximumFor(int calls){return Math.multiplyExact((long)calls,EngineeringDailyPolicy.cap(EngineeringDailyPolicy.PRO,EngineeringDailyPolicy.MAX_OUTPUT));}
     public boolean available(){return enabled&&base!=null&&base.matches("[0-9a-f]{40}")&&engineering.available()&&github.available()&&gateways.getIfAvailable()!=null;}
@@ -129,17 +131,61 @@ public class ControlAutonomousService {
                 from ai_engineering_run where id=:id and actor_id=:actor
                 """).param("id",id).param("actor",actor).query((r,i)->new Run(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
                 r.getString(4),r.getString(5),r.getInt(6),r.getLong(7),r.getInt(8),r.getLong(9),r.getObject(10,OffsetDateTime.class),
-                r.getBoolean(11),r.getString(12),r.getObject(13,Integer.class),r.getString(14),r.getString(15),fileNames(r.getString(16)),List.of()))
+                r.getBoolean(11),r.getString(12),r.getObject(13,Integer.class),r.getString(14),r.getString(15),fileNames(r.getString(16)),List.of(),List.of()))
                 .optional().map(run->new Run(run.id(),run.instruction(),run.state(),run.phase(),run.baseCommit(),run.maxCalls(),run.maxMicros(),run.usedCalls(),
-                    run.committedMicros(),run.expiresAt(),run.cancelRequested(),run.summary(),run.prNumber(),run.commitSha(),run.branch(),run.files(),steps(id)))
+                    run.committedMicros(),run.expiresAt(),run.cancelRequested(),run.summary(),run.prNumber(),run.commitSha(),run.branch(),run.files(),steps(id),loadPlan(id,run.baseCommit(),run.instruction(),null)))
                 .orElseThrow(()->denied("Unknown task in this scope."));
+    }
+    List<Assignment> loadPlan(UUID id,String base,String instruction,Collection<String> expectedCatalog){
+        var saved=jdbc.sql("select base_commit,instruction_sha,catalog_sha,plan_json,plan_sha from ai_engineering_plan where run_id=:id")
+                .param("id",id).query((r,i)->new SavedPlan(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5))).optional();
+        if(saved.isEmpty())return List.of();
+        SavedPlan p=saved.get();
+        if(!Objects.equals(base,p.base())||!Objects.equals(ControlFixture.sha(instruction),p.instructionSha())
+                ||p.planJson()==null||p.planJson().length()>48000||!Objects.equals(ControlFixture.sha(p.planJson()),p.planSha()))throw new IllegalStateException("Persisted plan failed integrity validation");
+        ensurePlanFitsRun(id,p.planJson());
+        var paths=planPaths(p.planJson());
+        if(paths.isEmpty()||!p.catalogSha().matches("[0-9a-f]{64}"))throw new IllegalStateException("Persisted plan catalog metadata invalid");
+        if(expectedCatalog!=null){
+            if(!Objects.equals(catalogHash(expectedCatalog),p.catalogSha()))throw new Stop("Pinned source catalog changed since the durable plan was created.");
+            if(!expectedCatalog.containsAll(paths))throw new Stop("Durable plan references a path outside the current verified catalog.");
+            return plan(p.planJson(),expectedCatalog,Math.min(3,maxCallsFor(id)-2));
+        }
+        return plan(p.planJson(),paths,3);
+    }
+    private void ensurePlanFitsRun(UUID id,String planJson){
+        int maxCalls=maxCallsFor(id);
+        plan(planJson,planPaths(planJson),Math.min(3,maxCalls-2));
+    }
+    private int maxCallsFor(UUID id){
+        return jdbc.sql("select max_calls from ai_engineering_run where id=:id").param("id",id).query(Integer.class).optional()
+                .orElseThrow(()->new IllegalStateException("Plan run missing"));
+    }
+    private List<String> planPaths(String text){
+        try{var root=JSON.readTree(text);var paths=new TreeSet<String>();for(var item:root.path("assignments"))for(var path:item.path("paths"))if(path.isTextual())paths.add(path.asText());return List.copyOf(paths);}
+        catch(Exception e){throw new IllegalStateException("Persisted plan JSON invalid",e);}
+    }
+    private static String catalogHash(Collection<String> catalog){return ControlFixture.sha(String.join("\n",new TreeSet<>(catalog)));}
+    private void persistPlan(Job job,Collection<String> catalog,List<Assignment> assignments){
+        String text=planJson(assignments),sha=ControlFixture.sha(text),catalogSha=catalogHash(catalog);
+        tx.executeWithoutResult(status->{
+            var current=jdbc.sql("select plan_json,plan_sha from ai_engineering_plan where run_id=:id").param("id",job.id())
+                    .query((r,i)->new String[]{r.getString(1),r.getString(2)}).optional();
+            if(current.isPresent()){
+                if(!Objects.equals(current.get()[0],text)||!Objects.equals(current.get()[1],sha))throw new Stop("A conflicting durable plan already exists.");
+                return;
+            }
+            jdbc.sql("insert into ai_engineering_plan(run_id,base_commit,instruction_sha,catalog_sha,plan_json,plan_sha) values(:run,:base,:instruction,:catalog,:plan,:sha)")
+                    .param("run",job.id()).param("base",job.base()).param("instruction",ControlFixture.sha(job.instruction()))
+                    .param("catalog",catalogSha).param("plan",text).param("sha",sha).update();
+        });
     }
     private List<Step> steps(UUID id){
         return jdbc.sql("""
-            select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state
+            select s.seq,s.role,s.state,s.dependencies,s.handoff,s.max_micros,b.held_micros,b.state
               from ai_engineering_step s left join ai_gateway_reservation b on b.id=s.call_id
              where s.run_id=:id order by s.seq
-            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6))).list();
+            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),dependencies(r.getString(4)),r.getString(5),r.getLong(6),r.getObject(7,Long.class),r.getString(8))).list();
     }
     private static List<String> fileNames(String candidate){
         if(candidate==null)return List.of();
@@ -155,70 +201,103 @@ public class ControlAutonomousService {
                 """).param("id",id).param("actor",actor).update();
         return get(id,actor);
     }
-    @Scheduled(fixedDelayString="${mediaos.ai.control-autonomous.poll-ms:5000}")
+    @Scheduled(initialDelayString="${mediaos.ai.control-autonomous.initial-delay-ms:5000}",fixedDelayString="${mediaos.ai.control-autonomous.poll-ms:5000}")
     public void tick(){
         if(!enabled||!scheduled.compareAndSet(false,true))return;
         try{worker.execute(()->{try{runNext();}catch(RuntimeException e){LOG.warn("Engineering worker event {}",e.getClass().getSimpleName());}finally{scheduled.set(false);}});}
         catch(RejectedExecutionException e){scheduled.set(false);}
     }
     @PreDestroy public void stop(){worker.shutdownNow();}
-    /** One claim per worker; no recovery retry of a run with possible external effects. */
+    @Scheduled(fixedDelayString="${mediaos.ai.control-autonomous.heartbeat-ms:15000}")
+    void heartbeat(){
+        Job job=activeJob.get();
+        if(job!=null)jdbc.sql("update ai_engineering_run set updated_at=now() where id=:id and parent_id is null and state='RUNNING' and worker_token=:token")
+                .param("id",job.id()).param("token",job.workerToken()).update();
+    }
+    /** Reclaim only a stale, between-stage run with no ambiguous call or publication side effect.
+     * A worker token fences an old process if it resumes after a replacement has claimed the run. */
     void runNext(){
-        // A killed worker is never restarted. Expiry plus grace avoids racing an in-flight call.
+        tx.executeWithoutResult(status->{
         jdbc.sql("""
-            update ai_engineering_step set state='UNCERTAIN',updated_at=now()
-            where state='STARTED' and run_id in (select id from ai_engineering_run where state='RUNNING' and expires_at<now()-interval '5 minutes')
+            with interrupted as (
+              update ai_engineering_run r set state='UNCERTAIN',phase='INTERRUPTED',worker_token=null,
+                summary='Worker ended during a model call or publication. Inspect the ledger and draft branch; no automatic retry.',updated_at=now()
+              where r.parent_id is null and r.state='RUNNING' and r.updated_at<now()-interval '5 minutes'
+                and (r.publication_started or r.phase='PUBLISHING' or exists(
+                     select 1 from ai_engineering_step s where s.run_id=r.id and s.state='STARTED'))
+              returning r.id
+            )
+            update ai_engineering_step s set state='UNCERTAIN',updated_at=now()
+            from interrupted r where s.run_id=r.id and s.state='STARTED'
             """).update();
         jdbc.sql("""
-            update ai_engineering_run set state='UNCERTAIN',phase='INTERRUPTED',
-              summary='Worker ended without confirmation; inspect existing ledger and draft branch. No automatic retry.',updated_at=now()
-            where state='RUNNING' and expires_at<now()-interval '5 minutes'
+            update ai_engineering_run r set state='QUEUED',phase='RECOVERING',worker_token=null,
+              summary='Resuming from integrity-checked completed stages; no model call was in flight.',updated_at=now()
+            where r.parent_id is null and r.state='RUNNING' and r.updated_at<now()-interval '5 minutes'
+              and not r.publication_started and r.phase<>'PUBLISHING'
+              and not exists(select 1 from ai_engineering_step s where s.run_id=r.id and s.state='STARTED')
             """).update();
-        jdbc.sql("update ai_engineering_run set state='CANCELLED',phase='EXPIRED',updated_at=now() where state='QUEUED' and expires_at<=now()").update();
+        jdbc.sql("update ai_engineering_run set state='CANCELLED',phase='EXPIRED',updated_at=now() where parent_id is null and state='QUEUED' and expires_at<=now()").update();
+        });
         if(!available())return;
         Job job;
         try{job=tx.execute(status->{
             // The unique running-row index fences multiple service replicas.
-            if(jdbc.sql("select exists(select 1 from ai_engineering_run where state='RUNNING')").query(Boolean.class).single())return null;
+            if(jdbc.sql("select exists(select 1 from ai_engineering_run where parent_id is null and state='RUNNING')").query(Boolean.class).single())return null;
             var chosen=jdbc.sql("""
                     select id,actor_id,instruction,base_commit,max_calls,max_micros from ai_engineering_run
-                    where state='QUEUED' and not cancel_requested and expires_at>now() order by created_at
+                    where parent_id is null and state='QUEUED' and not cancel_requested and expires_at>now() order by created_at
                     limit 1 for update skip locked
-                    """).query((r,i)->new Job(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getLong(6))).optional().orElse(null);
+                    """).query((r,i)->new Job(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getLong(6),null)).optional().orElse(null);
             if(chosen==null)return null;
-            if(jdbc.sql("update ai_engineering_run set state='RUNNING',phase='DISCOVERY',updated_at=now() where id=:id and state='QUEUED'")
-                    .param("id",chosen.id()).update()!=1)return null;
-            return chosen;
+            UUID token=UUID.randomUUID();
+            if(jdbc.sql("update ai_engineering_run set state='RUNNING',phase='DISCOVERY',worker_token=:token,updated_at=now() where id=:id and parent_id is null and state='QUEUED'")
+                    .param("token",token).param("id",chosen.id()).update()!=1)return null;
+            return new Job(chosen.id(),chosen.actor(),chosen.instruction(),chosen.base(),chosen.maxCalls(),chosen.maxMicros(),token);
         });}catch(DataIntegrityViolationException conflict){return;}
         if(job==null)return;
+        activeJob.set(job);
         try{process(job);}
         catch(Stop stop){finishFailure(job,stop.getMessage(),false);}
         catch(Exception failure){
             LOG.warn("Autonomous engineering run={} exception_type={}",job.id(),failure.getClass().getSimpleName());
             finishFailure(job,"Task stopped safely. Inspect step history; no automatic retry.",true);
-        }
+        }finally{activeJob.compareAndSet(job,null);}
     }
     private static final class Stop extends RuntimeException{private static final long serialVersionUID=1L;Stop(String msg){super(msg);}}
     private void ensure(Job job){
         if(!available()||!base.equals(job.base())||!policy.engineeringPaidAiEnabled())throw new Stop("Engineering disabled or deployed source changed.");
-        if(!jdbc.sql("select exists(select 1 from ai_engineering_run where id=:id and actor_id=:actor and state='RUNNING' and not cancel_requested and expires_at>now())")
-                .param("id",job.id()).param("actor",job.actor()).query(Boolean.class).single())throw new Stop("Task cancelled or authorization expired.");
+        if(!jdbc.sql("select exists(select 1 from ai_engineering_run where id=:id and actor_id=:actor and parent_id is null and worker_token=:token and state='RUNNING' and not cancel_requested and expires_at>now())")
+                .param("id",job.id()).param("actor",job.actor()).param("token",job.workerToken()).query(Boolean.class).single())throw new Stop("Task cancelled, authorization expired, or worker lease replaced.");
     }
     private void phase(Job job,String phase){
         ensure(job);
-        jdbc.sql("update ai_engineering_run set phase=:phase,updated_at=now() where id=:id and state='RUNNING'")
-                .param("phase",phase).param("id",job.id()).update();
+        if(jdbc.sql("update ai_engineering_run set phase=:phase,updated_at=now() where id=:id and parent_id is null and state='RUNNING' and worker_token=:token and not cancel_requested and expires_at>now()")
+                .param("phase",phase).param("id",job.id()).param("token",job.workerToken()).update()!=1)
+            throw new Stop("Worker lease, cancellation, or authorization changed.");
     }
     private void finishFailure(Job job,String message,boolean uncertain){
         // No release of reservations or replay of potentially accepted calls.
         jdbc.sql("""
                 update ai_engineering_run set state=case when publication_started or :uncertain then 'UNCERTAIN'
                   when cancel_requested then 'CANCELLED' else 'BLOCKED' end,summary=:summary,updated_at=now()
-                where id=:id and state='RUNNING'
-                """).param("uncertain",uncertain).param("summary",message).param("id",job.id()).update();
+                where id=:id and parent_id is null and state='RUNNING' and worker_token=:token
+                """).param("uncertain",uncertain).param("summary",message).param("id",job.id()).param("token",job.workerToken()).update();
     }
-    private String call(Job job,String role,String prompt){
+    private String call(Job job,String role,String prompt){return call(job,role,prompt,List.of());}
+    private String call(Job job,String role,String prompt,List<String> dependencies){
         ensure(job);
+        String requestSha=ControlFixture.sha(role+"\n"+prompt);
+        var completed=jdbc.sql("select result_json,result_sha,handoff,dependencies from ai_engineering_step where run_id=:run and role=:role and request_sha=:request and state='COMPLETE' order by seq desc limit 1")
+                .param("run",job.id()).param("role",role).param("request",requestSha).query((r,i)->new Object[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4)}).optional();
+        if(completed.isPresent()){
+            String result=(String)completed.get()[0];String resultHandoff=handoffFromResult(result);
+            if(result==null||!Objects.equals(completed.get()[1],ControlFixture.sha(result))
+                    ||!Objects.equals(completed.get()[2],resultHandoff)
+                    ||!dependencies.equals(ControlAutonomousPolicy.dependencies((String)completed.get()[3])))
+                throw new Stop("Saved completed stage failed result, handoff, or dependency integrity validation.");
+            return result;
+        }
         // Wait for the existing global rate limiter; no model retry or new reservation while waiting.
         while(jdbc.sql("""
                 select count(*) from ai_gateway_reservation where episode_id='ENGINEERING'
@@ -232,16 +311,18 @@ public class ControlAutonomousService {
         UUID approval=UUID.randomUUID();
         Lease lease=tx.execute(status->{
             // Charge the worst case once, never credit it back inside the grant. Ledger shows actual charges.
+            if(!dependencies.isEmpty()&&!loadPrerequisiteContext(job.actor(),job.id(),dependencies).equals(dependencyContextFromPrompt(prompt)))
+                throw new Stop("Persisted prerequisite context did not match the authorized specialist prompt.");
             int seq=jdbc.sql("""
                     update ai_engineering_run set used_calls=used_calls+1,committed_micros=committed_micros+:cap,updated_at=now()
-                    where id=:id and actor_id=:actor and state='RUNNING' and not cancel_requested and expires_at>now()
+                    where id=:id and actor_id=:actor and parent_id is null and state='RUNNING' and worker_token=:worker and not cancel_requested and expires_at>now()
                       and base_commit=:base and used_calls<max_calls and committed_micros+:cap<=max_micros
                     returning used_calls
-                    """).param("cap",selection.cap()).param("id",job.id()).param("actor",job.actor()).param("base",job.base())
+                    """).param("cap",selection.cap()).param("id",job.id()).param("actor",job.actor()).param("worker",job.workerToken()).param("base",job.base())
                     .query(Integer.class).optional().orElseThrow(()->new Stop("Authorized call count or maximum cost exhausted."));
             UUID call=policy.beginCall("CONTROL_ENGINEERING","CONTROL_ENGINEERING_MODEL",selection.model(),selection.output());
-            jdbc.sql("insert into ai_engineering_step(run_id,seq,role,call_id,max_micros,state) values(:run,:seq,:role,:call,:cap,'STARTED')")
-                .param("run",job.id()).param("seq",seq).param("role",role).param("call",call).param("cap",selection.cap()).update();
+            jdbc.sql("insert into ai_engineering_step(run_id,seq,role,call_id,dependencies,request_sha,max_micros,state) values(:run,:seq,:role,:call,:deps,:request,:cap,'STARTED')")
+                .param("run",job.id()).param("seq",seq).param("role",role).param("call",call).param("deps",json(dependencies)).param("request",requestSha).param("cap",selection.cap()).update();
             return new Lease(call,seq);
         });
         var q=new Request(lease.call(),new Scope(job.actor(),ControlEngineeringService.SCOPE,ControlEngineeringService.TASK,approval.toString()),
@@ -254,23 +335,75 @@ public class ControlAutonomousService {
                     Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
             if(!"stop".equals(r.finishReason())||!r.tools().isEmpty()||r.text()==null||r.text().length()>48000||containsCredential(r.text()))
                 throw new IllegalArgumentException("Unconfirmed engineering response");
-            String result=JSON.writeValueAsString(parse(r.text()));
+            var response=parse(r.text());
+            if(!"development".equals(role)&&!"planner".equals(role))handoff(response);
+            String result=JSON.writeValueAsString(response);
             if(result.length()>48000)throw new IllegalArgumentException("Response too long");
             tx.executeWithoutResult(status->{
-                jdbc.sql("update ai_engineering_step set state='COMPLETE',result_json=:json,result_sha=:sha,updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
-                    .param("json",result).param("sha",ControlFixture.sha(result)).param("run",job.id()).param("seq",lease.seq()).update();
+                if(jdbc.sql("""
+                    update ai_engineering_step s set state='COMPLETE',result_json=:json,result_sha=:sha,handoff=:handoff,updated_at=now()
+                     where s.run_id=:run and s.seq=:seq and s.state='STARTED'
+                       and exists(select 1 from ai_engineering_run r where r.id=s.run_id and r.actor_id=:actor
+                         and r.parent_id is null and r.state='RUNNING' and r.worker_token=:worker and not r.cancel_requested and r.expires_at>now())
+                    """)
+                    .param("json",result).param("sha",ControlFixture.sha(result)).param("handoff",handoffFromResult(result))
+                    .param("run",job.id()).param("seq",lease.seq()).param("actor",job.actor()).param("worker",job.workerToken()).update()!=1)
+                    throw new IllegalStateException("Durable stage result could not be committed by the current authorized worker");
                 policy.completeSuccess(lease.call());
             });
             return result;
         }catch(Exception e){
             tx.executeWithoutResult(status->{
-                if(jdbc.sql("update ai_engineering_step set state='UNCERTAIN',updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
-                    .param("run",job.id()).param("seq",lease.seq()).update()==1)policy.completeFailure(lease.call(),"AUTONOMOUS_RESULT_NOT_CONFIRMED");
+                if(jdbc.sql("""
+                    update ai_engineering_step s set state='UNCERTAIN',updated_at=now()
+                     where s.run_id=:run and s.seq=:seq and s.state='STARTED'
+                       and exists(select 1 from ai_engineering_run r where r.id=s.run_id and r.actor_id=:actor
+                         and r.parent_id is null and r.worker_token=:worker and r.state='RUNNING')
+                    """).param("run",job.id()).param("seq",lease.seq()).param("actor",job.actor()).param("worker",job.workerToken()).update()==1)
+                    policy.completeFailure(lease.call(),"AUTONOMOUS_RESULT_NOT_CONFIRMED");
             });
             throw new IllegalStateException("AI result not confirmed");
         }finally{ACTIVE.remove();}
     }
 
+    private String dependencyContextFromPrompt(String prompt){
+        int marker=prompt.indexOf("\nPrerequisite results: ");
+        if(marker<0)return "";
+        int start=marker+"\nPrerequisite results: ".length();
+        int end=prompt.indexOf("\n",start);
+        return end<0?prompt.substring(start):prompt.substring(start,end);
+    }
+    private String savedDependencies(Job job,List<String> roles){
+        return loadPrerequisiteContext(job.actor(),job.id(),roles);
+    }
+    /** Load only this actor's completed results in this run; verify both the full-result digest
+     * and the separately persisted handoff before constructing the bounded transfer context. */
+    String loadPrerequisiteContext(String actor,UUID runId,List<String> roles){
+        var context=new ArrayList<String>();int chars=0;
+        for(String role:roles){
+            var saved=jdbc.sql("""
+                    select s.result_json,s.result_sha,s.state,s.handoff
+                      from ai_engineering_step s join ai_engineering_run r on r.id=s.run_id
+                     where s.run_id=:run and r.actor_id=:actor and s.role=:role order by s.seq desc limit 1
+                    """)
+                    .param("run",runId).param("actor",actor)
+                    .param("role",role).query((r,i)->new Object[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4)}).optional()
+                    .orElseThrow(()->new Stop("A required durable prerequisite is missing or outside this actor/run scope."));
+            String result=(String)saved[0];
+            String persistedHandoff=(String)saved[3];
+            String resultHandoff=handoffFromResult(result);
+            if(!"COMPLETE".equals(saved[2])||result==null||!Objects.equals(saved[1],ControlFixture.sha(result))
+                    ||resultHandoff==null||!Objects.equals(persistedHandoff,resultHandoff))
+                throw new Stop("A required prerequisite is incomplete, corrupted, or failed integrity validation.");
+            final String item;
+            try{item=dependencyContext(role,result,4000);}
+            catch(IllegalArgumentException e){throw new Stop("Dependency result for "+role+" exceeds the verified 4,000-character transfer; the complete result remains durable. Narrow/decompose the task or obtain separate authorization; no handoff was truncated.");}
+            int next=chars+(context.isEmpty()?0:1)+item.length();
+            if(next>4000)throw new Stop("Combined prerequisite context exceeds the verified 4,000-character transfer; complete results remain durable. Narrow/decompose the task or obtain separate authorization; no handoff was truncated.");
+            chars=next;context.add(item);
+        }
+        return String.join("\n",context);
+    }
     private record Material(List<ControlGitHubService.SourceFile> files,Map<String,String> verified){}
     private Material material(Job job,Assignment assignment,Map<String,String> tree){
         ensure(job);var files=github.readSources(job.base(),assignment.paths());
@@ -294,21 +427,23 @@ public class ControlAutonomousService {
         if(catalog.isEmpty())throw new Stop("No readable repository sources.");
         phase(job,"PLANNING");
         String writable=catalog.stream().filter(p->SPECIALISTS.stream().anyMatch(a->ControlGitHubScope.allowedPath(a,p))).toList().toString();
-        String planning=call(job,"development","Select only relevant engineering specialists. Return exactly JSON {\"assignments\":[{\"role\":\"frontend\",\"instruction\":\"bounded work\",\"paths\":[\"exact repository file\"],\"dependsOn\":[]}]}."
+        int roleLimit=Math.min(3,job.maxCalls()-2);
+        List<Assignment> assignments=loadPlan(job.id(),job.base(),job.instruction(),catalog);
+        if(assignments.isEmpty()){
+        String planning=call(job,"development","Decompose the complete owner instruction into ordered, independently verifiable slices, preserving all requested outcomes and constraints. Fit them within the authorized call budget. Select only relevant engineering specialists and use earlier-only dependencies when later slices need verified prior findings. Return exactly JSON {\"assignments\":[{\"role\":\"frontend\",\"instruction\":\"bounded work\",\"paths\":[\"exact repository file\"],\"dependsOn\":[]}]}."
                 +" Roles: java,frontend,test,devops,remotion-engineering (write scoped proposal), system-architect,database,security (advice only). Maximum "+Math.min(3,job.maxCalls()-2)
                 +" distinct roles, at least one implementation role. Each paths array must contain one to three exact entries from the verified catalog. Dependencies must name earlier roles only. No invented paths. "
-                +" Existing writable paths (role scoped): "+writable+"\nRead-only/base catalog: "+catalog+"\nOwner task: "+job.instruction());
-        final List<Assignment> assignments;
-        try{assignments=plan(planning,catalog,Math.min(3,job.maxCalls()-2));}catch(IllegalArgumentException e){throw new Stop("Planner returned invalid paths or dependencies. No specialist call started.");}
-        var results=new LinkedHashMap<String,String>();
+                +" Existing writable paths (role scoped): "+writable+"\nRead-only/base catalog: "+catalog+"\nComplete owner instruction: "+job.instruction());
+        try{assignments=plan(planning,catalog,roleLimit);}catch(IllegalArgumentException e){throw new Stop("Planner returned invalid paths or dependencies. No specialist call started.");}
+        persistPlan(job,catalog,assignments);
+        }
         var mats=new HashMap<String,Material>();
         var byRole=new LinkedHashMap<String,List<Change>>();
         for(var assignment:assignments){
             phase(job,"SPECIALIST_"+assignment.role().toUpperCase(Locale.ROOT));
             var m=material(job,assignment,tree);mats.put(assignment.role(),m);
-            String context=assignment.dependsOn().stream().map(p->p+": "+bound(results.get(p),4000)).reduce("",(a,b)->a+"\n"+b);
-            String response=call(job,assignment.role(),specialistPrompt(job,assignment,m,context,""));
-            results.put(assignment.role(),response);
+            String context=savedDependencies(job,assignment.dependsOn());
+            String response=call(job,assignment.role(),specialistPrompt(job,assignment,m,context,""),assignment.dependsOn());
             if(SPECIALISTS.contains(assignment.role())){
                 try{byRole.put(assignment.role(),changes(response,assignment,job.base(),tree,m.verified()));}
                 catch(IllegalArgumentException e){throw new Stop("Specialist did not return a valid source-scoped code proposal: "+assignment.role());}
@@ -323,8 +458,9 @@ public class ControlAutonomousService {
             if(current.maxCalls()-current.usedCalls()<needed)throw new Stop("Review requested corrections; authorized call count insufficient. "+bound(verdict.summary(),4000));
             for(var assignment:assignments)if(byRole.containsKey(assignment.role())){
                 phase(job,"REVISION_"+assignment.role().toUpperCase(Locale.ROOT));
-                String response=call(job,assignment.role(),specialistPrompt(job,assignment,mats.get(assignment.role()),"",
-                        "Correct only the previously confirmed proposal after review. Prior candidate: "+json(byRole.get(assignment.role()))+"\nReview: "+verdict.summary()));
+                String context=savedDependencies(job,assignment.dependsOn());
+                String response=call(job,assignment.role(),specialistPrompt(job,assignment,mats.get(assignment.role()),context,
+                        "Correct only the previously confirmed proposal after review. Prior candidate: "+json(byRole.get(assignment.role()))+"\nReview: "+verdict.summary()),assignment.dependsOn());
                 try{byRole.put(assignment.role(),changes(response,assignment,job.base(),tree,mats.get(assignment.role()).verified()));}
                 catch(IllegalArgumentException e){throw new Stop("Revision did not pass source scope validation.");}
             }
@@ -336,14 +472,14 @@ public class ControlAutonomousService {
         if(jdbc.sql("""
                 update ai_engineering_run set candidate_json=:json,candidate_sha=:digest,reviewed_sha=:digest,
                     phase='PUBLISHING',summary=:summary,updated_at=now()
-                where id=:id and state='RUNNING' and not cancel_requested and expires_at>now()
-                """).param("json",payload).param("digest",digest).param("summary",verdict.summary()).param("id",job.id()).update()!=1)
+                where id=:id and parent_id is null and state='RUNNING' and worker_token=:worker and not cancel_requested and expires_at>now()
+                """).param("json",payload).param("digest",digest).param("summary",verdict.summary()).param("id",job.id()).param("worker",job.workerToken()).update()!=1)
             throw new Stop("Grant expired before publication.");
         var pub=github.publishAutonomous(job.id());
         if(jdbc.sql("""
                 update ai_engineering_run set state='READY',phase='DRAFT_PR',pr_number=:pr,commit_sha=:sha,branch=:branch,updated_at=now()
-                where id=:id and state='RUNNING' and publication_started
-                """).param("pr",pub.prNumber()).param("sha",pub.commitSha()).param("branch",pub.branch()).param("id",job.id()).update()!=1)
+                where id=:id and parent_id is null and state='RUNNING' and worker_token=:worker and publication_started
+                """).param("pr",pub.prNumber()).param("sha",pub.commitSha()).param("branch",pub.branch()).param("id",job.id()).param("worker",job.workerToken()).update()!=1)
             throw new IllegalStateException("Publication not recorded");
     }
     private List<Change> combined(Map<String,List<Change>> byRole){
@@ -355,14 +491,14 @@ public class ControlAutonomousService {
         // Review sees exact candidate and pinned originals, never user secrets or executable tools.
         var originals=new LinkedHashMap<String,ControlGitHubService.SourceFile>();
         for(var m:materials.values())for(var f:m.files())if(candidate.stream().anyMatch(c->c.path().equals(f.path())))originals.putIfAbsent(f.path(),f);
-        String response=call(job,"review","Review scoped change against owner task and existing source. Reject incomplete, unsafe or unrelated changes. Never claim tests ran. Return exactly {\"approved\":true,\"summary\":\"plain-language findings and minimum release checks\"}.\nOwner: "
+        String response=call(job,"review","Review scoped change against owner task and existing source. Reject incomplete, unsafe or unrelated changes. Never claim tests ran. Return exactly {\"approved\":true,\"summary\":\"plain-language findings and minimum release checks\",\"handoff\":\"review caveats for the workspace, at most 3000 characters\"}.\nOwner: "
                 +job.instruction()+"\nPinned originals: "+json(originals.values())+"\nCandidate: "+json(candidate));
         try{return verdict(response);}catch(IllegalArgumentException e){throw new Stop("Review result could not be validated.");}
     }
     private String specialistPrompt(Job job,Assignment a,Material m,String context,String revision){
         String schema=SPECIALISTS.contains(a.role())
-                ?"Return only {\"baseCommit\":\""+job.base()+"\",\"files\":[{\"path\":\"exact repo path\",\"content\":\"complete replacement file\"}]}. At most four files. Existing changes limited to verified paths and existing role write allowlist. No changes to protected files, secrets, release settings or episodes."
-                :"Return only {\"title\":\"short\",\"content\":\"bounded advice\"}. No code writes.";
+                ?"Return only {\"baseCommit\":\""+job.base()+"\",\"files\":[{\"path\":\"exact repo path\",\"content\":\"complete replacement file\"}],\"handoff\":\"concise prerequisite findings for a dependent agent, at most 3000 characters\"}. At most four files. Existing changes limited to verified paths and existing role write allowlist. No changes to protected files, secrets, release settings or episodes."
+                :"Return only {\"title\":\"short\",\"content\":\"bounded advice\",\"handoff\":\"concise prerequisite findings for a dependent agent, at most 3000 characters\"}. No code writes.";
         return "Role "+a.role()+". "+ControlAgentProfiles.instructions(true,a.role())+" "+schema+"\nOwner task: "+job.instruction()+"\nAssignment: "+a.instruction()
                 +"\nVerified pinned sources: "+json(m.files())+"\nPrerequisite results: "+context+"\n"+revision;
     }
