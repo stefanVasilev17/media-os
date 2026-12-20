@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { listEpisodeWorkspaces, type EpisodeSummary } from '../api/episodeWorkspaceApi';
 import { episodeDirectorRoute } from '../api/episodeDirectorApi';
+import {directorWorkspaceRoute} from '../lib/productionDirectorFlow';
 import { importedEpisodeRoute, listImportedEpisodePackages, type ImportedEpisodeSummary } from '../api/episodePackageApi';
 import { episodeHomeFeed } from '../lib/episodeHomeFeed';
 import { ep001, ep002 } from '../lib/episodeProductionLibrary';
@@ -91,7 +92,8 @@ export function EpisodeSelectorPage() {
             key={'workspace-' + item.episode.id}
             onClick={() => {
               const episode=item.episode;
-              window.location.hash = episode.hasBrief === true
+              window.location.hash = /^EP\d{3}$/.test(episode.episodeNumber)&&Number(episode.episodeNumber.slice(2))>=9&&episode.status==='DRAFT'&&!episode.fullyLocked
+                ? directorWorkspaceRoute(episode.id) : episode.hasBrief === true
                 && ['RESEARCH','SCRIPT','SCENE'].includes(episode.currentStage)
                   ? '#/episodes/' + episode.id + '/prepare'
                   : episodeDirectorRoute(episode.id);

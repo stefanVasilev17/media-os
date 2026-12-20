@@ -58,6 +58,7 @@ public class ControlDelegationService {
         if(!task.agent().equals(ep==null?"development":"director"))throw denied("Only Director or Development may delegate.");
         if("LOCAL_RULES".equals(mode)){
             if(!"QUEUED".equals(task.state()))throw denied("Local planner applies only to queued tasks.");
+            if(ep!=null&&!Ep0072PlanningScope.matches(ep))return productionPreparationPlan();
             String context=task.instruction().substring(0,Math.min(8000,task.instruction().length()));
             return ep==null?List.of(new Assignment("system-architect","Design a bounded solution for: "+context),new Assignment("java","Propose implementation for: "+context),new Assignment("test","Define independent acceptance tests for: "+context)):
                 List.of(new Assignment("research","Verify facts for: "+context),new Assignment("architect","Prepare architecture for: "+context),new Assignment("scriptwriter","Draft a script for: "+context),new Assignment("visual-designer","Prepare visual direction for: "+context));
@@ -66,6 +67,15 @@ public class ControlDelegationService {
         if(ep==null&&jdbc.sql("select exists(select 1 from ai_control_engineering_result where task_id=:id and state='REJECTED')").param("id",task.id()).query(Boolean.class).single())throw denied("Engineering proposal rejected.");
         String text=jdbc.sql("select content from ai_control_message where task_id=:id and role='AGENT' order by created_at desc,id limit 1").param("id",task.id()).query(String.class).optional().orElse("");
         return parse(text,ep==null?ControlCenterService.ENGINEERING_AGENTS:ControlCenterService.PRODUCTION_AGENTS,ep==null?"development":"director");
+    }
+    static List<Assignment> productionPreparationPlan(){
+        return List.of(
+            new Assignment("research","Prepare a source-grounded Truth Map, unknowns and evidence gaps for the Director instruction. Return a concise, self-contained handoff."),
+            new Assignment("architect","Use the verified research handoff to define architecture, normal/failure paths and teaching boundaries. Carry forward relevant facts and uncertainties.",List.of("research")),
+            new Assignment("scriptwriter","Prepare the English narration outline, timing estimates, three aha moments and three standalone reels, grounded in the architecture handoff. Preserve unresolved facts.",List.of("architect")),
+            new Assignment("storyboard","Map the script handoff into a shot-by-shot HEAR → SEE plan. Include relevant narration and timing estimates; do not claim approved voice timing.",List.of("scriptwriter")),
+            new Assignment("visual-designer","Propose three visual directions and concrete shot choreography from the storyboard. Preserve narration and physical architecture; require Director selection before implementation.",List.of("storyboard")),
+            new Assignment("object-engineer","Produce the reusable asset inventory and missing-object specifications for the visual directions. Distinguish proposed assets from verified approved assets; no source changes or rendering.",List.of("visual-designer")));
     }
     static List<Assignment> parse(String text){
         return parse(text,ControlCenterService.PRODUCTION_AGENTS,"director");

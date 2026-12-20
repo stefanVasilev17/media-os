@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import {directorWorkspaceRoute} from '../lib/productionDirectorFlow';
 import { ArrowLeft } from 'lucide-react';
 import type { WorkspaceContext, WorkspaceStage } from '../api/episodeWorkspaceApi';
 import { episodePreparationApi, type AgentPreview, type EpisodeBrief } from '../api/episodePreparationApi';
@@ -186,6 +187,8 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
         <button type="button" onClick={() => {
           window.location.hash = '#/episodes/' + episodeId + '/director';
         }}>Director</button>
+        {context&&/^EP\d{3}$/.test(context.episode.episodeNumber)&&Number(context.episode.episodeNumber.slice(2))>=9&&context.episode.status==='DRAFT'&&
+          <button type="button" onClick={()=>{window.location.hash=directorWorkspaceRoute(episodeId);}}>Video Director chat</button>}
       </nav>
       {error && <p role="alert" className="episode-hub-error">{error}</p>}
       {!context && <p className="episode-preparation-message">Opening episode…</p>}

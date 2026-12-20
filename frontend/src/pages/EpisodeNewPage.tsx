@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { episodePreparationApi } from '../api/episodePreparationApi';
+import {directorWorkspaceRoute} from '../lib/productionDirectorFlow';
 import {ep002} from '../lib/episodeProductionLibrary';
 import '../styles/episodeDirectorHub.css';
 import '../styles/episodePreparationQuiet.css';
@@ -33,7 +34,8 @@ export function EpisodeNewPage() {
     try {
       const episode = await episodePreparationApi.create(
         number, title.trim(), brief.trim(), sources.trim());
-      window.location.hash = '#/episodes/' + episode.id + '/prepare';
+      window.location.hash = !isEp002Template && /^EP\d{3}$/.test(episode.episodeNumber) && Number(episode.episodeNumber.slice(2))>=9
+        ? directorWorkspaceRoute(episode.id) : '#/episodes/' + episode.id + '/prepare';
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally { setSaving(false); }

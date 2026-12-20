@@ -144,10 +144,24 @@ class ControlCenterHttpTest {
         var proposal=mapper.readTree(mvc.perform(write(d+"preview",Map.of("mode","MODEL_RESULT"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         var children=mapper.readTree(mvc.perform(write(d+"apply",Map.of("mode","MODEL_RESULT","token",proposal.get("token").asText()))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         String research=children.get(0).get("id").asText(),architect=children.get(1).get("id").asText();
+        mvc.perform(get(base+"?agent=director&task="+director).with(authentication(session(ACTOR,"ROLE_DIRECTOR"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.delegatedTasks.length()").value(2))
+            .andExpect(jsonPath("$.delegatedTasks[0].id").value(research)).andExpect(jsonPath("$.delegatedTasks[1].id").value(architect));
+
         mvc.perform(write(base+"/tasks/"+architect+"/actions/preview-start",Map.of())).andExpect(status().isConflict());
         start(base,research);start(base,architect);
         mvc.perform(get(base+"?agent=architect&task="+architect).with(authentication(session(ACTOR,"ROLE_DIRECTOR")))).andExpect(status().isOk()).andExpect(jsonPath("$.prerequisites[0].state").value("COMPLETE")).andExpect(jsonPath("$.messages[1].content").value("Specialist draft ready"));
         assertEquals(5,CALLS.get());
+        UUID videoDirector=UUID.randomUUID();
+        mvc.perform(write(base+"/tasks",Map.of("agent","director","instruction","Prepare a new architecture video","requestId",videoDirector))).andExpect(status().isOk());
+        String videoDelegation=base+"/tasks/"+videoDirector+"/delegation/";
+        var videoPlan=mapper.readTree(mvc.perform(write(videoDelegation+"preview",Map.of("mode","LOCAL_RULES"))).andExpect(status().isOk()).andExpect(jsonPath("$.assignments.length()").value(6)).andReturn().getResponse().getContentAsString());
+        var videoChildren=mapper.readTree(mvc.perform(write(videoDelegation+"apply",Map.of("mode","LOCAL_RULES","token",videoPlan.get("token").asText()))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(get(base+"?agent=director&task="+videoDirector).with(authentication(session(ACTOR,"ROLE_DIRECTOR"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.delegatedTasks.length()").value(6))
+            .andExpect(jsonPath("$.delegatedTasks[0].agent").value("research")).andExpect(jsonPath("$.delegatedTasks[5].agent").value("object-engineer"));
+        mvc.perform(write(base+"/tasks/"+videoChildren.get(1).get("id").asText()+"/actions/preview-start",Map.of())).andExpect(status().isConflict());
+        assertEquals(5,CALLS.get(),"Creating a dependency-ordered video plan must not dispatch AI calls");
         String knowledge=base+"/tasks/"+research+"/knowledge/";
         var k=mapper.readTree(mvc.perform(write(knowledge+"preview",Map.of("note","Always verify evidence before diagrams."))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         mvc.perform(write(knowledge+"promote",Map.of("note","Changed note","token",k.get("token").asText()))).andExpect(status().isConflict());

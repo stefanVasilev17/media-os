@@ -3,6 +3,7 @@ import {ArrowLeft,ChevronRight,RefreshCw,Send,ShieldCheck} from 'lucide-react';
 import {controlCenterApi,controlRoute,type ControlView,type PaidPreview,type ToolPreview,type DelegationPlan,type CodePreview,type CodeStatus,type ProviderStatus,type EngineeringDraft,type GitHubPreview,type GitHubFeedback,type GitHubStatus,type ReviewPreview,type KnowledgePreview} from '../api/controlCenterApi';
 import {listEpisodeWorkspaces,type EpisodeSummary} from '../api/episodeWorkspaceApi';
 import '../styles/controlCenter.css';
+import {directorWorkspaceRoute} from '../lib/productionDirectorFlow';
 
 const EP0072_PACKAGE='9dac04aa-6177-4a24-8f82-3b76d9242c68';
 const ep0072Voice='#/episode-packages/import?packageId='+EP0072_PACKAGE;
@@ -16,7 +17,7 @@ export function ControlCenterHome(){
   return <main className="media-os-page control-center"><header className="cc-heading"><a href="#/">← Episodes</a><h1>AI Control Center</h1></header>
     {error&&<p role="alert">{error}</p>}
     <section className="cc-home"><h2>Production</h2><a className="cc-home-item" href={controlRoute(EP0072_PACKAGE,'director')}><span><small>EP0072</small><strong>Director planning workspace</strong></span><ChevronRight/></a><a className="cc-home-item" href={ep0072Voice}>EP0072 Voice & render studio <ChevronRight/></a>{eligible.length===0&&<p>Create an EP009+ draft to open its AI workspace.</p>}
-    {eligible.map(e=><a key={e.id} className="cc-home-item" href={controlRoute(e.id,'director')}><span><small>{e.episodeNumber}</small><strong>{e.title}</strong></span><ChevronRight/></a>)}
+    {eligible.map(e=><a key={e.id} className="cc-home-item" href={directorWorkspaceRoute(e.id)}><span><small>{e.episodeNumber}</small><strong>{e.title}</strong></span><ChevronRight/></a>)}
     <a className="cc-home-item" href="#/episodes/new">New episode <ChevronRight/></a><h2>MediaOS Engineering</h2>
     <a className="cc-home-item" href={controlRoute(null,'development')}>Development workspace <ChevronRight/></a><h2>Provider setup</h2><a className="cc-home-item" href="#/settings">AI spending and safety <ChevronRight/></a>
     {provider&&<section><p>{provider.provider} · {provider.model}</p><p>Secret: {provider.secretPresent?'Present':'Not configured'} · Gateway: {provider.gatewayEnabled?'Enabled':'Disabled'} · Tool workflow: {provider.toolWorkflowEnabled?'Enabled':'Disabled'} · Engineering: {provider.engineeringEnabled?'Enabled':'Disabled'}</p><p>Selected episode pin: {provider.selectedEpisodePin||'Not configured'}</p><p>Configured rates (USD / million tokens): input {(provider.inputRate/1000000).toFixed(6)}, output {(provider.outputRate/1000000).toFixed(6)}.</p>{provider.engineeringOngoing&&<p>Daily engineering enabled: Flash by default, Pro for larger tasks; no aggregate ceiling. Each preview displays the maximum charge before approval. Episode planning remains separately limited.</p>}<p>Episode planning / legacy maximum charge: USD {(provider.maxChargeMicros/1000000).toFixed(6)} per request.</p><p>Configure DEEPSEEK_API_KEY through the server secret manager, never in a chat. Verify account pricing and budget; then authorize live activation separately. This page does not transmit credentials.</p></section>}</section></main>;

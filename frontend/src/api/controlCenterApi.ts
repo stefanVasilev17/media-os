@@ -1,7 +1,7 @@
 export type ControlTask = {id:string; agent:string; instruction:string; state:string; workflowId:string|null; createdAt:string; parentTaskId?:string|null};
 export type ControlView = {
   domain:'PRODUCTION'|'ENGINEERING'; agents:string[]; providerConfigured:boolean;
-  tasks:ControlTask[]; renderEvidence?:{id:string;compositionId:string;status:string;progress:number;sizeBytes?:number|null;errorPresent:boolean;previewAvailable:boolean}[]; prerequisites?:ControlTask[]; reviewedKnowledge?:string[]; messages:{id:string;taskId:string;role:string;content:string;createdAt:string}[];
+  tasks:ControlTask[]; delegatedTasks?:ControlTask[]; renderEvidence?:{id:string;compositionId:string;status:string;progress:number;sizeBytes?:number|null;errorPresent:boolean;previewAvailable:boolean}[]; prerequisites?:ControlTask[]; reviewedKnowledge?:string[]; messages:{id:string;taskId:string;role:string;content:string;createdAt:string}[];
   artifacts:{call_id:string;title:string;content:string}[]; pendingTools:{id:string;name:string;arguments:string}[];
 };
 export type PaidPreview = {token:string;expiresAt:string;model:string;maxChargeMicros:number;maxOutputTokens:number};
