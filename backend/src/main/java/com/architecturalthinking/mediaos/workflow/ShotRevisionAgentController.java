@@ -100,17 +100,19 @@ public class ShotRevisionAgentController {
                                        @Valid @RequestBody AiRequest request) {
         requireWrites();
         checkAiOn(request.aiEnabled());
+        requireGatewayEpisode(episodeId,shotKey);
         ShotRevisionService.Context context = verifyRevision(episodeId, shotKey, request.expectedRevision());
         var selected = context.draft() != null ? context.draft() : context.approved();
         String currentNarration = selected == null ? context.originalNarration() : selected.narration();
         var packaged = firstPass.prepare(episodeId, shotKey, request.message(), currentNarration);
         String snapshotFingerprint = quality.fingerprint(episodeId) + "|" + packaged.fingerprint();
         String payload = previewPayload(episodeId, shotKey, request.expectedRevision(),
-                context.scriptRevision(), request.message(), snapshotFingerprint);
+                context.scriptRevision(), request.message(), snapshotFingerprint)+ai.gatewayPreviewBinding();
         var authorization = authorizations.issue(OPERATION, payload);
         Map<String, Object> preview = new LinkedHashMap<>();
         preview.put("canRun", true);
         preview.put("model", ai.model());
+        if(ai.gatewayEnabled())preview.put("maxChargeMicros",ai.gatewayMaxChargeMicros());
         preview.put("estimatedMaxOutputTokens", 5500);
         preview.put("zeroTokenPreview", true);
         preview.put("requiresExplicitApproval", true);
@@ -130,6 +132,7 @@ public class ShotRevisionAgentController {
                                    @Valid @RequestBody AiRequest request, HttpServletRequest http) {
         requireWrites();
         checkAiOn(request.aiEnabled());
+        requireGatewayEpisode(episodeId,shotKey);
         if (!(http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?, ?> audit)
                 || !(audit.get("auditId") instanceof UUID))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Audited production preflight required.");
@@ -138,11 +141,12 @@ public class ShotRevisionAgentController {
         String narration = base == null ? context.originalNarration() : base.narration();
         var packaged = firstPass.prepare(episodeId, shotKey, request.message(), narration);
         String snapshotFingerprint = quality.fingerprint(episodeId) + "|" + packaged.fingerprint();
-        authorizations.consume(http.getHeader(AiSpendGuardAspect.PREVIEW_AUTHORIZATION_HEADER),
-                OPERATION, previewPayload(episodeId, shotKey, request.expectedRevision(),
-                        context.scriptRevision(), request.message(), snapshotFingerprint));
-        String voice = base == null ? "calm, conversational, confident" : base.voiceDirection();
-        String visual = base == null ? "" : base.visualDirection();
+        String token=http.getHeader(AiSpendGuardAspect.PREVIEW_AUTHORIZATION_HEADER);
+        String binding=previewPayload(episodeId,shotKey,request.expectedRevision(),context.scriptRevision(),request.message(),snapshotFingerprint)+ai.gatewayPreviewBinding();
+        if(ai.gatewayEnabled())com.architecturalthinking.mediaos.system.AiGatewayCostConsent.require(ai.gatewayMaxChargeMicros());
+        else authorizations.consume(token,OPERATION,binding);
+        String voice = base == null ? (context.originalVoiceDirection().isBlank()?"calm, conversational, confident":context.originalVoiceDirection()) : base.voiceDirection();
+        String visual = base == null ? context.originalVisualDirection() : base.visualDirection();
 
         Map<String, Object> promptContext = new LinkedHashMap<>();
         promptContext.put("episodeId", episodeId.toString());
@@ -150,6 +154,9 @@ public class ShotRevisionAgentController {
         promptContext.put("shotTitle", context.title());
         promptContext.put("scriptRevision", context.scriptRevision());
         promptContext.put("currentNarration", narration);
+        promptContext.put("lockedOriginalNarration", context.originalNarration());
+        promptContext.put("lockedOriginalVoiceDirection",context.originalVoiceDirection());
+        promptContext.put("lockedOriginalVisualDirection",context.originalVisualDirection());
         promptContext.put("currentVoiceDirection", voice);
         promptContext.put("currentVisualDirection", visual);
         promptContext.put("approvedSource", context.approved() == null ? "ORIGINAL_LOCKED_SCRIPT" : "SHOT_REVISION_LOCK");
@@ -181,16 +188,18 @@ public class ShotRevisionAgentController {
         UUID call = policy.beginCall("SHOT_REVISION", OPERATION, ai.model(), 5500);
         AiUsageCapture.clear();
         ShotRevisionAiClient.Suggestion suggestion;
-        try {
+        try (var lease=ai.gatewayEnabled()?authorizations.consumeShotRevisionGatewayLease(token,binding,episodeId,call,ai.model()):(AutoCloseable)()->{}) {
             suggestion = ai.revise(request.message(), promptContext, packaged.appendix());
             AiUsageCapture.Usage usage = AiUsageCapture.take();
             if (usage != null) policy.recordUsage(call, usage.inputTokens(), usage.outputTokens(),
                     usage.totalTokens(), usage.cachedInputTokens(), usage.reasoningTokens());
             policy.completeSuccess(call);
         } catch (Exception ex) {
+            AiUsageCapture.Usage usage=AiUsageCapture.take();
+            if(usage!=null)policy.recordUsage(call,usage.inputTokens(),usage.outputTokens(),usage.totalTokens(),usage.cachedInputTokens(),usage.reasoningTokens());
             policy.completeFailure(call, ex.getMessage());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "The OpenAI revision request failed. No new draft was saved.", ex);
+                    "The revision provider request failed. No new draft was saved. No automatic retry.", ex);
         } finally {
             AiUsageCapture.clear();
         }
@@ -200,11 +209,11 @@ public class ShotRevisionAgentController {
         quality.requirePass(episodeId, suggestion.narration(),
                 suggestion.voiceDirection(), suggestion.visualDirection());
         revisions.saveDraft(episodeId, shotKey, request.expectedRevision(), suggestion.narration(),
-                suggestion.voiceDirection(), suggestion.visualDirection(), suggestion.changeSummary(), "OPENAI");
+                suggestion.voiceDirection(), suggestion.visualDirection(), suggestion.changeSummary(), ai.gatewayEnabled()?"DEEPSEEK":"OPENAI");
         revisions.recordAiConversation(episodeId, shotKey, request.message(),
                 suggestion.reply() + System.lineSeparator() + System.lineSeparator()
                     + "REVISED ENGLISH NARRATION (DRAFT):" + System.lineSeparator()
-                    + suggestion.narration());
+                    + suggestion.narration(),ai.gatewayEnabled()?"DEEPSEEK":"OPENAI");
         Map<String, Object> result = new LinkedHashMap<>(revisions.state(episodeId, shotKey));
         result.put("agentReply", suggestion.reply());
         result.put("directorLocked", false);
@@ -220,6 +229,18 @@ public class ShotRevisionAgentController {
         return c;
     }
 
+    private void requireGatewayEpisode(UUID episodeId,String shotKey){
+        if(!ai.gatewayEnabled())return;
+        var episode=episodes.episode(episodeId);
+        String number=String.valueOf(episode.get("episodeNumber"));
+        if(!number.matches("EP[0-9]{3}") || Integer.parseInt(number.substring(2))<9 || !"DRAFT".equals(episode.get("status")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"DeepSeek shot revision requires EP009+ DRAFT.");
+        var stages=episodes.stages(episodeId);
+        if(stages.stream().noneMatch(s->"SCENE".equals(s.get("stageKey"))&&"LOCKED".equals(s.get("status"))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Director LOCK of the Visual Plan is required before shot revision.");
+        revisions.requirePreviousVideoLocked(episodeId,shotKey);
+    }
+
     private void requireWrites() {
         if (!episodes.writesEnabled())
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -230,7 +251,7 @@ public class ShotRevisionAgentController {
         if (!enabled) throw new ResponseStatusException(HttpStatus.CONFLICT, "AI is OFF for this shot.");
         policy.requirePaidAiEnabled("shot revision");
         if (!ai.configured())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "OpenAI API is not configured.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Shot revision provider is not configured.");
     }
 
     static String previewPayload(UUID episode, String shot, int revision, int scriptRevision, String message) {

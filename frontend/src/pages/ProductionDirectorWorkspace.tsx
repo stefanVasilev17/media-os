@@ -8,7 +8,8 @@ type Approval={kind:'plan';root:string;value:DelegationPlan}|{kind:'paid';task:s
 const label=(s:string)=>s.replaceAll('-',' ').replace(/\b\w/g,c=>c.toUpperCase());
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
-export function ProductionDirectorWorkspace({episodeId,taskId}:{episodeId:string;taskId?:string}){
+export function ProductionDirectorWorkspace({episodeId,taskId,embedded=false}:{episodeId:string;taskId?:string;embedded?:boolean}){
+  const Container=embedded?'section':'main';
   const [history,setHistory]=useState<ControlTask[]>([]);
   const [session,setSession]=useState<DirectorSession>();
   const [configured,setConfigured]=useState(false);
@@ -98,7 +99,7 @@ export function ProductionDirectorWorkspace({episodeId,taskId}:{episodeId:string
       }
     });
   }
-  return <main className="media-os-page control-center production-director-workspace autonomous-development">
+  return <Container className="media-os-page control-center production-director-workspace autonomous-development">
     <header className="cc-heading"><a href="#/control"><ArrowLeft size={17}/> Control Center</a><h1>Video Director</h1><button disabled={busy} onClick={()=>void perform(async()=>{setApproval(undefined);await reload();})}><RefreshCw size={17}/> Refresh</button></header>
     <div className="cc-status"><ShieldCheck size={18}/>{configured?'AI route configured · approve each paid operation':'AI route unavailable for this episode · planning and saved results remain available'}</div>
     {error&&<p role="alert" className="cc-error">{error}</p>}
@@ -140,5 +141,5 @@ export function ProductionDirectorWorkspace({episodeId,taskId}:{episodeId:string
       <button disabled={busy} onClick={()=>setApproval(undefined)}>Cancel</button><button disabled={busy||!fresh} onClick={()=>void approve()}>{approval.kind==='plan'?'Create specialist tasks':'Authorize once'}</button>
     </section>}
     <div className="production-director-actions"><a href={'#/episodes/'+episodeId+'/prepare'}>Native research, script and scene review</a><a href={controlRoute(episodeId,'director',current?.root.id)}>Manual agent workspace</a></div>
-  </main>;
+  </Container>;
 }

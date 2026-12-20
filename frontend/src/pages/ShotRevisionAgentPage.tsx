@@ -5,7 +5,8 @@ import { shotRevisionApi, type AiPreview, type ShotRevisionState } from '../api/
 import '../styles/episodeDirectorHub.css';
 import '../styles/shotRevisionAgent.css';
 
-export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: string; shotKey: string }) {
+export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onOpenVoice }: { episodeId: string; shotKey: string; embedded?:boolean; onOpenVoice?:()=>void }) {
+  const Container=embedded?'section':'main';
   const [state, setState] = useState<ShotRevisionState | null>(null);
   const [aiOn, setAiOn] = useState(false);
   const [message, setMessage] = useState('');
@@ -25,8 +26,8 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
     setState(next);
     const source = next.draft || next.approved;
     setNarration(source?.narration ?? next.originalNarration);
-    setVoice(source?.voiceDirection || 'calm, conversational, confident');
-    setVisual(source?.visualDirection || '');
+    setVoice(source?.voiceDirection ?? (next.originalVoiceDirection || 'calm, conversational, confident'));
+    setVisual(source?.visualDirection ?? next.originalVisualDirection ?? '');
     setChangeSummary(source?.changeSummary || '');
     setPreview(null);
   }, []);
@@ -75,7 +76,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
 
   const draftDirty = Boolean(state?.draft) && (
     narration !== state!.draft!.narration ||
-    voice !== (state!.draft!.voiceDirection || 'calm, conversational, confident') ||
+    voice !== (state!.draft!.voiceDirection ?? 'calm, conversational, confident') ||
     visual !== (state!.draft!.visualDirection || '') ||
     changeSummary !== (state!.draft!.changeSummary || '')
   );
@@ -88,7 +89,8 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
     try {
       const note = 'Director approved revised script and production handoff from Revision Chat for ' + shotKey + '.';
       await shotRevisionApi.lock(episodeId, shotKey, state.draft.revision, note);
-      window.location.hash = '#/episodes/' + encodeURIComponent(episodeId)
+      if(onOpenVoice)onOpenVoice();
+      else window.location.hash = '#/episodes/' + encodeURIComponent(episodeId)
         + '/voice?shot=' + encodeURIComponent(shotKey);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -106,7 +108,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
     try {
       const result = await shotRevisionApi.preview(episodeId, shotKey, revision, message.trim());
       setPreview(result);
-      setNotice('Zero-token preview approved. The next action sends one paid OpenAI request.');
+      setNotice('Zero-token preview ready. The next action sends one paid provider request.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally { setBusy(false); }
@@ -114,12 +116,14 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
 
   async function generateAi() {
     if (!preview || !state || !aiOn || busy) return;
+    if(preview.maxChargeMicros!=null && (!Number.isSafeInteger(preview.maxChargeMicros)||preview.maxChargeMicros<=0||!window.confirm('Authorize one AI call at maximum USD '+(preview.maxChargeMicros/1000000).toFixed(6)+'?')))return;
+    if(Date.parse(preview.authorizationExpiresAt)<=Date.now()) {setPreview(null);setError('Authorization expired. Prepare a new preview.');return;}
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const result = await shotRevisionApi.generate(
-        episodeId, shotKey, revision, message.trim(), preview.authorizationToken);
+        episodeId, shotKey, revision, message.trim(), preview.authorizationToken,preview.maxChargeMicros);
       apply(result);
       setMessage('');
       setNotice('AI prepared a new DRAFT. Review the narration, voice direction and visual plan before locking.');
@@ -130,9 +134,9 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
   }
 
   return (
-    <main className="media-os-page episode-hub shot-revision">
+    <Container className="media-os-page episode-hub shot-revision">
       <header className="shot-revision-top">
-        <nav aria-label="Shot navigation" className="shot-revision-nav">
+        {!embedded&&<nav aria-label="Shot navigation" className="shot-revision-nav">
           <button type="button"
             onClick={() => { window.location.hash = episodeDirectorRoute(episodeId); }}>
             <ArrowLeft size={18} /> Director
@@ -140,7 +144,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
           <button type="button" onClick={() => void refresh()} disabled={busy}>
             <RefreshCw size={18} /> Refresh
           </button>
-        </nav>
+        </nav>}
         <h1>{shotKey} — Revision</h1>
         {state?.title && <p>{state.title}</p>}
       </header>
@@ -182,8 +186,8 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
               </div>
               <p className="shot-revision-explain">
                 {aiOn
-                  ? 'Your message stays unchanged. MediaOS automatically adds the canonical production rules and relevant approved corrections before the first OpenAI API request. The current ChatGPT conversation is not directly connected. Each paid request needs preview and confirmation.'
-                  : 'Manual notes only. No OpenAI requests or AI charges.'}
+                  ? 'Your message stays unchanged. MediaOS automatically adds the canonical production rules and relevant approved corrections before the first configured AI request. The current ChatGPT conversation is not directly connected. Each paid request needs preview and confirmation.'
+                  : 'Manual notes only. No AI requests or AI charges.'}
               </p>
               <div className="shot-revision-messages" aria-live="polite">
                 {state.messages.length === 0 && <p className="shot-revision-placeholder">
@@ -191,7 +195,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                 </p>}
                 {state.messages.map((entry, index) => (
                   <div key={entry.createdAt + index} className={'shot-revision-message ' + entry.sender.toLowerCase()}>
-                    <span>{entry.sender === 'USER' ? 'Director' : entry.sender === 'AGENT' ? 'OpenAI' : 'MediaOS'}</span>
+                    <span>{entry.sender === 'USER' ? 'Director' : entry.sender === 'AGENT' ? (entry.source==='DEEPSEEK'?'DeepSeek':'AI Agent') : 'MediaOS'}</span>
                     <p>{entry.content}</p>
                     {entry.sender === 'AGENT' && index === state.messages.length - 1 && state.draft && (
                       <div className="shot-revision-chat-approval">
@@ -230,7 +234,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                 )}
               </div>
               {aiOn && (!state.paidAiEnabled || !state.aiConfigured) && (
-                <p className="shot-revision-explain">OpenAI API or MediaOS Paid AI is currently disabled. Manual revision remains available when episode writes are enabled.</p>
+                <p className="shot-revision-explain">AI provider or MediaOS Paid AI is currently disabled. Manual revision remains available when episode writes are enabled.</p>
               )}
               {preview && (
                 <div className="shot-revision-quality">
@@ -241,7 +245,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                     and {preview.additionalRulesIncluded} relevant additional rules.
                     No extra AI request was needed to assemble this context.</p>
                   <p>Model: {preview.model}. Up to {preview.estimatedMaxOutputTokens} output tokens.
-                    Authorization expires at {preview.authorizationExpiresAt}. Generation has not started.</p>
+                    {preview.maxChargeMicros!=null&&<> Maximum USD {(preview.maxChargeMicros/1000000).toFixed(6)}.</>} Authorization expires at {preview.authorizationExpiresAt}. Generation has not started.</p>
                 </div>
               )}
             </section>
@@ -337,6 +341,6 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
           </div>
         </>
       )}
-    </main>
+    </Container>
   );
 }

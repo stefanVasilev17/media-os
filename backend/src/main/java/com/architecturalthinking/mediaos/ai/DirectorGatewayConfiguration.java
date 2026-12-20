@@ -48,7 +48,7 @@ public class DirectorGatewayConfiguration {
         }
         var pricing=new TokenPricing(rates);
         ChargeBound upper=(r,q)->pricing.actualChargeMicros(r,new Usage(1_000_000L,q.maxOutputTokens()));
-        var routes=new HashMap<>(Map.of("director",route,"topic",route,"research",route,"creative",route));
+        var routes=new HashMap<>(Map.of("director",route,"topic",route,"research",route,"creative",route,"shot-revision",route));
         if(engineeringEnabled && !ongoing) routes.put(ControlEngineeringService.ROUTE,route);
         if(ongoing){routes.put(EngineeringDailyPolicy.FLASH_ROUTE,EngineeringDailyPolicy.routeFor(EngineeringDailyPolicy.FLASH,secretRef));routes.put(EngineeringDailyPolicy.PRO_ROUTE,EngineeringDailyPolicy.routeFor(EngineeringDailyPolicy.PRO,secretRef));}
         if(packageGrant>0)routes.put(ControlPackagePlanningModelService.ROUTE,new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secretRef,Set.of(Capability.TEXT),true,cap));

@@ -37,7 +37,11 @@ public class ShotRevisionService {
                            String lockedAt) {}
 
     public record Context(int scriptRevision, String shotKey, String title, String originalNarration,
-                          Revision draft, Revision approved) {}
+                          Revision draft, Revision approved, String originalVoiceDirection, String originalVisualDirection) {
+        public Context(int scriptRevision,String shotKey,String title,String originalNarration,Revision draft,Revision approved){
+            this(scriptRevision,shotKey,title,originalNarration,draft,approved,"","");
+        }
+    }
 
     public Context context(UUID episodeId, String shotKey) {
         requireEpisodeAndShot(episodeId, shotKey);
@@ -61,7 +65,25 @@ public class ShotRevisionService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "The base Script revision changed. Revision Agent requires a new Director rebase.");
         return new Context(scriptRevision, shotKey, String.valueOf(shot.get("title")),
-                String.valueOf(shot.getOrDefault("narration", "")), draft, approved);
+                String.valueOf(shot.getOrDefault("narration", "")), draft, approved,
+                String.valueOf(shot.getOrDefault("voiceDirection","")),String.valueOf(shot.getOrDefault("visualDirection","")));
+    }
+
+    public void requirePreviousVideoLocked(UUID episodeId,String shotKey){
+        requireEpisodeAndShot(episodeId,shotKey);
+        Object rows=director.overview(episodeId).get("shots");
+        if(!(rows instanceof List<?> shots))throw new ResponseStatusException(HttpStatus.CONFLICT,"Shot sequence unavailable.");
+        validatePreviousVideoLocked(shots,shotKey);
+    }
+
+    static void validatePreviousVideoLocked(List<?> shots,String shotKey){
+        for(Object entry:shots){
+            if(!(entry instanceof Map<?,?> shot))throw new ResponseStatusException(HttpStatus.CONFLICT,"Shot sequence unavailable.");
+            if(shotKey.equals(shot.get("shotKey")))return;
+            if(!"LOCKED".equals(shot.get("voiceStatus"))||!"LOCKED".equals(shot.get("videoStatus")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Previous SHOT Voice and Video must be Director-LOCKED.");
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"Selected SHOT is absent from the production plan.");
     }
 
     public Map<String, Object> state(UUID episodeId, String shotKey) {
@@ -72,17 +94,19 @@ public class ShotRevisionService {
         result.put("title", c.title());
         result.put("baseScriptRevision", c.scriptRevision());
         result.put("originalNarration", c.originalNarration());
+        result.put("originalVoiceDirection",c.originalVoiceDirection());
+        result.put("originalVisualDirection",c.originalVisualDirection());
         result.put("draft", c.draft());
         result.put("approved", c.approved());
         result.put("effectiveNarration", c.approved() == null ? c.originalNarration() : c.approved().narration());
-        result.put("effectiveVisualDirection", c.approved() == null ? "" : c.approved().visualDirection());
+        result.put("effectiveVisualDirection", c.approved() == null ? c.originalVisualDirection() : c.approved().visualDirection());
         result.put("voiceVideoRequiresNewApproval", c.approved() != null);
         result.put("messages", messages(episodeId, shotKey));
         var inspected = c.draft() != null ? c.draft() : c.approved();
         result.put("qualityReport", quality.inspect(episodeId,
                 inspected == null ? c.originalNarration() : inspected.narration(),
-                inspected == null ? "" : inspected.voiceDirection(),
-                inspected == null ? "" : inspected.visualDirection()));
+                inspected == null ? c.originalVoiceDirection() : inspected.voiceDirection(),
+                inspected == null ? c.originalVisualDirection() : inspected.visualDirection()));
         result.put("autoAiGeneration", false);
         return result;
     }
@@ -97,12 +121,13 @@ public class ShotRevisionService {
     }
 
     @Transactional
-    public void recordAiConversation(UUID episodeId, String shotKey, String request, String reply) {
+    public void recordAiConversation(UUID episodeId, String shotKey, String request, String reply,String provider) {
         context(episodeId, shotKey);
         if (request == null || reply == null || reply.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incomplete AI conversation.");
-        appendMessage(episodeId, shotKey, "USER", request.trim(), "OPENAI");
-        appendMessage(episodeId, shotKey, "AGENT", reply.trim(), "OPENAI");
+        if (!java.util.Set.of("OPENAI","DEEPSEEK").contains(provider)) throw new IllegalArgumentException("Unknown AI provider");
+        appendMessage(episodeId, shotKey, "USER", request.trim(), provider);
+        appendMessage(episodeId, shotKey, "AGENT", reply.trim(), provider);
     }
 
     @Transactional

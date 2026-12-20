@@ -15,6 +15,8 @@ export type ShotRevisionState = {
   title: string;
   baseScriptRevision: number;
   originalNarration: string;
+  originalVoiceDirection?: string;
+  originalVisualDirection?: string;
   draft: ShotRevision | null;
   approved: ShotRevision | null;
   effectiveNarration: string;
@@ -40,6 +42,7 @@ export type AiPreview = {
   canRun: boolean;
   model: string;
   estimatedMaxOutputTokens: number;
+  maxChargeMicros?: number | null;
   zeroTokenPreview: boolean;
   requiresExplicitApproval: boolean;
   authorizationToken: string;
@@ -57,7 +60,7 @@ function url(episodeId: string, shotKey: string) {
     + '/shot-revisions/' + encodeURIComponent(shotKey);
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown, token?: string): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown, token?: string, cap?: number | null): Promise<T> {
   const response = await fetch(path, {
     method,
     cache: 'no-store',
@@ -94,7 +97,7 @@ export const shotRevisionApi = {
   preview: (ep: string, shot: string, expectedRevision: number, message: string) =>
     request<AiPreview>(url(ep, shot) + '/ai/preview', 'POST',
       { expectedRevision, message, aiEnabled: true }),
-  generate: (ep: string, shot: string, expectedRevision: number, message: string, token: string) =>
+  generate: (ep: string, shot: string, expectedRevision: number, message: string, token: string, cap?: number | null) =>
     request<ShotRevisionState & { agentReply: string }>(url(ep, shot) + '/ai/run', 'POST',
-      { expectedRevision, message, aiEnabled: true }, token)
+      { expectedRevision, message, aiEnabled: true }, token, cap)
 };

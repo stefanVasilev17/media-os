@@ -81,7 +81,8 @@ function ReviewArtifact({ stage, state }: { stage: PreparationStage; state: Work
   );
 }
 
-export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
+export function EpisodePreparationPage({ episodeId, embedded=false, onChanged }: { episodeId: string; embedded?:boolean; onChanged?:()=>void }) {
+  const Container=embedded?'section':'main';
   const [context, setContext] = useState<WorkspaceContext | null>(null);
   const [original, setOriginal] = useState<EpisodeBrief | null>(null);
   const [idea, setIdea] = useState('');
@@ -131,6 +132,7 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
     try {
       await work();
       await load();
+      onChanged?.();
       setPreview(null);
       setPreviewStage(null);
       setRevising(false);
@@ -179,8 +181,8 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
   }
 
   return (
-    <main className="media-os-page episode-hub episode-preparation">
-      <nav className="episode-preparation-nav">
+    <Container className="media-os-page episode-hub episode-preparation">
+      {!embedded&&<nav className="episode-preparation-nav">
         <button type="button" onClick={() => { window.location.hash = '#/episodes'; }}>
           <ArrowLeft size={18}/> Episodes
         </button>
@@ -189,7 +191,7 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
         }}>Director</button>
         {context&&/^EP\d{3}$/.test(context.episode.episodeNumber)&&Number(context.episode.episodeNumber.slice(2))>=9&&context.episode.status==='DRAFT'&&
           <button type="button" onClick={()=>{window.location.hash=directorWorkspaceRoute(episodeId);}}>Video Director chat</button>}
-      </nav>
+      </nav>}
       {error && <p role="alert" className="episode-hub-error">{error}</p>}
       {!context && <p className="episode-preparation-message">Opening episode…</p>}
 
@@ -385,6 +387,6 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
           </div>}
         </section>
       </>}
-    </main>
+    </Container>
   );
 }

@@ -6,7 +6,8 @@ import { ActiveRuleStudioRules } from '../components/ActiveRuleStudioRules';
 import '../styles/episodeDirectorHub.css';
 import '../styles/episodeVoiceQuiet.css';
 
-export function EpisodeRevisionVoicePage({ episodeId, shotKey }: { episodeId: string; shotKey: string }) {
+export function EpisodeRevisionVoicePage({ episodeId, shotKey, embedded=false, onChanged }: { episodeId: string; shotKey: string; embedded?:boolean; onChanged?:()=>void }) {
+  const Container=embedded?'section':'main';
   const [voice, setVoice] = useState<EpisodeRevisionVoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,7 @@ export function EpisodeRevisionVoicePage({ episodeId, shotKey }: { episodeId: st
     setNotice('');
     try {
       setVoice(await work());
+      onChanged?.();
       setNotice(success);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -43,15 +45,15 @@ export function EpisodeRevisionVoicePage({ episodeId, shotKey }: { episodeId: st
   }
 
   return (
-    <main className="media-os-page episode-hub voice-quiet">
-      <nav className="voice-quiet-nav" aria-label="Voice navigation">
+    <Container className="media-os-page episode-hub voice-quiet">
+      {!embedded&&<nav className="voice-quiet-nav" aria-label="Voice navigation">
         <button type="button" onClick={() => {
           window.location.hash = shotRevisionRoute(episodeId, shotKey);
         }}><ArrowLeft size={18} /> Revision Chat</button>
         <button type="button" onClick={() => {
           window.location.hash = episodeDirectorRoute(episodeId);
         }}>Director</button>
-      </nav>
+      </nav>}
       {error && <p role="alert" className="episode-hub-error">{error}</p>}
       {notice && <p role="status" className="voice-quiet-notice">{notice}</p>}
       {loading && <p className="voice-quiet-notice">Loading…</p>}
@@ -124,6 +126,6 @@ export function EpisodeRevisionVoicePage({ episodeId, shotKey }: { episodeId: st
         </section>
         <ActiveRuleStudioRules episodeId={episodeId} scope="VOICE" />
       </>}
-    </main>
+    </Container>
   );
 }

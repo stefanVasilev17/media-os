@@ -26,7 +26,7 @@ class EnabledGatewayClientsTest {
                 Set.of(Capability.TEXT,Capability.JSON_OBJECT,Capability.THINKING),true,100);
             var budget=new OfflineBudget(1000,1000,1000);
             var observed=new ArrayList<String>();
-            var gateway=new UniversalAiGateway(new RegistryMap(Map.of("director",route,"topic",route,"research",route,"creative",route)),
+            var gateway=new UniversalAiGateway(new RegistryMap(Map.of("director",route,"topic",route,"research",route,"creative",route,"shot-revision",route)),
                 AiGatewayLease::matches,ref->Optional.of("synthetic"),budget,(r,u)->3,Map.of(Protocol.CHAT_COMPLETIONS,(r,q,key)->{
                     observed.add(q.routeId());
                     String prompt=q.messages().getFirst().content(), marker="Return only a JSON object matching this exact schema: ";
@@ -60,9 +60,21 @@ class EnabledGatewayClientsTest {
             try(var lease=AiGatewayLease.open(UUID.randomUUID(),UUID.randomUUID().toString(),episode.toString(),"SCRIPT_GENERATE",route.model(),14000)){
                 assertNotNull(creative.generate("SCRIPT","GENERATE",List.of(),Map.of("scopedEpisodeId",episode,"firstPassPromptAppendix","rules","scopedQualityContextHash","hash")));
             }
-            assertEquals(List.of("director","topic","research","creative"),observed);
+            var shot=new ShotRevisionAiClient(mapper,"","legacy-disabled");
+            ReflectionTestUtils.setField(shot,"gateway",bridge);
+            ReflectionTestUtils.setField(shot,"gatewayEnabled",true);
+            assertTrue(shot.configured());assertEquals(100L,shot.gatewayMaxChargeMicros());
+            assertThrows(IllegalStateException.class,()->shot.revise("synthetic",Map.of(),"rules"));
+            var call=UUID.randomUUID();
+            try(var lease=AiGatewayLease.open(call,UUID.randomUUID().toString(),episode.toString(),"SHOT_REVISION_REVISE",route.model(),5500)){
+                assertNotNull(shot.revise("synthetic",Map.of("shotKey","SHOT01"),"rules"));
+                assertEquals(3,budget.entry(call).held());
+                assertThrows(IllegalStateException.class,()->shot.revise("synthetic",Map.of(),"rules"));
+            }
+            assertFalse(AiGatewayLease.routeAllowed("shot-revision","SCRIPT_GENERATE"));
+            assertEquals(List.of("director","topic","research","creative","shot-revision"),observed);
             assertThrows(IllegalStateException.class,()->episodeClient.auditTruthForEpisode(episode,Map.of(),"rules"));
-            assertEquals(4,observed.size());
+            assertEquals(5,observed.size());
         } finally {SecurityContextHolder.clearContext();AiUsageCapture.clear();}
     }
     private static JsonNode example(JsonNode schema,ObjectMapper mapper) {

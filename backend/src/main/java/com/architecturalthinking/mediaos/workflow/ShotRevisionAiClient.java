@@ -30,14 +30,23 @@ public class ShotRevisionAiClient {
         this.model = model == null || model.isBlank() ? "gpt-5.6-sol" : model.trim();
     }
 
-    public boolean configured() { return !key.isBlank(); }
-    public String model() { return model; }
+    @Value("${mediaos.ai.shot-revision-gateway.enabled:false}")
+    private boolean gatewayEnabled;
+    private com.architecturalthinking.mediaos.ai.DirectorGatewayBridge gateway;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void gateway(com.architecturalthinking.mediaos.ai.DirectorGatewayBridge gateway) {this.gateway=gateway;}
+    public boolean gatewayEnabled(){return gatewayEnabled;}
+    public boolean configured() { return gatewayEnabled ? gateway!=null && gateway.configured() : !key.isBlank(); }
+    public String model() { return gatewayEnabled && gateway!=null ? gateway.model() : model; }
+    public Long gatewayMaxChargeMicros(){return gatewayEnabled && gateway!=null ? gateway.maxChargeMicros() : null;}
+    public String gatewayPreviewBinding(){return gatewayEnabled && gateway!=null ? "|GATEWAY_MODEL="+gateway.model()+"|MAX_CHARGE_MICROS="+gateway.maxChargeMicros() : "";}
+
 
     public record Suggestion(String reply, String narration, String voiceDirection,
                              String visualDirection, String changeSummary) {}
 
     public Suggestion revise(String prompt, Map<String, Object> context, String mandatoryProductionRules) {
-        if (!configured()) throw new IllegalStateException("OPENAI_API_KEY is not configured.");
+        if (!configured()) throw new IllegalStateException("Shot revision provider is not configured.");
         try {
             Map<String, Object> fields = new LinkedHashMap<>();
             for (String field : List.of("reply", "narration", "voiceDirection", "visualDirection", "changeSummary"))
@@ -45,7 +54,7 @@ public class ShotRevisionAiClient {
             Map<String, Object> schema = Map.of("type", "object", "properties", fields,
                     "required", List.copyOf(fields.keySet()), "additionalProperties", false);
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("model", model);
+            payload.put("model", model());
             payload.put("max_output_tokens", 5500);
             payload.put("instructions", """
                     You are the Shot Revision Agent for Architectural Thinking inside MediaOS.
@@ -68,6 +77,7 @@ public class ShotRevisionAiClient {
             payload.put("text", Map.of("format", Map.of(
                     "type", "json_schema", "name", "shot_revision_proposal",
                     "strict", true, "schema", schema)));
+            if(gatewayEnabled) return validateSuggestion(mapper.treeToValue(gateway.generate("shot-revision",payload),Suggestion.class));
             HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.openai.com/v1/responses"))
                     .timeout(Duration.ofSeconds(190))
                     .header("Authorization", "Bearer " + key)
@@ -85,11 +95,7 @@ public class ShotRevisionAiClient {
                     if ("output_text".equals(item.path("type").asText()))
                         text.append(item.path("text").asText());
             if (text.isEmpty()) throw new IllegalStateException("The model did not return a valid shot proposal.");
-            Suggestion suggestion = mapper.readValue(text.toString(), Suggestion.class);
-            if (suggestion.narration() == null || suggestion.narration().isBlank()
-                    || suggestion.reply() == null || suggestion.reply().isBlank())
-                throw new IllegalStateException("Incomplete suggestion. No draft was saved.");
-            return suggestion;
+            return validateSuggestion(mapper.readValue(text.toString(), Suggestion.class));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Shot revision request was interrupted.", interrupted);
@@ -97,5 +103,11 @@ public class ShotRevisionAiClient {
             if (error instanceof IllegalStateException failure) throw failure;
             throw new IllegalStateException("Shot revision request failed. No draft was saved.", error);
         }
+    }
+    private static Suggestion validateSuggestion(Suggestion suggestion){
+        if(suggestion==null || suggestion.narration()==null || suggestion.narration().isBlank()
+            || suggestion.reply()==null || suggestion.reply().isBlank())
+            throw new IllegalStateException("Incomplete suggestion. No draft was saved.");
+        return suggestion;
     }
 }

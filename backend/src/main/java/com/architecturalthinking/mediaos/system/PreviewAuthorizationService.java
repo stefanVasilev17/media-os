@@ -141,6 +141,14 @@ public class PreviewAuthorizationService {
         consume(rawToken,"EPISODE_SCOPED_RESEARCH",payload);
         return AiGatewayLease.open(callId,rawToken,episodeId.toString(),"EPISODE_SCOPED_RESEARCH",model,9000);
     }
+    @Transactional
+    public AutoCloseable consumeShotRevisionGatewayLease(String rawToken,String payload,UUID episodeId,UUID callId,String model) {
+        if(episodeId==null || com.architecturalthinking.mediaos.workflow.ProductionOverviewService.EPISODE_ID.equals(episodeId)
+            || model==null || !model.startsWith("deepseek-")) throw previewRequired();
+        AiGatewayCostConsent.requireBinding(payload);
+        consume(rawToken,"SHOT_REVISION_REVISE",payload);
+        return AiGatewayLease.open(callId,rawToken,episodeId.toString(),"SHOT_REVISION_REVISE",model,5500);
+    }
     public String directorPayload(String mode, String message) {
         return normalizeOperation(mode) + "\n" + clean(message);
     }

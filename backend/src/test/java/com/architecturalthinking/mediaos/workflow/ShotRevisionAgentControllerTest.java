@@ -8,6 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShotRevisionAgentControllerTest {
+    @Test void previousShotMustBeLockedBeforeStartingNext(){
+        var first=java.util.Map.of("shotKey","SHOT 01","voiceStatus","LOCKED","videoStatus","PENDING");
+        var second=java.util.Map.of("shotKey","SHOT 02","voiceStatus","PENDING","videoStatus","PENDING");
+        var rows=java.util.List.of(first,second);
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->ShotRevisionService.validatePreviousVideoLocked(rows,"SHOT 01"));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ShotRevisionService.validatePreviousVideoLocked(rows,"SHOT 02"));
+        var completed=java.util.Map.of("shotKey","SHOT 01","voiceStatus","LOCKED","videoStatus","LOCKED");
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->ShotRevisionService.validatePreviousVideoLocked(java.util.List.of(completed,second),"SHOT 02"));
+    }
+
     @Test
     void paidPreviewIsScopedToEpisodeShotRevisionAndExactMessage() {
         UUID ep2 = UUID.fromString("33333333-3333-4333-8333-333333333332");

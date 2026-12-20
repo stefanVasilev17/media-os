@@ -20,6 +20,7 @@ public final class AiGatewayLease {
             case "director" -> operation.startsWith("DIRECTOR_");
             case "topic" -> "TOPIC_CANDIDATES".equals(operation);
             case "research" -> "EPISODE_SCOPED_RESEARCH".equals(operation);
+            case "shot-revision" -> "SHOT_REVISION_REVISE".equals(operation);
             case "creative" -> java.util.Set.of("SCRIPT_GENERATE","SCRIPT_REVISE","SCENE_GENERATE","SCENE_REVISE").contains(operation);
             default -> false;
         };
