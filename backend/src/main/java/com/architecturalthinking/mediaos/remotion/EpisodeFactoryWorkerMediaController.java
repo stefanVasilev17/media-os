@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
+import java.util.HexFormat;
 import java.util.UUID;
 
 @RestController
@@ -34,12 +35,45 @@ public class EpisodeFactoryWorkerMediaController {
 
     record Media(byte[] bytes,String type,String objectKey,String sha256,Long objectBytes) {}
 
+    record RevisionAudio(byte[] bytes, String type, String sha256) {}
+
+    static boolean matchesRevisionAudio(RevisionAudio audio) {
+        if (!"audio/wav".equals(audio.type()) || audio.bytes() == null
+                || audio.bytes().length < 44 || audio.bytes().length > 24 * 1024 * 1024) return false;
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(audio.bytes()))
+                    .equals(audio.sha256());
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
+
     @GetMapping("/{renderId}/factory-selected-voice")
     public ResponseEntity<byte[]> voice(
             @PathVariable UUID renderId,
             @RequestHeader(value="X-Media-OS-Worker-Key",required=false) String key,
             @RequestHeader(value="X-Media-OS-Worker",required=false) String worker) {
         requireWorker(key,worker);
+        var revision = jdbc.sql("""
+                select t.audio,t.content_type,r.input_props->>'audioSha256' as sha
+                  from remotion_render r join episode_revision_voice_take t
+                    on t.episode_id=r.episode_id and t.id::text=r.input_props->>'voiceTakeId'
+                   and t.shot_key=r.input_props->>'workspaceShotKey'
+                   and t.shot_revision::text=r.input_props->>'shotRevision'
+                 where r.id=:render and r.project_id=:project and r.worker_id=:worker and r.status='RUNNING'
+                   and r.composition_id=:composition and r.engine_version=:engine and t.approved_at is not null
+                """).param("render",renderId).param("worker",worker.trim())
+                .param("project",UUID.fromString("11111111-1111-1111-1111-111111111111"))
+                .param("composition",RevisionRenderContract.SHOT).param("engine",RevisionRenderContract.SHOT_ENGINE)
+                .query((rs,n)->new RevisionAudio(rs.getBytes(1),rs.getString(2),rs.getString(3))).optional();
+        if (revision.isPresent()) {
+            var take = revision.get();
+            if (!matchesRevisionAudio(take)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Selected revision audio does not match render snapshot.");
+            }
+            return ResponseEntity.ok().contentType(MediaType.parseMediaType(take.type()))
+                    .cacheControl(CacheControl.noStore()).body(take.bytes());
+        }
         var audio=jdbc.sql("""
                 select t.audio,t.content_type,t.audio_object_key,t.audio_sha256,t.audio_size_bytes
                   from episode_factory_shot fs

@@ -18,9 +18,11 @@ import java.util.UUID;
 @RequestMapping("/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/voice")
 public class EpisodeRevisionVoiceController {
     private final EpisodeRevisionVoiceService voices;
+    private final EpisodeWorkspaceService episodes;
 
-    public EpisodeRevisionVoiceController(EpisodeRevisionVoiceService voices) {
+    public EpisodeRevisionVoiceController(EpisodeRevisionVoiceService voices, EpisodeWorkspaceService episodes) {
         this.voices = voices;
+        this.episodes = episodes;
     }
 
     public record GenerateRequest(@NotNull @Min(0) Integer expectedRevision, UUID requestId) {
@@ -34,12 +36,14 @@ public class EpisodeRevisionVoiceController {
 
     @GetMapping
     public Map<String, Object> state(@PathVariable UUID episodeId, @PathVariable String shotKey) {
+        episodes.requireRevisionDirectorIfApplicable(episodeId);
         return voices.state(episodeId, shotKey);
     }
 
     @PostMapping("/generate")
     public Map<String, Object> generate(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                         @Valid @RequestBody GenerateRequest request, HttpServletRequest http) {
+        episodes.requireRevisionDirectorIfApplicable(episodeId);
         requirePreflight(http);
         return voices.generate(episodeId, shotKey, request.expectedRevision(), request.requestId());
     }
@@ -47,6 +51,7 @@ public class EpisodeRevisionVoiceController {
     @PostMapping("/approve")
     public Map<String, Object> approve(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                        @Valid @RequestBody ApproveRequest request, HttpServletRequest http) {
+        episodes.requireRevisionDirectorIfApplicable(episodeId);
         requirePreflight(http);
         if (!"DIRECTOR_APPROVE".equals(request.decision()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Voice approval requires explicit Director approval.");
@@ -56,6 +61,7 @@ public class EpisodeRevisionVoiceController {
     @GetMapping("/takes/{takeId}/audio")
     public ResponseEntity<byte[]> audio(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                         @PathVariable UUID takeId) {
+        episodes.requireRevisionDirectorIfApplicable(episodeId);
         String mime = voices.audioContentType(episodeId, shotKey, takeId);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

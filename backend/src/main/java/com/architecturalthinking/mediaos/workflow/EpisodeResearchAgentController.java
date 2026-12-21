@@ -16,9 +16,11 @@ import java.util.UUID;
 @RequestMapping("/api/v1/episodes/{episodeId}/research")
 public class EpisodeResearchAgentController {
     private final EpisodeResearchAgentService agent;
+    private final EpisodeWorkspaceService workspace;
 
-    public EpisodeResearchAgentController(EpisodeResearchAgentService agent) {
+    public EpisodeResearchAgentController(EpisodeResearchAgentService agent, EpisodeWorkspaceService workspace) {
         this.agent = agent;
+        this.workspace = workspace;
     }
 
     public record Request(@NotNull @Min(0) Integer expectedRevision) {}
@@ -28,6 +30,7 @@ public class EpisodeResearchAgentController {
     @PostMapping("/preview")
     public Map<String,Object> preview(@PathVariable UUID episodeId,
                                       @Valid @RequestBody Request request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return agent.preview(episodeId, request.expectedRevision());
     }
 
@@ -35,6 +38,7 @@ public class EpisodeResearchAgentController {
     public Map<String,Object> sources(@PathVariable UUID episodeId,
                                       @Valid @RequestBody SourcesRequest req,
                                       HttpServletRequest http) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         Object preflight = http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT");
         if (!(preflight instanceof Map<?,?> audit) || !(audit.get("auditId") instanceof UUID auditId))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Audited Director action required.");
@@ -45,6 +49,7 @@ public class EpisodeResearchAgentController {
     public Map<String,Object> generate(@PathVariable UUID episodeId,
                                        @Valid @RequestBody Request request,
                                        HttpServletRequest http) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         Object preflight = http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT");
         if (!(preflight instanceof Map<?,?> audit) || !(audit.get("auditId") instanceof UUID auditId))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Audited episode preflight required.");

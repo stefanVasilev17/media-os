@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { getEpisodeDirectorOverview, episodeShotRoute, shotRevisionRoute, type EpisodeDirectorOverview } from '../api/episodeDirectorApi';
+import { EpisodeFinalVideoPanel } from '../components/EpisodeFinalVideoPanel';
+import { canReviewFinalVideo } from '../lib/videoProductionPhase';
 import '../styles/episodeDirectorHub.css';
 import '../styles/episodeDirectorQuiet.css';
 
@@ -105,6 +107,8 @@ export function EpisodeDirectorPage({ episodeId }: { episodeId: string }) {
             </article>
           ))}
         </section>
+
+        {!busy && overview.episode.id === episodeId && canReviewFinalVideo(overview) && <EpisodeFinalVideoPanel key={episodeId} episodeId={episodeId} />}
 
         <details className="director-quiet-details">
           <summary>Production stages</summary>

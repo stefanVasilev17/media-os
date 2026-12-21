@@ -1,0 +1,38 @@
+PASS: baseline 154, candidate 160, protected seed tables 38, preserved checksums, source constraint; V154 and V155 catalog rollback validation only
+[INFO] Compiling 463 source files with javac [debug parameters release 21] to target/classes
+[INFO] Compiling 252 source files with javac [debug parameters release 21] to target/test-classes
+[INFO] BUILD SUCCESS
+PASS absentUsageKeepsHoldAndNeverRetries()
+PASS policyAndBudgetDenyBeforeProvider()
+PASS defaultFlashAndExplicitOrLargePro()
+PASS reservesBeforeDispatchAndSettlesUsage()
+PASS independentSlicePreservesTrialHoldAndEnforcesOneUseAndRollingRate()
+PASS syntheticShotTransportRespectsScopedPolicyAndKeepsUncertainHold()
+PASS revisionVoiceRequiresWorkerCredentialsBeforeLookup()
+PASS revisionAudioRequiresExactSnapshotChecksumAndWavType()
+PASS cpuClaimRejectsFinalCompositionAndFailsClosedWithoutPrivateStore()
+PASS staleJobRequiresExplicitRetryAndDuplicateApprovalsDoNotStartThirdJob()
+PASS ownerQueuesWorkerCompletesPrivateArtifactAndLocksExactRevision()
+PASS noGoogleSessionCannotAccessDirectorApi()
+PASS scopedWorkerCanAccessOnlyItsOwnGpuJobWithoutGoogleSession()
+PASS googleDirectorFinalVideoRouteRequiresCsrfAndTheExactEpisodeOwner()
+PASS splineGpuCredentialIsJobScopedAndCannotReachDirectorApi()
+PASS requiresExactExplicitCeiling()
+RESULT pass=16 fail=0 skip=0
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+ℹ skipped 0
+../phase2-final-evidence/frontend-build-final.log:✓ built in 1.64s
+../phase2-final-evidence/frontend-tests.log: Test Files  3 passed (3)
+../phase2-final-evidence/frontend-tests.log:      Tests  6 passed (6)
+Factory episode source safety validation PASS: 93 files
+src/episodes/ep001/live-diagram/Shot10SessionCreationPresentationV8.tsx(198,48): error TS2322: Type 'string' is not assignable to type 'number'.
+Remotion TypeScript preflight: 1 documented LOCKED baseline diagnostic accepted; zero new errors.
+src/episodes/ep001/live-diagram/Shot10SessionCreationPresentationV8.tsx(198,48): error TS2322: Type 'string' is not assignable to type 'number'.
+> npm run generate:factory && remotion bundle src/factory/index.ts --out-dir=build-factory
+Factory scenes discovered: EP004-SHOT01, EP004-SHOT02, EP004-SHOT03, EP004-SHOT04, EP004-SHOT05, EP004-SHOT06, EP004-SHOT07, EP004-SHOT08, EP004-SHOT09, EP004-SHOT10, EP004-SHOT11, EP004-SHOT12, EP004-SHOT13, EP004-SHOT14, EP004-SHOT15, EP005-SHOT01, EP005-SHOT02, EP005-SHOT03, EP005-SHOT04, EP005-SHOT05, EP005-SHOT06, EP005-SHOT07, EP005-SHOT08, EP005-SHOT09, EP005-SHOT10, EP005-SHOT11, EP005-SHOT12, EP006-SHOT01, EP007-SHOT01, EP007-SHOT02, EP007-SHOT03, EP007-SHOT04, EP007-SHOT05, EP007-SHOT06, EP0072-SHOT01, EP0072-SHOT02, EP0072-SHOT03, EP0072-SHOT04
+⚡️ Cached bundle. Subsequent renders will be faster.
++ /workspace/scratch/ff91758b8b84/phase2-prod/remotion-engine/build-factory
+/usr/bin/chromium: 9: [: 5222469632: unexpected operator
+/usr/bin/chromium: 153: exec: /usr/lib/chromium/chromium: not found

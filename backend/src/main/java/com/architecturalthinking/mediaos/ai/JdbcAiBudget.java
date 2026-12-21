@@ -11,6 +11,7 @@ public final class JdbcAiBudget implements Budget {
     private final UUID priorApprovedTrial;
     private final long packageGrantMicros;
     private final boolean ongoing;
+    private final long shotCap;
     private static final long APPROVED_ADDITIONAL_MICROS=310000L;
     public JdbcAiBudget(DataSource source) { this(source,false); }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial) {
@@ -23,6 +24,14 @@ public final class JdbcAiBudget implements Budget {
         this(source,singleEngineeringTrial,priorApprovedTrial,packageGrantMicros,false);
     }
     JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial,long packageGrantMicros,boolean ongoing) {
+        this(source,singleEngineeringTrial,priorApprovedTrial,packageGrantMicros,ongoing,0);
+    }
+    static JdbcAiBudget forShot(DataSource source,long cap) {
+        if(cap<=0) throw new IllegalArgumentException("SHOT cap required");
+        return new JdbcAiBudget(source,false,null,0,false,cap);
+    }
+    private JdbcAiBudget(DataSource source,boolean singleEngineeringTrial,UUID priorApprovedTrial,long packageGrantMicros,boolean ongoing,long shotCap) {
+        this.shotCap=shotCap;
         if(ongoing && (!singleEngineeringTrial || priorApprovedTrial==null))throw new IllegalArgumentException("Daily engineering requires isolated prior trial");
         this.ongoing=ongoing;
         if(packageGrantMicros<0||packageGrantMicros>1_000_000L||(packageGrantMicros>0&&(!singleEngineeringTrial||priorApprovedTrial==null)))throw new IllegalArgumentException("Invalid package grant");
@@ -84,6 +93,7 @@ public final class JdbcAiBudget implements Budget {
     }
     @Override public boolean reserve(UUID id,Scope scope,String provider,long charge) {
         if(charge<=0) return false;
+        if(shotCap>0) return reserveShot(id,scope,provider,charge);
         boolean pkg=packageGrantMicros>0 && com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.SCOPE.equals(scope.episodeId())
                 && com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.TASK.equals(scope.taskId()) && "deepseek".equals(provider);
         if(singleEngineeringTrial && !pkg && (!"ENGINEERING".equals(scope.episodeId()) || !"CONTROL_ENGINEERING".equals(scope.taskId()) || !"deepseek".equals(provider))) return false;
@@ -120,6 +130,24 @@ public final class JdbcAiBudget implements Budget {
                charge>(pkg?packageGrantMicros:limit(c,"TASK",taskKey)+additional)-sum(c,"SELECT COALESCE(SUM(held_micros),0) FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?",scope.episodeId(),scope.taskId())))
                 return false;
             try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")) {
+                p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
+                p.setString(5,scope.approvalId());p.setString(6,provider);p.setLong(7,charge);
+                return p.executeUpdate()==1;
+            }
+        });
+    }
+    private boolean reserveShot(UUID id,Scope scope,String provider,long charge) {
+        if(charge>shotCap || !ShotRevisionGateway.TASK.equals(scope.taskId()) || !"deepseek".equals(provider)
+                || !scope.episodeId().matches("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")) return false;
+        return transaction(c->{
+            try(var p=c.prepareStatement("SELECT 1 FROM ai_gateway_reservation WHERE id=? OR approval_id=?")) {
+                p.setObject(1,id);p.setString(2,scope.approvalId());
+                try(var r=p.executeQuery()){if(r.next())return false;}
+            }
+            String slice=" FROM ai_gateway_reservation WHERE episode_id=? AND task_id=?";
+            if(sum(c,"SELECT COUNT(*)"+slice+" AND state='RESERVED'",scope.episodeId(),scope.taskId())>0 ||
+               sum(c,"SELECT COUNT(*)"+slice+" AND created_at>now()-interval '60 seconds'",scope.episodeId(),scope.taskId())>=6)return false;
+            try(var p=c.prepareStatement("INSERT INTO ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state) VALUES (?,?,?,?,?,?,?,'RESERVED')")){
                 p.setObject(1,id);p.setString(2,scope.principalId());p.setString(3,scope.episodeId());p.setString(4,scope.taskId());
                 p.setString(5,scope.approvalId());p.setString(6,provider);p.setLong(7,charge);
                 return p.executeUpdate()==1;

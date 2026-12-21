@@ -35,12 +35,14 @@ public class EpisodeScopedAgentController {
     @GetMapping("/conversation")
     public java.util.List<CreativeAgentClient.TranscriptMessage> conversation(
             @PathVariable UUID episodeId, @PathVariable String stageKey) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.agentTranscript(episodeId, stageKey, 24);
     }
 
     @PostMapping("/preview")
     public Map<String, Object> preview(@PathVariable UUID episodeId, @PathVariable String stageKey,
                                        @Valid @RequestBody Request request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return agents.preview(episodeId, stageKey, request.action(),
                 request.message(), request.expectedRevision());
     }
@@ -48,6 +50,7 @@ public class EpisodeScopedAgentController {
     @PostMapping("/run")
     public Map<String, Object> run(@PathVariable UUID episodeId, @PathVariable String stageKey,
                                    @Valid @RequestBody Request request, HttpServletRequest httpRequest) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         String previewToken = httpRequest.getHeader(AiSpendGuardAspect.PREVIEW_AUTHORIZATION_HEADER);
         if (previewToken == null || previewToken.isBlank())
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -1954,21 +1955,27 @@ public class RemotionRenderController {
     @GetMapping("/{renderId}/video")
     public ResponseEntity<StreamingResponseBody> video(
             @PathVariable UUID renderId,
-            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
+            @RequestParam(defaultValue="false") boolean download
     ) {
         VideoArtifact artifact=jdbc.sql("""
                 select video_data,coalesce(media_type,'video/mp4') as media_type,
-                       composition_id,video_object_key,video_sha256,video_object_bytes
+                       composition_id,video_object_key,video_sha256,video_object_bytes,episode_id
                   from remotion_render
                  where id=:id and project_id=:projectId and status='SUCCEEDED'
                 """).param("id",renderId).param("projectId",PROJECT_ID)
                 .query((rs,n)->new VideoArtifact(
                         rs.getBytes("video_data"),rs.getString("media_type"),
                         rs.getString("video_object_key"),rs.getString("video_sha256"),
-                        rs.getObject("video_object_bytes",Long.class),rs.getString("composition_id")))
+                        rs.getObject("video_object_bytes",Long.class),rs.getString("composition_id"),rs.getObject("episode_id",UUID.class)))
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
+        boolean revision=RevisionRenderContract.SHOT.equals(artifact.compositionId())||RevisionRenderContract.FINAL.equals(artifact.compositionId());
+        if(revision){
+            com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,artifact.episodeId());
+            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private revision video required.");
+        }
         if("EP0072-SHOT01-P2-V4-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(artifact.compositionId())){requireEp0072Owner(renderId);if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private EP0072 artifact required");}
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
             requireEp006Owner(renderId);
@@ -1982,6 +1989,7 @@ public class RemotionRenderController {
         headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));
         headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");
         headers.setCacheControl("private, no-store");
+        if(download && revision) headers.setContentDisposition(ContentDisposition.attachment().filename("mediaos-"+renderId+".mp4").build());
 
         if(artifact.objectKey()!=null) {
             if(mediaObjects==null || artifact.objectBytes()==null)
@@ -2018,6 +2026,10 @@ public class RemotionRenderController {
                 "bytes "+first+"-"+last+"/"+bytes.length);
         StreamingResponseBody body=output->output.write(slice);
         return new ResponseEntity<>(body,headers,HttpStatus.PARTIAL_CONTENT);
+    }
+
+    public ResponseEntity<StreamingResponseBody> video(UUID renderId,String range) {
+        return video(renderId,range,false);
     }
 
     private CompositionProfile requireComposition(String compositionId) {
@@ -2207,7 +2219,7 @@ public class RemotionRenderController {
     ) {}
 
     private record OutputProfile(int width, int height) {}
-    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes, String compositionId) {}
+    private record VideoArtifact(byte[] bytes, String mediaType, String objectKey, String sha256, Long objectBytes, String compositionId, UUID episodeId) {}
 
     private record RenderRow(
             UUID id,

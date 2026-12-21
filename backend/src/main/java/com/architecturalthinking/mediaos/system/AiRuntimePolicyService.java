@@ -47,6 +47,10 @@ public class AiRuntimePolicyService {
         return engineeringTrialMicros==0 && policy().paidAiEnabled();
     }
 
+    public boolean shotRevisionPaidAiEnabled() {
+        return (engineeringTrialMicros==0 || engineeringOngoing) && policy().paidAiEnabled();
+    }
+
     public boolean engineeringPaidAiEnabled() {
         return policy().paidAiEnabled();
     }

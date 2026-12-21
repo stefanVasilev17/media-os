@@ -116,6 +116,14 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
+        if (isRevisionWorkerCallback(request)) {
+            if (!isVerifiedRevisionVideoContinuation(request)) {
+                reject(response,403,"REVISION_WORKER_CALLBACK_DENIED","Callback must match the Director-authorized render, worker and source.");
+                return;
+            }
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","REVISION_DIRECTOR_AUTHORIZED_RENDER"));
+            chain.doFilter(request,response);return;
+        }
         if (isVerifiedFactoryWorkerContinuation(request)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
                     Map.of("continuation", "FACTORY_DIRECTOR_AUTHORIZED_RENDER"));
@@ -1883,6 +1891,42 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 .param("render",renderId).param("project",RENDER_PROJECT_ID)
                 .param("worker",worker.trim()).param("sourceSha",sourceSha)
                 .query(Boolean.class).single());
+    }
+
+    private boolean isRevisionWorkerCallback(HttpServletRequest request) {
+        if(jdbc==null)return false;
+        var callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if(!callback.matches())return false;
+        return Boolean.TRUE.equals(jdbc.sql("""
+            select exists(select 1 from remotion_render where id=:render and project_id=:project
+                and composition_id in ('AT-FACTORY-REVISION-SHOT','AT-FACTORY-REVISION-FINAL'))
+            """).param("render",UUID.fromString(callback.group(1))).param("project",RENDER_PROJECT_ID)
+            .query(Boolean.class).single());
+    }
+
+    private boolean isVerifiedRevisionVideoContinuation(HttpServletRequest request) {
+        if (jdbc == null || request.getHeader("X-MediaOS-Episode-Id") != null) return false;
+        var callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if (!callback.matches()) return false;
+        if (!("complete".equals(callback.group(2)) && "PUT".equals(request.getMethod()))
+                && !("fail".equals(callback.group(2)) && "POST".equals(request.getMethod()))) return false;
+        String worker = request.getHeader("X-Media-OS-Worker");
+        String source = request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if (worker == null || worker.isBlank() || source == null || !source.matches("[0-9a-f]{40}")) return false;
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r
+                  join episode_workspace_event e on e.episode_id=r.episode_id
+                    and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
+                    and e.revision::text=r.input_props->>'shotRevision'
+                    and left(e.note,38)=r.id::text || ': '
+                    and e.actor_subject is not null
+                  where r.id=:render and r.project_id=:project
+                    and r.status='RUNNING' and r.worker_id=:worker
+                    and r.composition_id='AT-FACTORY-REVISION-SHOT'
+                    and r.engine_version='AT_FACTORY_REVISION_SHOT_V1'
+                    and r.input_props->>'expectedSourceCommit'=:source)
+                """).param("render",UUID.fromString(callback.group(1))).param("project",RENDER_PROJECT_ID)
+                .param("worker",worker.trim()).param("source",source).query(Boolean.class).single());
     }
 
     private boolean isVerifiedFactoryWorkerContinuation(HttpServletRequest request) {

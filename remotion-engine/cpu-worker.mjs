@@ -1,3 +1,6 @@
+import {MAX_REVISION_AUDIO_BYTES,verifyRevisionVoiceBytes,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
+import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
+const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
 import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
 import {approvedAudioType,verifyApprovedAudioProbe} from './ep0072-approved-audio.mjs';
@@ -4542,6 +4545,39 @@ async function verifyEp004Shot15SeamAndMotion(job,outputPath,lastPNG,directory){
       ' animatedFrames='+new Set(hashes).size+' renderId='+job.renderId);
 }
 
+async function prepareRevisionVoice(job,inputProps,audioPath) {
+  validateRevisionRenderJob(job,FACTORY_SOURCE_SHA);
+  const response=await workloadTokens.request(
+    `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/factory-selected-voice`,
+    {method:'GET',headers:headers()});
+  if(!response.ok||!response.body)throw Error('FACTORY_REVISION_VOICE_NOT_AVAILABLE');
+  const chunks=[];let size=0;
+  for await (const chunk of response.body) {
+    size+=chunk.length;
+    if(size>MAX_REVISION_AUDIO_BYTES)throw Error('FACTORY_REVISION_AUDIO_TOO_LARGE');
+    chunks.push(Buffer.from(chunk));
+  }
+  const bytes=Buffer.concat(chunks,size);
+  verifyRevisionVoiceBytes(response.headers.get('content-type'),bytes,inputProps.audioSha256);
+  await fs.writeFile(audioPath,bytes,{flag:'wx'});
+  const probe=await captureNative('ffprobe',['-v','error','-show_streams','-show_format','-of','json',audioPath]);
+  verifyRevisionVoiceProbe(JSON.parse(probe.stdout),job.durationInFrames);
+}
+
+async function muxRevisionVoice(job,videoPath,audioPath) {
+  const muxed=videoPath+'.revision-mux.mp4';
+  try {
+    await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-nostdin',
+        '-i',videoPath,'-i',audioPath,'-map','0:v:0','-map','1:a:0','-c:v','copy',
+        '-c:a','aac','-b:a','160k','-ar','48000','-af','apad','-t',String(job.durationInFrames/30),
+        '-movflags','+faststart','-y',muxed]);
+    const probe=await probeFactoryMedia(muxed);
+    if(probe.width!==job.width||probe.height!==job.height||Math.abs(probe.duration-job.durationInFrames/30)>1/30+0.002)
+        throw Error('FACTORY_REVISION_AUDIO_VIDEO_SYNC_QA_FAILED');
+    await fs.rename(muxed,videoPath);
+  } finally {await fs.rm(muxed,{force:true});}
+}
+
 async function muxFactorySelectedVoice(job,videoPath,inputProps) {
   if(job.compositionId!=='AT-FACTORY-SHOT')return;
   if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
@@ -4889,6 +4925,7 @@ async function render(job) {
     `Rendering ${job.compositionId} renderId=${job.renderId} ${job.width}x${job.height}@${job.fps} frames=${job.durationInFrames}`,
   );
 
+  const revisionAudioPath=job.compositionId===REVISION_SHOT?outputPath+'.voice.wav':null;
   const renderStartedAt = Date.now();
   let heartbeatProgress = 5;
   let ep005Shot12Scratch=null;
@@ -5233,7 +5270,8 @@ async function render(job) {
       ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
     }
     if(job.compositionId==='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')await muxEp005Shot01ApprovedVoice(job,null,inputProps);
-    const serveUrl = job.compositionId === 'AT-FACTORY-SHOT'
+    if(revisionAudioPath)await prepareRevisionVoice(job,inputProps,revisionAudioPath);
+    const serveUrl = ['AT-FACTORY-SHOT',REVISION_SHOT].includes(job.compositionId)
       ? await getFactoryServeUrl() : await getServeUrl();
     const composition = await selectComposition({
       serveUrl,
@@ -5302,6 +5340,7 @@ async function render(job) {
           'EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE'].includes(job.compositionId)) {
       await muxEp002SelectedVoice(job, outputPath, inputProps);
     }
+    if(revisionAudioPath)await muxRevisionVoice(job,outputPath,revisionAudioPath);
     if (job.compositionId === 'AT-FACTORY-SHOT') {
       await muxFactorySelectedVoice(job,outputPath,inputProps);
     }
@@ -5512,6 +5551,7 @@ async function render(job) {
       {recursive:true,force:true}).catch(()=>undefined);
     if(shot15SourceScratch)await fs.rm(shot15SourceScratch,
       {recursive:true,force:true}).catch(()=>undefined);
+    if(revisionAudioPath)await fs.rm(revisionAudioPath,{force:true}).catch(()=>undefined);
     clearInterval(heartbeat);
     console.log(`REMOTION_RENDER_ELAPSED_SECONDS renderId=${job.renderId} elapsed=${((Date.now() - renderStartedAt) / 1000).toFixed(2)} concurrency=${RENDER_CONCURRENCY}`);
     await fs.rm(outputPath, {force: true}).catch(() => undefined);

@@ -119,7 +119,7 @@ public class RemotionCpuWorkerController {
         requireWorker(key, workerId);
         if(mediaObjects!=null)mediaObjects.requireWritable();
         String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
+        if (!scope.isEmpty() && !RevisionRenderContract.SHOT.equals(scope) && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
                     && !"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)
                     && !"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(scope)
@@ -178,6 +178,17 @@ public class RemotionCpuWorkerController {
                 && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06-SHOT07-SHOT08".equals(scope)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unsupported target composition for scoped CPU claim.");
+        }
+
+        if(RevisionRenderContract.SHOT.equals(scope)){
+            if(mediaObjects==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Private revision video storage is required.");
+            if(sourceSha==null || !sourceSha.matches("[a-f0-9]{40}"))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revision worker source commit required.");
+            jdbc.sql("""
+                update remotion_render set status='FAILED',progress=0,error='Revision worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
+                where project_id=:projectId and composition_id='AT-FACTORY-REVISION-SHOT' and status='RUNNING'
+                  and updated_at<now()-interval '120 seconds'
+                """).param("projectId",PROJECT_ID).update();
         }
 
         // An interrupted EP002 preview is terminal until the Director explicitly
@@ -282,6 +293,15 @@ public class RemotionCpuWorkerController {
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
                 where project_id=:projectId and status='QUEUED'
+                  and composition_id<>'AT-FACTORY-REVISION-FINAL'
+                  and (composition_id<>'AT-FACTORY-REVISION-SHOT' or
+                       (:targetComposition='AT-FACTORY-REVISION-SHOT' and engine_version='AT_FACTORY_REVISION_SHOT_V1'
+                         and input_props->>'expectedSourceCommit'=:sourceSha
+                         and exists(select 1 from episode_workspace_event e
+                            where e.episode_id=remotion_render.episode_id and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
+                              and e.revision::text=remotion_render.input_props->>'shotRevision'
+                              and left(e.note,38)=remotion_render.id::text || ': '
+                              and e.actor_subject is not null)))
                   and (:targetComposition='' or composition_id=:targetComposition
                     or (:targetComposition='EP002-DIRECTOR-V2-PIPELINE'
                       and composition_id in ('EP002-SHOT10-CANDIDATE','EP002-DIRECTOR-MASTER'))
@@ -1903,6 +1923,9 @@ public class RemotionCpuWorkerController {
                 .param("workerId",workerId.trim())
                 .query(UUID.class).optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.CONFLICT,"Render is no longer owned by the active CPU worker."));
+        if(Boolean.TRUE.equals(jdbc.sql("select composition_id='AT-FACTORY-REVISION-FINAL' from remotion_render where id=:render")
+                .param("render",renderId).query(Boolean.class).single()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Final assembly is not a CPU SHOT job.");
         if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT01-P2-V4-VISUAL").param("render",renderId).query(Boolean.class).single())){
             jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT01' for update of s").query(UUID.class).single();
             if(!Boolean.TRUE.equals(jdbc.sql("""
@@ -2069,7 +2092,8 @@ public class RemotionCpuWorkerController {
             if(updated!=1)throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "S3-verified MP4 could not be committed to render metadata.");
             recordFactoryRenderOutput(renderId);
-            linkVoiceWorkflowRender(renderId);
+            if(!Boolean.TRUE.equals(jdbc.sql("select composition_id='AT-FACTORY-REVISION-SHOT' from remotion_render where id=:render")
+                    .param("render",renderId).query(Boolean.class).single()))linkVoiceWorkflowRender(renderId);
             return Map.of("renderId",renderId,"status","READY","sizeBytes",uploaded.byteCount(),
                     "sha256",uploaded.sha256(),"storage","PRIVATE_OBJECT_VERIFIED");
         }catch(RuntimeException failure){

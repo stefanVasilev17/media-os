@@ -27,7 +27,7 @@ final class GoogleDirectorIdentityPolicy {
                         .contains(token.getClaimAsString("iss"))) {
             return false;
         }
-        if (!token.getAudience().contains(clientId)
+        if (token.getAudience() == null || !token.getAudience().contains(clientId)
                 || token.getSubject() == null || token.getSubject().isBlank()) {
             return false;
         }
