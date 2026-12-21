@@ -9,7 +9,7 @@ RUN npm run generate:factory
 RUN node validate-factory-scenes.mjs
 RUN node build-typecheck-preflight.mjs
 RUN npm run build
-RUN npm run build:factory
+RUN npm run build:factory -- --rspack
 RUN npm prune --omit=dev
 
 FROM node:22-alpine

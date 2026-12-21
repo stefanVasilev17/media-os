@@ -62,6 +62,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         if (path.equals("/api/v1/worker/runner/heartbeat")
                 || path.equals("/api/v1/remotion/renders/worker/claim")
                 || path.equals("/api/v1/remotion/renders/worker/factory-capability")
+                || ("POST".equals(request.getMethod()) && path.equals("/api/v1/worker/remotion/cpu/lease"))
                 || path.matches("^/api/v1/remotion/renders/worker/[^/]+/progress$")
                 || path.matches("^/api/v1/worker/spline/jobs/[^/]+/started$")) return true;
         return switch (request.getMethod().toUpperCase(Locale.ROOT)) {
@@ -81,6 +82,10 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         if (isVerifiedEp002WorkerContinuation(request)) {
             request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
                     Map.of("continuation", "EP002_SHOT01_VERIFIED_RENDER"));
+            chain.doFilter(request, response);
+            return;
+        }
+        if (isVerifiedRevisionVideoContinuation(request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -145,6 +150,31 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                 .param("project", RENDER_PROJECT_ID)
                 .param("worker", worker.trim())
                 .query(Boolean.class).single();
+    }
+
+    private boolean isVerifiedRevisionVideoContinuation(HttpServletRequest request) {
+        if (jdbc == null || request.getHeader("X-MediaOS-Episode-Id") != null) return false;
+        var callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        if (!callback.matches()) return false;
+        if (!("complete".equals(callback.group(2)) && "PUT".equals(request.getMethod()))
+                && !("fail".equals(callback.group(2)) && "POST".equals(request.getMethod()))) return false;
+        String worker = request.getHeader("X-Media-OS-Worker");
+        String source = request.getHeader("X-Media-OS-Worker-Source-Sha");
+        if (worker == null || worker.isBlank() || source == null || !source.matches("[0-9a-f]{40}")) return false;
+        return Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from remotion_render r
+                  join episode_workspace_event e on e.episode_id=r.episode_id
+                    and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
+                    and e.revision::text=r.input_props->>'shotRevision'
+                    and left(e.note,38)=r.id::text || ': '
+                    and e.actor_subject is not null
+                  where r.id=:render and r.project_id=:project
+                    and r.status='RUNNING' and r.worker_id=:worker
+                    and r.composition_id='AT-FACTORY-REVISION-SHOT'
+                    and r.engine_version='AT_FACTORY_REVISION_SHOT_V1'
+                    and r.input_props->>'expectedSourceCommit'=:source)
+                """).param("render",UUID.fromString(callback.group(1))).param("project",RENDER_PROJECT_ID)
+                .param("worker",worker.trim()).param("source",source).query(Boolean.class).single());
     }
 
     private boolean isVerifiedFactoryWorkerContinuation(HttpServletRequest request) {
@@ -290,7 +320,9 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
         // Creating a new episode is a project-level creation event. EP001 is
         // only the audit anchor; the new episode is not present in the DB yet.
-        if (path.equals("/api/v1/episodes")
+        if (path.equals("/api/v1/control/development/tasks")
+                || path.matches("^/api/v1/control/development/tasks/[^/]+/model/(preview|start)$")
+                || path.equals("/api/v1/episodes")
                 || path.startsWith("/api/v1/episode-packages/")) {
             if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Episode catalog creation is project-scoped.");

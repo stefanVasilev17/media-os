@@ -77,6 +77,7 @@ public class EpisodeWorkspaceController {
 
     @GetMapping("/{episodeId}/brief")
     public Map<String,Object> brief(@PathVariable UUID episodeId) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.brief(episodeId);
     }
 
@@ -84,29 +85,34 @@ public class EpisodeWorkspaceController {
     public Map<String,Object> reviseBrief(@PathVariable UUID episodeId,
                      @Valid @RequestBody BriefRevisionRequest req,
                      HttpServletRequest request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.reviseBrief(episodeId, req.brief(), req.sources(),
                 req.expectedRevision(), auditId(request));
     }
 
     @GetMapping("/{episodeId}")
     public Map<String, Object> episode(@PathVariable UUID episodeId) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.episode(episodeId);
     }
 
     @GetMapping("/{episodeId}/context")
     public Map<String, Object> context(@PathVariable UUID episodeId,
                                        @RequestParam(defaultValue = "ALL") String scope) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.context(episodeId, scope);
     }
 
     @GetMapping("/{episodeId}/stages")
     public List<Map<String, Object>> stages(@PathVariable UUID episodeId) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.stages(episodeId);
     }
 
     @PostMapping("/{episodeId}/stages/{stageKey}/draft")
     public Map<String, Object> draft(@PathVariable UUID episodeId, @PathVariable String stageKey,
                                      @Valid @RequestBody DraftRequest req, HttpServletRequest request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.draft(episodeId, stageKey, req.artifact(), req.summary(),
                 req.expectedRevision(), auditId(request));
     }
@@ -114,12 +120,14 @@ public class EpisodeWorkspaceController {
     @PostMapping("/{episodeId}/stages/{stageKey}/director-lock")
     public Map<String, Object> directorLock(@PathVariable UUID episodeId, @PathVariable String stageKey,
                                             @Valid @RequestBody LockRequest req, HttpServletRequest request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.directorLock(episodeId, stageKey, req.expectedRevision(), req.decision(),
                 req.directorNote(), auditId(request));
     }
 
     @GetMapping("/{episodeId}/assets")
     public List<Map<String, Object>> assets(@PathVariable UUID episodeId) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.assets(episodeId);
     }
 
@@ -127,12 +135,14 @@ public class EpisodeWorkspaceController {
     public Map<String, Object> reuse(@PathVariable UUID episodeId, @PathVariable String assetKey,
                                      @RequestBody(required = false) AssetReferenceRequest req,
                                      HttpServletRequest request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.referenceAsset(episodeId, assetKey, req == null ? "" : req.notes(), auditId(request));
     }
 
     @GetMapping("/{episodeId}/memory")
     public List<Map<String, Object>> memory(@PathVariable UUID episodeId,
                                              @RequestParam(defaultValue = "ALL") String scope) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         workspace.episode(episodeId);
         return memory.rulesFor(scope, episodeId);
     }
@@ -140,6 +150,7 @@ public class EpisodeWorkspaceController {
     @PostMapping("/{episodeId}/memory")
     public Map<String, Object> correction(@PathVariable UUID episodeId,
                                           @Valid @RequestBody CorrectionRequest req, HttpServletRequest request) {
+        workspace.requireRevisionDirectorIfApplicable(episodeId);
         return workspace.rememberEpisodeCorrection(episodeId, req.scope(), req.content(), req.source(), auditId(request));
     }
 

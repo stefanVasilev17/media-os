@@ -1,5 +1,7 @@
 package com.architecturalthinking.mediaos.remotion;
 
+import com.architecturalthinking.mediaos.workflow.MediaObjectStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +31,12 @@ public class RemotionCpuWorkerController {
     private final ObjectMapper objectMapper;
     private final StorageHealthService storage;
     private final String workerKey;
+    private MediaObjectStore mediaObjects;
+
+    @Autowired(required = false)
+    void configureMediaObjects(MediaObjectStore mediaObjects) {
+        this.mediaObjects = mediaObjects;
+    }
 
     public RemotionCpuWorkerController(
             JdbcClient jdbc,
@@ -45,14 +53,38 @@ public class RemotionCpuWorkerController {
     public record ProgressRequest(int progress) {}
     public record FailureRequest(String error) {}
 
+    public ResponseEntity<Map<String, Object>> claim(String key, String workerId, String sourceSha) {
+        return claim(key, workerId, sourceSha, null);
+    }
+
     @PostMapping("/claim")
     @Transactional
     public ResponseEntity<Map<String, Object>> claim(
             @RequestHeader(value = "X-Media-OS-Worker-Key", required = false) String key,
             @RequestHeader(value = "X-Media-OS-Worker", required = false) String workerId,
-            @RequestHeader(value = "X-Media-OS-Worker-Source-Sha", required = false) String sourceSha
+            @RequestHeader(value = "X-Media-OS-Worker-Source-Sha", required = false) String sourceSha,
+            @RequestHeader(value = "X-Media-OS-Target-Composition", required = false) String targetComposition
     ) {
         requireWorker(key, workerId);
+        String scope = targetComposition == null ? "" : targetComposition.trim();
+        if (!scope.isEmpty() && !RevisionRenderContract.SHOT.equals(scope)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported CPU claim target composition.");
+        }
+        if (RevisionRenderContract.SHOT.equals(scope)) {
+            if (sourceSha == null || !sourceSha.trim().matches("[a-f0-9]{40}")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revision worker source commit is required.");
+            }
+            requireMediaObjects().requireWritable();
+            jdbc.sql("""
+                    update remotion_render set status='FAILED', progress=0,
+                        error='Revision SHOT worker heartbeat timeout. No automatic retry.',
+                        finished_at=now(), updated_at=now()
+                    where project_id=:projectId and composition_id=:scope and status='RUNNING'
+                      and updated_at < now() - interval '90 seconds'
+                    """).param("projectId", PROJECT_ID).param("scope", scope).update();
+        }
+
+        if (scope.isEmpty()) {
 
         // An interrupted EP002 preview is terminal until the Director explicitly
         // requests another render. Never spend CPU repeatedly on stale voice mux failures.
@@ -75,18 +107,23 @@ public class RemotionCpuWorkerController {
                     error='Recovered stale CPU render after worker heartbeat timeout.',
                     claimed_at=null, started_at=null, updated_at=now()
                 where project_id=:projectId
-                  and composition_id<>'EP002-SHOT01-DRAFT'
+                  and composition_id not in ('EP002-SHOT01-DRAFT', :revisionShot, :revisionFinal)
                   and status='RUNNING'
                   and updated_at < now() - interval '90 seconds'
                 """)
                 .param("projectId", PROJECT_ID)
+                .param("revisionShot", RevisionRenderContract.SHOT)
+                .param("revisionFinal", RevisionRenderContract.FINAL)
                 .update();
+        }
 
         Map<String, Object> work = jdbc.sql("""
                 select id, episode_id, composition_id, render_key, engine_version, input_props::text as input_props,
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
                 where project_id=:projectId and status='QUEUED'
+                  and ((:scope='' and composition_id not in (:revisionShot, :revisionFinal))
+                    or (:scope=:revisionShot and composition_id=:revisionShot and engine_version=:revisionEngine))
                   and (composition_id not like 'AT-FACTORY-%'
                     or (input_props->>'expectedSourceCommit' = :sourceSha
                       and exists(select 1 from episode_factory_worker_capability cap
@@ -100,6 +137,10 @@ public class RemotionCpuWorkerController {
                 """)
                 .param("projectId", PROJECT_ID)
                 .param("workerId",workerId.trim())
+                .param("scope", scope)
+                .param("revisionShot", RevisionRenderContract.SHOT)
+                .param("revisionFinal", RevisionRenderContract.FINAL)
+                .param("revisionEngine", RevisionRenderContract.SHOT_ENGINE)
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
                 .query((rs, rowNum) -> {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -192,7 +233,9 @@ public class RemotionCpuWorkerController {
                 update remotion_render
                 set progress=:progress, updated_at=now()
                 where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
+                  and composition_id<>:finalComposition
                 """)
+                .param("finalComposition", RevisionRenderContract.FINAL)
                 .param("progress", progress)
                 .param("id", renderId)
                 .param("projectId", PROJECT_ID)
@@ -216,6 +259,19 @@ public class RemotionCpuWorkerController {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Rendered Remotion video is larger than 256 MB.");
         }
 
+        String composition = jdbc.sql("""
+                select composition_id from remotion_render
+                where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
+                for update
+                """).param("id", renderId).param("projectId", PROJECT_ID).param("workerId", workerId.trim())
+                .query(String.class).optional().orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.CONFLICT, "Render is not owned by this CPU worker."));
+        if (RevisionRenderContract.FINAL.equals(composition)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Final assembly is not a CPU worker job.");
+        }
+        if (RevisionRenderContract.SHOT.equals(composition)) {
+            return completeRevision(renderId, workerId.trim(), video);
+        }
         storage.requireUploadHeadroom(video.length);
         int updated = jdbc.sql("""
                 update remotion_render
@@ -236,6 +292,43 @@ public class RemotionCpuWorkerController {
         return Map.of("renderId", renderId, "status", "READY", "sizeBytes", video.length);
     }
 
+    private MediaObjectStore requireMediaObjects() {
+        if (mediaObjects == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Private video storage is not configured.");
+        }
+        return mediaObjects;
+    }
+
+    private Map<String, Object> completeRevision(UUID renderId, String workerId, byte[] video) {
+        var store = requireMediaObjects();
+        storage.requireUploadHeadroom(video.length);
+        var uploaded = store.uploadVideoVerified(renderId, video);
+        try {
+            int updated = jdbc.sql("""
+                    update remotion_render set status='SUCCEEDED', progress=100, media_type='video/mp4',
+                        video_data=null, video_object_key=:key, video_sha256=:sha, video_object_bytes=:bytes,
+                        video_storage_verified_at=now(), video_retention_class='DIRECTOR_REVIEW_PROTECTED',
+                        video_expires_at=null, size_bytes=:bytes, error=null, finished_at=now(), updated_at=now()
+                    where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
+                      and composition_id=:composition and engine_version=:engine
+                    """).param("id", renderId).param("projectId", PROJECT_ID).param("workerId", workerId)
+                    .param("composition", RevisionRenderContract.SHOT).param("engine", RevisionRenderContract.SHOT_ENGINE)
+                    .param("key", uploaded.key()).param("sha", uploaded.sha256()).param("bytes", uploaded.byteCount()).update();
+            if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Revision render ownership changed.");
+        } catch (RuntimeException failure) {
+            try {
+                store.discardUncommittedVideo(uploaded.key(), uploaded.sha256(), uploaded.byteCount());
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Revision video commit failed and private storage cleanup needs operator audit.", failure);
+            }
+            throw failure;
+        }
+        return Map.of("renderId", renderId, "status", "READY", "sizeBytes", uploaded.byteCount(),
+                "sha256", uploaded.sha256(), "storage", "PRIVATE_OBJECT_VERIFIED");
+    }
+
     @PostMapping("/{renderId}/fail")
     public Map<String, Object> fail(
             @PathVariable UUID renderId,
@@ -251,7 +344,9 @@ public class RemotionCpuWorkerController {
                 update remotion_render
                 set status='FAILED', progress=0, error=:error, finished_at=now(), updated_at=now()
                 where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
+                  and composition_id<>:finalComposition
                 """)
+                .param("finalComposition", RevisionRenderContract.FINAL)
                 .param("error", error)
                 .param("id", renderId)
                 .param("projectId", PROJECT_ID)

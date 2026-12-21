@@ -1,11 +1,17 @@
+import {execFile, spawn} from 'node:child_process';
+import {promisify} from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {spawn} from 'node:child_process';
 import {bundle} from '@remotion/bundler';
 import {renderMedia, selectComposition} from '@remotion/renderer';
 import {createWorkerTokenTransport} from './worker-token-rotation.mjs';
 import {createCpuWorkerLeaseClient} from './cpu-worker-lease.mjs';
+import {Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {createWriteStream} from 'node:fs';
+import {MAX_REVISION_AUDIO_BYTES, verifyRevisionVoiceBytes, verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
+import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {shouldClaimRenderWork} from './worker-claim-authorization.mjs';
 import {buildFactoryMedia,probeFactoryMedia} from './factory-media-worker.mjs';
 
@@ -17,6 +23,7 @@ const WORKER_ID = String(process.env.MEDIA_OS_REMOTION_WORKER_ID || `${WORKER_SE
 if (!/^[A-Za-z0-9._:-]{1,160}$/.test(WORKER_ID)) {
   throw new Error('Remotion worker ID must contain 1-160 characters from A-Z, a-z, 0-9, dot, underscore, colon or hyphen.');
 }
+const execFileAsync = promisify(execFile);
 const configuredConcurrency = Number(process.env.MEDIA_OS_REMOTION_RENDER_CONCURRENCY || 2);
 if (!Number.isInteger(configuredConcurrency) || configuredConcurrency < 1 || configuredConcurrency > 4) {
   throw new Error('MEDIA_OS_REMOTION_RENDER_CONCURRENCY must be an integer from 1 to 4.');
@@ -30,6 +37,9 @@ if (NEXT_TOKEN_FILE && !path.isAbsolute(NEXT_TOKEN_FILE)) {
   throw new Error('MEDIA_OS_REMOTION_CPU_WORKLOAD_TOKEN_NEXT_FILE must be an absolute path.');
 }
 const AUTO_LEASE = process.env.MEDIA_OS_REMOTION_CPU_AUTO_LEASE === 'true';
+const REVISION_SHOT = 'AT-FACTORY-REVISION-SHOT';
+const targetComposition = (process.env.MEDIA_OS_REMOTION_TARGET_COMPOSITION || '').trim();
+if (targetComposition !== '' && targetComposition !== REVISION_SHOT) throw Error('Unsupported CPU worker claim target');
 const CLAIMS_ENABLED = shouldClaimRenderWork(process.env.MEDIA_OS_REMOTION_CLAIMS_ENABLED);
 let leaseClient;
 const workloadTokens = createWorkerTokenTransport(
@@ -88,7 +98,7 @@ async function claim() {
   await leaseClient.refresh();
   return requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/claim`, {
     method: 'POST',
-    headers: headers(),
+    headers: headers(targetComposition ? {'X-Media-OS-Target-Composition': targetComposition} : {}),
   });
 }
 
@@ -572,7 +582,8 @@ async function muxEp002SelectedVoice(job, videoPath, inputProps) {
 }
 
 async function muxFactorySelectedVoice(job,videoPath,inputProps) {
-  if(job.compositionId!=='AT-FACTORY-SHOT')return;
+  const revision = job.compositionId === REVISION_SHOT;
+  if (job.compositionId !== 'AT-FACTORY-SHOT' && !revision) return;
   if(!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA)
       ||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA)
     throw Error('FACTORY_WORKER_SOURCE_COMMIT_MISMATCH');
@@ -580,15 +591,28 @@ async function muxFactorySelectedVoice(job,videoPath,inputProps) {
     `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/factory-selected-voice`,
     {method:'GET',headers:headers()});
   if(!requested.ok)throw Error('FACTORY_APPROVED_VOICE_NOT_AVAILABLE: '+requested.status);
-  const audio=Buffer.from(await requested.arrayBuffer());
-  if(audio.length<100)throw Error('FACTORY_APPROVED_AUDIO_EMPTY');
   const audioPath=path.join(os.tmpdir(),`factory-${job.renderId}-voice`);
   const muxed=path.join(os.tmpdir(),`factory-${job.renderId}-mux.mp4`);
   try {
-    await fs.writeFile(audioPath,audio);
+    if (revision) {
+      let bytes = 0;
+      await pipeline(requested.body, new Transform({transform(chunk, encoding, callback) {
+        bytes += chunk.length;
+        if (bytes > MAX_REVISION_AUDIO_BYTES) callback(Error('FACTORY_REVISION_AUDIO_TOO_LARGE'));
+        else callback(null, chunk);
+      }}), createWriteStream(audioPath, {flags:'wx', mode:0o600}));
+      verifyRevisionVoiceBytes(requested.headers.get('content-type'), await fs.readFile(audioPath), inputProps.audioSha256);
+      const {stdout} = await execFileAsync('ffprobe', ['-v','error','-show_streams','-show_format','-of','json',audioPath], {timeout:15000,maxBuffer:262144});
+      verifyRevisionVoiceProbe(JSON.parse(stdout), Number(job.durationInFrames));
+    } else {
+      const audio = Buffer.from(await requested.arrayBuffer());
+      if (audio.length < 100) throw Error('FACTORY_APPROVED_AUDIO_EMPTY');
+      await fs.writeFile(audioPath, audio);
+    }
     await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-nostdin',
       '-i',videoPath,'-i',audioPath,'-map','0:v:0','-map','1:a:0',
       '-c:v','copy','-c:a','aac','-b:a','160k','-ar','48000',
+      ...(revision ? ['-ac','2','-af','apad'] : []),
       '-t',String(Number(job.durationInFrames)/30),
       '-movflags','+faststart','-y',muxed]);
     const check=await probeFactoryMedia(muxed);
@@ -605,6 +629,7 @@ async function muxFactorySelectedVoice(job,videoPath,inputProps) {
 async function render(job) {
   const outputPath = path.join(os.tmpdir(), `media-os-remotion-${job.renderId}.mp4`);
   const inputProps = job.inputProps && typeof job.inputProps === 'object' ? job.inputProps : {};
+  if (job.compositionId === REVISION_SHOT) validateRevisionRenderJob(job, FACTORY_SOURCE_SHA);
 
   console.log(
     `Rendering ${job.compositionId} renderId=${job.renderId} ${job.width}x${job.height}@${job.fps} frames=${job.durationInFrames}`,
@@ -651,7 +676,7 @@ async function render(job) {
       await readEp002SelectedVoice(job, inputProps);
     }
 
-    const serveUrl = job.compositionId === 'AT-FACTORY-SHOT'
+    const serveUrl = ['AT-FACTORY-SHOT', REVISION_SHOT].includes(job.compositionId)
       ? await getFactoryServeUrl() : await getServeUrl();
     const composition = await selectComposition({
       serveUrl,
@@ -719,7 +744,7 @@ async function render(job) {
     if (job.compositionId === 'EP002-SHOT01-DRAFT') {
       await muxEp002SelectedVoice(job, outputPath, inputProps);
     }
-    if (job.compositionId === 'AT-FACTORY-SHOT') {
+    if (['AT-FACTORY-SHOT', REVISION_SHOT].includes(job.compositionId)) {
       await muxFactorySelectedVoice(job,outputPath,inputProps);
     }
     heartbeatProgress = 97;

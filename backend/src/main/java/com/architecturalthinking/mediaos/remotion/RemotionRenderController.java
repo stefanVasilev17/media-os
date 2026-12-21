@@ -2,6 +2,11 @@ package com.architecturalthinking.mediaos.remotion;
 
 import com.architecturalthinking.mediaos.workflow.ProductionMemoryService;
 
+import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.workflow.MediaObjectStore;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ContentDisposition;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpHeaders;
@@ -310,44 +315,70 @@ public class RemotionRenderController {
         );
     }
 
+    private MediaObjectStore mediaObjects;
+
+    @Autowired(required = false)
+    void configureMediaObjects(MediaObjectStore mediaObjects) {
+        this.mediaObjects = mediaObjects;
+    }
+
     @GetMapping("/{renderId}/video")
-    public ResponseEntity<byte[]> video(
+    public ResponseEntity<StreamingResponseBody> video(
             @PathVariable UUID renderId,
-            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
+            @RequestParam(defaultValue = "false") boolean download
     ) {
         VideoArtifact artifact = jdbc.sql("""
-                select video_data, coalesce(media_type, 'video/mp4') as media_type
+                select video_data, coalesce(media_type, 'video/mp4') as media_type,
+                       composition_id, video_object_key, video_sha256, video_object_bytes, episode_id
                 from remotion_render
                 where id=:id and project_id=:projectId and status='SUCCEEDED'
                 """)
                 .param("id", renderId)
                 .param("projectId", PROJECT_ID)
-                .query((rs, rowNum) -> new VideoArtifact(rs.getBytes("video_data"), rs.getString("media_type")))
+                .query((rs, rowNum) -> new VideoArtifact(rs.getBytes("video_data"), rs.getString("media_type"),
+                        rs.getString("composition_id"), rs.getString("video_object_key"),
+                        rs.getString("video_sha256"), rs.getObject("video_object_bytes", Long.class), rs.getObject("episode_id", UUID.class)))
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rendered Remotion preview is not available."));
 
+        boolean revision = RevisionRenderContract.FINAL.equals(artifact.composition())
+                || RevisionRenderContract.SHOT.equals(artifact.composition());
+        if (revision) com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc, artifact.episodeId());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));
+        headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+        headers.setCacheControl(revision || artifact.key() != null ? "private, no-store" : "private, max-age=31536000, immutable");
+        if (download && RevisionRenderContract.FINAL.equals(artifact.composition())) {
+            headers.setContentDisposition(ContentDisposition.attachment().filename("mediaos-" + renderId + ".mp4").build());
+        }
+        if (artifact.key() != null) {
+            if (mediaObjects == null || artifact.objectBytes() == null || artifact.objectBytes() <= 0) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Verified private video reader is unavailable.");
+            }
+            long length = artifact.objectBytes();
+            mediaObjects.verifyVideoManifest(artifact.key(), artifact.sha256(), length);
+            return videoResponse(headers, range, length, (start, end) -> output ->
+                    mediaObjects.streamVideoRange(artifact.key(), artifact.sha256(), length, start, end, output));
+        }
+        if (revision) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Verified private revision video is required.");
         byte[] bytes = artifact.bytes();
         if (bytes == null || bytes.length == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Rendered Remotion preview is empty.");
         }
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));
-        headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
-        headers.setCacheControl("private, max-age=31536000, immutable");
+        return videoResponse(headers, range, bytes.length, (start, end) -> output ->
+                output.write(bytes, start.intValue(), (int) (end - start + 1)));
+    }
 
-        if (range == null || !range.startsWith("bytes=")) {
-            headers.setContentLength(bytes.length);
-            return new ResponseEntity<>(bytes, headers, HttpStatus.OK);
-        }
-
-        long[] parsed = parseRange(range, bytes.length);
-        int start = (int) parsed[0];
-        int end = (int) parsed[1];
-        byte[] slice = Arrays.copyOfRange(bytes, start, end + 1);
-        headers.setContentLength(slice.length);
-        headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + bytes.length);
-        return new ResponseEntity<>(slice, headers, HttpStatus.PARTIAL_CONTENT);
+    private ResponseEntity<StreamingResponseBody> videoResponse(HttpHeaders headers, String range, long length,
+            java.util.function.BiFunction<Long, Long, StreamingResponseBody> body) {
+        boolean partial = range != null && range.startsWith("bytes=");
+        long[] bounds = partial ? parseRange(range, length) : new long[]{0, length - 1};
+        long start = bounds[0], end = bounds[1];
+        headers.setContentLength(end - start + 1);
+        if (partial) headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + length);
+        return new ResponseEntity<>(body.apply(start, end), headers, partial ? HttpStatus.PARTIAL_CONTENT : HttpStatus.OK);
     }
 
     private CompositionProfile requireComposition(String compositionId) {
@@ -489,7 +520,7 @@ public class RemotionRenderController {
         };
     }
 
-    private long[] parseRange(String range, int length) {
+    private long[] parseRange(String range, long length) {
         try {
             String value = range.substring("bytes=".length()).split(",", 2)[0].trim();
             String[] parts = value.split("-", 2);
@@ -522,7 +553,8 @@ public class RemotionRenderController {
     ) {}
 
     private record OutputProfile(int width, int height) {}
-    private record VideoArtifact(byte[] bytes, String mediaType) {}
+    private record VideoArtifact(byte[] bytes, String mediaType, String composition,
+                                 String key, String sha256, Long objectBytes, UUID episodeId) {}
 
     private record RenderRow(
             UUID id,

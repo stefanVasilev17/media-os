@@ -1,5 +1,6 @@
 package com.architecturalthinking.mediaos.system;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -88,6 +89,9 @@ public class GoogleDirectorSecurityConfiguration {
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(
                         (request, response, error) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED)))
                 .authorizeHttpRequests(access -> access
+                        // Preserve application error status on servlet redispatch (including POST errors).
+                        // The original request is still subject to the full Director and CSRF rules.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**",
                                 "/api/v1/auth/mode", "/api/v1/auth/csrf",
                                 "/oauth2/authorization/google",
@@ -121,6 +125,12 @@ public class GoogleDirectorSecurityConfiguration {
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/ai/run",
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/voice/generate",
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/voice/approve",
+                                "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/render-video",
+                                "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/video-lock",
+                                "/api/v1/episodes/{episodeId}/final-video",
+                                "/api/v1/control/development/tasks",
+                                "/api/v1/control/development/tasks/{task}/model/preview",
+                                "/api/v1/control/development/tasks/{task}/model/start",
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/render-qa",
                                 "/api/v1/episodes/{episodeId}/quality-assertions",
                                 "/api/v1/previews/director",

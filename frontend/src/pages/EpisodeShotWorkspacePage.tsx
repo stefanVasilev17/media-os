@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { episodeDirectorRoute, shotRevisionRoute, getEpisodeDirectorOverview, type EpisodeDirectorOverview } from '../api/episodeDirectorApi';
 import { ActiveRuleStudioRules } from '../components/ActiveRuleStudioRules';
+import { RevisionVideoPanel } from '../components/RevisionVideoPanel';
+import { supportsRevisionVideo } from '../lib/videoProductionPhase';
 import '../styles/episodeDirectorHub.css';
 import '../styles/episodeVoiceQuiet.css';
 
@@ -26,6 +28,8 @@ export function EpisodeShotWorkspacePage({
   }, [episodeId]);
 
   const shot = overview?.shots.find(item => item.shotKey === shotKey);
+  const revisionVideo = kind === 'video' && overview?.episode.id === episodeId && supportsRevisionVideo(overview);
+  const visualPlanRevision = overview?.stages.find(stage => stage.stageKey === 'SCENE')?.revision;
   const name = kind === 'voice' ? 'Voice' : 'Video';
   const status = kind === 'voice' ? shot?.voiceStatus : shot?.videoStatus;
 
@@ -58,10 +62,16 @@ export function EpisodeShotWorkspacePage({
             <h2>Voice direction</h2>
             <p>{shot.voiceDirection}</p>
           </>}
-          <p role="status" className="voice-quiet-notice">
+          {!revisionVideo && <p role="status" className="voice-quiet-notice">
             {name} generation is not available in this episode workspace yet.
-          </p>
+          </p>}
         </section>
+        {revisionVideo && <RevisionVideoPanel
+          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision])}
+          episodeId={episodeId} shotKey={shotKey}
+          onFeedback={() => { window.location.hash = shotRevisionRoute(episodeId, shotKey); }}
+          onLocked={() => { window.location.hash = episodeDirectorRoute(episodeId); }}
+        />}
         <ActiveRuleStudioRules episodeId={episodeId} scope={kind === 'voice' ? 'VOICE' : 'VISUAL'} />
       </>}
     </main>

@@ -76,6 +76,12 @@ public class DirectorSecurityConfiguration {
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/ai/run",
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/voice/generate",
                                 "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/voice/approve",
+                                "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/render-video",
+                                "/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/video-lock",
+                                "/api/v1/episodes/{episodeId}/final-video",
+                                "/api/v1/control/development/tasks",
+                                "/api/v1/control/development/tasks/{task}/model/preview",
+                                "/api/v1/control/development/tasks/{task}/model/start",
                                 "/api/v1/episodes/{episodeId}/quality-assertions",
                                 "/api/v1/previews/director",
                                 "/api/v1/previews/creative/{stageKey}")

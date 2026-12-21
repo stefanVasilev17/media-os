@@ -64,6 +64,23 @@ public class ShotRevisionService {
                 String.valueOf(shot.getOrDefault("narration", "")), draft, approved);
     }
 
+    public void requirePreviousVideoLocked(UUID episodeId,String shotKey){
+        requireEpisodeAndShot(episodeId,shotKey);
+        Object rows=director.overview(episodeId).get("shots");
+        if(!(rows instanceof List<?> shots))throw new ResponseStatusException(HttpStatus.CONFLICT,"Shot sequence unavailable.");
+        validatePreviousVideoLocked(shots,shotKey);
+    }
+
+    static void validatePreviousVideoLocked(List<?> shots,String shotKey){
+        for(Object entry:shots){
+            if(!(entry instanceof Map<?,?> shot))throw new ResponseStatusException(HttpStatus.CONFLICT,"Shot sequence unavailable.");
+            if(shotKey.equals(shot.get("shotKey")))return;
+            if(!"LOCKED".equals(shot.get("voiceStatus"))||!"LOCKED".equals(shot.get("videoStatus")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Previous SHOT Voice and Video must be Director-LOCKED.");
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"Selected SHOT is absent from the production plan.");
+    }
+
     public Map<String, Object> state(UUID episodeId, String shotKey) {
         Context c = context(episodeId, shotKey);
         Map<String, Object> result = new LinkedHashMap<>();
@@ -97,18 +114,26 @@ public class ShotRevisionService {
     }
 
     @Transactional
-    public void recordAiConversation(UUID episodeId, String shotKey, String request, String reply) {
-        context(episodeId, shotKey);
-        if (request == null || reply == null || reply.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incomplete AI conversation.");
-        appendMessage(episodeId, shotKey, "USER", request.trim(), "OPENAI");
-        appendMessage(episodeId, shotKey, "AGENT", reply.trim(), "OPENAI");
+    public void saveAiDraft(UUID episodeId, String shotKey, int expectedRevision,
+                            ShotRevisionAiClient.Suggestion suggestion, String request, String source) {
+        persistDraft(episodeId, shotKey, expectedRevision, suggestion.narration(), suggestion.voiceDirection(),
+                suggestion.visualDirection(), suggestion.changeSummary());
+        appendMessage(episodeId, shotKey, "USER", request.trim(), source);
+        appendMessage(episodeId, shotKey, "AGENT", suggestion.reply() + System.lineSeparator()
+                + System.lineSeparator() + "REVISED ENGLISH NARRATION (DRAFT):" + System.lineSeparator()
+                + suggestion.narration(), source);
     }
 
     @Transactional
     public Map<String, Object> saveDraft(UUID episodeId, String shotKey, int expectedRevision,
                                          String narration, String voiceDirection, String visualDirection,
-                                         String changeSummary, String source) {
+                                         String changeSummary) {
+        persistDraft(episodeId, shotKey, expectedRevision, narration, voiceDirection, visualDirection, changeSummary);
+        return state(episodeId, shotKey);
+    }
+
+    private void persistDraft(UUID episodeId, String shotKey, int expectedRevision, String narration,
+                              String voiceDirection, String visualDirection, String changeSummary) {
         Context c = context(episodeId, shotKey);
         if (narration == null || narration.isBlank() || narration.length() > 16000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A nonempty narration (max 16000 characters) is required.");
@@ -124,6 +149,7 @@ public class ShotRevisionService {
         // Serialize all revisions for this episode. Old LOCK snapshots are retained.
         jdbc.sql("select id from episode where id=:id for update")
                 .param("id", episodeId).query(UUID.class).single();
+        requireVideoUnlocked(episodeId, shotKey);
         Revision current = current(episodeId, shotKey);
         int actualRevision = current == null ? latestRevision(episodeId, shotKey) : current.revision();
         if (expectedRevision != actualRevision)
@@ -146,8 +172,13 @@ public class ShotRevisionService {
                 .param("revision", next).param("scriptRevision", c.scriptRevision())
                 .param("narration", narration.trim()).param("voice", nonNull(voiceDirection))
                 .param("visual", nonNull(visualDirection)).param("summary", nonNull(changeSummary)).update();
+    }
 
-        return state(episodeId, shotKey);
+    void requireVideoUnlocked(UUID episodeId, String shotKey) {
+        if (Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from episode_revision_video_lock where episode_id=:episode and shot_key=:shot)
+                """).param("episode",episodeId).param("shot",shotKey).query(Boolean.class).single()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Video LOCK makes this SHOT immutable.");
     }
 
     @Transactional
