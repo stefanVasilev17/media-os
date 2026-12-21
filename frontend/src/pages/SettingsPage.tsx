@@ -91,6 +91,7 @@ export function SettingsPage() {
     <main className="media-os-page media-os-settings-page">
       <header className="media-os-page-header compact">
         <div>
+          <a href="#/control">← AI Control Center</a>
           <span className="media-os-eyebrow">SETTINGS</span>
           <h1>System & safety</h1>
           <p>Keep Media OS predictable: paid model calls stay blocked until you explicitly enable them.</p>
@@ -107,8 +108,8 @@ export function SettingsPage() {
           <h2>{aiControl?.paidAiEnabled ? 'Paid AI is ON' : 'Zero-spend mode'}</h2>
           <p>
             {aiControl?.paidAiEnabled
-              ? 'Paid model calls are allowed. Every call is written to the AI ledger before the request starts.'
-              : 'All paid model calls are blocked on the server before an OpenAI request can be sent.'}
+              ? 'Paid model calls are allowed within the configured server policy. Every call is written to the AI ledger before the request starts.'
+              : 'All paid model calls are blocked on the server before a provider request can be sent.'}
           </p>
           <div className="media-os-safe-note">
             Automatic repair is {aiControl?.autoRepairEnabled ? 'ON and may add extra paid calls.' : 'OFF, so failed validation cannot silently trigger another paid model call.'}
@@ -119,7 +120,9 @@ export function SettingsPage() {
         </button>
       </section>
 
-      {aiControl?.paidAiEnabled && (
+      {aiControl?.safetyMode==='ENGINEERING_TRIAL' && <p>One bounded engineering trial only. Other paid AI routes and automatic repair remain disabled.</p>}
+      {aiControl?.safetyMode==='ENGINEERING_DAILY' && <p>Daily engineering: no aggregate ceiling. Each AI request requires explicit approval with its own maximum charge. Automatic repair remains disabled.</p>}
+      {aiControl?.paidAiEnabled && aiControl.safetyMode!=='ENGINEERING_TRIAL' && aiControl.safetyMode!=='ENGINEERING_DAILY' && (
         <section className="media-os-settings-card policy-card">
           <ShieldCheck size={20} />
           <div>

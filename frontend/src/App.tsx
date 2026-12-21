@@ -1,8 +1,26 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { EpisodeSelectorPage } from './pages/EpisodeSelectorPage';
-import { EpisodeProductionLibraryPage } from './pages/EpisodeProductionLibraryPage';
+import {ThreeFinishedEpisodes} from './pages/ThreeFinishedEpisodes';
 import { EpisodeNewPage } from './pages/EpisodeNewPage';
 import {EpisodePackageImportPage} from './pages/EpisodePackageImportPage';
+import {DirectorQuietEpisodePage} from './pages/DirectorQuietEpisodePage';
+import {Ep003Shot07V2DirectorReview} from './components/Ep003Shot07V2DirectorReview';
+import {Ep003Shot07V3DirectorReview} from './components/Ep003Shot07V3DirectorReview';
+import {Ep003Shot08V1DirectorReview} from './components/Ep003Shot08V1DirectorReview';
+import {Ep003Shot08V2DirectorReview} from './components/Ep003Shot08V2DirectorReview';
+import {Ep003Shot09V1DirectorReview} from './components/Ep003Shot09V1DirectorReview';
+import {Ep003Shot09V2DirectorReview} from './components/Ep003Shot09V2DirectorReview';
+import {Ep003Shot10V1DirectorReview} from './components/Ep003Shot10V1DirectorReview';
+import {Ep003Shot10V2DirectorReview} from './components/Ep003Shot10V2DirectorReview';
+import {Ep003Shot11V1DirectorReview} from './components/Ep003Shot11V1DirectorReview';
+import {Ep003Shot08V3DirectorReview} from './components/Ep003Shot08V3DirectorReview';
+import {Ep003Shot08V4DirectorReview} from './components/Ep003Shot08V4DirectorReview';
+import {Ep003Shot09V3DirectorReview} from './components/Ep003Shot09V3DirectorReview';
+import {Ep003CumulativeFullVideo} from './components/Ep003CumulativeFullVideo';
+import {Ep003CorrectedTenShotFullWip} from './components/Ep003CorrectedTenShotFullWip';
+import { SettingsPage } from './pages/SettingsPage';
+import { ControlCenterHome, ControlCenterPage } from './pages/ControlCenterPage';
+import { AutonomousDevelopmentPage } from './pages/AutonomousDevelopmentPage';
 import { EpisodePreparationPage } from './pages/EpisodePreparationPage';
 import { ProductionMemoryImportPage } from './pages/ProductionMemoryImportPage';
 import { DirectorRuleStudioPage } from './pages/DirectorRuleStudioPage';
@@ -33,6 +51,7 @@ const ShotRenderPage = lazy(async () => {
 });
 
 function normalizeLegacyRoute(hash: string) {
+  if (/^#\/ep003\/shot\d{2}(?:\/|$)/.test(hash) || hash.startsWith('#/ep003/corrected/full')) return '#/ep003/full';
   if (hash.startsWith('#/spline-agent')) return '#/agents/spline';
   if (hash.startsWith('#/diagnostics')) return '#/agents/spline';
   if (hash.startsWith('#/browser-clone-proof')) return '#/agents/spline';
@@ -66,6 +85,59 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  if (hash === '#/ep003/shot08/v4') {
+    return <div className="media-os-product-shell"><Ep003Shot08V4DirectorReview/></div>;
+  }
+  if (hash === '#/ep003/shot09/v3') {
+    return <div className="media-os-product-shell"><Ep003Shot09V3DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/corrected/full') {
+    return <div className="media-os-product-shell"><Ep003CorrectedTenShotFullWip/></div>;
+  }
+
+  if (hash === '#/ep003/shot11/v1') {
+    return <div className="media-os-product-shell"><Ep003Shot11V1DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot10/v2') {
+    return <div className="media-os-product-shell"><Ep003Shot10V2DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot10/v1') {
+    return <div className="media-os-product-shell"><Ep003Shot10V1DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot09/v2') {
+    return <div className="media-os-product-shell"><Ep003Shot09V2DirectorReview/></div>;
+  }
+  if (hash === '#/ep003/shot08/v3') {
+    return <div className="media-os-product-shell"><Ep003Shot08V3DirectorReview/></div>;
+  }
+  if (hash === '#/ep003/shot09/v1') {
+    return <div className="media-os-product-shell"><Ep003Shot09V1DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot08/v2') {
+    return <div className="media-os-product-shell"><Ep003Shot08V2DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot08/v1') {
+    return <div className="media-os-product-shell"><Ep003Shot08V1DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/full') {
+    return <div className="media-os-product-shell"><Ep003CumulativeFullVideo/></div>;
+  }
+
+  if (hash === '#/ep003/shot07/v3') {
+    return <div className="media-os-product-shell"><Ep003Shot07V3DirectorReview/></div>;
+  }
+
+  if (hash === '#/ep003/shot07/v2') {
+    return <div className="media-os-product-shell"><Ep003Shot07V2DirectorReview/></div>;
+  }
+
   if (hash.startsWith('#/render/spline-shot/')) {
     return (
       <Suspense fallback={<div style={{ width: '100vw', height: '100vh', background: '#050913' }} />}>
@@ -82,10 +154,21 @@ export function App() {
   let page: ReactNode;
 
   const preparationRoute = /^#\/episodes\/([0-9a-fA-F-]{36})\/prepare(?:\?|$)/.exec(hash);
-  if (hash === '#/library/EP001' || hash === '#/library/EP002') {
-    page = <EpisodeProductionLibraryPage episodeKey={hash.endsWith('EP001') ? 'EP001' : 'EP002'} />;
-  } else if (hash === '#/episode-packages/import') {
-    page = <EpisodePackageImportPage />;
+  const controlPath = /^#\/episodes\/([0-9a-fA-F-]{36})\/control(?:\?|$)/.exec(hash);
+  if (hash === '#/settings') {
+    page = <SettingsPage />;
+  } else if (hash === '#/control') {
+    page = <ControlCenterHome />;
+  } else if (controlPath || hash.startsWith('#/control/development')) {
+    const id=controlPath?.[1]||null;
+    page=!id&&(!routeParams.get('agent')||routeParams.get('agent')==='development')&&!routeParams.get('task')&&routeParams.get('manual')!=='1'?<AutonomousDevelopmentPage/>:<ControlCenterPage key={hash} episodeId={id} agent={routeParams.get('agent')||(id?'director':'development')} taskId={routeParams.get('task')||undefined}/>;
+  } else if (hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003') {
+    page = <ThreeFinishedEpisodes episode={hash.endsWith('EP001') ? 'EP001' : hash.endsWith('EP002') ? 'EP002' : 'EP003'} />;
+  } else if (hash === '#/episode-packages/import' || hash.startsWith('#/episode-packages/import?')) {
+    const packageId=new URLSearchParams(hash.split('?',2)[1]||'').get('packageId');
+    page=packageId&&/^[0-9a-fA-F-]{36}$/.test(packageId)
+      ?<DirectorQuietEpisodePage key={packageId} packageId={packageId}/>
+      :<EpisodePackageImportPage />;
   } else if (hash === '#/episodes/new' || hash.startsWith('#/episodes/new?')) {
     page = <EpisodeNewPage />;
   } else if (preparationRoute) {

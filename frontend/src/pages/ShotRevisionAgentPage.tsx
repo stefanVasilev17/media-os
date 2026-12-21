@@ -106,7 +106,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
     try {
       const result = await shotRevisionApi.preview(episodeId, shotKey, revision, message.trim());
       setPreview(result);
-      setNotice('Zero-token preview approved. The next action sends one paid OpenAI request.');
+      setNotice('Zero-token preview ready. Generation requires your explicit approval.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally { setBusy(false); }
@@ -119,7 +119,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
     setNotice('');
     try {
       const result = await shotRevisionApi.generate(
-        episodeId, shotKey, revision, message.trim(), preview.authorizationToken);
+        episodeId, shotKey, revision, message.trim(), preview.authorizationToken, preview.maxChargeMicros);
       apply(result);
       setMessage('');
       setNotice('AI prepared a new DRAFT. Review the narration, voice direction and visual plan before locking.');
@@ -182,8 +182,8 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
               </div>
               <p className="shot-revision-explain">
                 {aiOn
-                  ? 'Your message stays unchanged. MediaOS automatically adds the canonical production rules and relevant approved corrections before the first OpenAI API request. The current ChatGPT conversation is not directly connected. Each paid request needs preview and confirmation.'
-                  : 'Manual notes only. No OpenAI requests or AI charges.'}
+                  ? 'Your message stays unchanged. MediaOS automatically adds the canonical production rules and relevant approved corrections before the model request. The current ChatGPT conversation is not directly connected. Each paid request needs preview and confirmation.'
+                  : 'Manual notes only. No AI requests or charges.'}
               </p>
               <div className="shot-revision-messages" aria-live="polite">
                 {state.messages.length === 0 && <p className="shot-revision-placeholder">
@@ -191,7 +191,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                 </p>}
                 {state.messages.map((entry, index) => (
                   <div key={entry.createdAt + index} className={'shot-revision-message ' + entry.sender.toLowerCase()}>
-                    <span>{entry.sender === 'USER' ? 'Director' : entry.sender === 'AGENT' ? 'OpenAI' : 'MediaOS'}</span>
+                    <span>{entry.sender === 'USER' ? 'Director' : entry.sender === 'AGENT' ? (entry.source === 'DEEPSEEK' ? 'DeepSeek' : 'OpenAI') : 'MediaOS'}</span>
                     <p>{entry.content}</p>
                     {entry.sender === 'AGENT' && index === state.messages.length - 1 && state.draft && (
                       <div className="shot-revision-chat-approval">
@@ -230,7 +230,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                 )}
               </div>
               {aiOn && (!state.paidAiEnabled || !state.aiConfigured) && (
-                <p className="shot-revision-explain">OpenAI API or MediaOS Paid AI is currently disabled. Manual revision remains available when episode writes are enabled.</p>
+                <p className="shot-revision-explain">The SHOT AI provider or MediaOS Paid AI is currently disabled. Manual revision remains available when episode writes are enabled.</p>
               )}
               {preview && (
                 <div className="shot-revision-quality">
@@ -241,7 +241,8 @@ export function ShotRevisionAgentPage({ episodeId, shotKey }: { episodeId: strin
                     and {preview.additionalRulesIncluded} relevant additional rules.
                     No extra AI request was needed to assemble this context.</p>
                   <p>Model: {preview.model}. Up to {preview.estimatedMaxOutputTokens} output tokens.
-                    Authorization expires at {preview.authorizationExpiresAt}. Generation has not started.</p>
+                    {preview.maxChargeMicros !== undefined && <> Maximum charge: USD {(preview.maxChargeMicros / 1_000_000).toFixed(6)}.</>}
+                    {' '}Authorization expires at {preview.authorizationExpiresAt}. Generation has not started.</p>
                 </div>
               )}
             </section>

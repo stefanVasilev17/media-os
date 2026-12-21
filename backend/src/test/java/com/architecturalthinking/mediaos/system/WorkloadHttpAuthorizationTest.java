@@ -59,6 +59,13 @@ class WorkloadHttpAuthorizationTest {
         @PostMapping("/api/v1/remotion/renders/worker/claim")
         String cpuClaim() { return "claim"; }
 
+        @PostMapping("/api/v1/worker/verification/claim")
+        String verificationClaim() { return "verification-claim"; }
+
+        @PostMapping("/api/v1/worker/verification/{runId}/complete")
+        String verificationComplete() { return "verification-complete"; }
+
+
         @PostMapping("/api/v1/remotion/renders/worker/{renderId}/progress")
         String cpuProgress() { return "progress"; }
 
@@ -70,6 +77,12 @@ class WorkloadHttpAuthorizationTest {
 
         @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep002-selected-voice")
         String ep002SelectedVoice() { return "selected-voice"; }
+
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-previous-video")
+        String ep0072Shot03Predecessor() { return "predecessor"; }
+
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-selected-voice")
+        String ep0072Shot03Voice() { return "selected-voice"; }
 
         @PostMapping("/api/v1/episodes")
         String episode() { return "episode"; }
@@ -189,6 +202,47 @@ class WorkloadHttpAuthorizationTest {
             mvc.perform(get("/api/v1/remotion/renders/worker/" + renderId + "/ep002-selected-voice"))
                     .andExpect(status().isUnauthorized());
 
+            for (String op : java.util.List.of("/ep0072-shot03-previous-video", "/ep0072-shot03-selected-voice")) {
+                String path = "/api/v1/remotion/renders/worker/" + renderId + op;
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string(op.endsWith("previous-video") ? "predecessor" : "selected-voice"));
+                mvc.perform(get(path)).andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", "invalid-token"))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", "another-worker")
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(get(path)
+                                .header("X-Media-OS-Worker", workerId)
+                                .header("X-Worker-Id", workerId)
+                                .header("X-MediaOS-Workload-Token", token))
+                        .andExpect(status().isUnauthorized());
+                mvc.perform(post(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+                mvc.perform(put(path)
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+                mvc.perform(get(path + "/extra")
+                                .header("X-Media-OS-Worker", cpuWorkerId)
+                                .header("X-Worker-Id", cpuWorkerId)
+                                .header("X-MediaOS-Workload-Token", cpuToken))
+                        .andExpect(status().isForbidden());
+            }
+
             mvc.perform(post("/api/v1/remotion/renders/worker/" + renderId + "/ep002-selected-voice")
                             .header("X-Media-OS-Worker", cpuWorkerId)
                             .header("X-Worker-Id", cpuWorkerId)
@@ -231,6 +285,51 @@ class WorkloadHttpAuthorizationTest {
         } finally {
             jdbc.sql("delete from mediaos_worker_credential where id=:id")
                     .param("id", cpuId).update();
+        }
+    }
+
+    @Test
+    void separateVerificationWorkerCannotUseRemotionCpuOrOtherScopes() throws Exception {
+        UUID id=UUID.randomUUID();
+        String verifier="mediaos-verifier-"+id.toString().substring(0,12);
+        String credential="abcdefghijklmnopABCDEFGHIJKLMNOP0123456789-_V";
+        String runId="12345678-1234-4123-8123-123456789abc";
+        jdbc.sql("""
+                insert into mediaos_worker_credential
+                    (id,worker_id,token_hash,scope,job_id,active,expires_at)
+                values (:id,:worker,:hash,'VERIFICATION',null,true,
+                        now()+interval '30 minutes')
+                """).param("id",id).param("worker",verifier)
+                .param("hash",WorkloadCredentialService.sha256(credential)).update();
+        try {
+            mvc.perform(post("/api/v1/worker/verification/claim")
+                            .header("X-Worker-Id",verifier)
+                            .header("X-MediaOS-Workload-Token",credential))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("verification-claim"));
+            mvc.perform(post("/api/v1/worker/verification/"+runId+"/complete")
+                            .header("X-Worker-Id",verifier)
+                            .header("X-MediaOS-Workload-Token",credential))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("verification-complete"));
+            mvc.perform(post("/api/v1/worker/verification/claim"))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/v1/remotion/renders/worker/claim")
+                            .header("X-Worker-Id",verifier)
+                            .header("X-Media-OS-Worker",verifier)
+                            .header("X-MediaOS-Workload-Token",credential))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/v1/worker/runner/heartbeat")
+                            .header("X-Worker-Id",verifier)
+                            .header("X-MediaOS-Workload-Token",credential))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/v1/worker/verification/claim")
+                            .header("X-Worker-Id",verifier)
+                            .header("X-MediaOS-Workload-Token",credential))
+                    .andExpect(status().isForbidden());
+        } finally {
+            jdbc.sql("delete from mediaos_worker_credential where id=:id")
+                    .param("id",id).update();
         }
     }
 

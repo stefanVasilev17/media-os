@@ -85,4 +85,35 @@ describe('episode-scoped Research Script Scene preparation', () => {
       directorNote:'Reviewed all narration and constraints.'
     });
   });
+  it('cancels the monetary consent before any fetch', () => {
+    const confirm=vi.fn(()=>false);
+    vi.stubGlobal('window',{confirm});
+    expect(()=>episodePreparationApi.generate(ep003,'RESEARCH',0,'token','GENERATE','',123000)).toThrow('consent cancelled');
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('0.123000'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends exact accepted cost cap and single-use token', async () => {
+    vi.stubGlobal('window',{confirm:vi.fn(()=>true)});
+    await episodePreparationApi.generate(ep003,'SCRIPT',0,'token','GENERATE','',123000);
+    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({
+      'X-MediaOS-Preview-Authorization':'token','X-MediaOS-AI-Max-Charge-Micros':'123000'
+    });
+  });
+
+  it('streams progress before returning final result without re-dispatch', async () => {
+    vi.stubGlobal('window',{confirm:vi.fn(()=>true)});
+    const encode=new TextEncoder();
+    const progress=vi.fn();
+    const frames=['event: progress\ndata: {"status":"RECEIVING"}\n\n','event: result\ndata: {"status":"READY_FOR_REVIEW"}\n\n'];
+    const body=new ReadableStream({pull(controller){
+      if(frames.length) controller.enqueue(encode.encode(frames.shift()!));
+      else controller.close();
+    }});
+    fetchMock.mockResolvedValue(new Response(body,{headers:{'Content-Type':'text/event-stream'}}));
+    await expect(episodePreparationApi.generate(ep003,'RESEARCH',0,'token','GENERATE','',123000,progress))
+      .resolves.toEqual({status:'READY_FOR_REVIEW'});
+    expect(progress).toHaveBeenCalledWith('RECEIVING');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -9,6 +9,7 @@ export type AgentActionPreview = {
   model: string;
   plannedPaidCalls: number;
   maxOutputTokens: number;
+  maxChargeMicros?: number | null;
   paidAiEnabled: boolean;
   apiConfigured: boolean;
   autoRepairEnabled: boolean;
@@ -31,11 +32,14 @@ export type AgentActionPreview = {
 };
 
 const previewAuthorizations = new Map<string, string>();
+const previewCaps = new Map<string, number>();
 
 function rememberAuthorization(preview: AgentActionPreview) {
   previewAuthorizations.delete(preview.operation);
+  previewCaps.delete(preview.operation);
   if (preview.canRun && preview.authorizationToken) {
     previewAuthorizations.set(preview.operation, preview.authorizationToken);
+    if(preview.maxChargeMicros != null) previewCaps.set(preview.operation, preview.maxChargeMicros);
   }
   return preview;
 }
@@ -44,7 +48,16 @@ export function takePreviewAuthorization(operation: string) {
   const key = operation.toUpperCase();
   const token = previewAuthorizations.get(key) || '';
   previewAuthorizations.delete(key);
+  previewCaps.delete(key);
   return token;
+}
+
+export function takePreviewAuthorizationHeaders(operation: string): Record<string,string> {
+  const cap=previewCaps.get(operation.toUpperCase());
+  const token=takePreviewAuthorization(operation);
+  if(cap == null) return {'X-MediaOS-Preview-Authorization':token};
+  if(!Number.isSafeInteger(cap) || cap<=0 || !window.confirm('Authorize one AI call at maximum USD '+(cap/1000000).toFixed(6)+'?')) throw new Error('AI cost consent cancelled. Refresh preview.');
+  return {'X-MediaOS-Preview-Authorization':token,'X-MediaOS-AI-Max-Charge-Micros':String(cap)};
 }
 
 async function readError(response: Response) {

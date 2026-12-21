@@ -1,0 +1,38 @@
+.revision-video-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.revision-video-panel :is(h3, h4, p, ul) {
+  margin: 0;
+}
+
+.revision-video-panel form,
+.revision-video-panel label,
+.revision-video-panel ul,
+.revision-video-panel li {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.revision-video-panel form button {
+  justify-self: start;
+}
+
+.revision-video-panel ul {
+  list-style: none;
+  padding: 0;
+}
+
+.revision-video-panel li {
+  border: 1px solid #354355;
+  border-radius: 9px;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.revision-video-panel video {
+  display: block;
+  width: min(100%, 48rem);
+  background: #000;
+}

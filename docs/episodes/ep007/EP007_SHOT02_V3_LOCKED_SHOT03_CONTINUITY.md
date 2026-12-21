@@ -1,0 +1,3 @@
+# Director lock and SHOT03 continuation
+
+Director explicitly approved SHOT02 V3, source c75e250899ecf8d6963bada1ea57a972d6b4ced5. Select the most recent owner-scoped successful verified V3 render in the imported package; pin actual render ID, MP4 SHA-256, frame count and last decoded frame in the SHOT03 job. No assumed duration or invented predecessor ID. Preserve SHOT02 scene. SHOT03 visual clock: original nine provider cues; public-key copies travel outward, private key never leaves the bank, padlock model explicitly simplified. Core composition fits centered 9:16 safe area. No new voice or automatic render.

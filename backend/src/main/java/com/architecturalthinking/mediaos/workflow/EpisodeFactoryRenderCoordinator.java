@@ -103,6 +103,7 @@ public class EpisodeFactoryRenderCoordinator {
                                    CpuApprovalRequest request,UUID auditId) {
         var actor=DirectorIdentity.requireDirector();
         var run=precondition(packageId,runId,true);
+        if("EP0072".equals(run.episodeKey()))throw conflict("EP0072 requires its dedicated Director render admission; generic factory CPU queue is disabled.");
         var build=buildEvidence(run);
         if(!build.verified())throw conflict("The render worker has not proved an exact SHA-matching compilation of EVERY scene.");
         requireCpuApproval(request,run.totalFrames());
@@ -291,7 +292,7 @@ public class EpisodeFactoryRenderCoordinator {
         for(var output:List.of(master.get(0),shorts.get(0),shorts.get(1),shorts.get(2))){
             if(output.renderId()==null)throw conflict("A required final MP4 has not been created.");
             String status=jdbc.sql("""
-                    select status from remotion_render where id=:render and video_data is not null
+                    select status from remotion_render where id=:render and (video_data is not null or video_object_key is not null)
                     """).param("render",UUID.fromString(output.renderId()))
                     .query(String.class).optional().orElse("");
             if(!"SUCCEEDED".equals(status))throw conflict("The master and all three Shorts must be rendered before final review.");
@@ -348,6 +349,8 @@ public class EpisodeFactoryRenderCoordinator {
     }
 
     private void assertAllApproved(EpisodeFactoryPostCodeService.Run run) {
+        if("EP0072".equals(run.episodeKey())&&!Ep0072IndependentQaAdmission.verified())
+            throw conflict("EP0072 final publication admission requires a verified independent QA receipt.");
         if(run.shots()==0||run.renderedShots()!=run.shots()
                 ||run.approvedShots()!=run.shots())
             throw conflict("All SHOT MP4s must be rendered and explicitly Director-approved.");

@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,24 +25,29 @@ public class EpisodePackageVoiceStudioService {
     private static final int MAX_CHARS=5000;
     private static final int MAX_WORKING_NARRATION=12000;
     private static final int MAX_TAKES_PER_SHOT=4;
+    private static final long MAX_EPISODE_VOICE_BYTES=512L*1024*1024;
 
-    record Shot(UUID id,String shotKey) {}
+    record Shot(UUID id,String shotKey,String episodeKey) {}
     record Revision(int revision,String narration,String voiceDirection) {}
     record Request(UUID shotId,int revision,String narration) {}
+    record AudioRecord(byte[] legacyAudio,String objectKey,String sha256,Long bytes,String status) {}
     public record VoiceTake(UUID id,int revision,int takeNumber,String contentType,
                             String modelId,String voiceId,BigDecimal durationSeconds,
-                            boolean hasAlignment,String generatedAt) {}
+                            boolean hasAlignment,String generatedAt,String deliveryMode) {}
     public record VoiceState(UUID packageId,String shotKey,int revision,String narration,
                              String voiceDirection,String narrationSha256,
                              List<VoiceTake> takes,String selectedTakeId,
                              boolean approvedCurrentRevision,String voiceStatus,
                              String generationStatus,boolean configured,boolean paidGateEnabled,
-                             boolean canGenerate,String blockedReason,String timingStatus) {}
+                             boolean canGenerate,String blockedReason,String timingStatus,
+                             boolean canGenerateSlow,int slowVoicePauseCount,
+                             int slowVoiceLongPauseCount) {}
 
     private final JdbcClient jdbc;
     private final ElevenLabsTextToSpeechService elevenLabs;
     private final Ep002VoiceIdentityGuard voiceIdentity;
     private final EpisodePackageAudioDurationProbe durationProbe;
+    private final MediaObjectStore mediaObjects;
     private final ObjectMapper mapper;
     private final TransactionTemplate transaction;
     private final boolean paidGateEnabled;
@@ -49,12 +55,13 @@ public class EpisodePackageVoiceStudioService {
     public EpisodePackageVoiceStudioService(
             JdbcClient jdbc,ElevenLabsTextToSpeechService elevenLabs,
             Ep002VoiceIdentityGuard voiceIdentity,EpisodePackageAudioDurationProbe durationProbe,
-            ObjectMapper mapper,PlatformTransactionManager transactionManager,
+            MediaObjectStore mediaObjects,ObjectMapper mapper,PlatformTransactionManager transactionManager,
             @Value("${mediaos.episode-packages.voice.writes-enabled:false}") boolean paidGateEnabled) {
         this.jdbc=jdbc;
         this.elevenLabs=elevenLabs;
         this.voiceIdentity=voiceIdentity;
         this.durationProbe=durationProbe;
+        this.mediaObjects=mediaObjects;
         this.mapper=mapper;
         this.transaction=new TransactionTemplate(transactionManager);
         this.paidGateEnabled=paidGateEnabled;
@@ -74,6 +81,10 @@ public class EpisodePackageVoiceStudioService {
         return direction.trim();
     }
 
+    static boolean requiresLegacyEp001VoiceIdentity(String episodeKey) {
+        return "EP002".equals(episodeKey) || "EP003".equals(episodeKey);
+    }
+
     static void requireDirectorPaidConfirmation(Boolean confirmed,UUID requestId,
                                                  String expectedHash) {
         if(!Boolean.TRUE.equals(confirmed) || requestId==null
@@ -86,7 +97,7 @@ public class EpisodePackageVoiceStudioService {
         if(key==null || !key.matches("SHOT(0[1-9]|[1-3][0-9]|40)"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unknown SHOT key.");
         return jdbc.sql("""
-                select s.id,s.shot_key from episode_package_shot s
+                select s.id,s.shot_key,p.episode_key from episode_package_shot s
                 join episode_package_import p on p.id=s.package_id
                 where s.package_id=:package and s.shot_key=:shot
                   and p.director_issuer=:issuer and p.director_subject=:subject
@@ -94,7 +105,7 @@ public class EpisodePackageVoiceStudioService {
                 .param("package",packageId).param("shot",key)
                 .param("issuer",actor.issuer()).param("subject",actor.subject())
                 .query((rs,n)->new Shot(rs.getObject("id",UUID.class),
-                        rs.getString("shot_key")))
+                        rs.getString("shot_key"),rs.getString("episode_key")))
                 .optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "SHOT voice workspace not found for this Director."));
     }
@@ -117,7 +128,8 @@ public class EpisodePackageVoiceStudioService {
         Revision revision=current(shot.id());
         List<VoiceTake> takes=jdbc.sql("""
                 select id,revision,take_number,content_type,model_id,voice_id,
-                       duration_seconds,generated_alignment::text,generated_at
+                       duration_seconds,generated_alignment::text,generated_at,
+                       generated_alignment->>'mediaos_delivery_mode' as delivery_mode
                 from episode_package_voice_take where shot_id=:shot
                 order by revision desc,take_number desc
                 """).param("shot",shot.id()).query((rs,n)->{
@@ -127,7 +139,8 @@ public class EpisodePackageVoiceStudioService {
                             rs.getString("model_id"),rs.getString("voice_id"),
                             rs.getBigDecimal("duration_seconds"),
                             hasRealProviderAlignment(alignment),
-                            rs.getObject("generated_at",OffsetDateTime.class).toString());
+                            rs.getObject("generated_at",OffsetDateTime.class).toString(),
+                             rs.getString("delivery_mode")==null?"STANDARD":rs.getString("delivery_mode"));
                 }).list();
         UUID selected=jdbc.sql("""
                 select c.take_id from episode_package_voice_choice c
@@ -145,13 +158,23 @@ public class EpisodePackageVoiceStudioService {
                 select exists(select 1 from episode_package_voice_request
                   where shot_id=:shot and status in ('IN_FLIGHT','UNCERTAIN'))
                 """).param("shot",shot.id()).query(Boolean.class).single();
+        boolean ep003SlowOnly="EP003".equals(shot.episodeKey());
         boolean allTakesUsed=takes.size()>=MAX_TAKES_PER_SHOT;
+        boolean priorEp003Attempt=ep003SlowOnly&&jdbc.sql("""
+                select exists(select 1 from episode_package_voice_request where shot_id=:shot)
+                """).param("shot",shot.id()).query(Boolean.class).single();
+        boolean firstTakeAlreadyCreated=ep003SlowOnly&&(!takes.isEmpty()||priorEp003Attempt);
         boolean tooLong=revision.narration().length()>MAX_CHARS;
-        Ep002VoiceIdentityGuard.Check profile=voiceIdentity.inspect("EP002");
+        Ep002VoiceIdentityGuard.Check profile=requiresLegacyEp001VoiceIdentity(shot.episodeKey())
+                ?voiceIdentity.inspect("EP002")
+                :new Ep002VoiceIdentityGuard.Check(true,null);
         String blocker=!paidGateEnabled?"New episode ElevenLabs generation is disabled by the server spend gate."
+                :!mediaObjects.writable()?"Private verified voice object storage is not ready; paid generation blocked."
                 :!elevenLabs.configured()?"ElevenLabs is not configured."
                 :!profile.verified()?profile.blockedReason()
                 :unresolved?"A prior paid request is IN_FLIGHT or UNCERTAIN. Reconcile it before another attempt."
+                :ep003SlowOnly&&!elevenV4()?"EP003 requires a verified Eleven v4 Slow Natural model; STANDARD is blocked."
+                :firstTakeAlreadyCreated?"EP003 first Slow Intake Take already exists; listen and approve it. No automatic regeneration."
                 :allTakesUsed?"Safety limit: maximum four generated takes per SHOT."
                 :tooLong?"Narration exceeds the 5000-character TTS safety limit.":"";
         boolean canGenerate=blocker.isEmpty();
@@ -165,12 +188,23 @@ public class EpisodePackageVoiceStudioService {
                 ?takes.stream().anyMatch(t->t.revision()==revision.revision())?"TAKES_NEED_DIRECTOR_APPROVAL"
                 :"PENDING_VOICE"
                 :"VOICE_APPROVED_TIMING_REVIEW_REQUIRED";
+        SlowNaturalVoicePrompt.Plan slowPlan=null;
+        if(elevenV4()&&revision.narration().length()<=MAX_CHARS) {
+            try {
+                slowPlan=SlowNaturalVoicePrompt.plan(revision.narration(),elevenLabs.modelId());
+            } catch(IllegalArgumentException invalid) {
+                // Standard voice remains available when Slow Natural is not eligible.
+            }
+        }
         return new VoiceState(packageId,key,revision.revision(),
                 revision.narration(),revision.voiceDirection(),
                 EpisodePackageValidator.sha256(revision.narration()),
                 takes,selected==null?null:selected.toString(),selected!=null,
                 voiceStatus,generationStatus,elevenLabs.configured(),paidGateEnabled,
-                canGenerate,blocker,timingStatus);
+                canGenerate,blocker,timingStatus,
+                 canGenerate&&slowPlan!=null,
+                 slowPlan==null?0:slowPlan.pauseCount(),
+                 slowPlan==null?0:slowPlan.longPauseCount());
     }
 
     static boolean hasRealProviderAlignment(String json) {
@@ -198,6 +232,9 @@ public class EpisodePackageVoiceStudioService {
                            String narration,String direction) {
         DirectorIdentity.Actor actor=DirectorIdentity.requireDirector();
         Shot shot=shot(packageId,key,actor);
+        if("EP003".equals(shot.episodeKey()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP003 Script Pass v0.4 is Director-LOCKED. Voice Studio cannot edit it.");
         String checked=validatedNarration(narration);
         String instructions=validatedVoiceDirection(direction);
         lockShot(shot.id());
@@ -224,18 +261,46 @@ public class EpisodePackageVoiceStudioService {
                 .param("shot",shotId).query(UUID.class).single();
     }
 
+    private boolean elevenV4() {
+        return elevenLabs.modelId()!=null&&elevenLabs.modelId().startsWith("eleven_v4");
+    }
+
+    static void requireEp003SlowFirst(String episodeKey,String deliveryMode,
+                                     boolean priorPaidRequestOrTake) {
+        if(!"EP003".equals(episodeKey))return;
+        if(!"SLOW_NATURAL".equals(deliveryMode))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP003 requires Slow Natural first Take. STANDARD paid generation is forbidden.");
+        if(priorPaidRequestOrTake)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "EP003 already used its first paid request. Do not regenerate or retry without new Director authorization.");
+    }
+
     public VoiceState generate(UUID packageId,String key,int expectedRevision,
                                String expectedHash,UUID requestId,Boolean confirmPaid) {
+        return generate(packageId,key,expectedRevision,expectedHash,requestId,confirmPaid,"STANDARD");
+    }
+
+    public VoiceState generate(UUID packageId,String key,int expectedRevision,
+                               String expectedHash,UUID requestId,Boolean confirmPaid,
+                               String deliveryMode) {
+        String selectedMode=deliveryMode==null?"STANDARD":deliveryMode;
+        if(!"STANDARD".equals(selectedMode)&&!"SLOW_NATURAL".equals(selectedMode))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported voice delivery mode.");
+        boolean slow="SLOW_NATURAL".equals(selectedMode);
         DirectorIdentity.Actor actor=DirectorIdentity.requireDirector();
         requireDirectorPaidConfirmation(confirmPaid,requestId,expectedHash);
         if(!paidGateEnabled)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "New episode ElevenLabs paid generation is disabled by the server gate.");
+        mediaObjects.verifyPreflightBeforePaid();
         if(!elevenLabs.configured())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "ElevenLabs TTS is not configured.");
-        voiceIdentity.requireVerified("EP002");
         Shot shot=shot(packageId,key,actor);
+        if(requiresLegacyEp001VoiceIdentity(shot.episodeKey()))
+            voiceIdentity.requireVerified("EP002");
+        requireEp003SlowFirst(shot.episodeKey(),selectedMode,false);
         Request reserved=transaction.execute(status->{
             lockShot(shot.id());
             Revision active=current(shot.id());
@@ -245,6 +310,29 @@ public class EpisodePackageVoiceStudioService {
                         "Narration or active revision changed. Refresh before any paid request.");
             if(active.narration().length()>MAX_CHARS)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Narration exceeds TTS limit.");
+            if("EP003".equals(shot.episodeKey())) {
+                String original=jdbc.sql("select original_narration from episode_package_shot where id=:shot")
+                        .param("shot",shot.id()).query(String.class).single();
+                if(active.revision()!=1||!original.equals(active.narration()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "EP003 immutable Director-LOCKED script revision mismatch. No paid voice request.");
+                boolean attempted=jdbc.sql("select exists(select 1 from episode_package_voice_request where shot_id=:shot)")
+                        .param("shot",shot.id()).query(Boolean.class).single();
+                boolean hasTake=jdbc.sql("select exists(select 1 from episode_package_voice_take where shot_id=:shot)")
+                        .param("shot",shot.id()).query(Boolean.class).single();
+                requireEp003SlowFirst(shot.episodeKey(),selectedMode,attempted||hasTake);
+            }
+            if(slow)SlowNaturalVoicePrompt.plan(active.narration(),elevenLabs.modelId());
+            Long storedEpisodeBytes=jdbc.sql("""
+                    select coalesce(sum(t.audio_size_bytes),0)
+                    from episode_package_voice_take t
+                    join episode_package_shot s on s.id=t.shot_id
+                    where s.package_id=:package
+                    """).param("package",packageId).query(Long.class).single();
+            if (storedEpisodeBytes + MediaObjectStore.MAX_VOICE_BYTES > MAX_EPISODE_VOICE_BYTES) {
+                throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
+                        "Voice storage safety limit: this episode cannot exceed 512 MiB.");
+            }
             Long count=jdbc.sql("""
                     select count(*) from episode_package_voice_take where shot_id=:shot
                     """).param("shot",shot.id()).query(Long.class).single();
@@ -278,11 +366,35 @@ public class EpisodePackageVoiceStudioService {
         });
 
         try {
+            String ttsText=slow
+                    ?SlowNaturalVoicePrompt.plan(reserved.narration(),elevenLabs.modelId()).text()
+                    :reserved.narration();
             ElevenLabsTextToSpeechService.GenerationResult audio=elevenLabs.generate(
-                    key,reserved.narration(),"","",Map.of(),
+                    key,ttsText,"","",Map.of(),
                     ElevenLabsTextToSpeechService.EP001_LOCKED_DELIVERY_TAG);
             BigDecimal duration=durationProbe.measure(audio.audio(),audio.contentType());
-            transaction.executeWithoutResult(status->saveTake(reserved,requestId,audio,duration));
+            String persistedMode=slow?SlowNaturalVoicePrompt.DELIVERY_MODE:"STANDARD";
+            UUID takeId=UUID.randomUUID();
+            String objectKey=MediaObjectStore.voiceKey(shot.episodeKey(),key,requestId,
+                    takeId,audio.contentType());
+            MediaObjectStore.Stored stored=mediaObjects.uploadVerified(
+                    objectKey,audio.audio(),audio.contentType());
+            transaction.executeWithoutResult(status->{
+                int changed=jdbc.sql("""
+                        update episode_package_voice_request
+                        set uploaded_object_key=:key,uploaded_object_sha256=:sha,
+                            uploaded_object_bytes=:bytes
+                        where request_id=:request and shot_id=:shot
+                          and revision=:revision and status='IN_FLIGHT'
+                        """).param("key",stored.key()).param("sha",stored.sha256())
+                        .param("bytes",stored.byteCount()).param("request",requestId)
+                        .param("shot",reserved.shotId()).param("revision",reserved.revision())
+                        .update();
+                if(changed!=1)throw new IllegalStateException(
+                        "Paid request lost ownership before media object manifest update.");
+            });
+            transaction.executeWithoutResult(status->saveTake(
+                    reserved,requestId,takeId,stored,audio,duration,persistedMode));
         } catch(RuntimeException failure) {
             transaction.executeWithoutResult(status->jdbc.sql("""
                     update episode_package_voice_request set status='UNCERTAIN'
@@ -293,16 +405,19 @@ public class EpisodePackageVoiceStudioService {
         return state(packageId,key);
     }
 
-    private void saveTake(Request request,UUID id,
+    private void saveTake(Request request,UUID id,UUID takeId,MediaObjectStore.Stored stored,
                           ElevenLabsTextToSpeechService.GenerationResult audio,
-                          BigDecimal duration) {
+                          BigDecimal duration,String deliveryMode) {
         lockShot(request.shotId());
         String status=jdbc.sql("""
                 select status from episode_package_voice_request
                 where request_id=:request and shot_id=:shot and revision=:revision
+                  and uploaded_object_key=:objectKey and uploaded_object_sha256=:sha
+                  and uploaded_object_bytes=:bytes
                 for update
                 """).param("request",id).param("shot",request.shotId())
-                .param("revision",request.revision())
+                .param("revision",request.revision()).param("objectKey",stored.key())
+                .param("sha",stored.sha256()).param("bytes",stored.byteCount())
                 .query(String.class).single();
         if(!"IN_FLIGHT".equals(status))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -315,23 +430,34 @@ public class EpisodePackageVoiceStudioService {
         String name="VOICE_"+request.shotId()+"_rev"+request.revision()+"_take"+number
                 +("audio/wav".equals(audio.contentType())?".wav":".mp3");
         String alignment;
-        try {alignment=mapper.writeValueAsString(audio.alignmentResponse());}
+        try {
+            Map<String,Object> provenance=new LinkedHashMap<>(audio.alignmentResponse()==null
+                    ?Map.of():audio.alignmentResponse());
+            provenance.put("mediaos_delivery_mode",deliveryMode);
+            provenance.put("mediaos_spoken_script_sha256",
+                    EpisodePackageValidator.sha256(request.narration()));
+            alignment=mapper.writeValueAsString(provenance);
+        }
         catch(JsonProcessingException ex) {
             throw new IllegalStateException("ElevenLabs alignment could not be stored.",ex);
         }
         jdbc.sql("""
                 insert into episode_package_voice_take(
-                    id,shot_id,revision,take_number,audio,content_type,file_name,
+                    id,shot_id,revision,take_number,content_type,file_name,
                     model_id,voice_id,output_format,provider_request_id,
-                    generated_alignment,duration_seconds
+                    generated_alignment,duration_seconds,
+                    audio_object_key,audio_sha256,audio_size_bytes,storage_status
                 ) values(
-                    :id,:shot,:revision,:number,:audio,:content,:filename,
-                    :model,:voice,:format,:provider,cast(:alignment as jsonb),:duration
+                    :id,:shot,:revision,:number,:content,:filename,
+                    :model,:voice,:format,:provider,cast(:alignment as jsonb),:duration,
+                    :objectKey,:sha,:bytes,'OBJECT_VERIFIED'
                 )
                 """)
-                .param("id",UUID.randomUUID()).param("shot",request.shotId())
+                .param("id",takeId).param("shot",request.shotId())
                 .param("revision",request.revision()).param("number",number)
-                .param("audio",audio.audio()).param("content",audio.contentType())
+                .param("content",audio.contentType())
+                .param("objectKey",stored.key()).param("sha",stored.sha256())
+                .param("bytes",stored.byteCount())
                 .param("filename",name).param("model",audio.modelId())
                 .param("voice",audio.voiceId()).param("format",audio.outputFormat())
                 .param("provider",audio.requestId()).param("alignment",alignment)
@@ -363,6 +489,8 @@ public class EpisodePackageVoiceStudioService {
                 .param("revision",expectedRevision).query(Boolean.class).single();
         if(!valid)throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "The selected audio does not belong to the current narration revision.");
+        // Verify actual bytes before locking a Take as selected; corrupted objects block approval.
+        audio(packageId,key,takeId);
         UUID selected=jdbc.sql("""
                 select take_id from episode_package_voice_choice
                 where shot_id=:shot and revision=:revision
@@ -383,11 +511,26 @@ public class EpisodePackageVoiceStudioService {
 
     public byte[] audio(UUID packageId,String key,UUID takeId) {
         Shot shot=shot(packageId,key,DirectorIdentity.requireDirector());
-        return jdbc.sql("""
-                select audio from episode_package_voice_take where shot_id=:shot and id=:id
+        AudioRecord record=jdbc.sql("""
+                select audio,audio_object_key,audio_sha256,audio_size_bytes,storage_status
+                from episode_package_voice_take where shot_id=:shot and id=:id
                 """).param("shot",shot.id()).param("id",takeId)
-                .query(byte[].class).optional().orElseThrow(()->new ResponseStatusException(
+                .query((rs,row)->new AudioRecord(
+                        rs.getBytes("audio"),rs.getString("audio_object_key"),
+                        rs.getString("audio_sha256"),
+                        rs.getObject("audio_size_bytes",Long.class),
+                        rs.getString("storage_status")))
+                .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Voice take not found for this Director."));
+        if("OBJECT_VERIFIED".equals(record.status())) {
+            return mediaObjects.downloadVerified(record.objectKey(),
+                    record.sha256(),record.bytes());
+        }
+        if("LEGACY_DB".equals(record.status()) && record.legacyAudio()!=null) {
+            return record.legacyAudio();
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Voice audio has no verified object or recognized protected legacy record.");
     }
 
     public String audioContentType(UUID packageId,String key,UUID takeId) {

@@ -1,0 +1,1 @@
+export const EP006_PALETTE={graphite:'#26374E',bevel:'#7A8BAA',dark:'#10192E',information:'#46E0F5',authority:'#B397FF',payment:'#76E8B1',waiting:'#FFBB79',failed:'#FF7D87',quiet:'#60718B'} as const;

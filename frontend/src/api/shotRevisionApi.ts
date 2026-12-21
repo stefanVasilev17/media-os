@@ -1,3 +1,5 @@
+import { directorMutation } from '../auth/localSession';
+
 export type ShotRevision = {
   revision: number;
   scriptRevision: number;
@@ -40,6 +42,7 @@ export type AiPreview = {
   canRun: boolean;
   model: string;
   estimatedMaxOutputTokens: number;
+  maxChargeMicros?: number;
   zeroTokenPreview: boolean;
   requiresExplicitApproval: boolean;
   authorizationToken: string;
@@ -57,13 +60,14 @@ function url(episodeId: string, shotKey: string) {
     + '/shot-revisions/' + encodeURIComponent(shotKey);
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown, token?: string): Promise<T> {
-  const response = await fetch(path, {
+async function request<T>(path: string, method = 'GET', body?: unknown, token?: string, maxChargeMicros?: number): Promise<T> {
+  const response = await (method === 'GET' ? fetch : directorMutation)(path, {
     method,
     cache: 'no-store',
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { 'X-MediaOS-Preview-Authorization': token } : {})
+      ...(token ? { 'X-MediaOS-Preview-Authorization': token } : {}),
+      ...(maxChargeMicros !== undefined ? { 'X-MediaOS-AI-Max-Charge-Micros': String(maxChargeMicros) } : {})
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
@@ -94,7 +98,7 @@ export const shotRevisionApi = {
   preview: (ep: string, shot: string, expectedRevision: number, message: string) =>
     request<AiPreview>(url(ep, shot) + '/ai/preview', 'POST',
       { expectedRevision, message, aiEnabled: true }),
-  generate: (ep: string, shot: string, expectedRevision: number, message: string, token: string) =>
+  generate: (ep: string, shot: string, expectedRevision: number, message: string, token: string, maxChargeMicros?: number) =>
     request<ShotRevisionState & { agentReply: string }>(url(ep, shot) + '/ai/run', 'POST',
-      { expectedRevision, message, aiEnabled: true }, token)
+      { expectedRevision, message, aiEnabled: true }, token, maxChargeMicros)
 };

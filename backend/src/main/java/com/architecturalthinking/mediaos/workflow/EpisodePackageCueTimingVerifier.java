@@ -8,10 +8,13 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class EpisodePackageCueTimingVerifier {
     private static final double AUDIO_DURATION_TOLERANCE_SECONDS = 0.75;
+    private static final Pattern NONVERBAL_PAUSE_TAG = Pattern.compile("(?i)\\[(?:long\\s+)?pause\\]");
     private final ObjectMapper mapper;
 
     public EpisodePackageCueTimingVerifier(ObjectMapper mapper) {
@@ -44,14 +47,107 @@ public class EpisodePackageCueTimingVerifier {
         if (spokenNarration.isBlank())
             return Result.fail("WORKING_NARRATION_MISSING");
 
+        boolean slowNatural = SlowNaturalVoicePrompt.DELIVERY_MODE.equals(
+                provider.path("mediaos_delivery_mode").asText(""));
+        if (slowNatural && !EpisodePackageValidator.sha256(narration).equalsIgnoreCase(
+                provider.path("mediaos_spoken_script_sha256").asText("")))
+            return Result.fail("SPOKEN_AUDIO_DIFFERS_FROM_CURRENT_NARRATION");
+
         Result last = Result.fail("PROVIDER_ALIGNMENT_MISSING_OR_INVALID");
         for (String key : List.of("alignment", "normalized_alignment")) {
-            Timeline timeline = parseTimeline(provider.path(key), measuredDuration.doubleValue());
+            Timeline timeline = parseTimeline(provider.path(key),
+                    measuredDuration.doubleValue(), slowNatural);
             if (timeline == null) continue;
             last = compare(timeline, spokenNarration, beats);
             if (last.verified()) return last;
         }
         return last;
+    }
+
+    public java.util.OptionalDouble firstSpokenTermStartSeconds(
+            String narration,String providerAlignmentJson,
+            BigDecimal measuredDuration,String term) {
+        if(narration==null||providerAlignmentJson==null
+                ||measuredDuration==null||measuredDuration.signum()<=0)
+            return java.util.OptionalDouble.empty();
+        String spoken=normalize(narration);
+        String keyword=normalize(term);
+        if(spoken.isBlank()||keyword.isBlank()||keyword.contains(" "))
+            return java.util.OptionalDouble.empty();
+        Matcher occurrence=Pattern.compile("(?<![a-z0-9])"
+                +Pattern.quote(keyword)+"(?![a-z0-9])").matcher(spoken);
+        if(!occurrence.find())return java.util.OptionalDouble.empty();
+        JsonNode provider;
+        try {provider=mapper.readTree(providerAlignmentJson);}
+        catch(Exception malformed){return java.util.OptionalDouble.empty();}
+        boolean slowNatural=SlowNaturalVoicePrompt.DELIVERY_MODE.equals(
+                provider.path("mediaos_delivery_mode").asText(""));
+        if(slowNatural&&!EpisodePackageValidator.sha256(narration).equalsIgnoreCase(
+                provider.path("mediaos_spoken_script_sha256").asText("")))
+            return java.util.OptionalDouble.empty();
+        for(String key:List.of("alignment","normalized_alignment")){
+            Timeline timeline=parseTimeline(provider.path(key),
+                    measuredDuration.doubleValue(),slowNatural);
+            if(timeline==null)continue;
+            int narrationAt=timeline.text().indexOf(spoken);
+            if(narrationAt<0)continue;
+            int termAt=narrationAt+occurrence.start();
+            if(termAt<0||termAt>=timeline.indices().size())continue;
+            double time=timeline.starts().get(timeline.indices().get(termAt));
+            if(Double.isFinite(time)&&time>=0&&time<=measuredDuration.doubleValue())
+                return java.util.OptionalDouble.of(round(time));
+        }
+        return java.util.OptionalDouble.empty();
+    }
+
+    public record TimedWord(String text, double startSeconds, double endSeconds) {}
+
+    /** Use the exact saved narration and provider character alignment, never estimated timings. */
+    public List<TimedWord> subtitleWords(String narration, String alignmentJson, BigDecimal duration) {
+        if (narration == null || narration.isBlank() || duration == null || duration.signum() <= 0)
+            throw new IllegalArgumentException("Saved narration or audio duration missing");
+        final JsonNode provider;
+        try { provider = mapper.readTree(alignmentJson); }
+        catch (Exception malformed) { throw new IllegalArgumentException("Saved alignment missing or malformed"); }
+        if (provider == null || !provider.isObject())
+            throw new IllegalArgumentException("Saved alignment missing");
+        boolean slow = SlowNaturalVoicePrompt.DELIVERY_MODE.equals(provider.path("mediaos_delivery_mode").asText(""));
+        if (slow && !EpisodePackageValidator.sha256(narration).equalsIgnoreCase(
+                provider.path("mediaos_spoken_script_sha256").asText("")))
+            throw new IllegalArgumentException("Saved alignment belongs to a different narration");
+        String spoken = normalize(narration);
+        for (String key : List.of("alignment", "normalized_alignment")) {
+            Timeline timeline = parseTimeline(provider.path(key), duration.doubleValue(), slow);
+            if (timeline == null) continue;
+            int at = timeline.text().indexOf(spoken);
+            if (at < 0 || spoken.isBlank()) continue;
+            List<TimedWord> words = new ArrayList<>();
+            int cursor = 0;
+            boolean valid = true;
+            String leading = "";
+            for (String word : narration.strip().split("\\s+")) {
+                String token = normalize(word);
+                if (token.isBlank()) {
+                    if (words.isEmpty()) leading += word + " ";
+                    else {
+                        TimedWord previous = words.remove(words.size()-1);
+                        words.add(new TimedWord(previous.text()+" "+word, previous.startSeconds(), previous.endSeconds()));
+                    }
+                    continue;
+                }
+                int begin = spoken.indexOf(token, cursor);
+                if (begin < 0 || !spoken.substring(cursor,begin).isBlank()) { valid=false; break; }
+                int end = begin + token.length();
+                double start = timeline.starts().get(timeline.indices().get(at+begin));
+                double finish = timeline.ends().get(timeline.indices().get(at+end-1));
+                if (finish < start || finish > duration.doubleValue() + 0.001) { valid=false; break; }
+                words.add(new TimedWord(leading+word,start,finish));
+                leading = "";
+                cursor = end;
+            }
+            if (valid && cursor == spoken.length() && !words.isEmpty()) return List.copyOf(words);
+        }
+        throw new IllegalArgumentException("No valid character alignment matches the complete locked narration");
     }
 
     private Result compare(Timeline timeline, String narration, JsonNode beats) {
@@ -82,7 +178,8 @@ public class EpisodePackageCueTimingVerifier {
         return Result.pass(out);
     }
 
-    private Timeline parseTimeline(JsonNode payload, double duration) {
+    private Timeline parseTimeline(JsonNode payload, double duration,
+                                   boolean stripNonverbalPauseTags) {
         if (!payload.isObject()) return null;
         JsonNode letters = payload.path("characters");
         JsonNode startTimes = payload.path("character_start_times_seconds");
@@ -92,8 +189,8 @@ public class EpisodePackageCueTimingVerifier {
                 || letters.size() != endTimes.size() || letters.size() > 30000) return null;
         List<Double> starts = new ArrayList<>();
         List<Double> ends = new ArrayList<>();
-        StringBuilder normalized = new StringBuilder();
-        List<Integer> offsets = new ArrayList<>();
+        StringBuilder rawText = new StringBuilder();
+        List<Integer> rawOffsets = new ArrayList<>();
         double previousStart = 0;
         for (int i = 0; i < letters.size(); i++) {
             JsonNode letter = letters.get(i);
@@ -109,17 +206,35 @@ public class EpisodePackageCueTimingVerifier {
             ends.add(to);
             previousStart = from;
             String raw = letter.asText();
-            for (int cp : raw.codePoints().toArray()) {
+            rawText.append(raw);
+            for (int p = 0; p < raw.length(); p++) rawOffsets.add(i);
+            if (rawText.length() > 60000) return null;
+        }
+
+        boolean[] skipped = new boolean[rawText.length()];
+        if (stripNonverbalPauseTags) {
+            Matcher markers = NONVERBAL_PAUSE_TAG.matcher(rawText);
+            while (markers.find())
+                for (int p = markers.start(); p < markers.end(); p++) skipped[p] = true;
+        }
+
+        StringBuilder normalized = new StringBuilder();
+        List<Integer> offsets = new ArrayList<>();
+        for (int p = 0; p < rawText.length();) {
+            int cp = Character.codePointAt(rawText, p);
+            int width = Character.charCount(cp);
+            if (!skipped[p]) {
                 if (Character.isLetterOrDigit(cp)) {
                     String lower = new String(Character.toChars(cp)).toLowerCase(Locale.ROOT);
                     normalized.append(lower);
-                    for (int p = 0; p < lower.length(); p++) offsets.add(i);
+                    for (int j = 0; j < lower.length(); j++) offsets.add(rawOffsets.get(p));
                 } else if (Character.isWhitespace(cp) && normalized.length() > 0
                         && normalized.charAt(normalized.length()-1) != ' ') {
                     normalized.append(' ');
-                    offsets.add(i);
+                    offsets.add(rawOffsets.get(p));
                 }
             }
+            p += width;
         }
         return new Timeline(normalized.toString().trim(), offsets, starts, ends);
     }

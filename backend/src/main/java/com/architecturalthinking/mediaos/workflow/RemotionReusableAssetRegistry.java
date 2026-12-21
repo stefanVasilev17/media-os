@@ -27,6 +27,7 @@ public class RemotionReusableAssetRegistry {
     private final Catalog catalog;
     private final String catalogSha256;
     private final Map<String,Asset> byAlias;
+    private final RemotionPremiumCandidateCatalog premium;
 
     public RemotionReusableAssetRegistry(ObjectMapper mapper) {
         try(InputStream in=new ClassPathResource(RESOURCE).getInputStream()){
@@ -51,9 +52,18 @@ public class RemotionReusableAssetRegistry {
             this.catalog=parsed;
             this.catalogSha256=EpisodePackageValidator.sha256(raw);
             this.byAlias=Collections.unmodifiableMap(aliases);
+
         }catch(Exception ex){
             throw new IllegalStateException("Trusted Remotion reuse catalog unavailable or invalid.",ex);
         }
+        RemotionPremiumCandidateCatalog loaded=null;
+        try {
+            loaded=RemotionPremiumCandidateCatalog.load(mapper,byAlias.keySet());
+        } catch(Exception error) {
+            org.slf4j.LoggerFactory.getLogger(RemotionReusableAssetRegistry.class)
+                    .error("Premium candidate catalog unavailable; EP006+ preflight blocked",error);
+        }
+        this.premium=loaded;
     }
 
     static String normalize(String declared){
@@ -94,6 +104,22 @@ public class RemotionReusableAssetRegistry {
 
     public Catalog catalog(){return catalog;}
     public String fingerprint(){return catalogSha256;}
+    RemotionPremiumCandidateCatalog premium(){
+        if(premium==null)throw new IllegalStateException("Premium candidate catalog unavailable; EP006+ preflight blocked.");
+        return premium;
+    }
+    public Asset resolveForEpisode(String episode,String alias){
+        Asset legacy=resolve(alias);
+        return legacy!=null||!RemotionPremiumCandidateCatalog.eligible(episode)?legacy:premium().resolve(alias);
+    }
+    public int countForEpisode(String episode){
+        return catalog.assets().size()+(RemotionPremiumCandidateCatalog.eligible(episode)?premium().size():0);
+    }
+    public String fingerprintForEpisode(String episode){
+        return RemotionPremiumCandidateCatalog.eligible(episode)
+                ?EpisodePackageValidator.sha256(catalogSha256+"|"+premium().fingerprint()+"|"+premium().commit())
+                :catalogSha256;
+    }
     public Asset resolve(String alias){
         String key=normalize(alias);
         if(key.length()>80 || !key.matches("[A-Z][A-Z0-9_]*"))return null;

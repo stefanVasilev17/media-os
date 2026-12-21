@@ -72,7 +72,7 @@ public class AgentActionPreviewController {
 
         List<String> blockers = new ArrayList<>();
         if (message.isBlank()) blockers.add("Write a Director message first.");
-        if (!directorAgent.configured()) blockers.add("OpenAI API is not configured for Director.");
+        if (!directorAgent.configured()) blockers.add("AI provider is not configured for Director.");
         if (!policy.paidAiEnabled()) blockers.add("Paid AI is OFF in Settings.");
 
         Map<String, Object> result = basePreview(
@@ -86,6 +86,7 @@ public class AgentActionPreviewController {
                 blockers
         );
         result.put("mode", mode);
+        if(directorAgent.gatewayMaxChargeMicros()!=null) result.put("maxChargeMicros",directorAgent.gatewayMaxChargeMicros());
         result.put("messageCharacters", message.length());
         result.put("contextSources", List.of(
                 "Current episode state",
@@ -104,7 +105,8 @@ public class AgentActionPreviewController {
                 "DIRECTOR", "DIRECTOR", message.isBlank() ? "Review the current production status." : message, "");
         addRulesSummary(result, rules);
         attachAuthorization(result, blockers, operation,
-                previewAuthorization.directorPayload(mode, message) + "|RULES=" + rules.fingerprint());
+                previewAuthorization.directorPayload(mode, message) + "|RULES=" + rules.fingerprint()
+                        + java.util.Objects.toString(directorAgent.gatewayPreviewBinding(), ""));
         return result;
     }
 
@@ -159,8 +161,9 @@ public class AgentActionPreviewController {
                 : message;
         var rules = firstPass.prepareForStage(ProductionOverviewService.EPISODE_ID, key, key, promptText, "");
         addRulesSummary(result, rules);
+        if(creativeAgent.gatewayMaxChargeMicros()!=null) result.put("maxChargeMicros",creativeAgent.gatewayMaxChargeMicros());
         attachAuthorization(result, blockers, operation,
-                previewAuthorization.creativePayload(key, action, message) + "|RULES=" + rules.fingerprint());
+                previewAuthorization.creativePayload(key, action, message) + "|RULES=" + rules.fingerprint() + java.util.Objects.toString(creativeAgent.gatewayPreviewBinding(),""));
         return result;
     }
 
@@ -199,8 +202,9 @@ public class AgentActionPreviewController {
                 "TOPIC", "TOPIC_CANDIDATES",
                 "Suggest evergreen architecture topics with high reuse and human/business relevance.", "");
         addRulesSummary(result, rules);
+        if(buildAgent.gatewayMaxChargeMicros()!=null) result.put("maxChargeMicros",buildAgent.gatewayMaxChargeMicros());
         attachAuthorization(result, blockers, operation,
-                previewAuthorization.topicPayload() + "|RULES=" + rules.fingerprint());
+                previewAuthorization.topicPayload() + "|RULES=" + rules.fingerprint() + java.util.Objects.toString(buildAgent.gatewayPreviewBinding(),""));
         return result;
     }
 

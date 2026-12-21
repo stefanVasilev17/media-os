@@ -1,0 +1,196 @@
+{
+  "schemaVersion": "mediaos.remotion-premium-candidates.v1",
+  "sourceCommit": "0bba2c3f4c7368f1bddfbe91a2910ab77aeafc4f",
+  "directorSpecification": "EP006_COMPONENT_CONSISTENCY_PASS_V1_LOCKED",
+  "minimumEpisode": 6,
+  "status": "CANDIDATE_REQUIRES_BUILD_RENDER_AND_DIRECTOR_REVIEW",
+  "policy": "Additive only. Existing 15 legacy assets and prior episodes remain immutable. Explicit new dependency pin required. Do not mark approved or change runtime preflight from this file alone.",
+  "sourceProvenance": {
+    "ep005Commit": "5cddade33a05186db8723d4944fde6c76a23498e",
+    "housing": "remotion-engine/src/episodes/ep005/PremiumConsole.tsx",
+    "dataAndPathReference": "remotion-engine/src/episodes/ep005/PremiumCache.tsx"
+  },
+  "dependencies": [
+    {
+      "path": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd"
+    },
+    {
+      "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.mjs",
+      "gitBlobSha": "59f1518c7d9d8f3d65ad1859b27d23a8b7ec9f11"
+    },
+    {
+      "path": "remotion-engine/src/components/architectural-thinking/ATPremiumBehaviorV1.d.mts",
+      "gitBlobSha": "3dcacbdf9080464c9c5b23c2503bcb3c1253a2c3"
+    }
+  ],
+  "assets": [
+    {
+      "assetId": "ATPremiumHousingV1",
+      "component": "ATPremiumHousingV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATPREMIUMHOUSINGV1",
+        "MACHINED_HOUSING",
+        "PREMIUM_HOUSING"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATPremiumCameraV1",
+      "component": "ATPremiumCameraV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATPREMIUMCAMERAV1",
+        "PREMIUM_CAMERA",
+        "CAMERA_3D"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATPremiumPortV1",
+      "component": "ATPremiumPortV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATPREMIUMPORTV1",
+        "PREMIUM_PORT"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATPremiumNodeV1",
+      "component": "ATPremiumNodeV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATPREMIUMNODEV1",
+        "PREMIUM_NODE"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATDataTokenV2",
+      "component": "ATDataTokenV2",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATDATATOKENV2",
+        "SIGNED_MANDATE",
+        "PROOF_TOKEN",
+        "PAYMENT_TOKEN"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATTrafficPathV3",
+      "component": "ATTrafficPathV3",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATTRAFFICPATHV3",
+        "PREMIUM_TRAFFIC_PATH",
+        "TRAFFIC_PATH_3D"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATVerificationPipelineV1",
+      "component": "ATVerificationPipelineV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATVERIFICATIONPIPELINEV1",
+        "POLICY_ENGINE",
+        "VERIFICATION_PIPELINE"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATRecordStoreV1",
+      "component": "ATRecordStoreV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATRECORDSTOREV1",
+        "TRANSACTION_STORE",
+        "OPERATION_STORE"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATAuditEventStreamV1",
+      "component": "ATAuditEventStreamV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATAUDITEVENTSTREAMV1",
+        "AUDIT_EVENT_STREAM",
+        "AUDIT_TRAIL"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATPortRouteV1",
+      "component": "ATPortRouteV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATPORTROUTEV1",
+        "PORT_ROUTE"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    },
+    {
+      "assetId": "ATStateTrackV1",
+      "component": "ATStateTrackV1",
+      "sourcePath": "remotion-engine/src/components/architectural-thinking/ATPremiumVisualsV1.tsx",
+      "gitBlobSha": "8e5d0688408b4a45fa34b87edf4d9619b1c9d1fd",
+      "version": "1.0.0-candidate",
+      "status": "EXISTING_REQUIRES_DIRECTOR_REVIEW",
+      "aliases": [
+        "ATSTATETRACKV1",
+        "STATE_TRACK",
+        "TRANSACTION_LIFECYCLE"
+      ],
+      "importModule": "../../components/architectural-thinking/ATPremiumVisualsV1"
+    }
+  ],
+  "helpers": [
+    "ATProjectBoundsV1",
+    "evaluateChecks",
+    "sampleVerification",
+    "routeSegments",
+    "sampleRoute",
+    "sampleTransit",
+    "operationLookup",
+    "projectEvents",
+    "checkProjectedBounds",
+    "checkLabelClearance",
+    "sampleStateTimeline",
+    "collectWorldPorts",
+    "resolvePortRoute"
+  ]
+}

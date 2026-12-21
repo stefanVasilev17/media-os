@@ -24,17 +24,19 @@ export type AgentPreview = {
   authorizationExpiresAt?: string | null;
   model: string;
   zeroTokenPreview: boolean;
+  maxChargeMicros?: number | null;
   firstPassMandatoryRules?: number;
   mandatoryRules?: number;
 };
 
-async function request<T>(url: string, method = 'GET', data?: object, preview?: string): Promise<T> {
+async function request<T>(url: string, method = 'GET', data?: object, preview?: string, cap?: number | null): Promise<T> {
   const result = await fetch(url, {
     method,
     cache: 'no-store',
     headers: {
       ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...(preview ? { 'X-MediaOS-Preview-Authorization': preview } : {})
+      ...(preview ? { 'X-MediaOS-Preview-Authorization': preview } : {}),
+      ...(cap != null ? { 'X-MediaOS-AI-Max-Charge-Micros': String(cap) } : {})
     },
     ...(data === undefined ? {} : { body: JSON.stringify(data) })
   });
@@ -48,6 +50,42 @@ async function request<T>(url: string, method = 'GET', data?: object, preview?: 
     throw new Error('HTTP ' + result.status + ': ' + reason);
   }
   return result.json() as Promise<T>;
+}
+
+async function streamResearch(url: string, revision: number, token: string, cap: number,
+                              progress: (status: string) => void): Promise<unknown> {
+  const response = await fetch(url, {
+    method: 'POST', cache: 'no-store',
+    headers: {'Content-Type':'application/json','Accept':'text/event-stream','X-MediaOS-Stream':'progress',
+      'X-MediaOS-Preview-Authorization':token,'X-MediaOS-AI-Max-Charge-Micros':String(cap)},
+    body: JSON.stringify({expectedRevision:revision})
+  });
+  if (!response.ok) throw new Error('HTTP '+response.status+': Research was not confirmed. Refresh preview.');
+  if (!response.headers.get('Content-Type')?.startsWith('text/event-stream') || !response.body)
+    throw new Error('Research stream unavailable. Refresh before retrying.');
+  const reader=response.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+  let pending='', received=0, result: unknown, terminal=false;
+  try {
+    for (;;) {
+      const chunk=await reader.read();
+      if(chunk.done) break;
+      received+=chunk.value.byteLength;
+      if(received>16*1024*1024) throw new Error('Research response too large.');
+      pending+=decoder.decode(chunk.value,{stream:true});
+      let boundary;
+      while((boundary=pending.indexOf('\n\n'))>=0) {
+        const frame=pending.slice(0,boundary); pending=pending.slice(boundary+2);
+        const match=/^event: (progress|result|error)\ndata: (.+)$/.exec(frame);
+        if(!match || terminal) throw new Error('Research stream invalid.');
+        const body=JSON.parse(match[2]);
+        if(match[1]==='error') throw new Error('Research did not return a confirmed result. Refresh before retrying.');
+        if(match[1]==='progress' && ['RECEIVING','VALIDATING'].includes(body.status)) progress(body.status);
+        if(match[1]==='result') {terminal=true;result=body;}
+      }
+    }
+    if(!terminal || pending || decoder.decode()) throw new Error('Research stream incomplete. Refresh before retrying.');
+    return result;
+  } finally { await reader.cancel().catch(()=>{}); reader.releaseLock(); }
 }
 
 export const episodePreparationApi = {
@@ -72,12 +110,14 @@ export const episodePreparationApi = {
   },
   generate: (id: string, stage: 'RESEARCH' | 'SCRIPT' | 'SCENE',
              expectedRevision: number, previewToken: string,
-             action: 'GENERATE' | 'REVISE' = 'GENERATE', message = '') => {
+             action: 'GENERATE' | 'REVISE' = 'GENERATE', message = '', cap?: number | null, progress?: (status: string) => void) => {
     const base = '/api/v1/episodes/' + encodeURIComponent(id);
+    if(cap != null && (!Number.isSafeInteger(cap) || cap<=0 || !window.confirm('Authorize one AI call at maximum USD '+(cap/1000000).toFixed(6)+'?'))) throw new Error('AI cost consent cancelled. Refresh preview.');
+    if(stage === 'RESEARCH' && cap != null && progress) return streamResearch(base+'/research/run',expectedRevision,previewToken,cap,progress);
     return stage === 'RESEARCH'
-      ? request<unknown>(base + '/research/run','POST',{ expectedRevision },previewToken)
+      ? request<unknown>(base + '/research/run','POST',{ expectedRevision },previewToken,cap)
       : request<unknown>(base + '/agents/' + stage.toLowerCase() + '/run','POST',
-          { action,expectedRevision,message },previewToken);
+          { action,expectedRevision,message },previewToken,cap);
   },
   saveResearchBoundaries: (
     id: string, artifact: Record<string, unknown>, summary: string,

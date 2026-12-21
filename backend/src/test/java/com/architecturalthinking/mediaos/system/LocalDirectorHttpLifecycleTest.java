@@ -74,6 +74,11 @@ class LocalDirectorHttpLifecycleTest {
 
     @RestController
     public static class ProbeController {
+        @PostMapping(value="/api/v1/episode-packages/{packageId}/publishing/thumbnail",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+        public String thumbnailSecurityProbe(@org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file){
+            return "thumbnail-security-allowed:"+file.getSize();
+        }
+
         @PostMapping("/api/v1/episodes")
         public String permittedMutation() {
             return "allowed";
@@ -82,6 +87,21 @@ class LocalDirectorHttpLifecycleTest {
         @PostMapping("/api/v1/episodes/{episodeId}/shot-revisions/{shotKey}/render-qa")
         public String reviewedQaRenderRoute() {
             return "qa-allowed";
+        }
+
+        @PostMapping("/api/v1/creative/episodes/EP002/voice-cue-review/{shotKey}")
+        public String cueTimingSecurityProbe() {
+            return "cue-review-security-allowed";
+        }
+
+        @PostMapping("/api/v1/creative/episodes/EP002/shots/{shotKey}/generate-slow")
+        public String paidSlowVoiceSecurityProbe() {
+            return "director-only-route";
+        }
+
+        @PostMapping("/api/v1/creative/episodes/EP002/shots/SHOT03/render-preview")
+        public String shot03CpuRenderSecurityProbe() {
+            return "director-only-shot03-render";
         }
     }
 
@@ -159,6 +179,56 @@ class LocalDirectorHttpLifecycleTest {
     }
 
     @Test
+    void publishingMultipartRequiresDirectorSessionAndFreshCsrf() throws Exception {
+        Csrf token=csrf();
+        String path="/api/v1/episode-packages/"+UUID.randomUUID()+"/publishing/thumbnail";
+        var file=new org.springframework.mock.web.MockMultipartFile("file","thumb.png","image/png",new byte[]{1,2,3});
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path).file(file)
+                .cookie(token.cookie()).header("X-XSRF-TOKEN",token.token()))
+                .andExpect(status().isUnauthorized());
+        MvcResult loggedIn=login(token,PASSWORD,currentCode());
+        assertEquals(200,loggedIn.getResponse().getStatus());
+        Cookie session=loggedIn.getResponse().getCookie("MEDIAOS_SESSION");
+        assertNotNull(session);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path).file(file)
+                .cookie(session,token.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                    .string("X-MediaOS-Denial-Reason","CSRF_COOKIE_HEADER_MISMATCH"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path).file(file)
+                .cookie(session,token.cookie()).header("X-XSRF-TOKEN",token.token()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("thumbnail-security-allowed:3"));
+    }
+
+    @Test
+    void shot01VoiceCuePostRequiresTheExactDirectorSessionAndCsrf() throws Exception {
+        Csrf token = csrf();
+        String path = "/api/v1/creative/episodes/EP002/voice-cue-review/SHOT01";
+        mvc.perform(post(path).cookie(token.cookie())
+                .header("X-XSRF-TOKEN", token.token()))
+                .andExpect(status().isUnauthorized());
+        MvcResult loggedIn = login(token, PASSWORD, currentCode());
+        assertEquals(200, loggedIn.getResponse().getStatus());
+        Cookie session = loggedIn.getResponse().getCookie("MEDIAOS_SESSION");
+        assertNotNull(session);
+        mvc.perform(post(path).cookie(session, token.cookie()))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("X-MediaOS-Denial-Reason", "CSRF_COOKIE_HEADER_MISMATCH"));
+        mvc.perform(post(path).cookie(session)
+                .header("X-XSRF-TOKEN", token.token()))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("X-MediaOS-Denial-Reason", "CSRF_COOKIE_MISSING"));
+        mvc.perform(post(path).cookie(session,token.cookie())
+                .header("X-XSRF-TOKEN", token.token()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().string("cue-review-security-allowed"));
+    }
+
+    @Test
     void shotQaRenderRouteRequiresDirectorSessionAndCsrf() throws Exception {
         String qaPath = "/api/v1/episodes/" + UUID.randomUUID()
                 + "/shot-revisions/SHOT-01/render-qa";
@@ -183,6 +253,51 @@ class LocalDirectorHttpLifecycleTest {
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .content().string("qa-allowed"));
+    }
+
+    @Test
+    void anyEp002SlowVoiceRouteKeepsDirectorSessionAndCsrfRequired() throws Exception {
+        Csrf token=csrf();
+        String path="/api/v1/creative/episodes/EP002/shots/SHOT03/generate-slow";
+        mvc.perform(post(path).cookie(token.cookie())
+                .header("X-XSRF-TOKEN",token.token()))
+                .andExpect(status().isUnauthorized());
+
+        MvcResult login=login(token,PASSWORD,currentCode());
+        assertEquals(200,login.getResponse().getStatus());
+        Cookie session=login.getResponse().getCookie("MEDIAOS_SESSION");
+        assertNotNull(session);
+
+        mvc.perform(post(path).cookie(session)).andExpect(status().isForbidden());
+        for(String shot:new String[]{"SHOT01","SHOT03","SHOT07","SHOT11"}) {
+            mvc.perform(post("/api/v1/creative/episodes/EP002/shots/"+shot+"/generate-slow")
+                            .cookie(session,token.cookie())
+                            .header("X-XSRF-TOKEN",token.token()))
+                    .andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .content().string("director-only-route"));
+        }
+    }
+
+    @Test
+    void shot03CpuRenderNeedsAnAuthenticatedDirectorAndCsrf() throws Exception {
+        Csrf token=csrf();
+        String path="/api/v1/creative/episodes/EP002/shots/SHOT03/render-preview";
+        mvc.perform(post(path).cookie(token.cookie())
+                .header("X-XSRF-TOKEN",token.token()))
+                .andExpect(status().isUnauthorized());
+
+        MvcResult login=login(token,PASSWORD,currentCode());
+        assertEquals(200,login.getResponse().getStatus());
+        Cookie session=login.getResponse().getCookie("MEDIAOS_SESSION");
+        assertNotNull(session);
+
+        mvc.perform(post(path).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(post(path).cookie(session,token.cookie())
+                .header("X-XSRF-TOKEN",token.token()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().string("director-only-shot03-render"));
     }
 
     @Test

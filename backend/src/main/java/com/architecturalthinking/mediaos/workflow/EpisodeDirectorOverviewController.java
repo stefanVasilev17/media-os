@@ -40,6 +40,7 @@ public class EpisodeDirectorOverviewController {
         private boolean voiceGenerated;
         private boolean videoLocked;
         private boolean videoDraft;
+        private boolean revisionVideoLocked;
         private int lockedRevision;
         private boolean revisedVoiceApproved;
         private String visualDirection = "";
@@ -58,7 +59,7 @@ public class EpisodeDirectorOverviewController {
             out.put("startSecond", startSecond);
             out.put("endSecond", endSecond);
             out.put("voiceStatus", effectiveVoiceStatus(lockedRevision, revisedVoiceApproved, voiceTotal, voiceApproved));
-            out.put("videoStatus", videoLocked && lockedRevision == 0 ? "LOCKED" : "PENDING");
+            out.put("videoStatus", (videoLocked && lockedRevision == 0) || revisionVideoLocked ? "LOCKED" : "PENDING");
             out.put("voiceProgress", voiceApproved + "/" + voiceTotal);
             out.put("voiceHasDraft", voiceGenerated);
             out.put("videoHasDraft", videoDraft);
@@ -70,7 +71,12 @@ public class EpisodeDirectorOverviewController {
     }
 
     @GetMapping
-    public Map<String, Object> overview(@PathVariable UUID episodeId) {
+    public Map<String, Object> directorOverview(@PathVariable UUID episodeId) {
+        episodes.requireRevisionDirectorIfApplicable(episodeId);
+        return overview(episodeId);
+    }
+
+    Map<String, Object> overview(UUID episodeId) {
         Map<String, Object> episode = episodes.episode(episodeId);
         List<Map<String, Object>> stages = episodes.stages(episodeId);
         Map<String, Shot> shots = new LinkedHashMap<>();
@@ -265,11 +271,30 @@ public class EpisodeDirectorOverviewController {
                     return key;
                 }).list();
 
+        if (String.valueOf(episode.get("episodeNumber")).matches("EP[0-9]{3}")
+                && Integer.parseInt(String.valueOf(episode.get("episodeNumber")).substring(2)) >= 9) {
+            int planRevision = stages.stream().filter(s -> "SCENE".equals(s.get("stageKey")) && "LOCKED".equals(s.get("status")))
+                    .mapToInt(s -> ((Number)s.get("revision")).intValue()).findFirst().orElse(-1);
+            jdbc.sql("""
+                select l.shot_key,l.shot_revision from episode_revision_video_lock l
+                join remotion_render r on r.id=l.render_id and r.episode_id=l.episode_id and r.status='SUCCEEDED'
+                    and r.video_sha256=l.artifact_sha256 and r.input_props=l.inputs
+                join episode_revision_voice_take v on v.id=l.voice_take_id and v.approved_at is not null
+                where l.episode_id=:episode and l.script_revision=:script and l.inputs->>'visualPlanRevision'=:plan
+                """).param("episode",episodeId).param("script",revision).param("plan",String.valueOf(planRevision))
+                .query((rs,n)->{
+                    Shot shot=shots.get(rs.getString(1));
+                    if (shot!=null && shot.lockedRevision==rs.getInt(2) && shot.revisedVoiceApproved)
+                        shot.revisionVideoLocked=true;
+                    return rs.getString(1);
+                }).list();
+        }
+
         List<Map<String, Object>> orderedShots = shots.values().stream()
                 .sorted(Comparator.comparingInt(s -> Integer.parseInt(s.key.substring(5))))
                 .map(Shot::toMap).toList();
         long voiceLocked = shots.values().stream().filter(s -> s.lockedRevision > 0 ? s.revisedVoiceApproved : s.voiceTotal > 0 && s.voiceTotal == s.voiceApproved).count();
-        long videoLocked = shots.values().stream().filter(s -> s.lockedRevision == 0 && s.videoLocked).count();
+        long videoLocked = shots.values().stream().filter(s -> (s.lockedRevision == 0 && s.videoLocked) || s.revisionVideoLocked).count();
 
         List<Map<String, Object>> stageSummary = new ArrayList<>();
         for (Map<String, Object> stage : stages) {

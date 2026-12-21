@@ -1,0 +1,13 @@
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/ai/JacksonHttpTransport.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/ai/JdbcAiBudget.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/ai/ProviderAdapters.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/ai/TokenPricing.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/ai/UniversalAiGateway.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/control/ControlEngineeringController.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/control/ControlEngineeringService.java
+conflict	backend/src/main/java/com/architecturalthinking/mediaos/remotion/EpisodeFactoryWorkerMediaController.java
+conflict	backend/src/main/java/com/architecturalthinking/mediaos/remotion/RemotionCpuWorkerController.java
+conflict	backend/src/main/java/com/architecturalthinking/mediaos/remotion/RemotionRenderController.java
+conflict	backend/src/main/java/com/architecturalthinking/mediaos/system/GlobalCreationPreflightFilter.java
+existing-add	backend/src/main/java/com/architecturalthinking/mediaos/workflow/MediaObjectStore.java
+conflict	remotion-engine/cpu-worker.mjs

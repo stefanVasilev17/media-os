@@ -17,7 +17,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService;
+import com.architecturalthinking.mediaos.workflow.ProductionOverviewService;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @EnabledIfEnvironmentVariable(named = "CI_POSTGRES_URL", matches = ".+")
@@ -50,6 +56,8 @@ class GoogleWorkerChainRoutingTest {
 
     @RestController
     static class WorkerProbe {
+        @Autowired JdbcClient jdbc;
+
         @GetMapping("/api/v1/remotion/gpu-renders/{id}/work")
         String work() { return "test"; }
 
@@ -58,6 +66,12 @@ class GoogleWorkerChainRoutingTest {
 
         @GetMapping("/api/v1/episodes")
         String episodes() { return "private"; }
+
+        @org.springframework.web.bind.annotation.PostMapping("/api/v1/episodes/{episode}/final-video")
+        String finalVideo(@org.springframework.web.bind.annotation.PathVariable UUID episode) {
+            EpisodeWorkspaceService.requireRevisionDirector(jdbc, episode);
+            return "owner";
+        }
     }
 
     @Autowired MockMvc mvc;
@@ -132,6 +146,41 @@ class GoogleWorkerChainRoutingTest {
             jdbc.sql("delete from mediaos_worker_credential where id=:id")
                     .param("id", credential).update();
         }
+    }
+
+    @Test
+    void googleDirectorFinalVideoRouteRequiresCsrfAndTheExactEpisodeOwner() throws Exception {
+        UUID episode = UUID.randomUUID();
+        String owner = "ci-google-" + episode;
+        jdbc.sql("insert into episode(id,project_id,episode_number,title,current_stage,status) values(:id,:project,'EP998','CI owner','RESEARCH','DRAFT')")
+                .param("id", episode).param("project", ProductionOverviewService.PROJECT_ID).update();
+        try {
+            jdbc.sql("""
+                insert into episode_workspace_event(id,episode_id,event_type,note,actor_issuer,actor_subject)
+                values(:id,:episode,'EPISODE_CREATED','CI owner fixture','https://accounts.google.com',:subject)
+                """).param("id", UUID.randomUUID()).param("episode", episode).param("subject", owner).update();
+            String url = "/api/v1/episodes/" + episode + "/final-video";
+            mvc.perform(post(url).with(googleDirector(owner, true))).andExpect(status().isForbidden());
+            mvc.perform(post(url).with(googleDirector(owner, false)).with(csrf())).andExpect(status().isUnauthorized());
+            mvc.perform(post(url).with(googleDirector("not-owner", true)).with(csrf())).andExpect(status().isNotFound());
+            mvc.perform(post(url).with(googleDirector(owner, true)).with(csrf())).andExpect(status().isOk());
+        } finally {
+            jdbc.sql("delete from episode_workspace_event where episode_id=:id").param("id", episode).update();
+            jdbc.sql("delete from episode where id=:id").param("id", episode).update();
+        }
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor googleDirector(String subject, boolean verified) {
+        return oidcLogin().clientRegistration(org.springframework.security.oauth2.client.registration.ClientRegistration
+                .withRegistrationId("google").clientId("ci-google").clientSecret("fixture-only")
+                .authorizationGrantType(org.springframework.security.oauth2.core.AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
+                .tokenUri("https://oauth2.googleapis.com/token").build())
+                .authorities(new SimpleGrantedAuthority("ROLE_DIRECTOR"))
+                .idToken(token -> token.claim("iss", "https://accounts.google.com").subject(subject)
+                        .audience(java.util.List.of("qa-test.apps.googleusercontent.com"))
+                        .claim("email", "qa@example.invalid").claim("email_verified", verified));
     }
 
     @Test

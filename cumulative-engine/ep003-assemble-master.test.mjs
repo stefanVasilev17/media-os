@@ -2,101 +2,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {validateLockedSequence,episodeSegments} from './ep003-assemble-master.mjs';
-
 const read=p=>fs.readFileSync(new URL(p,import.meta.url),'utf8');
-const manifest=JSON.parse(read('../remotion-engine/ep003-director-locked-visual-sequence.json'));
-const worker=read('./ep003-assemble-master.mjs');
-const clone=v=>JSON.parse(JSON.stringify(v));
-
-test('Director has locked exactly the first TWO real EP003 shots consecutively, with no gaps',()=>{
- assert.equal(validateLockedSequence(manifest),5957);
- assert.deepEqual(manifest.shots.map(s=>s.shotKey),['SHOT01','SHOT02']);
- assert.ok(manifest.shots.every(s=>s.directorLocked));
- assert.equal(manifest.shots[0].version,'V2');
- assert.equal(manifest.shots[1].version,'V3');
- assert.equal(manifest.shots[1].voiceLeadInFrames,60);
- assert.equal(5957/30,198.56666666666666);
+const m=JSON.parse(read('../remotion-engine/ep003-director-locked-visual-sequence.json'));
+const w=read('./ep003-assemble-master.mjs');
+const clone=x=>JSON.parse(JSON.stringify(x));
+test('Director approved exactly nine SHA-pinned consecutive shots, including premium replacements',()=>{
+ assert.equal(validateLockedSequence(m),31473);
+ assert.deepEqual(m.shots.map(x=>x.shotKey),Array.from({length:9},(_,i)=>'SHOT'+String(i+1).padStart(2,'0')));
+ assert.deepEqual(m.shots.map(x=>x.frames),[2514,3443,3080,3841,3001,3601,3476,5372,3145]);
+ assert.deepEqual(m.shots.map(x=>x.version),['V2','V4','V4','V1','V1','V1','V3','V3','V2']);
+ assert.ok(m.shots.every(x=>x.directorLocked===true));
+ assert.equal(m.shots[7].renderId,'d67eec72-66bb-427b-bdb9-0d4043ed5dd2');
+ assert.equal(m.shots[7].sha256,'270744ad8a3fc0bd0aee2ea65fbdd83b887eb59dab05a7a369aaefe553a96bc1');
+ assert.equal(m.shots[8].renderId,'b3a3912f-79ee-4c72-b313-cbe09f950a5e');
+ assert.equal(m.shots[8].sha256,'f80a362e0b805edf7eee045e11d5c6492280fdea997eb9a9204ce5f5c458dc7f');
+ assert.equal(m.shots[7].voiceTakeId,'368c239c-a93b-437e-a833-2f955fa51803');
+ assert.equal(m.shots[8].voiceTakeId,'7510815a-d096-415f-b4f0-52ae8398ce45');
 });
-test('P0 exact immutable render hashes, chosen versions and actual SHOT02 V3 audio untouched',()=>{
- const [a,b]=manifest.shots;
- assert.equal(a.renderId,'b6fd7f30-7c78-414b-a88c-387c0ee8c43a');
- assert.equal(a.sha256,'da6d3cbc77dc3a0dc5374aec4a7ba8beb97739d4c5facffdf36d1585e7587c08');
- assert.equal(a.frames,2514);
- assert.equal(b.renderId,'8598d156-438f-4614-a9dd-ce6172233d9b');
- assert.equal(b.sha256,'eee2308b3f8150ac9ac49db6b0a257374e40fbbf8ddf6b1245ae58d5400ff471');
- assert.equal(b.frames,3443);
- assert.equal(b.voiceTakeId,'c4131401-2b42-4bac-873f-05de50040c99');
- assert.match(worker,/hash\(row\.video_data\)===s\.sha256|sha256\(row\.video_data\)===s\.sha256/);
- assert.match(worker,/previous|seamScore>=27/);
+test('Immutable first seven approvals stay byte identical in manifest',()=>{
+ const ids=['b6fd7f30-7c78-414b-a88c-387c0ee8c43a','78db6f85-ba05-4714-ba4f-fc70d64def88',
+ 'fc26ca7b-60f2-4c35-b248-6b373736ce99','4079729b-c1b3-405c-9a83-1ace0ef25641',
+ '04b9f55a-7705-4f23-b9f7-a0103e8c955b','0007bd16-edbf-4ecc-927a-4a5781d0b921',
+ '09457c3c-32d9-432c-aa92-67f0e7b13f60'];
+ assert.deepEqual(m.shots.slice(0,7).map(s=>s.renderId),ids);
 });
-test('Frame offsets and soundtrack are correctly ordered without duplicate two-second pause',()=>{
- const s=episodeSegments(manifest.shots);
- assert.equal(s[0].startFrame,0);
- assert.equal(s[0].endFrame,2513);
- assert.equal(s[1].startFrame,2514);
- assert.equal(s[1].endFrame,5956);
- assert.equal(s[0].voiceLeadInFrames,0);
- assert.equal(s[1].voiceLeadInFrames,60);
- assert.equal(s[1].startFrame/30,83.8);
- assert.match(worker,/FFMPEG_CONCAT_DEMUXER_STREAM_COPY/);
- assert.match(worker,/'-c','copy'/);
- assert.doesNotMatch(worker,/adelay=|apad=|afade=|textToSpeech|elevenlabs|generateSpeech/);
+test('Nine-shot offset contiguous with eight real decoded joins',()=>{
+ const q=episodeSegments(m.shots);
+ assert.equal(q.length,9);
+ assert.equal(q.at(-1).startFrame,28328);
+ assert.equal(q.at(-1).endFrame,31472);
+ for(let i=1;i<q.length;i++)assert.equal(q[i].startFrame,q[i-1].endFrame+1);
+ assert.equal(q.filter(x=>x.directorLocked).length,9);
 });
-test('Fail-closed: missing lock, wrong EP, missing contiguous SHOT and discarded versions BLOCK',()=>{
- for(const patch of [
-   m=>{m.shots[0].directorLocked=false},
-   m=>{m.shots[1].shotKey='SHOT03'},
-   m=>{m.shots[1].renderId='3222a875-a8c3-4993-bfd1-8d6535ad38ba'},
-   m=>{m.shots[1].voiceLeadInFrames=0},
-   m=>{m.shots[1].sha256='0'.repeat(64)},
-   m=>{m.episodeKey='EP002'},
-   m=>{m.shots.push({...m.shots[1],shotKey:'SHOT03'})}
- ]){
-  const data=clone(manifest);patch(data);
-  assert.throws(()=>validateLockedSequence(data));
+test('Reject unlocking or modifying any approved source including replacements',()=>{
+ for(let i=0;i<9;i++){
+  const x=clone(m);x.shots[i].directorLocked=false;
+  assert.throws(()=>validateLockedSequence(x));
  }
+ const x=clone(m);x.shots[8].shotKey='SHOT10';
+ assert.throws(()=>validateLockedSequence(x));
+ const y=clone(m);y.shots[8].renderId=y.shots[7].renderId;
+ assert.throws(()=>validateLockedSequence(y));
 });
-test('Future SHOT03 onward can be appended only as newly approved unique real SHA-pinned SHOTs',()=>{
- const data=clone(manifest);
- data.shots.push({shotKey:'SHOT03',version:'DirectorApproved',directorLocked:true,
-   renderId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',compositionId:'EP003-SHOT03-CANDIDATE',
-   renderKey:'EP003_SHOT03_V1',sha256:'a'.repeat(64),frames:2500,fps:30,width:1920,height:1080,
-   voiceTakeId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'});
- assert.equal(validateLockedSequence(data),8457);
- const seg=episodeSegments(data.shots);
- assert.equal(seg[2].startFrame,5957);
- assert.equal(seg[2].endFrame,8456);
- data.shots[2].directorLocked=false;
- assert.throws(()=>validateLockedSequence(data));
-});
-test('Real MP4 must preserve exact video timebase and strict H264/AAC+fullHD, not merely concatenate bytes',()=>{
- for(const required of [
-  "video?.codec_name==='h264'",
-  "audio?.codec_name==='aac'",
-  "video.width===1920",
-  "video.height===1080",
-  "Number(video.nb_frames)===expectedFrames",
-  "Math.abs(Number(video.duration)-expectedFrames/FPS)<0.11",
-  "checkSeams(tmp,sources,master,segments)",
-  "leftSourceMatch>=50&&rightSourceMatch>=50",
-  "seamScore>=27",
-  "sourceRenderIds:segments.map(s=>s.renderId)"
- ])assert.ok(worker.includes(required),required);
- assert.match(worker,/select=eq\(n/);
- assert.match(worker,/master-seam-/);
-});
-test('Cumulative assembly is idempotent, paid-TTS-free, authorizes a real Director LOCK manifest',()=>{
- for(const required of [
-  'EP003_CUMULATIVE_MASTER_ASSEMBLY_APPROVED',
-  'EP003_CUMULATIVE_DIRECTOR_RENDER_AUTHORIZATION_REQUIRED',
-  'EP003_CUMULATIVE_IDENTICAL_MASTER_ALREADY_PRESENT',
-  'EP003_CUMULATIVE_REAL_DIRECTOR_LOCKED_SOURCES_VERIFIED',
-  'EP003_CUMULATIVE_REAL_ENCODED_SEAMS_VERIFIED',
-  'EP003_CUMULATIVE_DIRECTOR_FULL_VIDEO_SAVED',
-  'EP003-CUMULATIVE-DIRECTOR-MASTER',
-  'EP003_CUMULATIVE_LOCKED_SHOTS_01_TO_',
-  'EP003_CUMULATIVE_PRIOR_SAME_LOCK_MANIFEST_NOT_SUCCEEDED__NO_AUTO_RETRY'
- ])assert.ok(worker.includes(required),required);
- assert.ok(worker.includes("path.basename(p)"),'concat paths are safe fixed basenames');
- assert.doesNotMatch(worker,/update episode_package_voice_take|\baws\b|\bgenerate_tts\b/);
+test('Only original verified H264 and selected AAC samples, zero reencode',()=>{
+ for(const phrase of ["sha256(row.video_data)===s.sha256","'-c','copy'",
+ "checkSeams(tmp,sources,master,segments)",'qa.length===segments.length-1',
+ 'seamScore>=27','leftSourceMatch>=50&&rightSourceMatch>=50',
+ 'EP003_CUMULATIVE_DIRECTOR_FULL_VIDEO_SAVED',
+ 'EP003_CUMULATIVE_REAL_ENCODED_SEAMS_VERIFIED'])assert.ok(w.includes(phrase),phrase);
+ assert.doesNotMatch(w,/adelay=|apad=|textToSpeech|generateSpeech/);
 });

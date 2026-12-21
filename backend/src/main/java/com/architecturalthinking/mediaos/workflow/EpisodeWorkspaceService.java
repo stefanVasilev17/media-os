@@ -92,6 +92,30 @@ public class EpisodeWorkspaceService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown episode."));
     }
 
+    public boolean requireRevisionDirectorIfApplicable(UUID id) {
+        String key = (String) episode(id).get("episodeNumber");
+        boolean revision = key != null && key.matches("EP[0-9]{3}") && Integer.parseInt(key.substring(2)) >= 9;
+        if (revision) requireRevisionDirector(id);
+        return revision;
+    }
+
+    public void requireRevisionDirector(UUID id) {
+        requireRevisionDirector(jdbc, id);
+    }
+
+    public static void requireRevisionDirector(JdbcClient jdbc, UUID id) {
+        var actor = com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector();
+        if (id == null || !jdbc.sql("""
+                select exists(select 1 from episode ep
+                  join lateral (select actor_issuer,actor_subject from episode_workspace_event
+                    where episode_id=ep.id and event_type='EPISODE_CREATED' order by created_at,id limit 1) owner on true
+                  where ep.id=:episode and ep.project_id=:project and owner.actor_issuer=:issuer and owner.actor_subject=:subject)
+                """).param("episode",id).param("project",PROJECT_ID).param("issuer",actor.issuer()).param("subject",actor.subject())
+                .query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Revision episode is not available to this Director.");
+        }
+    }
+
     public List<Map<String, Object>> stages(UUID id) {
         episode(id);
         return jdbc.sql("""
@@ -240,6 +264,8 @@ public class EpisodeWorkspaceService {
         String name = title == null ? "" : title.trim();
         if (!number.matches("EP\\d{3}") || number.equals("EP001") || name.isBlank() || name.length() > 260)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A new EP002+ episode number and title are required.");
+        DirectorIdentity.Actor creator = Integer.parseInt(number.substring(2)) >= 9
+                ? DirectorIdentity.requireDirector() : null;
         boolean exists = jdbc.sql("select exists(select 1 from episode where project_id=:projectId and episode_number=:number)")
                 .param("projectId", PROJECT_ID).param("number", number)
                 .query(Boolean.class).single();
@@ -274,7 +300,9 @@ public class EpisodeWorkspaceService {
                 from agent_profile
                 where agent_key in ('DIRECTOR_AGENT','SCRIPT_AGENT','SCENE_AGENT')
                 """).param("episodeId", id).update();
-        event(id, null, "EPISODE_CREATED", null, "New isolated DRAFT workspace. No Director approvals inherited.", auditId);
+        String creationNote = "New isolated DRAFT workspace. No Director approvals inherited.";
+        if (creator == null) event(id, null, "EPISODE_CREATED", null, creationNote, auditId);
+        else directorEvent(id, null, "EPISODE_CREATED", null, creationNote, auditId, creator);
         return episode(id);
     }
 
