@@ -24,3 +24,9 @@ test('native SHOT page includes revision chat and refreshes the render controls'
   assert.match(page,/onChanged=\{\(\)=>setRevisionRefresh/);
   assert.match(page,/<RevisionVideoPanel/);
 });
+
+test('RSA scene chat does not replace the exact EP006 SHOT01 renderer',()=>{
+  const page=read('./DirectorQuietEpisodePage.tsx');
+  assert.match(page,/\{ep006Shot01\?<Ep006Shot01RenderPanel/);
+  assert.match(page,/ep007Shot06&&sceneChatActive\?<p[^>]*>[^<]+<\/p>:ep007Shot06\?<Ep007Shot06RenderPanel/);
+});
