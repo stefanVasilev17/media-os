@@ -62,6 +62,18 @@ public class Ep002VoiceSpendGate {
         return new Decision(true, null);
     }
 
+    public Decision inspectRevision(UUID episodeId, String shotKey, String narration) {
+        Decision existing = inspect(episodeId, shotKey, narration);
+        if (!existing.allowed()) return existing;
+        if (narration == null || narration.isBlank() || narration.length() > MAX_CHARS_PER_REQUEST)
+            return new Decision(false, "Revision narration must contain 1 to 5000 characters.");
+        boolean unresolved = jdbc.sql("""
+                select exists(select 1 from ep002_voice_generation_ledger
+                where episode_id=:episode and shot_key=:shot and status in ('IN_FLIGHT','UNCERTAIN'))
+                """).param("episode", episodeId).param("shot", shotKey).query(Boolean.class).single();
+        return unresolved ? new Decision(false, "Previous voice request is in flight or uncertain.") : existing;
+    }
+
     public void requireWrite(UUID episodeId) {
         DirectorIdentity.requireDirector();
         String number = String.valueOf(episodes.episode(episodeId).get("episodeNumber"));
@@ -74,12 +86,12 @@ public class Ep002VoiceSpendGate {
                         String narration, UUID requestId) {
         requireWrite(episodeId);
         String number = String.valueOf(episodes.episode(episodeId).get("episodeNumber"));
-        if (!"EP002".equals(number)) return;
+        if (!"EP002".equals(number) && revision == 0) return;
         if (requestId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A unique requestId is required for every paid EP002 voice attempt.");
+                    "A unique requestId is required for every paid revision voice attempt.");
         }
-        Decision decision = inspect(episodeId, shotKey, narration);
+        Decision decision = revision > 0 ? inspectRevision(episodeId, shotKey, narration) : inspect(episodeId, shotKey, narration);
         if (!decision.allowed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, decision.blockedReason());
         }
@@ -98,7 +110,7 @@ public class Ep002VoiceSpendGate {
                     .update();
         } catch (DataIntegrityViolationException conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Duplicate or unresolved EP002 voice request. No additional ElevenLabs call was made.", conflict);
+                    "Duplicate or unresolved voice request. No additional ElevenLabs call was made.", conflict);
         }
     }
 

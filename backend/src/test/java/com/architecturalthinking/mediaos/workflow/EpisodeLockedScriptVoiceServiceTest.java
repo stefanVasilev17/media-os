@@ -20,7 +20,7 @@ class EpisodeLockedScriptVoiceServiceTest {
         return new EpisodeRevisionVoiceService(mock(JdbcClient.class), revisions,
                 mock(EpisodeWorkspaceService.class), mock(ElevenLabsTextToSpeechService.class),
                 new ObjectMapper(), mock(PlatformTransactionManager.class), originals,
-                mock(Ep002VoiceIdentityGuard.class), mock(Ep002VoiceSpendGate.class));
+                mock(Ep002VoiceIdentityGuard.class), mock(Ep002VoiceSpendGate.class), mock(MediaObjectStore.class));
     }
 
     @Test

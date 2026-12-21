@@ -1,0 +1,8 @@
+Ensuring browser executable
+Ensured browser is available.
+[openBrowser()] Opening browser: gl = swangle, executable = /workspace/scratch/1e146abed675/native03/remotion-probe/node_modules/.remotion/chrome-headless-shell/linux64/chrome-headless-shell-linux64/chrome-headless-shell, enableMultiProcessOnLinux = true
+Using setpriv --pdeathsig SIGKILL so the browser is killed if the Node parent process dies (Linux).
+CHROMIUM_OPEN_OK
+COMPOSITIONS 2 [ 'AT-FACTORY-SHOT', 'AT-FACTORY-REVISION-SHOT' ]
+Received SIGTERM signal. Killing browser process
+Trying to kill browser process group -21

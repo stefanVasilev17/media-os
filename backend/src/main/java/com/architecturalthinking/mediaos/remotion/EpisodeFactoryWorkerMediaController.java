@@ -1,6 +1,7 @@
 package com.architecturalthinking.mediaos.remotion;
 
 import com.architecturalthinking.mediaos.workflow.MediaObjectStore;
+import com.architecturalthinking.mediaos.workflow.RevisionVoiceMedia;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -55,7 +56,8 @@ public class EpisodeFactoryWorkerMediaController {
             @RequestHeader(value="X-Media-OS-Worker",required=false) String worker) {
         requireWorker(key,worker);
         var revision = jdbc.sql("""
-                select t.audio,t.content_type,r.input_props->>'audioSha256' as sha
+                select t.audio,t.content_type,r.input_props->>'audioSha256' as sha,
+                       t.storage_status,t.audio_object_key,t.audio_sha256,t.audio_size_bytes
                   from remotion_render r join episode_revision_voice_take t
                     on t.episode_id=r.episode_id and t.id::text=r.input_props->>'voiceTakeId'
                    and t.shot_key=r.input_props->>'workspaceShotKey'
@@ -65,7 +67,7 @@ public class EpisodeFactoryWorkerMediaController {
                 """).param("render",renderId).param("worker",worker.trim())
                 .param("project",UUID.fromString("11111111-1111-1111-1111-111111111111"))
                 .param("composition",RevisionRenderContract.SHOT).param("engine",RevisionRenderContract.SHOT_ENGINE)
-                .query((rs,n)->new RevisionAudio(rs.getBytes(1),rs.getString(2),rs.getString(3))).optional();
+                .query((rs,n)->new RevisionAudio(RevisionVoiceMedia.from(rs).read(mediaObjects),rs.getString(2),rs.getString(3))).optional();
         if (revision.isPresent()) {
             var take = revision.get();
             if (!matchesRevisionAudio(take)) {

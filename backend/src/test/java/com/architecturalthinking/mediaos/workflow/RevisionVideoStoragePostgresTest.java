@@ -51,8 +51,7 @@ class RevisionVideoStoragePostgresTest {
                     .param("ep",ep).param("issuer",issuer).param("subject",subject).update();
             jdbc.sql("insert into episode_shot_revision(id,episode_id,shot_key,revision,based_on_script_revision,status,narration) values(gen_random_uuid(),:ep,:shot,1,1,'LOCKED','fixture')")
                     .param("ep",ep).param("shot",shot).update();
-            jdbc.sql("insert into episode_revision_voice_take(id,episode_id,shot_key,shot_revision,take_number,audio,content_type,file_name,approved_at) values(:voice,:ep,:shot,1,1,decode('00','hex'),'audio/wav','fixture.wav',now())")
-                    .param("voice",voice).param("ep",ep).param("shot",shot).update();
+            RevisionVoiceFixture.insert(jdbc,ep,"EP996",shot,voice,true);
             jdbc.sql("insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked) values(:worker,:source,'[]',true)")
                     .param("worker",worker).param("source",source).update();
             var request=new EpisodeRevisionVideoController.Request(1,"DIRECTOR_APPROVE_VIDEO_RENDER","synthetic local approval",null);
@@ -84,7 +83,7 @@ class RevisionVideoStoragePostgresTest {
         } finally {
             SecurityContextHolder.clearContext();
             jdbc.sql("delete from episode_factory_worker_capability where worker_id=:worker").param("worker",worker).update();
-            for(String table:List.of("episode_revision_video_lock","episode_revision_voice_take","episode_shot_revision","episode_workspace_event","remotion_render"))
+            for(String table:List.of("episode_revision_video_lock","episode_revision_voice_take","ep002_voice_generation_ledger","episode_shot_revision","episode_workspace_event","remotion_render"))
                 jdbc.sql("delete from "+table+" where episode_id=:ep").param("ep",ep).update();
             jdbc.sql("delete from episode where id=:ep").param("ep",ep).update();
         }

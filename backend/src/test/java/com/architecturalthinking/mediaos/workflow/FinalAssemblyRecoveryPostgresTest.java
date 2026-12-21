@@ -68,10 +68,7 @@ class FinalAssemblyRecoveryPostgresTest {
                     insert into episode_shot_revision(id,episode_id,shot_key,revision,based_on_script_revision,status,narration)
                     values(:id,:episode,:shot,1,1,'LOCKED','fixture')
                     """).param("id", UUID.randomUUID()).param("episode", episode).param("shot", shot).update();
-                jdbc.sql("""
-                    insert into episode_revision_voice_take(id,episode_id,shot_key,shot_revision,take_number,audio,content_type,file_name)
-                    values(:id,:episode,:shot,1,1,decode('00','hex'),'audio/wav','ci.wav')
-                    """).param("id", voice).param("episode", episode).param("shot", shot).update();
+                RevisionVoiceFixture.insert(jdbc,episode,"EP997",shot,voice,false);
                 jdbc.sql("""
                     insert into episode_revision_video_lock(episode_id,shot_key,shot_revision,script_revision,render_id,artifact_sha256,voice_take_id,inputs,actor_issuer,actor_subject,director_note)
                     values(:episode,:shot,1,1,:render,:sha,:voice,'{}',:issuer,:subject,'fixture approval')
@@ -98,7 +95,7 @@ class FinalAssemblyRecoveryPostgresTest {
                     .param("id", episode).param("composition", EpisodeFinalVideoController.COMPOSITION).query(Integer.class).single());
         } finally {
             SecurityContextHolder.clearContext();
-            for (var table : List.of("episode_revision_video_lock", "episode_revision_voice_take", "episode_shot_revision", "episode_workspace_event", "remotion_render"))
+            for (var table : List.of("episode_revision_video_lock", "episode_revision_voice_take", "ep002_voice_generation_ledger", "episode_shot_revision", "episode_workspace_event", "remotion_render"))
                 jdbc.sql("delete from " + table + " where episode_id=:id").param("id", episode).update();
             jdbc.sql("delete from episode where id=:id").param("id", episode).update();
         }

@@ -88,7 +88,7 @@ export function EpisodeRevisionVoicePage({ episodeId, shotKey }: { episodeId: st
                   'New take ready for review.'
                 );
               }}>Generate with ElevenLabs</button>
-            {voice.episodeNumber === 'EP002' && voice.generationStatus
+            {voice.generationStatus
               && voice.generationStatus !== 'NONE' && (
                 <p role="status" className="voice-quiet-notice">
                   Latest ElevenLabs request: {voice.generationStatus}.

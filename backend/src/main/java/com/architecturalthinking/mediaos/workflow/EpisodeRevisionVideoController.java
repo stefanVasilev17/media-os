@@ -153,10 +153,10 @@ public class EpisodeRevisionVideoController {
             throw conflict("Only the active Director-LOCKED SHOT revision can be rendered.");
         var plan = ShotRevisionAgentController.lockedVisualPlan(stages, shotKey);
         Voice voice = jdbc.sql("""
-                select id,audio,generated_alignment::text,content_type from episode_revision_voice_take
+                select id,audio,generated_alignment::text,content_type,storage_status,audio_object_key,audio_sha256,audio_size_bytes from episode_revision_voice_take
                 where episode_id=:episode and shot_key=:shot and shot_revision=:revision and approved_at is not null
                 """).param("episode", episodeId).param("shot", shotKey).param("revision", approved.revision())
-                .query((rs, n) -> new Voice(rs.getObject(1, UUID.class), rs.getBytes(2), rs.getString(3), rs.getString(4)))
+                .query((rs, n) -> new Voice(rs.getObject(1, UUID.class), RevisionVoiceMedia.from(rs).read(objects), rs.getString(3), rs.getString(4)))
                 .optional().orElseThrow(() -> conflict("Director-approved voice for this SHOT revision is required."));
         if (!"audio/wav".equals(voice.type())) throw conflict("Director-approved PCM WAV is required for revision video.");
         var scene = FactoryShotSceneCompiler.compile(mapper, approved.visualDirection(), voice.audio(), voice.alignment());

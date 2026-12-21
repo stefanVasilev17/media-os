@@ -39,6 +39,7 @@ class EpisodeShotQaRenderIntakeTest {
                 .param("episode", episode).update();
         jdbc.sql("delete from episode_revision_voice_take where episode_id=:episode")
                 .param("episode", episode).update();
+        jdbc.sql("delete from ep002_voice_generation_ledger where episode_id=:episode").param("episode",episode).update();
         jdbc.sql("delete from episode_shot_revision where episode_id=:episode")
                 .param("episode", episode).update();
         jdbc.sql("delete from production_stage where episode_id=:episode")
@@ -186,13 +187,9 @@ class EpisodeShotQaRenderIntakeTest {
                     'Architectural flow to be reviewed','QA preview',now(),'Approved for isolated QA')
                 """)
                 .param("id", UUID.randomUUID()).param("episode", episode).param("shot", SHOT).update();
-        jdbc.sql("""
-                insert into episode_revision_voice_take(
-                    id,episode_id,shot_key,shot_revision,take_number,
-                    audio,content_type,file_name,approved_at)
-                values (:id,:episode,:shot,1,1,:audio,'audio/wav','qa-only.wav',now())
-                """).param("id", voiceTake).param("episode", episode).param("shot", SHOT)
-                .param("audio", new byte[]{1,2,3}).update();
+        com.architecturalthinking.mediaos.workflow.RevisionVoiceFixture.insert(jdbc,episode,
+                jdbc.sql("select episode_number from episode where id=:episode").param("episode",episode).query(String.class).single(),
+                SHOT,voiceTake,true);
     }
 
     private void stage(String key, int order, int revision) {
