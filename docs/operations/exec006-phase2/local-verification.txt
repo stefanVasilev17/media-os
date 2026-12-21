@@ -1,0 +1,12 @@
+INFO: Successfully validated 154 migrations (execution time 00:00.093s)
+INFO: Successfully applied 154 migrations to schema "public", now at version v155 (execution time 00:01.212s)
+INFO: Successfully validated 154 migrations (execution time 00:00.055s)
+INFO: Successfully validated 156 migrations (execution time 00:00.028s)
+INFO: Successfully applied 2 migrations to schema "public", now at version v161 (execution time 00:00.010s)
+INFO: Successfully validated 156 migrations (execution time 00:00.033s)
+INFO: Successfully validated 156 migrations (execution time 00:00.038s)
+INFO: Successfully validated 156 migrations (execution time 00:00.030s)
+PASS: baseline 154, candidate 156, protected seed tables 38, preserved checksums, source constraint; V154 and V155 catalog rollback validation only
+[INFO] Compiling 463 source files with javac [debug parameters release 21] to target/classes
+[INFO] BUILD SUCCESS
+[INFO] Total time:  14.330 s
