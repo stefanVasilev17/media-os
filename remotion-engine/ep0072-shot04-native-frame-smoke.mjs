@@ -32,14 +32,14 @@ try{
   if(frame>=18&&frame<=53)hashes.add(hash);
   if(frame>=190){
    assert.ok(count(rgb,100,260,660,620,amber)>100,'realistic card chip absent');
-   assert.ok(count(rgb,980,260,1820,620,white)>3000,'terminal labels absent');
-   assert.ok(count(rgb,100,724,660,926,amber)>350,'private key boundary absent');
+   assert.ok(count(rgb,1290,575,1750,623,white)>350,'terminal label absent');
+   assert.ok(count(rgb,110,779,670,820,amber)>150,'private key caption absent');
   }
-  if(frame===345)assert.ok(count(rgb,670,433,970,447,white)>350,'signature route absent');
-  if(frame===675)assert.ok(count(rgb,1350,410,1780,595,cyan)>500,'many-card verification registry absent');
-  if(frame===1080){assert.ok(count(rgb,670,403,970,417,white)>350,'challenge arrow absent');assert.ok(count(rgb,670,528,970,542,white)>350,'signed proof arrow absent');}
-  if(frame===1310)assert.ok(count(rgb,730,724,1820,926,amber)>400,'stale response contrast absent');
-  if(frame===1799){assert.ok(count(rgb,730,724,1268,926,cyan)>400,'authenticity distinction absent');assert.ok(count(rgb,1270,724,1820,926,amber)>400,'confidentiality distinction absent');}
+  if(frame===345)assert.ok(count(rgb,640,386,1280,425,cyan)>150,'signature label absent');
+  if(frame===675)assert.ok(count(rgb,1170,632,1870,670,cyan)>150,'public key caption absent');
+  if(frame===1080){assert.ok(count(rgb,640,331,1280,370,cyan)>150,'challenge label absent');assert.ok(count(rgb,640,459,1280,498,cyan)>150,'signed proof label absent');}
+  if(frame===1310)assert.ok(count(rgb,665,797,1835,855,amber)>250,'stale response contrast absent');
+  if(frame===1799){assert.ok(count(rgb,665,797,1835,855,cyan)>250,'authenticity and confidentiality title absent');assert.ok(count(rgb,665,873,1835,915,white)>200,'authenticity and confidentiality caption absent');}
   if([190,345,675,1080,1310,1799].includes(frame)){
    const jpeg=path.join(dir,frame+'.jpg');ff(['-i',output,'-vf','scale=960:540','-frames:v','1','-q:v','5',jpeg]);
    const bytes=await readFile(jpeg),parts=bytes.toString('base64').match(/.{1,1200}/g)||[];

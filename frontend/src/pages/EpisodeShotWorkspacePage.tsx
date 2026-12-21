@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import {ShotRevisionAgentPage} from './ShotRevisionAgentPage';
+import {DirectorShotChat} from '../components/DirectorShotChat';
 import { ArrowLeft } from 'lucide-react';
 import { episodeDirectorRoute, shotRevisionRoute, getEpisodeDirectorOverview, type EpisodeDirectorOverview } from '../api/episodeDirectorApi';
 import { ActiveRuleStudioRules } from '../components/ActiveRuleStudioRules';
@@ -17,7 +17,10 @@ export function EpisodeShotWorkspacePage({
 }) {
   const [overview, setOverview] = useState<EpisodeDirectorOverview | null>(null);
   const [error, setError] = useState('');
-  const [revisionRefresh, setRevisionRefresh] = useState(0);
+  const [revisionRefresh] = useState(0);
+  const [codingSelection,setCodingSelection]=useState<{scope:string;id:string|null}>();
+  const codingScope=episodeId+':'+shotKey;
+  const codingRevisionId=codingSelection?.scope===codingScope?codingSelection.id:null;
 
   useEffect(() => {
     let active = true;
@@ -28,7 +31,7 @@ export function EpisodeShotWorkspacePage({
     return () => { active = false; };
   }, [episodeId, revisionRefresh]);
 
-  const shot = overview?.shots.find(item => item.shotKey === shotKey);
+  const shot = overview?.episode.id === episodeId ? overview.shots.find(item => item.shotKey === shotKey) : undefined;
   const revisionVideo = kind === 'video' && overview?.episode.id === episodeId && supportsRevisionVideo(overview);
   const visualPlanRevision = overview?.stages.find(stage => stage.stageKey === 'SCENE')?.revision;
   const name = kind === 'voice' ? 'Voice' : 'Video';
@@ -42,7 +45,7 @@ export function EpisodeShotWorkspacePage({
         </button>
         <button type="button" onClick={() => {
           window.location.hash = shotRevisionRoute(episodeId, shotKey);
-        }}>Revision Chat</button>
+        }}>Manual revision & history</button>
       </nav>
       {error && <p role="alert" className="episode-hub-error">{error}</p>}
       {overview && !shot && <p role="status" className="voice-quiet-notice">
@@ -68,16 +71,16 @@ export function EpisodeShotWorkspacePage({
           </p>}
         </section>
         {revisionVideo && <RevisionVideoPanel
-          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision, revisionRefresh])}
-          episodeId={episodeId} shotKey={shotKey}
-          onFeedback={() => { window.location.hash = shotRevisionRoute(episodeId, shotKey); }}
+          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision, revisionRefresh,codingRevisionId])}
+          episodeId={episodeId} shotKey={shotKey} codingRevisionId={codingRevisionId}
+          onFeedback={() => { document.getElementById('native-director-shot-chat')?.focus(); }}
           onLocked={() => { window.location.hash = episodeDirectorRoute(episodeId); }}
         />}
-        {revisionVideo && status !== 'LOCKED' && <>
-          <button type="button" onClick={()=>{window.location.hash='#/episodes/'+episodeId+'/voice?shot='+encodeURIComponent(shotKey);}}>Approved voice / Voice Studio</button>
-          <ShotRevisionAgentPage key={episodeId+':'+shotKey} episodeId={episodeId} shotKey={shotKey} embedded
-            onChanged={()=>setRevisionRefresh(v=>v+1)}/>
-        </>}
+        {revisionVideo && status !== 'LOCKED' &&
+          <button type="button" onClick={()=>{window.location.hash='#/episodes/'+episodeId+'/voice?shot='+encodeURIComponent(shotKey);}}>Approved voice / Voice Studio</button>}
+        <div id="native-director-shot-chat" tabIndex={-1}>
+          <DirectorShotChat key={episodeId+':'+shotKey} episodeId={episodeId} shotKey={shotKey} locked={shot.videoStatus==='LOCKED'} disabled={false} onSelection={id=>setCodingSelection({scope:codingScope,id})}/>
+        </div>
         <ActiveRuleStudioRules episodeId={episodeId} scope={kind === 'voice' ? 'VOICE' : 'VISUAL'} />
       </>}
     </main>

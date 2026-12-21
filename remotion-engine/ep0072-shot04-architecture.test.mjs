@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {IDS,LEAD,HOLD,requireTimeline,shot04State} from './src/episodes/ep0072/shot04Timing.ts';
-import {BOXES,architectureMarkup} from './src/episodes/ep0072/shot04Architecture.ts';
-// Synthetic fixture ONLY. Real production cues require the selected approved voice.
+import {lesson,routes} from './src/episodes/ep0072/shot04Architecture.ts';
+// Synthetic fixture only. The review workflow verifies the real approved voice independently.
 const cues=Object.fromEntries(IDS.map((x,i)=>[x,[165,320,650,1020,1280,1620][i]]));
 const t=requireTimeline(cues,1800);
 test('exact first-frame hold and smooth finite transition',()=>{
@@ -18,27 +19,23 @@ test('rejects missing, unordered or out-of-range provider cues',()=>{
  assert.throws(()=>requireTimeline({...cues,'SHOT04-B01':53},1800));
  assert.throws(()=>requireTimeline({'SHOT04-B01':165},1800));
 });
-test('six cue-driven lessons, no secret outside the secure boundary, fixed card/terminal anchors',()=>{
- const labels=['Private key','Verify signature','Public keys only','Fresh challenge','Old response ≠ fresh proof','Authenticity'];
+test('six cue-driven lessons and bounded public packets',()=>{
  for(let i=0;i<IDS.length;i++){
-  const cue=cues[IDS[i]],a=architectureMarkup(cue-1,t),b=architectureMarkup(cue+25,t);
-  assert.ok(!a.includes(labels[i]),labels[i]+' appeared early');
-  assert.ok(b.includes(labels[i]),labels[i]+' absent');
+  const cue=cues[IDS[i]];
+  assert.equal(shot04State(cue-1,t).phase,i);
+  assert.equal(shot04State(cue+25,t).phase,i+1);
+  assert.notEqual(lesson(i).title,lesson(i+1).title);
  }
  for(let f=0;f<t.duration;f++){
-  const m=architectureMarkup(f,t);
-  assert.equal(m,architectureMarkup(f,t));
-  assert.ok(m.includes('font-family="Manrope Variable"'));
-  assert.ok(m.includes('x="980" y="260" width="840" height="360"'));
-  assert.ok(!/filter=|<filter|<pattern|radialGradient|linearGradient|sci-fi/.test(m));
-  if(m.includes('Private key'))assert.ok(m.indexOf('Private key')>m.indexOf('data-boundary="secure-chip"')&&m.indexOf('Private key')<m.indexOf('</g>',m.indexOf('Private key')));
-  assert.ok((m.match(/data-packet="public-data"/g)||[]).length<=2);
+  const {phase,clock}=shot04State(f,t),paths=routes(phase,clock);
+  assert.ok(paths.length<=2);
+  for(const p of paths){assert.ok(p.progress>=0&&p.progress<=1);assert.doesNotMatch(p.label,/key|secret/i);}
  }
- const challenge=architectureMarkup(1080,t);
- assert.ok(challenge.includes('data-route="left"')&&challenge.includes('data-route="right"'));
- assert.ok(challenge.includes('Challenge')&&challenge.includes('Signed proof'));
- const last=architectureMarkup(1799,t);
- assert.ok(last.includes('Authenticity')&&last.includes('Confidentiality')&&last.includes('Encrypt contents'));
- assert.ok(last.includes('Signing is not purchase encryption'));
- const boxes=Object.values(BOXES);for(let i=0;i<boxes.length;i++){const a=boxes[i];assert.ok(a.x>=90&&a.y>=260&&a.x+a.w<=1830&&a.y+a.h<=950);for(const b of boxes.slice(i+1))assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);}
+ assert.deepEqual(routes(4,.25).map(p=>[p.direction,p.label]),[['left','Challenge'],['right','Signed proof']]);
+ assert.equal(routes(4,.25)[1].progress,0);
+ assert.equal(routes(4,.75)[0].progress,1);
+ assert.match(lesson(6).description,/Signing proves authenticity\. Encryption protects contents\./);
+ const scene=readFileSync(new URL('./src/episodes/ep0072/Shot04GeneratedScene.tsx',import.meta.url),'utf8');
+ assert.doesNotMatch(scene,/<svg|dangerouslySetInnerHTML/);
+ assert.match(scene,/data-boundary="secure-chip".*Private key · stays in the chip/);
 });

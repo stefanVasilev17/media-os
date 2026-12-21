@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Bot, CheckCircle2, CircleDot, LoaderCircle, Lock, MessageSquare, Mic2, Clapperboard, RefreshCw, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, CircleDot, LoaderCircle, Lock, MessageSquare, Mic2, Clapperboard, RefreshCw, Save } from 'lucide-react';
 import { episodeDirectorRoute, getEpisodeDirectorOverview } from '../api/episodeDirectorApi';
-import { shotRevisionApi, type AiPreview, type ShotRevisionState } from '../api/shotRevisionApi';
+import { shotRevisionApi, type ShotRevisionState } from '../api/shotRevisionApi';
 import '../styles/episodeDirectorHub.css';
 import '../styles/shotRevisionAgent.css';
 
@@ -10,14 +10,12 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
 }) {
   const Root = embedded ? 'section' : 'main';
   const [state, setState] = useState<ShotRevisionState | null>(null);
-  const [aiOn, setAiOn] = useState(false);
   const [message, setMessage] = useState('');
   const [narration, setNarration] = useState('');
   const [voice, setVoice] = useState('');
   const [visual, setVisual] = useState('');
   const [changeSummary, setChangeSummary] = useState('');
   const [lockNote, setLockNote] = useState('');
-  const [preview, setPreview] = useState<AiPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,7 +29,6 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
     setVoice(source?.voiceDirection || 'calm, conversational, confident');
     setVisual(source?.visualDirection || '');
     setChangeSummary(source?.changeSummary || '');
-    setPreview(null);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -56,7 +53,7 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
     }
   }, [episodeId, shotKey, apply]);
 
-  useEffect(() => { setLoading(true); setAiOn(false); void refresh(); }, [refresh]);
+  useEffect(() => { setLoading(true); void refresh(); }, [refresh]);
 
   const revision = state?.draft?.revision ?? state?.approved?.revision ?? 0;
   const canEdit = Boolean(state?.writesEnabled) && !busy;
@@ -100,39 +97,6 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
     } finally {
       setBusy(false);
     }
-  }
-
-  async function previewAi() {
-    if (!state || !aiOn || !message.trim() || busy) return;
-    setBusy(true);
-    setPreview(null);
-    setError('');
-    setNotice('');
-    try {
-      const result = await shotRevisionApi.preview(episodeId, shotKey, revision, message.trim());
-      setPreview(result);
-      setNotice('Zero-token preview ready. Generation requires your explicit approval.');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally { setBusy(false); }
-  }
-
-  async function generateAi() {
-    if (!preview || !state || !aiOn || busy) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      const result = await shotRevisionApi.generate(
-        episodeId, shotKey, revision, message.trim(), preview.authorizationToken, preview.maxChargeMicros);
-      apply(result);
-      onChanged?.();
-      setMessage('');
-      setNotice('AI prepared a new DRAFT. Review the narration, voice direction and visual plan before locking.');
-    } catch (cause) {
-      setPreview(null);
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally { setBusy(false); }
   }
 
   return (
@@ -179,18 +143,10 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
           <div className="shot-revision-layout">
             <section className="shot-revision-panel">
               <div className="shot-revision-heading">
-                <h2><MessageSquare size={18} /> Revision Chat</h2>
-                <label className="shot-revision-switch">
-                  <input type="checkbox" checked={aiOn} disabled={!canEdit}
-                    onChange={event => { setAiOn(event.target.checked); setPreview(null); }} />
-                  <span>AI {aiOn ? 'ON' : 'OFF'}</span>
-                </label>
+                <h2><MessageSquare size={18} /> Manual notes & revision history</h2>
               </div>
-              <p className="shot-revision-explain">
-                {aiOn
-                  ? 'Your message stays unchanged. MediaOS automatically adds the canonical production rules and relevant approved corrections before the model request. The current ChatGPT conversation is not directly connected. Each paid request needs preview and confirmation.'
-                  : 'Manual notes only. No AI requests or charges.'}
-              </p>
+              <p className="shot-revision-explain">Manual notes do not run AI or incur charges. For visual code corrections, use Director Chat in the SHOT workspace.</p>
+              <a href={'#/episodes/'+encodeURIComponent(episodeId)+'/video?shot='+encodeURIComponent(shotKey)}>Open Video / Director Chat</a>
               <div className="shot-revision-messages" aria-live="polite">
                 {state.messages.length === 0 && <p className="shot-revision-placeholder">
                   Describe the change you want: timing, wording, tone, system behavior or Remotion visuals.
@@ -212,45 +168,19 @@ export function ShotRevisionAgentPage({ episodeId, shotKey, embedded=false, onCh
                   </div>
                 ))}
               </div>
-              <label className="shot-revision-label" htmlFor="shot-revision-message">Your correction</label>
-              <textarea id="shot-revision-message" rows={4} maxLength={6000}
-                placeholder="Example: Keep the narration, but make the camera hold for 2 more seconds over the database queue."
-                value={message} onChange={event => { setMessage(event.target.value); setPreview(null); }} />
+              <label className="shot-revision-label" htmlFor="shot-revision-message">Manual note</label>
+              <textarea id="shot-revision-message" rows={4} maxLength={6000} value={message}
+                onChange={event => setMessage(event.target.value)} />
               <div className="shot-revision-actions">
-                {!aiOn ? (
-                  <button type="button" disabled={!canEdit || !message.trim()}
-                    onClick={() => void perform(async () => {
-                      const updated = await shotRevisionApi.note(episodeId, shotKey, message.trim());
-                      setMessage('');
-                      return updated;
-                    }, 'Manual note saved. Edit the draft fields to prepare the correction.')}>
-                    Save note (AI OFF)
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" disabled={!canEdit || !message.trim() || !state.paidAiEnabled || !state.aiConfigured}
-                      onClick={() => void previewAi()}>Preview AI request</button>
-                    <button type="button" disabled={!canEdit || !preview || !aiOn}
-                      onClick={() => void generateAi()}><Bot size={15} /> Confirm paid AI request</button>
-                  </>
-                )}
+                <button type="button" disabled={!canEdit || !message.trim()}
+                  onClick={() => void perform(async () => {
+                    const updated = await shotRevisionApi.note(episodeId, shotKey, message.trim());
+                    setMessage('');
+                    return updated;
+                  }, 'Manual note saved. Edit the draft fields to prepare the correction.')}>
+                  Save manual note
+                </button>
               </div>
-              {aiOn && (!state.paidAiEnabled || !state.aiConfigured) && (
-                <p className="shot-revision-explain">The SHOT AI provider or MediaOS Paid AI is currently disabled. Manual revision remains available when episode writes are enabled.</p>
-              )}
-              {preview && (
-                <div className="shot-revision-quality">
-                  <strong>First-Pass Production Rules — included automatically</strong>
-                  <span className="episode-hub-status locked">CONTEXT READY</span>
-                  <p>Canonical policy: {preview.canonicalPolicyVersion}. Before your exact message is sent,
-                    the model receives {preview.mandatoryRulesIncluded} required Production Memory rules
-                    and {preview.additionalRulesIncluded} relevant additional rules.
-                    No extra AI request was needed to assemble this context.</p>
-                  <p>Model: {preview.model}. Up to {preview.estimatedMaxOutputTokens} output tokens.
-                    {preview.maxChargeMicros !== undefined && <> Maximum charge: USD {(preview.maxChargeMicros / 1_000_000).toFixed(6)}.</>}
-                    {' '}Authorization expires at {preview.authorizationExpiresAt}. Generation has not started.</p>
-                </div>
-              )}
             </section>
             <section className="shot-revision-panel">
               <div className="shot-revision-heading"><h2>Director Review</h2>

@@ -23,9 +23,39 @@ public class PackageShotSceneController {
     private final ShotPromptContextService prompts;
     private final ShotQualityGateService quality;
 
+    private final com.architecturalthinking.mediaos.control.ControlAutonomousService engineering;
+    private final Ep0072Shot04DirectorRenderService originalRenderer;
+
     public PackageShotSceneController(PackageShotSceneService scenes,ShotRevisionAiClient ai,AiRuntimePolicyService policy,
-            PreviewAuthorizationService authorizations,ShotPromptContextService prompts,ShotQualityGateService quality) {
+            PreviewAuthorizationService authorizations,ShotPromptContextService prompts,ShotQualityGateService quality,
+            com.architecturalthinking.mediaos.control.ControlAutonomousService engineering,Ep0072Shot04DirectorRenderService originalRenderer) {
         this.scenes=scenes;this.ai=ai;this.policy=policy;this.authorizations=authorizations;this.prompts=prompts;this.quality=quality;
+        this.engineering=engineering;this.originalRenderer=originalRenderer;
+    }
+
+    private static boolean originalRenderPath(Shot shot){
+        return "EP0072".equals(shot.episodeKey())&&"SHOT04".equals(shot.shotKey())
+                &&Ep0072Shot04Timing.SOURCE_SHA.equals(shot.sourceHash());
+    }
+    @GetMapping("/coding-revisions")
+    public Ep0072Shot04DirectorRenderService.SceneState codingRevisions(@PathVariable UUID packageId,@PathVariable String shotKey){
+        var shot=scenes.shot(packageId,shotKey);
+        var current=engineering.sceneRevisions(shot.id());
+        if(!originalRenderPath(shot)||!Ep0072Shot04Timing.PACKAGE.equals(packageId.toString()))return current;
+        var legacy=originalRenderer.scene(packageId);
+        var all=new ArrayList<>(current.revisions());all.addAll(legacy.revisions());
+        return new Ep0072Shot04DirectorRenderService.SceneState(current.enabled(),List.copyOf(all));
+    }
+    record Fork(UUID parentRevisionId){}
+    record Forked(UUID id,boolean legacyRender){}
+    @PostMapping("/coding-revisions")
+    public Forked codingFork(@PathVariable UUID packageId,@PathVariable String shotKey,@RequestBody Fork request,HttpServletRequest http){
+        UUID auditId=audit(http);
+        var shot=scenes.shot(packageId,shotKey);
+        boolean legacy=originalRenderPath(shot)&&Ep0072Shot04Timing.PACKAGE.equals(packageId.toString())&&request.parentRevisionId()==null;
+        UUID id=legacy?originalRenderer.fork(packageId,auditId,"/scene-chat/coding-revisions")
+                :engineering.forkScene(shot.id(),request.parentRevisionId(),auditId);
+        return new Forked(id,legacy);
     }
 
     public record Prompt(@Min(0) int expectedRevision,@NotBlank @Size(max=6000) String message) {}
@@ -49,6 +79,8 @@ public class PackageShotSceneController {
                 state.put("voiceRevision",input.take().revision());
                 if(!revisions.isEmpty())state.put("maximumFrames",scenes.frames(input,revisions.getLast()));
             } catch(ResponseStatusException error){state.put("blocker",error.getReason());}
+        } else if("EP0072".equals(shot.episodeKey())&&"SHOT04".equals(shot.shotKey())) {
+            state.put("blocker","DeepSeek source corrections are not enabled for EP0072 SHOT04. Render SHOT04 uses the approved source already bundled on the Worker.");
         } else state.put("blocker","Historical SHOT is protected or has no verified concept/predecessor admission. For new EP009+ packages use the Director production workspace.");
         return state;
     }

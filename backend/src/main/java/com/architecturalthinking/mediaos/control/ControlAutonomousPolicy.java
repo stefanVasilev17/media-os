@@ -90,6 +90,30 @@ final class ControlAutonomousPolicy {
         }
         return List.copyOf(out);
     }
+    static List<Change> readCandidate(String payload){
+        try{return combine(Arrays.asList(JSON.readValue(payload,Change[].class)));}
+        catch(Exception e){throw new IllegalArgumentException("Invalid stored candidate");}
+    }
+    static List<Change> applyCorrection(String text,String base,List<Change> prior,String diagnostics,Map<String,String> tree){
+        var n=parse(text);var files=n.path("files");
+        if(n.size()!=2||!base.equals(n.path("baseCommit").asText())||!files.isArray()||files.isEmpty()||files.size()>prior.size())
+            throw new IllegalArgumentException("Invalid correction schema");
+        var candidate=new LinkedHashMap<String,Change>();
+        for(var c:prior){
+            if(!ControlGitHubScope.allowedPath(c.role(),c.path())||(tree.containsKey(c.path())&&!normalBlob(tree.get(c.path())))
+                    ||!Objects.equals(blob(tree.get(c.path())),c.originalBlob()))throw new IllegalArgumentException("Candidate scope changed");
+            candidate.put(c.path(),c);
+        }
+        var edited=new HashSet<String>();
+        for(var f:files){
+            String path=f.path("path").asText(),content=f.path("content").asText();var c=candidate.get(path);
+            if(c==null||!f.isObject()||f.size()!=2||!f.path("path").isTextual()||!f.path("content").isTextual()||!edited.add(path)
+                    ||diagnostics.lines().noneMatch(line->line.startsWith(path+":"))||content.isBlank()||c.content().equals(content)
+                    ||!com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.fileFits(content))throw new IllegalArgumentException("Correction outside failed candidate scope");
+            candidate.put(path,new Change(c.role(),path,content,c.originalBlob()));
+        }
+        return combine(List.copyOf(candidate.values()));
+    }
     static Verdict verdict(String text){
         var n=parse(text);
         if(n.size()!=2||!n.path("approved").isBoolean()||!n.path("summary").isTextual()

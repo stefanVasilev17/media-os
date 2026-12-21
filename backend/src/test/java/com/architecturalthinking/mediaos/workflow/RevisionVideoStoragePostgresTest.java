@@ -55,6 +55,17 @@ class RevisionVideoStoragePostgresTest {
             jdbc.sql("insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked) values(:worker,:source,'[]',true)")
                     .param("worker",worker).param("source",source).update();
             var request=new EpisodeRevisionVideoController.Request(1,"DIRECTOR_APPROVE_VIDEO_RENDER","synthetic local approval",null);
+            var selected=new EpisodeRevisionVideoController.Request(1,request.decision(),request.directorNote(),null,UUID.randomUUID(),source);
+            var wrong=new EpisodeRevisionVideoController.Request(1,request.decision(),request.directorNote(),null,null,"b".repeat(40));
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->intake.queue(ep,shot,selected)));
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->intake.queue(ep,shot,wrong)));
+            jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now()-interval '121 seconds' where worker_id=:worker")
+                    .param("worker",worker).update();
+            assertEquals(false,intake.history(ep,shot).get("workerReady"));
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->intake.queue(ep,shot,request)));
+            jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now() where worker_id=:worker")
+                    .param("worker",worker).update();
+            assertEquals(true,intake.history(ep,shot).get("workerReady"));
             var queued=tx.execute(s->intake.queue(ep,shot,request));
             UUID id=(UUID)queued.get("renderId");
             assertEquals(id,tx.execute(s->intake.queue(ep,shot,request)).get("renderId"));

@@ -60,6 +60,7 @@ public final class Ep0072Shot04WorkerVoiceController {
                    and render.input_props->>'previewOnly'='false'
                    and render.composition_id=:composition
                    and render.input_props->>'expectedSourceCommit'=:commit
+                   and ep0072_shot04_revision_admitted(render.input_props)
                    and render.input_props->>'directorCpuApproved'='true'
                    and render.input_props->>'sourceSha256'=:sourceSha
                    and p.episode_key='EP0072' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid

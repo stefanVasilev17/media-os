@@ -63,6 +63,7 @@ public final class Ep0072Shot04WorkerPredecessorController {
                   and r.input_props->>'directorCpuApproved'='true'
                   and r.input_props->>'previewOnly'='false'
                   and r.input_props->>'expectedSourceCommit'=:commit
+                  and ep0072_shot04_revision_admitted(r.input_props)
                   and r.input_props->>'sourceSha256'=:sourceSha
                   and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId'
                   and p.episode_key='EP0072' and p.source_sha256=:sourceSha

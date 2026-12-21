@@ -9,12 +9,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-@EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://(localhost|127\\.0\\.0\\.1):5432/media_os")
+@EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://(localhost|127\\.0\\.0\\.1):(5432|55467)/media_os")
 class PackageSceneMigrationPostgresTest {
     @Test void migrateAndReuseOnlyExactApprovedVoice() {
         var ds=new DriverManagerDataSource(System.getenv("CI_POSTGRES_URL"),"media_os","media_os");
-        Flyway.configure().dataSource(ds).load().migrate();
         var jdbc=JdbcClient.create(ds);
+        var flyway=Flyway.configure().dataSource(ds).load();
+        if(flyway.info().current()==null){
+            Flyway.configure().dataSource(ds).target("163").load().migrate();
+            assertNotNull(jdbc.sql("select to_regclass('episode_package_scene_revision')::text").query(String.class).single());
+            flyway = Flyway.configure().dataSource(ds).load();
+            assertEquals("163",flyway.info().current().getVersion().toString());
+        }
+        flyway.migrate();
+        flyway.validate();
+        assertEquals("171",flyway.info().current().getVersion().toString());
+        assertFalse(jdbc.sql("select ep0072_shot04_revision_admitted(' {\"sourceRevisionId\": \"synthetic\"}'::jsonb)").query(Boolean.class).single());
         new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
             tx.setRollbackOnly();
             UUID ep=UUID.randomUUID(),project=UUID.randomUUID(),take=UUID.randomUUID();
@@ -38,6 +48,27 @@ class PackageSceneMigrationPostgresTest {
                     .param("ep",ep).query(Integer.class).single());
             assertEquals(1,jdbc.sql("select count(*) from episode_revision_voice_take where episode_id=:ep").param("ep",ep).query(Integer.class).single());
             assertNotNull(jdbc.sql("select to_regclass('episode_package_scene_render')::text").query(String.class).single());
+            jdbc.sql("""
+                insert into production_stage(id,episode_id,stage_key,display_name,sequence_no,status,current_revision)
+                values(gen_random_uuid(),:ep,'SCRIPT','Script',1,'LOCKED',1)
+                """).param("ep",ep).update();
+            UUID audit=UUID.randomUUID(),revision=UUID.randomUUID();
+            jdbc.sql("""
+                insert into production_preflight_audit(id,episode_id,scope,action_key,rule_count,rule_ids,passed)
+                values(:id,:ep,'ALL','TEST',0,'[]',true)
+                """).param("id",audit).param("ep",ep).update();
+            jdbc.sql("""
+                insert into director_scene_revision(id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,input_snapshot)
+                values(:id,:ep,:shot,'director',:audit,repeat('a',40),repeat('a',40),director_native_scene_snapshot(:ep,:shot))
+                """).param("id",revision).param("ep",ep).param("shot",shot).param("audit",audit).update();
+            assertEquals(Boolean.TRUE,jdbc.sql("""
+                select input_snapshot=director_scene_current_snapshot(r) and input_snapshot->>'shotRevision'='4'
+                from director_scene_revision r where id=:id
+                """).param("id",revision).query(Boolean.class).single());
+            jdbc.sql("update production_stage set current_revision=2 where episode_id=:ep and stage_key='SCRIPT'")
+                .param("ep",ep).update();
+            assertEquals(Boolean.FALSE,jdbc.sql("select input_snapshot=director_scene_current_snapshot(r) from director_scene_revision r where id=:id")
+                .param("id",revision).query(Boolean.class).single());
         });
     }
 }

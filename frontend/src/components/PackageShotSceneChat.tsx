@@ -6,48 +6,63 @@ type Revision={revision:number;message:string;reply:string;visualDirection:strin
 type Run={renderId:string;revision:number;status:string;progress:number;error?:string;artifactSha256?:string;videoUrl?:string;durationInFrames:number};
 type State={shotKey:string;title:string;eligible:boolean;locked:boolean;aiReady:boolean;renderEnabled:boolean;blocker?:string;
   voiceTakeId?:string;maximumFrames?:number;revisions:Revision[];runs:Run[]};
-type Preview={authorizationToken:string;model:string;maxChargeMicros:number;revision:number};
-
-async function request<T>(path:string,body?:unknown,preview?:Preview):Promise<T>{
-  const response=body===undefined?await fetch(path,{cache:'no-store'}):await directorMutation(path,{method:'POST',
-    headers:{'Content-Type':'application/json',...(preview?{'X-MediaOS-Preview-Authorization':preview.authorizationToken,
-      'X-MediaOS-AI-Max-Charge-Micros':String(preview.maxChargeMicros)}:{})},body:JSON.stringify(body)});
+async function request<T>(path:string,body?:unknown,signal?:AbortSignal):Promise<T>{
+  const response=body===undefined?await fetch(path,{cache:'no-store',signal}):await directorMutation(path,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!response.ok)throw Error('MediaOS '+response.status+': '+(await response.text()).slice(0,600));
   return response.json() as Promise<T>;
 }
 
-export function PackageShotSceneChat({packageId,shotKey,disabled=false,onRevisionState}:{
+export function PackageShotSceneHistory({packageId,shotKey,disabled=false,onRevisionState}:{
   packageId:string;shotKey:string;disabled?:boolean;onRevisionState?:(hasRevisions:boolean)=>void
 }){
   const base='/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/shots/'+encodeURIComponent(shotKey)+'/scene-chat';
-  const [state,setState]=useState<State|null>(null),[message,setMessage]=useState(''),[preview,setPreview]=useState<Preview|null>(null);
+  const [state,setState]=useState<State|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const pending=useRef(false),generation=useRef(0);
+  const pending=useRef(false),read=useRef<AbortController|null>(null);
+  const callback=useRef(onRevisionState);
+  useEffect(()=>{callback.current=onRevisionState;},[onRevisionState]);
   const apply=useCallback((value:State)=>{
-    if(value.shotKey!==shotKey)throw Error('Wrong SHOT context');
-    setState(value);onRevisionState?.(value.revisions.length>0||value.locked);
-  },[shotKey,onRevisionState]);
+    if(value.shotKey!==shotKey||!Array.isArray(value.revisions)||!Array.isArray(value.runs))throw Error('Invalid SHOT context');
+    setState(value);callback.current?.(value.revisions.length>0||value.locked);
+  },[shotKey]);
   const refresh=useCallback(async()=>{
-    const serial=++generation.current;
-    try{const value=await request<State>(base);if(serial===generation.current)apply(value);}
-    catch(cause){if(serial===generation.current)setError(String(cause));}
+    if(read.current)return;
+    const controller=new AbortController();
+    read.current=controller;
+    const timer=window.setTimeout(()=>controller.abort(),15000);
+    try {
+      const value=await request<State>(base,undefined,controller.signal);
+      if(read.current===controller){apply(value);setError('');}
+    } catch(cause) {
+      if(read.current===controller)setError(controller.signal.aborted?'SHOT context timed out. Try refreshing.':String(cause));
+    } finally {
+      window.clearTimeout(timer);
+      if(read.current===controller)read.current=null;
+    }
   },[base,apply]);
-  useEffect(()=>{setState(null);setMessage('');setPreview(null);setError('');void refresh();return()=>{generation.current++;};},[refresh]);
+  useEffect(()=>{
+    setState(null);setError('');void refresh();
+    return()=>{const active=read.current;read.current=null;active?.abort();};
+  },[refresh]);
   const running=state?.runs.some(r=>r.status==='QUEUED'||r.status==='RUNNING');
-  useEffect(()=>{if(!running)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[running,refresh]);
+  useEffect(()=>{if(!running||busy)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[running,busy,refresh]);
   const revision=state?.revisions.at(-1)?.revision??0;
   const current=state?.runs.find(r=>r.revision===revision);
   const canEdit=!!state?.eligible&&!state.locked&&!state.blocker&&!!state.voiceTakeId&&!running&&!busy&&!disabled;
   async function perform(action:()=>Promise<void>){
     if(pending.current||disabled)return;
-    pending.current=true;setBusy(true);setError('');
-    try{await action();}catch(cause){setError(String(cause));setPreview(null);}
+    pending.current=true;
+    const active=read.current;read.current=null;active?.abort();
+    setBusy(true);setError('');
+    try{await action();}catch(cause){setError(String(cause));}
     finally{pending.current=false;setBusy(false);}
   }
-  return <section className="shot-revision-panel" aria-label={shotKey+' DeepSeek scene chat'}>
-    <h3>{shotKey} · DeepSeek Scene Chat</h3>
-    {!state&&!error&&<p>Loading SHOT context…</p>}
+  return <details className="shot-revision-panel">
+    <summary>Earlier scene revisions and video history</summary>
+    {!state&&!error&&<p role="status">Loading SHOT context…</p>}
     {error&&<p role="alert">{error}</p>}
+    {!state&&error&&<button type="button" onClick={()=>void refresh()}>Refresh SHOT</button>}
     {state&&<>
       {state.locked&&<p role="status">Video LOCK — immutable, read-only history.</p>}
       {state.blocker&&<p role="status">{state.blocker}</p>}
@@ -62,17 +77,7 @@ export function PackageShotSceneChat({packageId,shotKey,disabled=false,onRevisio
         </div>)}
       </div>
       {state.eligible&&!state.locked&&<>
-        <textarea aria-label="SHOT correction" rows={3} maxLength={6000} disabled={!canEdit||!state.aiReady}
-          value={message} onChange={e=>{setMessage(e.target.value);setPreview(null);}} placeholder="Describe the visual correction for this SHOT only."/>
         <div className="shot-revision-actions">
-          <button type="button" disabled={!canEdit||!state.aiReady||!message.trim()} onClick={()=>void perform(async()=>{
-            setPreview(await request<Preview>(base+'/preview',{expectedRevision:revision,message:message.trim()}));
-          })}>Preview DeepSeek request</button>
-          {preview&&<button type="button" disabled={!canEdit||!state.aiReady||preview.revision!==revision}
-            onClick={()=>void perform(async()=>{
-              apply(await request<State>(base+'/run',{expectedRevision:revision,message:message.trim()},preview));
-              setPreview(null);setMessage('');
-            })}>Approve DeepSeek · max ${(preview.maxChargeMicros/1000000).toFixed(6)}</button>}
           {!!revision&&!current&&<button type="button" disabled={!canEdit||!state.renderEnabled||!state.maximumFrames}
             onClick={()=>void perform(async()=>{
               if(!window.confirm('Render one candidate V'+revision+' ('+state.maximumFrames+' frames) using the existing approved voice and Railway CPU?'))return;
@@ -92,5 +97,5 @@ export function PackageShotSceneChat({packageId,shotKey,disabled=false,onRevisio
       </article>)}
       <button type="button" disabled={busy} onClick={()=>void refresh()}>Refresh SHOT</button>
     </>}
-  </section>;
+  </details>;
 }

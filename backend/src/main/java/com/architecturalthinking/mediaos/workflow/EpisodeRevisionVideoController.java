@@ -53,7 +53,12 @@ public class EpisodeRevisionVideoController {
     }
 
     public record Request(@Min(1) int shotRevision, @NotBlank String decision,
-                          @NotBlank @Size(min = 10, max = 1200) String directorNote, UUID retryOf) {}
+                          @NotBlank @Size(min = 10, max = 1200) String directorNote, UUID retryOf,
+                          UUID sourceRevisionId, String expectedSourceCommit) {
+        public Request(int shotRevision, String decision, String directorNote, UUID retryOf) {
+            this(shotRevision, decision, directorNote, retryOf, null, null);
+        }
+    }
     private record Voice(UUID id, byte[] audio, String alignment, String type) {}
 
     @GetMapping
@@ -68,7 +73,8 @@ public class EpisodeRevisionVideoController {
                  order by created_at desc,id desc
                 """).param("project", PROJECT_ID).param("episode", episodeId).param("engine", ENGINE)
                 .param("composition", COMPOSITION).param("shot", shotKey).query((row, n) -> run(row, row.getBoolean("video_locked"))).list();
-        return Map.of("enabled", ready(), "runs", runs);
+        boolean workerReady = ready() && workerReady();
+        return Map.of("enabled", workerReady, "runs", runs, "workerReady", workerReady);
     }
 
     @PostMapping
@@ -79,7 +85,12 @@ public class EpisodeRevisionVideoController {
         var actor = DirectorIdentity.requireDirector();
         EpisodeWorkspaceService.requireRevisionDirector(jdbc, episodeId);
         validateShot(shotKey);
+        if (request.sourceRevisionId() != null)
+            throw conflict("Selected coding revisions cannot render without isolated validation and an approved Worker release.");
+        if (request.expectedSourceCommit() != null && !source.equals(request.expectedSourceCommit()))
+            throw conflict("The requested render commit does not match the configured source.");
         if (!ready()) throw conflict("Revision video intake requires episode writes, an attested source and writable MP4 storage.");
+        if (!workerReady()) throw conflict("No fresh Worker capability for the configured render commit.");
         if (!"DIRECTOR_APPROVE_VIDEO_RENDER".equals(request.decision()) || request.directorNote().trim().length() < 10)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Explicit Director approval and a render note are required.");
         String episodeKey = lockDraftEpisode(episodeId);
@@ -187,6 +198,14 @@ public class EpisodeRevisionVideoController {
             select exists(select 1 from episode_revision_video_lock where episode_id=:episode and shot_key=:shot)
             """).param("episode", episodeId).param("shot", shotKey).query(Boolean.class).single()))
             throw conflict("This SHOT already has an immutable Video LOCK.");
+    }
+
+    private boolean workerReady() {
+        return jdbc.sql("""
+                select exists(select 1 from episode_factory_worker_capability
+                  where source_commit=:sha and build_checked
+                    and last_heartbeat_at>=now()-interval '120 seconds')
+                """).param("sha", source).query(Boolean.class).single();
     }
 
     boolean ready() {

@@ -3,6 +3,13 @@ import {readFileSync} from 'node:fs';
 const page=readFileSync(new URL('./DirectorQuietEpisodePage.tsx',import.meta.url),'utf8');
 const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 describe('MediaOS minimal Director surface is built from exact native operations',()=>{
+  it('uses one mutually exclusive Director Chat and resets render consent on revision changes',()=>{
+    expect(page.match(/<DirectorShotChat\b/g)).toHaveLength(1);
+    expect(page).toMatch(/<DirectorShotChat[^>]*shotKey=\{activeShot\}/);
+    expect(page).toContain("activeShot==='SHOT04'");
+    expect(page).toContain("(sourceRevisionId??'original')");
+    expect(page).toContain('sourceRevisionId={sourceRevisionId}');
+  });
   it('preserves episode selector and sends imported packages to one quiet screen',()=>{
     expect(app).toContain('EpisodeSelectorPage');
     expect(app).toContain('DirectorQuietEpisodePage');
@@ -140,7 +147,7 @@ const ep006Panel=readFileSync(new URL('../components/Ep006Shot01RenderPanel.tsx'
 describe('EP006 exact SHOT01 is reachable in the normal quiet Director Video section',()=>{
  it('mounts the dedicated owner-scoped panel instead of the unconfigured fallback only for EP006 SHOT01',()=>{
   expect(page).toContain("const ep006Shot01=episode?.episodeKey==='EP006'&&activeShot==='SHOT01';");
-  expect(page).toContain('{ep006Shot01?<Ep006Shot01RenderPanel');
+  expect(page).toContain(':ep006Shot01?<Ep006Shot01RenderPanel');
   expect(page).toContain('directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?');
  });
  it('uses the dedicated readiness/status endpoints and current selected voice with audited explicit CPU consent',()=>{

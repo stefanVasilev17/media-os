@@ -72,6 +72,7 @@ public class DirectorSecurityConfiguration {
                                 "/api/v1/control/development/runs/preview",
                                 "/api/v1/control/development/runs/start",
                                 "/api/v1/control/development/runs/{run}/cancel",
+                                "/api/v1/control/development/runs/{run}/deploy",
                                 "/api/v1/control/development/tasks/{task}/delegation/preview",
                                 "/api/v1/control/development/tasks/{task}/delegation/apply",
                                 "/api/v1/control/development/tasks/{task}/code/preview",

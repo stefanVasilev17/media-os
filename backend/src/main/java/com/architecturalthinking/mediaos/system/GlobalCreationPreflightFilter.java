@@ -149,7 +149,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
             chain.doFilter(request,response);return;
         }
         // Engineering intake stores an isolated request only; never use EP001 as an engineering audit anchor.
-        if ((path.equals("/api/v1/control/development/tasks") || path.equals("/api/v1/control/development/runs/preview") || path.equals("/api/v1/control/development/runs/start") || path.matches("^/api/v1/control/development/runs/[0-9a-fA-F-]{36}/cancel$") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|github/(?:preview|publish|feedback)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
+        if ((path.equals("/api/v1/control/development/tasks") || path.equals("/api/v1/control/development/runs/preview") || path.equals("/api/v1/control/development/runs/start") || path.matches("^/api/v1/control/development/runs/[0-9a-fA-F-]{36}/(?:cancel|deploy)$") || path.matches("^/api/v1/control/development/tasks/[0-9a-fA-F-]{36}/(?:delegation/(?:preview|apply)|code/(?:preview|queue)|model/(?:preview|start)|review/(?:preview|apply)|github/(?:preview|publish|feedback)|knowledge/(?:preview|promote))$")) && "POST".equals(request.getMethod())) {
             try {
                 String actor=DirectorIdentity.requireDirector().auditName();
                 if(request.getHeader("X-MediaOS-Episode-Id")!=null || jdbc==null)
@@ -1093,7 +1093,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                      and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
                      and r.input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
                      and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
-                     and (:failureCallback=true or (not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT04')
+                     and (:failureCallback=true or (ep0072_shot04_revision_admitted(r.input_props)
                      and r.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
                      and r.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
                      and r.input_props->>'previousFrameCount'='846' and r.input_props->>'previousLastEncodedFrame'='845'

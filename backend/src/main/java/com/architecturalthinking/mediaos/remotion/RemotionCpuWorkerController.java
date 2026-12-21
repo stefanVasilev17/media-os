@@ -863,7 +863,7 @@ public class RemotionCpuWorkerController {
                       and input_props->>'narrationSha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
                       and input_props->>'voiceTakeId' is not null
                       and jsonb_typeof(input_props->'cueFrames')='object'
-                      and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT04')
+                      and ep0072_shot04_revision_admitted(remotion_render.input_props)
                       and remotion_render.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
                       and remotion_render.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
                       and remotion_render.input_props->>'previousFrameCount'='846' and remotion_render.input_props->>'previousLastEncodedFrame'='845'
@@ -2046,7 +2046,7 @@ public class RemotionCpuWorkerController {
                 select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
                   and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                   and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
-                  and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT04')
+                  and ep0072_shot04_revision_admitted(r.input_props)
                   and r.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
                   and r.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
                   and r.input_props->>'previousFrameCount'='846' and r.input_props->>'previousLastEncodedFrame'='845'

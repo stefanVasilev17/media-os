@@ -37,7 +37,7 @@ async function loadInputs(episodeId: string, shotKey: string): Promise<Inputs> {
   return renderInputs(overview, state, shotKey);
 }
 
-export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback }: { episodeId: string; shotKey: string; onLocked?: () => void; onFeedback?: () => void }) {
+export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,codingRevisionId }: { episodeId: string; shotKey: string; onLocked?: () => void; onFeedback?: () => void; codingRevisionId?: string|null }) {
   const [inputs, setInputs] = useState<Inputs>();
   const [history, setHistory] = useState<RevisionVideoHistory>();
   const [refresh, setRefresh] = useState(0);
@@ -95,7 +95,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback }:
   }
 
   const scope = inputs?.scope;
-  const blocker = loadError ? 'Refresh render status and revision before submitting.'
+  const blocker = codingRevisionId ? 'Selected coding revision has no verified Worker release. Select Original SHOT to render the existing approved source.' : loadError ? 'Refresh render status and revision before submitting.'
     : history?.enabled === false ? 'Video rendering is not enabled for this SHOT.'
     : inputs?.blocker || (active ? 'A render is already queued or running for this SHOT.' : '');
   const currentRun = scope && history?.runs.find(run => matches(scope, run));
@@ -137,7 +137,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback }:
   async function lock(run: RevisionVideoRun, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const note = String(new FormData(event.currentTarget).get('reviewNote') ?? '').trim();
-    if (busy || pending.current || note.length < 10 || !window.confirm(`Permanently Video LOCK ${shotKey}, revision ${run.shotRevision}, to this exact MP4?`)) return;
+    if (codingRevisionId || busy || pending.current || note.length < 10 || !window.confirm(`Permanently Video LOCK ${shotKey}, revision ${run.shotRevision}, to this exact MP4?`)) return;
     setBusy(true);
     setSubmitError('');
     try { await shotRevisionVideoApi.lock(episodeId, shotKey, run, note); reload(); onLocked?.(); }
@@ -176,7 +176,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback }:
         {run.status === 'SUCCEEDED' && run.videoUrl && run.artifactSha256 && scope && matches(scope,run) && !run.videoLocked && canRender &&
           <form onSubmit={event => void lock(run,event)}>
             <label>Director review note<textarea required minLength={10} maxLength={1200} name="reviewNote" /></label>
-            <button type="submit" disabled={busy}>Video LOCK this MP4</button>
+            <button type="submit" disabled={busy||!!codingRevisionId}>Video LOCK this MP4</button>
             {onFeedback && <button type="button" disabled={busy} onClick={onFeedback}>Request changes in Revision chat</button>}
           </form>}
       </li>)}</ul>

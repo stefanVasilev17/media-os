@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   node-render-contract:
+    # Autonomous draft publication does not approve execution of candidate code.
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')
     name: Node 22 full Worker tests and Remotion bundles
     runs-on: ubuntu-latest
     defaults:
@@ -37,6 +39,7 @@ jobs:
         run: npm run build:factory
 
   java-voice-contract:
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')
     name: Java 21 Backend tests on PostgreSQL 18
     runs-on: ubuntu-latest
     services:

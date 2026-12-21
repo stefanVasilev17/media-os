@@ -37,5 +37,9 @@
 .auto-steps li{overflow-wrap:anywhere}
 .auto-steps small{display:block}
 .auto-summary{white-space:pre-wrap}
+.auto-releases,.auto-release{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.auto-release{border:1px solid #42658d;border-radius:8px;padding:12px}
+.auto-release pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+.auto-release button{min-height:44px}
 .auto-pr{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #42658d;border-radius:8px;padding:14px;background:#22344b;overflow-wrap:anywhere}
 @media(max-width:720px){.cc-tasklist a{grid-template-columns:minmax(0,1fr);gap:4px}.cc-tasklist small{white-space:normal}.cc-heading h1{flex-basis:100%}.cc-approval button{width:100%;margin:4px 0}.autonomous-development{padding:10px}.auto-runs button{grid-template-columns:minmax(0,1fr) auto 16px}.control-center .cc-message{max-width:100%;width:fit-content}.cc-main{padding:12px}.cc-thread .cc-task-head{flex-wrap:wrap}}
