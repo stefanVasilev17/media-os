@@ -33,7 +33,18 @@ class FirstPassCoverageArchitectureTest {
                         || source.contains("ProviderAdapters.openAiResponses(")) {
                     boolean guardedFactory=relative.equals("com/architecturalthinking/mediaos/ai/DirectorGatewayConfiguration.java")
                             && source.contains("AiGatewayLease.matches(") && source.contains("policy.paidAiEnabled()");
-                    if(!guardedFactory) unprotected.add(file.toString());
+                    boolean transportBean=relative.equals("com/architecturalthinking/mediaos/ai/DeepSeekTransportConfiguration.java")
+                            && source.contains("@ConditionalOnMissingBean(ProviderAdapters.Transport.class)")
+                            && source.contains("return new JacksonHttpTransport(mapper);")
+                            && !source.contains("ProviderAdapters.deepSeek(")
+                            && !source.contains("ProviderAdapters.openAiResponses(");
+                    boolean scopedShotFactory=relative.equals("com/architecturalthinking/mediaos/ai/ShotRevisionGateway.java")
+                            && source.contains("policy.shotRevisionPaidAiEnabled()")
+                            && source.contains("TASK.equals(q.scope().taskId())")
+                            && source.contains("principal().equals(q.scope().principalId())")
+                            && source.contains("JdbcAiBudget.forShot(source,maximum)")
+                            && source.contains("new Message(\"system\",system)");
+                    if(!guardedFactory && !transportBean && !scopedShotFactory) unprotected.add(file.toString());
                     continue;
                 }
                 if (!source.contains("api.openai.com") && !source.contains("api.deepseek.com")
@@ -43,6 +54,18 @@ class FirstPassCoverageArchitectureTest {
                 if (!covered) unprotected.add(file.toString());
             }
         }
+        // The scoped gateway is a transport boundary, not the prompt author. Keep the
+        // exact application call chain audited, including the first-pass appendix and consent.
+        Path workflow = sourceRoot.resolve("com/architecturalthinking/mediaos/workflow");
+        String caller = Files.readString(workflow.resolve("ShotRevisionAgentController.java"));
+        String client = Files.readString(workflow.resolve("ShotRevisionAiClient.java"));
+        assertTrue(caller.contains("firstPass.prepare(episodeId, shotKey, request.message(), narration)")
+                && caller.contains("authorizations.consume(token,")
+                && caller.contains("ai.revise(request.message(), promptContext, packaged.appendix()")
+                && client.contains("mandatoryProductionRules")
+                && client.contains("gateway.generate(call,episode,authorization,")
+                && client.contains("payload.get(\"instructions\")"),
+                "SHOT gateway must carry the mandatory first-pass appendix and explicit authorization");
         assertTrue(unprotected.isEmpty(),
                 "Direct OpenAI clients without first-pass rules are not allowed: " + unprotected
                         + ". Integrate ShotPromptContextService before introducing another paid agent.");
