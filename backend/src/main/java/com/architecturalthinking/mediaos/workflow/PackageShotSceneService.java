@@ -113,13 +113,12 @@ public class PackageShotSceneService {
                 where t.id=:take and t.shot_id=:shot and t.revision=:revision and t.storage_status='OBJECT_VERIFIED'
                 """).param("take",take.takeId()).param("shot",shot.id()).param("revision",take.revision())
                 .query((r,n)->Map.of("size",r.getLong(1),"type",r.getString(2),"direction",r.getString(3))).single();
-        if(!"audio/wav".equals(data.get("type")))throw conflict("Approved voice must be PCM WAV.");
-        byte[] audio=storage.downloadVerified(take.objectKey(),take.audioSha(),(Long)data.get("size"));
+        byte[] original=storage.downloadVerified(take.objectKey(),take.audioSha(),(Long)data.get("size"));
         var blockers=new ArrayList<String>();
         int frames=(int)Math.ceil(take.duration().doubleValue()*30);
         rsa.alignedCues(take,frames,blockers);
         if(!blockers.isEmpty() || frames<600 || frames>9000)throw conflict("Original approved cue verification failed.");
-        pcmDuration(audio);
+        byte[] audio=LockedRsaVoice.pcmForScene((String)data.get("type"),original,take.audioSha(),frames);
         String direction=(String)data.get("direction");
         String fingerprint=digest(shot.sourceHash()+"|"+take.revision()+"|"+take.takeId()+"|"+take.audioSha()+"|"+
                 digest(take.alignmentJson())+"|"+digest(take.narration())+"|"+digest(direction)+"|"+previous.id()+"|"+previous.sha());

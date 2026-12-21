@@ -1,4 +1,4 @@
-import {MAX_REVISION_AUDIO_BYTES,verifyRevisionVoiceBytes,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
+import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
@@ -4558,8 +4558,7 @@ async function prepareRevisionVoice(job,inputProps,audioPath) {
     chunks.push(Buffer.from(chunk));
   }
   const bytes=Buffer.concat(chunks,size);
-  verifyRevisionVoiceBytes(response.headers.get('content-type'),bytes,inputProps.audioSha256);
-  await fs.writeFile(audioPath,bytes,{flag:'wx'});
+  await decodeLockedRsaVoice(response.headers.get('content-type'),bytes,inputProps,audioPath);
   const probe=await captureNative('ffprobe',['-v','error','-show_streams','-show_format','-of','json',audioPath]);
   verifyRevisionVoiceProbe(JSON.parse(probe.stdout),job.durationInFrames);
 }
