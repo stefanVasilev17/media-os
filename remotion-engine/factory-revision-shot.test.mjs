@@ -1,7 +1,8 @@
 import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 import {test} from 'node:test';
-import {FACTORY_REVISION_SHOT,revisionBeatAtFrame,revisionTimeline} from './src/factory/revision-shot-contract.mjs';
+import {readFileSync} from 'node:fs';
+import {FACTORY_REVISION_SHOT,PREMIUM_SHAPES,revisionBeatAtFrame,revisionTimeline} from './src/factory/revision-shot-contract.mjs';
 import {verifyRevisionVoiceBytes,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 
@@ -58,4 +59,51 @@ test('revision worker preflight preserves source attestation and output format',
   assert.throws(()=>validateRevisionRenderJob(job,'b'.repeat(40)),/WORKER_SHA_NOT_PINNED/);
   assert.throws(()=>validateRevisionRenderJob({...job,width:1280},sha),/REQUIRES_1920X1080_30FPS/);
   assert.throws(()=>validateRevisionRenderJob({...job,durationInFrames:49},sha),/FRAME_MISMATCH/);
+});
+
+
+test('all declared premium IDs correspond to the real V4 model registry',()=>{
+  const geometry=readFileSync(new URL('./src/cinematic-v4/geometry.ts',import.meta.url),'utf8');
+  const registry=[...geometry.matchAll(/^  '([^']+@\d+)':/gm)].map(m=>m[1]);
+  assert.deepEqual([...PREMIUM_SHAPES].sort(),registry.sort());
+});
+
+test('premium states and camera zoom remain bounded and cue-driven',()=>{
+  const asset={shape:'bank-issuer@1',x:0,y:0,z:0,color:'#27dce7',state:'quiet',scale:.7,yaw:.3};
+  const next={...asset,state:'active'};
+  const premium={...props,nativeBeats:[{anchor:'request',objects:[asset],cameraZoom:1},{anchor:'storage',objects:[next],cameraZoom:1.08}]};
+  const timeline=revisionTimeline(premium);
+  assert.equal(revisionBeatAtFrame(timeline,24).beat.objects[0].state,'quiet');
+  assert.equal(revisionBeatAtFrame(timeline,25).zoom,1);
+  assert.equal(revisionBeatAtFrame(timeline,35).zoom,1.08);
+  assert.equal(revisionBeatAtFrame(timeline,35).phase,1);
+  for(const invalid of [{...asset,shape:'../../evil'},{...asset,state:'verified'},{...asset,scale:3},{...asset,yaw:4},{...asset,x:6},{...asset,code:'anything'}])
+    assert.throws(()=>revisionTimeline({...premium,nativeBeats:[{anchor:'request',objects:[invalid]}]}),/OBJECT_INVALID/);
+  assert.throws(()=>revisionTimeline({...premium,nativeBeats:[{anchor:'request',objects:[asset],cameraZoom:4}]}),/BEAT_INVALID/);
+});
+
+test('RSA historical admission is exact package SHOT06, not a general legacy bypass',()=>{
+  const rsa={...props,episodeKey:'EP007',shotKey:'SHOT06',packageSceneRevision:true,
+    packageId:'11111111-2222-3333-4444-555555555555',
+    sourceSha256:'7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104'};
+  assert.doesNotThrow(()=>revisionTimeline(rsa));
+  for (const invalid of [{...rsa,shotKey:'SHOT05'},{...rsa,episodeKey:'EP008'},
+    {...rsa,sourceSha256:'0'.repeat(64)},{...rsa,packageId:'wrong'},
+    {...rsa,packageSceneRevision:false},{...rsa,episodeKey:'EP009'}])
+    assert.throws(()=>revisionTimeline(invalid),/EPISODE_OR_SHOT_INVALID/);
+});
+
+test('RSA render worker requires exact predecessor and selected audio proof, never client-supplied frame',()=>{
+  const sha='a'.repeat(40),uuid='11111111-2222-3333-4444-555555555555';
+  const rsa={...props,episodeKey:'EP007',shotKey:'SHOT06',packageSceneRevision:true,packageId:uuid,
+    sourceSha256:'7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104',
+    previousRenderId:uuid,voiceTakeId:uuid,previousVideoSha256:'a'.repeat(64),audioSha256:'b'.repeat(64),
+    inputFingerprint:'c'.repeat(64),previousSourceCommit:'b20d9386b269049c673ac2051236d3ccc13f55f8',
+    previousFrameCount:900,previousLastEncodedFrame:899,directorCpuApproved:true,previewOnly:false,expectedSourceCommit:sha};
+  const job={compositionId:FACTORY_REVISION_SHOT,width:1920,height:1080,fps:30,durationInFrames:48,inputProps:rsa};
+  assert.ok(validateRevisionRenderJob(job,sha));
+  for (const patch of [{previousFrameCount:89},{previousLastEncodedFrame:900},{previousVideoSha256:'bad'},
+    {voiceTakeId:null},{directorCpuApproved:false},{previousSourceCommit:'b'.repeat(40)}])
+    assert.throws(()=>validateRevisionRenderJob({...job,inputProps:{...rsa,...patch}},sha),/PACKAGE_REVISION_SIGNED_INPUTS_REQUIRED/);
+  assert.throws(()=>validateRevisionRenderJob({...job,inputProps:{...rsa,previousLastFrameDataUri:'data:image/png;base64,abc'}},sha),/WORKER_DERIVED/);
 });

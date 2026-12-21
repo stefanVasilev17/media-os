@@ -31,7 +31,11 @@ public class EpisodeWorkspaceController {
     public record BriefRevisionRequest(@NotBlank String brief, String sources,
                                        @NotNull @Min(1) Integer expectedRevision) {}
     public record DraftRequest(@NotNull Map<String, Object> artifact, @NotBlank String summary,
-                               @NotNull @Min(0) Integer expectedRevision) {}
+                               @NotNull @Min(0) Integer expectedRevision, UUID packageId) {
+        public DraftRequest(Map<String, Object> artifact, String summary, Integer expectedRevision) {
+            this(artifact, summary, expectedRevision, null);
+        }
+    }
     public record LockRequest(@NotNull @Min(1) Integer expectedRevision,
                               @NotBlank String decision, @NotBlank String directorNote) {}
     public record AssetReferenceRequest(String notes) {}
@@ -113,6 +117,11 @@ public class EpisodeWorkspaceController {
     public Map<String, Object> draft(@PathVariable UUID episodeId, @PathVariable String stageKey,
                                      @Valid @RequestBody DraftRequest req, HttpServletRequest request) {
         workspace.requireRevisionDirectorIfApplicable(episodeId);
+        if (req.packageId() != null) {
+            if (!req.artifact().isEmpty()) throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "A package draft cannot contain replacement scene or script content.");
+            return workspace.importPackageDraft(episodeId, stageKey, req.packageId(), req.expectedRevision(), auditId(request));
+        }
         return workspace.draft(episodeId, stageKey, req.artifact(), req.summary(),
                 req.expectedRevision(), auditId(request));
     }

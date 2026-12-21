@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { listImportedEpisodePackages, type ImportedEpisodeSummary } from '../api/episodePackageApi';
 import { ArrowLeft } from 'lucide-react';
 import type { WorkspaceContext, WorkspaceStage } from '../api/episodeWorkspaceApi';
 import { episodePreparationApi, type AgentPreview, type EpisodeBrief } from '../api/episodePreparationApi';
@@ -81,6 +82,8 @@ function ReviewArtifact({ stage, state }: { stage: PreparationStage; state: Work
 }
 
 export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
+  const [packages,setPackages] = useState<ImportedEpisodeSummary[]>([]);
+  const [packageError,setPackageError] = useState('');
   const [context, setContext] = useState<WorkspaceContext | null>(null);
   const [original, setOriginal] = useState<EpisodeBrief | null>(null);
   const [idea, setIdea] = useState('');
@@ -98,6 +101,13 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
   const [busy, setBusy] = useState(false);
   const [aiProgress,setAiProgress] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    listImportedEpisodePackages().then(items => { if (active) setPackages(items); })
+      .catch(reason => { if (active) setPackageError(String(reason)); });
+    return () => { active = false; };
+  }, [episodeId]);
 
   async function load() {
     const [ctx, brief] = await Promise.all([
@@ -294,6 +304,17 @@ export function EpisodePreparationPage({ episodeId }: { episodeId: string }) {
                         episodeId,item.revision,buildVerbatimEp002ScriptDraft()))}>
                       Import approved EP002 Script v4.0 (no AI cost)
                     </button>
+                  </>}
+                {(stage === 'SCRIPT' || stage === 'SCENE') && !approvalOpen && upstreamLocked
+                  && item.revision === 0 && item.status !== 'LOCKED'
+                  && /^EP(?:00[9]|0[1-9][0-9]|[1-9][0-9]{2})$/.test(context?.episode.episodeNumber ?? '') && <>
+                    {packageError && <p role="alert">Package lookup failed: {packageError}</p>}
+                    {packages.filter(pkg => pkg.episodeKey === context?.episode.episodeNumber).map(pkg =>
+                      <button type="button" className="episode-preparation-primary" key={pkg.packageId}
+                        disabled={busy} onClick={() => void perform(() =>
+                          episodePreparationApi.importPackageDraft(episodeId,stage,pkg.packageId))}>
+                        Import approved {stage === 'SCRIPT' ? 'script' : 'visual plan'} · {pkg.sourceSha256.slice(0,12)} (no AI cost)
+                      </button>)}
                   </>}
                 {stage === 'SCENE' && !approvalOpen &&
                   canImportEp002Source(context?.episode.episodeNumber, 'SCENE',

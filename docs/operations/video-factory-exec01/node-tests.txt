@@ -1,0 +1,38 @@
+✔ policy allows valid request (1.882413ms)
+✔ policy denies 550 dollars (0.240641ms)
+✔ policy includes exact limit (0.276044ms)
+✔ missing and mistyped inputs fail closed (0.280781ms)
+✔ other operators support non-payment domains (0.197787ms)
+✔ unsupported and duplicate rules rejected (0.301342ms)
+✔ decision withheld until all checks complete (0.503936ms)
+✔ determinism and immutable input (0.492439ms)
+✔ arc length and exact endpoints on 3D path (0.849614ms)
+✔ reverse route and inactive frames (1.127871ms)
+✔ invalid route and progress rejected (0.571327ms)
+✔ existing operation reused and no mutation (0.403034ms)
+✔ different payload, expiry and unknown fail safely (0.207542ms)
+✔ duplicate operation keys rejected (0.248132ms)
+✔ event chronology, filtering and deterministic tie-break (0.463335ms)
+✔ projected viewport edge clipping is detected (0.70065ms)
+✔ label collision detected without blocking own body (1.403048ms)
+✔ timeline preserves unknown without misrepresenting failure (0.608812ms)
+✔ capture cannot occur before authorization (0.225518ms)
+✔ frame event order is explicit and deterministic (0.395002ms)
+✔ timeline does not mutate events or apply future state (0.282253ms)
+✔ world ports follow stable translated node geometry (1.615392ms)
+✔ port route uses exact from/to coordinates (0.605418ms)
+✔ missing, duplicate or zero-length ports fail closed (0.541932ms)
+✔ revision objects appear at their matched cues and hold through spoken pauses (10.724681ms)
+✔ rejects protected episodes, missing or ambiguous cues, and invalid geometry (2.329272ms)
+✔ revision voice must match the pinned bytes and be linear PCM WAV of the declared length (2.51414ms)
+✔ revision worker preflight preserves source attestation and output format (0.830575ms)
+✔ all declared premium IDs correspond to the real V4 model registry (1.089002ms)
+✔ premium states and camera zoom remain bounded and cue-driven (1.931896ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 377.113845

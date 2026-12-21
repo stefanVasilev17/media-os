@@ -65,7 +65,7 @@ public class Ep007Shot06DirectorRenderService {
                     UUID takeId,String delivery,String alignmentJson,
                     BigDecimal duration,String objectKey,String audioSha,String spokenSha,boolean unresolved) {}
 
-    private Selected selected(UUID packageId){
+    Selected selected(UUID packageId){
         DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
         return jdbc.sql("""
                 select p.source_sha256,s.original_visual_story::text as story,
@@ -108,7 +108,7 @@ public class Ep007Shot06DirectorRenderService {
     }
 
     record Previous(UUID id,String sha,int frames) {}
-    private Previous previous(UUID packageId){
+    Previous previous(UUID packageId){
         var actor=DirectorIdentity.requireDirector();
         return jdbc.sql("""
             select r.id,r.video_sha256,r.duration_in_frames
@@ -232,6 +232,19 @@ public class Ep007Shot06DirectorRenderService {
                 ||!request.expectedNarrationSha256().matches("[a-f0-9]{64}"))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Audited, unique, explicitly approved Director CPU frame budget required.");
+        var actor=DirectorIdentity.requireDirector();
+        UUID shotId=jdbc.sql("""
+                select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id
+                where p.id=:package and p.episode_key='EP007' and s.shot_key='SHOT06'
+                  and p.director_issuer=:issuer and p.director_subject=:subject for update of s
+                """).param("package",packageId).param("issuer",actor.issuer()).param("subject",actor.subject())
+                .query(UUID.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"SHOT not found."));
+        if(Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from episode_package_scene_revision where shot_id=:shot)
+                  or exists(select 1 from episode_director_shot_lock where package_id=:package and shot_key='SHOT06')
+                  or exists(select 1 from episode_director_film where package_id=:package)
+                """).param("shot",shotId).param("package",packageId).query(Boolean.class).single()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Use SHOT Scene Chat; existing Video LOCK and revisions are protected.");
         Readiness ready=readiness(packageId,request.expectedSourceCommit());
         if(!ready.ready()||!Objects.equals(ready.expectedSourceCommit(),request.expectedSourceCommit())||ready.durationInFrames()>request.maximumFrames()
                 ||!Objects.equals(ready.selectedTakeId(),request.expectedVoiceTakeId().toString())

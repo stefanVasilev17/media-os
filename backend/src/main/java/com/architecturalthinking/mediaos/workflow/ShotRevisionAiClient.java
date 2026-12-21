@@ -36,8 +36,8 @@ public class ShotRevisionAiClient {
     void gateway(com.architecturalthinking.mediaos.ai.ShotRevisionGateway gateway) { this.gateway = gateway; }
 
     public boolean usesDeepSeek(boolean revisionEpisode) { return revisionEpisode && gateway != null; }
-    public boolean configured(boolean deepSeek) { return deepSeek ? gateway.configured() : !key.isBlank(); }
-    public String model(boolean deepSeek) { return deepSeek ? gateway.model() : model; }
+    public boolean configured(boolean deepSeek) { return deepSeek ? gateway != null && gateway.configured() : !key.isBlank(); }
+    public String model(boolean deepSeek) { return deepSeek ? (gateway == null ? "DeepSeek (not configured)" : gateway.model()) : model; }
     public long maximum() { return gateway.maximum(); }
     public String binding() { return gateway.binding(); }
 

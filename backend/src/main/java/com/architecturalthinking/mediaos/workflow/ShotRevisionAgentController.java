@@ -59,7 +59,7 @@ public class ShotRevisionAgentController {
 
     @GetMapping
     public Map<String, Object> state(@PathVariable UUID episodeId, @PathVariable String shotKey) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         return chatState(episodeId, shotKey, deepSeek);
     }
 
@@ -77,7 +77,7 @@ public class ShotRevisionAgentController {
     public Map<String, Object> manualMessage(@PathVariable UUID episodeId,
                                               @PathVariable String shotKey,
                                               @Valid @RequestBody ChatRequest request) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         requireWrites();
         revisions.message(episodeId, shotKey, request.message());
         return chatState(episodeId, shotKey, deepSeek);
@@ -86,7 +86,7 @@ public class ShotRevisionAgentController {
     @PutMapping("/draft")
     public Map<String, Object> saveDraft(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                          @Valid @RequestBody DraftRequest request) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         requireWrites();
         revisions.saveDraft(episodeId, shotKey, request.expectedRevision(),
                 request.narration(), request.voiceDirection(), request.visualDirection(),
@@ -97,7 +97,7 @@ public class ShotRevisionAgentController {
     @PostMapping("/director-lock")
     public Map<String, Object> lock(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                     @Valid @RequestBody LockRequest request) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         requireWrites();
         if (!"DIRECTOR_APPROVE".equals(request.decision()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -109,7 +109,7 @@ public class ShotRevisionAgentController {
     @PostMapping("/ai/preview")
     public Map<String, Object> preview(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                        @Valid @RequestBody AiRequest request) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         requireWrites();
         checkAiOn(request.aiEnabled(), deepSeek);
         ShotRevisionService.Context context = verifyRevision(episodeId, shotKey, request.expectedRevision());
@@ -144,7 +144,7 @@ public class ShotRevisionAgentController {
     @PostMapping("/ai/run")
     public Map<String, Object> run(@PathVariable UUID episodeId, @PathVariable String shotKey,
                                    @Valid @RequestBody AiRequest request, HttpServletRequest http) {
-        boolean deepSeek = ai.usesDeepSeek(episodes.requireRevisionDirectorIfApplicable(episodeId));
+        boolean deepSeek = episodes.requireRevisionDirectorIfApplicable(episodeId);
         requireWrites();
         checkAiOn(request.aiEnabled(), deepSeek);
         if (!(http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?, ?> audit)

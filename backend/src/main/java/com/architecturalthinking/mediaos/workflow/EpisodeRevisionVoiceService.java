@@ -55,7 +55,9 @@ public class EpisodeRevisionVoiceService {
                 select id,take_number,content_type,file_name,model_id,voice_id,
                        generated_at,approved_at
                 from episode_revision_voice_take
-                where episode_id=:episode and shot_key=:shot and shot_revision=:revision
+                where episode_id=:episode and shot_key=:shot
+                  and (shot_revision=:revision or id=(select take_id from episode_revision_effective_voice
+                        where episode_id=:episode and shot_key=:shot and target_revision=:revision))
                 order by take_number desc
                 """)
                 .param("episode", episodeId).param("shot", shotKey).param("revision", approved.revision())
@@ -257,8 +259,9 @@ public class EpisodeRevisionVoiceService {
     private boolean alreadyApproved(UUID episodeId, String shotKey, int revision) {
         return jdbc.sql("""
                 select exists(select 1 from episode_revision_voice_take
-                              where episode_id=:episode and shot_key=:shot and shot_revision=:revision
-                                and approved_at is not null)
+                              where episode_id=:episode and shot_key=:shot and approved_at is not null
+                                and (shot_revision=:revision or id=(select take_id from episode_revision_effective_voice
+                                    where episode_id=:episode and shot_key=:shot and target_revision=:revision)))
                 """).param("episode", episodeId).param("shot", shotKey).param("revision", revision)
                 .query(Boolean.class).single();
     }

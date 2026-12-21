@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import {ShotRevisionAgentPage} from './ShotRevisionAgentPage';
 import { ArrowLeft } from 'lucide-react';
 import { episodeDirectorRoute, shotRevisionRoute, getEpisodeDirectorOverview, type EpisodeDirectorOverview } from '../api/episodeDirectorApi';
 import { ActiveRuleStudioRules } from '../components/ActiveRuleStudioRules';
@@ -16,16 +17,16 @@ export function EpisodeShotWorkspacePage({
 }) {
   const [overview, setOverview] = useState<EpisodeDirectorOverview | null>(null);
   const [error, setError] = useState('');
+  const [revisionRefresh, setRevisionRefresh] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setOverview(null);
     setError('');
     getEpisodeDirectorOverview(episodeId)
       .then(data => { if (active) setOverview(data); })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : String(cause)); });
     return () => { active = false; };
-  }, [episodeId]);
+  }, [episodeId, revisionRefresh]);
 
   const shot = overview?.shots.find(item => item.shotKey === shotKey);
   const revisionVideo = kind === 'video' && overview?.episode.id === episodeId && supportsRevisionVideo(overview);
@@ -67,11 +68,16 @@ export function EpisodeShotWorkspacePage({
           </p>}
         </section>
         {revisionVideo && <RevisionVideoPanel
-          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision])}
+          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision, revisionRefresh])}
           episodeId={episodeId} shotKey={shotKey}
           onFeedback={() => { window.location.hash = shotRevisionRoute(episodeId, shotKey); }}
           onLocked={() => { window.location.hash = episodeDirectorRoute(episodeId); }}
         />}
+        {revisionVideo && status !== 'LOCKED' && <>
+          <button type="button" onClick={()=>{window.location.hash='#/episodes/'+episodeId+'/voice?shot='+encodeURIComponent(shotKey);}}>Approved voice / Voice Studio</button>
+          <ShotRevisionAgentPage key={episodeId+':'+shotKey} episodeId={episodeId} shotKey={shotKey} embedded
+            onChanged={()=>setRevisionRefresh(v=>v+1)}/>
+        </>}
         <ActiveRuleStudioRules episodeId={episodeId} scope={kind === 'voice' ? 'VOICE' : 'VISUAL'} />
       </>}
     </main>

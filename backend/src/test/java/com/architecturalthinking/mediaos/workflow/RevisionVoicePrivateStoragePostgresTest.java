@@ -34,7 +34,7 @@ class RevisionVoicePrivateStoragePostgresTest {
                 .param("id",legacy).param("ep",episode).param("shot",shot).param("wav",wav).update();
         String before=jdbc.sql("select approved_at::text from episode_revision_voice_take where id=:id").param("id",legacy).query(String.class).single();
         var candidate=Flyway.configure().dataSource(ds).load();
-        assertEquals(1,candidate.migrate().migrationsExecuted);
+        assertEquals(2,candidate.migrate().migrationsExecuted);
         candidate.validate();
         baseline.validate();
         assertEquals(before,jdbc.sql("select approved_at::text from episode_revision_voice_take where id=:id").param("id",legacy).query(String.class).single());

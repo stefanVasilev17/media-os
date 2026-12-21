@@ -260,6 +260,8 @@ public class EpisodeDirectorOverviewController {
                   and r.shot_key=v.shot_key and r.revision=v.shot_revision
                 where v.episode_id=:episode and v.approved_at is not null
                   and r.status='LOCKED'
+                union
+                select shot_key,target_revision as shot_revision from episode_revision_effective_voice where episode_id=:episode
                 """).param("episode", episodeId)
                 .query((rs, n) -> {
                     String key = shotKey(rs.getString("shot_key"));

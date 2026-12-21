@@ -1915,16 +1915,21 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         if (worker == null || worker.isBlank() || source == null || !source.matches("[0-9a-f]{40}")) return false;
         return Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render r
-                  join episode_workspace_event e on e.episode_id=r.episode_id
-                    and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
-                    and e.revision::text=r.input_props->>'shotRevision'
-                    and left(e.note,38)=r.id::text || ': '
-                    and e.actor_subject is not null
                   where r.id=:render and r.project_id=:project
                     and r.status='RUNNING' and r.worker_id=:worker
                     and r.composition_id='AT-FACTORY-REVISION-SHOT'
                     and r.engine_version='AT_FACTORY_REVISION_SHOT_V1'
-                    and r.input_props->>'expectedSourceCommit'=:source)
+                    and r.input_props->>'expectedSourceCommit'=:source
+                    and (exists(select 1 from episode_workspace_event e where e.episode_id=r.episode_id
+                        and e.event_type='REVISION_VIDEO_RENDER_QUEUED' and e.revision::text=r.input_props->>'shotRevision'
+                        and left(e.note,38)=r.id::text || ': ' and e.actor_subject is not null)
+                      or (r.episode_id is null and exists(select 1 from episode_package_scene_render q
+                        join episode_package_scene_revision v on v.shot_id=q.shot_id and v.revision=q.revision
+                        join episode_package_shot s on s.id=q.shot_id join episode_package_import p on p.id=s.package_id
+                        where q.render_id=r.id and q.actor_issuer=p.director_issuer and q.actor_subject=p.director_subject
+                        and p.episode_key='EP007' and s.shot_key='SHOT06'
+                        and p.id::text=r.input_props->>'packageId' and q.revision::text=r.input_props->>'shotRevision'
+                        and v.input_fingerprint=r.input_props->>'inputFingerprint'))))
                 """).param("render",UUID.fromString(callback.group(1))).param("project",RENDER_PROJECT_ID)
                 .param("worker",worker.trim()).param("source",source).query(Boolean.class).single());
     }

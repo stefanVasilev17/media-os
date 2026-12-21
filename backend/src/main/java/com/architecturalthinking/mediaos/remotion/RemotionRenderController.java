@@ -1856,10 +1856,20 @@ public class RemotionRenderController {
         if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP007 render not found for this Director.");
     }
 
+    private void requirePackageSceneOwner(UUID renderId) {
+        var actor=com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector();
+        if(!Boolean.TRUE.equals(jdbc.sql("""
+                select exists(select 1 from episode_package_scene_render q join episode_package_shot s on s.id=q.shot_id
+                    join episode_package_import p on p.id=s.package_id where q.render_id=:render
+                    and p.director_issuer=:issuer and p.director_subject=:subject)
+                """).param("render",renderId).param("issuer",actor.issuer()).param("subject",actor.subject()).query(Boolean.class).single()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Package revision render not found.");
+    }
+
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(row->{if("EP0072-SHOT01-P2-V4-VISUAL".equals(row.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(row.compositionId()))requireEp0072Owner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
+                .map(row->{if(RevisionRenderContract.SHOT.equals(row.compositionId())){var episode=jdbc.sql("select episode_id from remotion_render where id=:id").param("id",renderId).query((r,n)->java.util.Optional.ofNullable(r.getObject(1,UUID.class))).single();if(episode.isPresent())com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,episode.get());else requirePackageSceneOwner(renderId);}if("EP0072-SHOT01-P2-V4-VISUAL".equals(row.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(row.compositionId()))requireEp0072Owner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1869,6 +1879,7 @@ public class RemotionRenderController {
             @RequestParam(defaultValue = "FAST_PREVIEW") String profile,
             @RequestParam(defaultValue = "") String sourceCommit
     ) {
+        if(RevisionRenderContract.SHOT.equals(compositionId)||RevisionRenderContract.FINAL.equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped revision workspace.");
         if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP006 SHOT01 render status.");
         if("EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId)||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(compositionId)||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(compositionId)||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP0072 shot render status.");
         if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(compositionId)||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP007 SHOT01 render status.");
@@ -1973,7 +1984,8 @@ public class RemotionRenderController {
 
         boolean revision=RevisionRenderContract.SHOT.equals(artifact.compositionId())||RevisionRenderContract.FINAL.equals(artifact.compositionId());
         if(revision){
-            com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,artifact.episodeId());
+            if(artifact.episodeId()==null && RevisionRenderContract.SHOT.equals(artifact.compositionId())) requirePackageSceneOwner(renderId);
+            else com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,artifact.episodeId());
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private revision video required.");
         }
         if("EP0072-SHOT01-P2-V4-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(artifact.compositionId())){requireEp0072Owner(renderId);if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private EP0072 artifact required");}

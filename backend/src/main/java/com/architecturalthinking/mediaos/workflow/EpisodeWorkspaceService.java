@@ -357,6 +357,44 @@ public class EpisodeWorkspaceService {
         return saveDraft(id, rawStage, artifact, summary, expectedRevision, auditId, "DIRECTOR_SUBMITTED");
     }
 
+    /** New native workspace only. Never copy or replace legacy takes, renders or LOCKs. */
+    @Transactional
+    public Map<String, Object> importPackageDraft(UUID id, String rawStage, UUID packageId,
+                                                  int expectedRevision, UUID auditId) {
+        requireWritesEnabled();
+        requireRevisionDirector(id);
+        var actor = DirectorIdentity.requireDirector();
+        var ep = episode(id);
+        String key = String.valueOf(ep.get("episodeNumber"));
+        String stage = editableStage(rawStage);
+        if (!key.matches("EP[0-9]{3}") || Integer.parseInt(key.substring(2)) < 9
+                || !"DRAFT".equals(ep.get("status")) || expectedRevision != 0 || auditId == null
+                || !List.of("SCRIPT", "SCENE").contains(stage))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package transfer requires an empty EP009+ draft stage and audited Director approval.");
+        var source = jdbc.sql("""
+                select original_source_text, source_file_name, source_sha256
+                from episode_package_import where id=:package and episode_key=:key
+                    and director_issuer=:issuer and director_subject=:subject
+                """).param("package", packageId).param("key", key)
+                .param("issuer", actor.issuer()).param("subject", actor.subject())
+                .query((rs,n) -> new String[]{rs.getString(1), rs.getString(2), rs.getString(3)})
+                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Matching Director package not found."));
+        var validated = new EpisodePackageValidator(mapper).validate(source[1], source[0], source[2]);
+        if (!key.equals(validated.episodeKey()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package identity differs from workspace.");
+        if ("SCENE".equals(stage)) {
+            var originalScript = FactoryPackageDrafts.build(validated, packageId, "SCRIPT");
+            boolean matches = stages(id).stream().anyMatch(row -> "SCRIPT".equals(row.get("stageKey"))
+                    && "LOCKED".equals(row.get("status")) && row.get("artifact") instanceof Map<?, ?> artifact
+                    && source[2].equals(artifact.get("sourcePackageSha256"))
+                    && packageId.toString().equals(artifact.get("sourcePackageId"))
+                    && mapper.valueToTree(originalScript.get("timeline")).equals(mapper.valueToTree(artifact.get("timeline"))));
+            if (!matches) throw new ResponseStatusException(HttpStatus.CONFLICT, "LOCK the matching package Script before importing its visual plan.");
+        }
+        var artifact = FactoryPackageDrafts.build(validated, packageId, stage);
+        return saveDraft(id,stage,artifact,"Verbatim Director package " + source[2] + " — review only",0,auditId,"DIRECTOR_SUBMITTED");
+    }
+
     @Transactional
     public Map<String, Object> agentDraft(UUID id, String rawStage, Map<String, Object> artifact,
                                           String summary, int expectedRevision, UUID auditId) {

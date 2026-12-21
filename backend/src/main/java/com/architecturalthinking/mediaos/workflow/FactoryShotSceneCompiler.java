@@ -13,6 +13,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.regex.Pattern;
 import javax.sound.sampled.AudioFormat;
@@ -22,20 +23,30 @@ import javax.sound.sampled.AudioSystem;
 public final class FactoryShotSceneCompiler {
     public static final String COMPOSITION = "AT-FACTORY-REVISION-SHOT";
     public static final String ENGINE = "AT_FACTORY_REVISION_SHOT_V1";
+    static final Set<String> PREMIUM_SHAPES = Set.of(
+            "enterprise-server@4", "network-gateway@4", "traffic-router@4", "database@1", "memory-cache@1", "message-broker@1", "object-storage@1", "dns-resolver@1", "network-firewall@1", "rate-limiter@1", "circuit-breaker@1", "scheduler@1", "identity-provider@1", "credential-vault@1", "payment-terminal@1", "payment-card@1", "bank-issuer@1", "transaction-ledger@1", "risk-engine@1", "monitoring-dashboard@1", "container-orchestrator@1");
+    static final Set<String> STATES = Set.of("quiet", "active", "success", "waiting", "failure");
     public static final String FORMAT_INSTRUCTIONS = """
             To hand off renderable visual direction, include exactly one fenced native-scene block.
             Its body is JSON: {"beats":[{"anchor":"exact unique spoken words from the narration",
             "objects":[{"shape":"box","x":0,"y":0,"z":0,"color":"#38bdf8"}]}]}.
             Supply 1–24 beats in spoken order, with 1–12 objects per beat. Allowed shapes: box,
             cylinder, sphere. Coordinates must be in [-5,5] and colors must be six-digit hex.
+            For actual premium objects, prefer a versioned library ID in shape instead of a primitive:
+            enterprise-server@4, network-gateway@4, traffic-router@4, database@1, memory-cache@1, message-broker@1, object-storage@1, dns-resolver@1, network-firewall@1, rate-limiter@1, circuit-breaker@1, scheduler@1, identity-provider@1, credential-vault@1, payment-terminal@1, payment-card@1, bank-issuer@1, transaction-ledger@1, risk-engine@1, monitoring-dashboard@1, container-orchestrator@1.
+            Premium objects require the same x,y,z,color fields and may add state (quiet,active,success,waiting,failure),
+            scale (0.25–0.9), yaw (-3.14159–3.14159 radians). color is validated but premium materials use the shared asset palette.
+            Each beat may optionally specify cameraZoom (1–1.08); the renderer smoothly reframes within the bounded world.
+            Use genuine teaching states only; do not imply successful verification before it occurs. Assets are review candidates.
             Preserve the approved Visual Plan's intent; make each beat describe its planned objects.
             """;
     private static final Pattern BLOCK = Pattern.compile("(?m)^```native-scene[ \\t]*\\R([\\s\\S]*?)^```[ \\t]*$");
 
     private FactoryShotSceneCompiler() {}
 
-    public record NativeObject(String shape, double x, double y, double z, String color) {}
-    public record NativeBeat(String anchor, List<NativeObject> objects) {}
+    public record NativeObject(String shape, double x, double y, double z, String color,
+                               String state, Double scale, Double yaw) {}
+    public record NativeBeat(String anchor, List<NativeObject> objects, Double cameraZoom) {}
     public record Compiled(int durationInFrames, List<NativeBeat> nativeBeats,
                            List<Map<String, Object>> verifiedCues) {}
 
@@ -69,25 +80,47 @@ public final class FactoryShotSceneCompiler {
             for (var beat : beats) {
                 String anchor = text(beat.path("anchor")).trim();
                 var objects = beat.path("objects");
-                if (beat.size() != 2 || anchor.isEmpty() || anchor.length() > 200
+                if (!beat.isObject() || !allowedFields(beat, Set.of("anchor", "objects", "cameraZoom")) || anchor.isEmpty() || anchor.length() > 200
                         || !objects.isArray() || objects.isEmpty() || objects.size() > 12)
                     throw conflict("Each native beat requires an exact spoken anchor and 1–12 objects.");
                 List<NativeObject> geometry = new ArrayList<>();
                 for (var object : objects) {
                     String shape = text(object.path("shape"));
                     String color = text(object.path("color"));
-                    if (object.size() != 5 || !List.of("box", "cylinder", "sphere").contains(shape)
+                    boolean premium = PREMIUM_SHAPES.contains(shape);
+                    if (!object.isObject() || !allowedFields(object, premium
+                            ? Set.of("shape", "x", "y", "z", "color", "state", "scale", "yaw")
+                            : Set.of("shape", "x", "y", "z", "color"))
+                            || (!premium && !List.of("box", "cylinder", "sphere").contains(shape))
                             || !color.matches("#[0-9A-Fa-f]{6}"))
                         throw conflict("Unsupported native-scene geometry or color.");
+                    String state = object.has("state") ? text(object.path("state")) : null;
+                    if (state != null && !STATES.contains(state)) throw conflict("Unsupported premium asset state.");
                     geometry.add(new NativeObject(shape, coordinate(object.path("x")),
-                            coordinate(object.path("y")), coordinate(object.path("z")), color));
+                            coordinate(object.path("y")), coordinate(object.path("z")), color, state,
+                            optionalNumber(object, "scale", .25, .9), optionalNumber(object, "yaw", -Math.PI, Math.PI)));
                 }
-                result.add(new NativeBeat(anchor, List.copyOf(geometry)));
+                result.add(new NativeBeat(anchor, List.copyOf(geometry), optionalNumber(beat, "cameraZoom", 1, 1.08)));
             }
             return List.copyOf(result);
         } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
             throw conflict("The native-scene block must be valid JSON.");
         }
+    }
+
+    private static boolean allowedFields(JsonNode node, Set<String> allowed) {
+        var names = node.fieldNames();
+        while (names.hasNext()) if (!allowed.contains(names.next())) return false;
+        return true;
+    }
+
+    private static Double optionalNumber(JsonNode node, String key, double min, double max) {
+        if (!node.has(key)) return null;
+        JsonNode value = node.get(key);
+        double number = value.asDouble();
+        if (!value.isNumber() || !Double.isFinite(number) || number < min || number > max)
+            throw conflict("Invalid native scene parameter: " + key);
+        return number;
     }
 
     private static String text(JsonNode node) { return node.isTextual() ? node.textValue() : ""; }

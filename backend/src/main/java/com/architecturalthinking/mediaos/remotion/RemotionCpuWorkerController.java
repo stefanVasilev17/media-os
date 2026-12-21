@@ -297,11 +297,22 @@ public class RemotionCpuWorkerController {
                   and (composition_id<>'AT-FACTORY-REVISION-SHOT' or
                        (:targetComposition='AT-FACTORY-REVISION-SHOT' and engine_version='AT_FACTORY_REVISION_SHOT_V1'
                          and input_props->>'expectedSourceCommit'=:sourceSha
-                         and exists(select 1 from episode_workspace_event e
+                         and (exists(select 1 from episode_workspace_event e
                             where e.episode_id=remotion_render.episode_id and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
                               and e.revision::text=remotion_render.input_props->>'shotRevision'
                               and left(e.note,38)=remotion_render.id::text || ': '
-                              and e.actor_subject is not null)))
+                              and e.actor_subject is not null)
+                         or (episode_id is null and exists(select 1 from episode_package_scene_render q
+                             join episode_package_scene_revision v on v.shot_id=q.shot_id and v.revision=q.revision
+                             join episode_package_shot s on s.id=q.shot_id
+                             join episode_package_import p on p.id=s.package_id
+                             where q.render_id=remotion_render.id and q.actor_issuer=p.director_issuer
+                               and q.actor_subject=p.director_subject and p.episode_key='EP007' and s.shot_key='SHOT06'
+                               and p.id::text=remotion_render.input_props->>'packageId'
+                               and q.revision::text=remotion_render.input_props->>'shotRevision'
+                               and v.input_fingerprint=remotion_render.input_props->>'inputFingerprint'
+                               and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key=s.shot_key)
+                               and not exists(select 1 from episode_director_film f where f.package_id=p.id))))))
                   and (:targetComposition='' or composition_id=:targetComposition
                     or (:targetComposition='EP002-DIRECTOR-V2-PIPELINE'
                       and composition_id in ('EP002-SHOT10-CANDIDATE','EP002-DIRECTOR-MASTER'))

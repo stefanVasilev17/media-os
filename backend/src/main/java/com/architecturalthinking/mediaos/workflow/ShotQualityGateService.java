@@ -46,6 +46,11 @@ public class ShotQualityGateService {
 
     public List<Assertion> assertions(UUID episodeId) {
         episodes.episode(episodeId);
+        return scopedAssertions(episodeId);
+    }
+
+    // Package identity is checked by the package controller before this global/scoped rule lookup.
+    List<Assertion> scopedAssertions(UUID episodeId) {
         return jdbc.sql("""
                 select q.id, q.memory_rule_id, q.target, q.predicate, q.literal_value,
                        m.content, m.scope

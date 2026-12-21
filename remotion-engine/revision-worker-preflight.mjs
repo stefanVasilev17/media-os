@@ -10,6 +10,17 @@ export function validateRevisionRenderJob(job, sourceCommit) {
     throw Error('FACTORY_REVISION_REQUIRES_1920X1080_30FPS');
   }
   if (job.durationInFrames !== props.durationInFrames) throw Error('FACTORY_REVISION_FRAME_MISMATCH');
+  if(props.packageSceneRevision===true){
+    const sha=/^[a-f0-9]{64}$/;
+    const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+    if(!uuid.test(props.previousRenderId??'')||!uuid.test(props.voiceTakeId??'')||
+       !sha.test(props.previousVideoSha256??'')||!sha.test(props.audioSha256??'')||!sha.test(props.inputFingerprint??'')||
+       props.previousSourceCommit!=='b20d9386b269049c673ac2051236d3ccc13f55f8'||
+       !Number.isInteger(props.previousFrameCount)||props.previousFrameCount<600||props.previousFrameCount>9000||
+       props.previousLastEncodedFrame!==props.previousFrameCount-1||props.directorCpuApproved!==true||props.previewOnly!==false)
+      throw Error('PACKAGE_REVISION_SIGNED_INPUTS_REQUIRED');
+    if(props.previousLastFrameDataUri!==undefined)throw Error('PACKAGE_REVISION_PREDECESSOR_MUST_BE_WORKER_DERIVED');
+  }
   revisionTimeline(props);
   return true;
 }

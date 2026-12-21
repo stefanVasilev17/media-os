@@ -61,7 +61,9 @@ public class EpisodeFactoryWorkerMediaController {
                   from remotion_render r join episode_revision_voice_take t
                     on t.episode_id=r.episode_id and t.id::text=r.input_props->>'voiceTakeId'
                    and t.shot_key=r.input_props->>'workspaceShotKey'
-                   and t.shot_revision::text=r.input_props->>'shotRevision'
+                   and exists(select 1 from episode_revision_effective_voice ev
+                        where ev.episode_id=r.episode_id and ev.shot_key=t.shot_key and ev.take_id=t.id
+                          and ev.target_revision::text=r.input_props->>'shotRevision')
                  where r.id=:render and r.project_id=:project and r.worker_id=:worker and r.status='RUNNING'
                    and r.composition_id=:composition and r.engine_version=:engine and t.approved_at is not null
                 """).param("render",renderId).param("worker",worker.trim())
@@ -75,6 +77,32 @@ public class EpisodeFactoryWorkerMediaController {
             }
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(take.type()))
                     .cacheControl(CacheControl.noStore()).body(take.bytes());
+        }
+        var packageRevision=jdbc.sql("""
+                select t.audio,t.content_type,r.input_props->>'audioSha256' as sha,
+                       t.storage_status,t.audio_object_key,t.audio_sha256,t.audio_size_bytes
+                from remotion_render r join episode_package_scene_render q on q.render_id=r.id
+                join episode_package_scene_revision v on v.shot_id=q.shot_id and v.revision=q.revision
+                join episode_package_shot s on s.id=q.shot_id join episode_package_import p on p.id=s.package_id
+                join episode_package_voice_take t on t.id=v.voice_take_id and t.shot_id=s.id and t.revision=v.voice_revision
+                where r.id=:render and r.project_id=:project and r.worker_id=:worker and r.status='RUNNING'
+                  and r.episode_id is null and r.composition_id=:composition and r.engine_version=:engine
+                  and q.actor_issuer=p.director_issuer and q.actor_subject=p.director_subject
+                  and p.episode_key='EP007' and s.shot_key='SHOT06' and p.id::text=r.input_props->>'packageId'
+                  and q.revision::text=r.input_props->>'shotRevision' and v.input_fingerprint=r.input_props->>'inputFingerprint'
+                  and t.id::text=r.input_props->>'voiceTakeId' and t.audio_sha256=r.input_props->>'audioSha256'
+                  and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                  and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision
+                      order by c.selected_at desc,c.id desc limit 1)
+                  and not exists(select 1 from episode_package_voice_request req where req.shot_id=s.id and req.status in ('IN_FLIGHT','UNCERTAIN'))
+                """).param("render",renderId).param("worker",worker.trim())
+                .param("project",UUID.fromString("11111111-1111-1111-1111-111111111111"))
+                .param("composition",RevisionRenderContract.SHOT).param("engine",RevisionRenderContract.SHOT_ENGINE)
+                .query((rs,n)->new RevisionAudio(RevisionVoiceMedia.from(rs).read(mediaObjects),rs.getString(2),rs.getString(3))).optional();
+        if(packageRevision.isPresent()){
+            var take=packageRevision.get();
+            if(!matchesRevisionAudio(take))throw new ResponseStatusException(HttpStatus.CONFLICT,"Package voice does not match approved render snapshot.");
+            return ResponseEntity.ok().contentType(MediaType.parseMediaType(take.type())).cacheControl(CacheControl.noStore()).body(take.bytes());
         }
         var audio=jdbc.sql("""
                 select t.audio,t.content_type,t.audio_object_key,t.audio_sha256,t.audio_size_bytes

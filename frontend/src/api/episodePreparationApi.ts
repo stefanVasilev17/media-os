@@ -135,6 +135,11 @@ export const episodePreparationApi = {
   attachResearchSources: (id: string, expectedRevision: number, sources: string) =>
     request<WorkspaceContext>('/api/v1/episodes/' + encodeURIComponent(id)
       + '/research/sources','PUT',{ expectedRevision,sources }),
+  importPackageDraft: (id: string, stage: 'SCRIPT' | 'SCENE', packageId: string) =>
+    request<WorkspaceContext>('/api/v1/episodes/' + encodeURIComponent(id)
+      + '/stages/' + stage.toLowerCase() + '/draft','POST',{
+        expectedRevision:0, artifact:{}, summary:'Import immutable Director package for review', packageId
+      }),
   importVerbatimScriptDraft: (id: string, expectedRevision: number, artifact: Record<string, unknown>) =>
     request<WorkspaceContext>('/api/v1/episodes/' + encodeURIComponent(id)
       + '/stages/script/draft','POST',{

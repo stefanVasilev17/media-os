@@ -1,3 +1,7 @@
+import {PackageShotSceneChat} from '../components/PackageShotSceneChat';
+import {importedEpisodeRoute} from '../api/episodePackageApi';
+import { episodePreparationApi } from '../api/episodePreparationApi';
+import { listEpisodeWorkspaces } from '../api/episodeWorkspaceApi';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,Check,ChevronRight,Download,Film,Headphones,Play,RefreshCw,Save,Volume2} from 'lucide-react';
 import '../styles/directorQuietEpisode.css';
@@ -85,6 +89,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const [fallbackIndex,setFallbackIndex]=useState<number|null>(null);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState('');
+  const [sceneChatActive,setSceneChatActive]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [voiceConsent,setVoiceConsent]=useState(false);
@@ -93,6 +98,21 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   const cpuRequest=useRef<string|null>(null);
   const serial=useRef(0);
   const savedSerial=useRef(0);
+  async function openFactoryWorkspace(openShot=false) {
+    if (!episode || busy || !/^EP(?:009|0[1-9][0-9]|[1-9][0-9]{2})$/.test(episode.episodeKey)) return;
+    setBusy('factory');setError('');
+    try {
+      const existing = (await listEpisodeWorkspaces()).find(item => item.episodeNumber === episode.episodeKey);
+      if (existing) {
+        window.location.hash = '#/episodes/' + existing.id + (openShot ? '/video?shot='+encodeURIComponent(activeShot.replace('SHOT','SHOT ')) : '/prepare');return;
+      }
+      if (!window.confirm('Create a new Director workspace for this approved package? Original package, takes and locks remain unchanged.')) return;
+      const created = await episodePreparationApi.create(episode.episodeKey, episode.title,
+        'Develop the Director-approved episode package ' + packageId + ': ' + episode.title, '');
+      window.location.hash = '#/episodes/' + created.id + '/prepare';
+    } catch (reason) { setError(errorText(reason)); }
+    finally { setBusy(''); }
+  }
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
@@ -145,6 +165,15 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[root]);
+  useEffect(()=>{
+    const sync=()=>{
+      const requested=new URLSearchParams(window.location.hash.split('?',2)[1]||'').get('shot');
+      if(requested&&episode?.shots.some(s=>s.shotKey===requested)){setActiveShot(requested);setTab('SHOT');}
+    };
+    window.addEventListener('hashchange',sync);
+    return()=>window.removeEventListener('hashchange',sync);
+  },[episode]);
+  useEffect(()=>setSceneChatActive(false),[packageId,activeShot]);
 
   const refreshVoice=useCallback(async()=>{
     const shot=activeShot;
@@ -415,6 +444,9 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
           {tab==='PUBLISHING'?<span aria-current="page">Publishing</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('PUBLISHING')}>Publishing</button>}
           {tab==='REELS'?<span aria-current="page">Reels</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('REELS')}>Reels</button>}
           {tab==='DISTRIBUTION'?<span aria-current="page">Distribution</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('DISTRIBUTION')}>Distribution</button>}
+          {episode && /^EP(?:009|0[1-9][0-9]|[1-9][0-9]{2})$/.test(episode.episodeKey) &&
+            <button type="button" className="director-minimal-subtle" disabled={!!busy}
+              onClick={() => void openFactoryWorkspace()}>Open Director production workspace</button>}
           {tab==='REVIEW'?<span aria-current="page">Review</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('REVIEW')}>Review</button>}
         </nav>}
         <aside className="director-minimal-sidebar" aria-label="Choose SHOT">
@@ -426,7 +458,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
               className={'director-minimal-shot'+(activeShot===shot.shotKey&&tab==='SHOT'?' selected':'')}
               onClick={()=>{
                 if(editing&&!window.confirm('Discard unsaved script edits?'))return;
-                setActiveShot(shot.shotKey);setTab('SHOT');
+                setActiveShot(shot.shotKey);setTab('SHOT');window.location.hash=importedEpisodeRoute(packageId,shot.shotKey);
               }}>
               <span className="director-minimal-shot-number">{String(index+1).padStart(2,'0')}</span>
               <span className="director-minimal-shot-name"><strong>{shot.shotKey}</strong>
@@ -618,7 +650,12 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
                     void refreshRender().catch(e=>setError(errorText(e)));
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
-              {ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
+              {/^EP(?:009|0[1-9][0-9]|[1-9][0-9]{2})$/.test(episode.episodeKey) &&
+                <button type="button" className="director-minimal-primary" disabled={!!busy||editing}
+                  onClick={()=>void openFactoryWorkspace(true)}>Open this SHOT's DeepSeek workspace</button>}
+              <PackageShotSceneChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
+                disabled={editing||!!busy} onRevisionState={setSceneChatActive}/>
+              {ep007Shot06&&sceneChatActive?<p className="director-minimal-muted">Use the Scene Chat revision renderer above. Historical renders and voice remain unchanged.</p>:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
                 directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
                 ready yet. Script and voice editing remain available.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">

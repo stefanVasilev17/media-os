@@ -183,6 +183,8 @@ public class ShotRevisionService {
 
     @Transactional
     public Map<String, Object> lock(UUID episodeId, String shotKey, int expectedRevision, String note) {
+        jdbc.sql("select id from episode where id=:id for update").param("id",episodeId).query(UUID.class).single();
+        requireVideoUnlocked(episodeId,shotKey);
         Context c = context(episodeId, shotKey);
         if (note == null || note.trim().length() < 10 || note.length() > 1500)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Director LOCK requires a clear approval note.");

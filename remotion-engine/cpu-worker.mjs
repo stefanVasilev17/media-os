@@ -2008,7 +2008,7 @@ async function verifyEp007Shot05SeamAndMotion(job,outputPath,sourcePNG,directory
 }
 
 async function preflightEp007Shot06PreviousVideo(job,inputProps,directory){
-  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL')throw Error('NOT_SHOT06');
+  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'&&!(job.compositionId===REVISION_SHOT&&inputProps.packageSceneRevision===true))throw Error('NOT_SHOT06');
   const frameCount=Number(inputProps.previousFrameCount),lastEncoded=Number(inputProps.previousLastEncodedFrame);
   if(!Number.isSafeInteger(frameCount)||frameCount<600||frameCount>9000||lastEncoded!==frameCount-1||inputProps.previousSourceCommit!=='b20d9386b269049c673ac2051236d3ccc13f55f8'||!/^[a-f0-9]{64}$/.test(inputProps.previousVideoSha256??''))throw Error('EP007_SHOT06_LOCKED_SHOT05_V2_PROPS_INVALID');
   await leaseClient.refresh();
@@ -2048,7 +2048,7 @@ async function preflightEp007Shot06PreviousVideo(job,inputProps,directory){
 }
 
 async function verifyEp007Shot06SeamAndMotion(job,outputPath,sourcePNG,directory){
-  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL')return;
+  if(job.compositionId!=='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'&&job.compositionId!==REVISION_SHOT)return;
   const first=path.join(directory,'shot05-first-encoded-frame0.png');
   await runProcess('ffmpeg',ep007Shot03FrameArgs(outputPath,0,first));
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
@@ -5270,7 +5270,13 @@ async function render(job) {
       ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
     }
     if(job.compositionId==='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')await muxEp005Shot01ApprovedVoice(job,null,inputProps);
-    if(revisionAudioPath)await prepareRevisionVoice(job,inputProps,revisionAudioPath);
+    if(revisionAudioPath){
+      await prepareRevisionVoice(job,inputProps,revisionAudioPath);
+      if(inputProps.packageSceneRevision===true){
+        ep007Shot06Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot06-chat-seam-'+job.renderId+'-'));
+        ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
+      }
+    }
     const serveUrl = ['AT-FACTORY-SHOT',REVISION_SHOT].includes(job.compositionId)
       ? await getFactoryServeUrl() : await getServeUrl();
     const composition = await selectComposition({
@@ -5413,7 +5419,7 @@ async function render(job) {
       await muxEp007Shot05ApprovedVoice(job,outputPath,inputProps);
       await verifyEp007Shot05SeamAndMotion(job,outputPath,ep007Shot05Source.last,ep007Shot05Scratch);
     }
-    if(job.compositionId==='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'){
+    if(job.compositionId==='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'||(job.compositionId===REVISION_SHOT&&inputProps.packageSceneRevision===true)){
       await muxEp007Shot06ApprovedVoice(job,outputPath,inputProps);
       await verifyEp007Shot06SeamAndMotion(job,outputPath,ep007Shot06Source.last,ep007Shot06Scratch);
     }

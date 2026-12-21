@@ -1,8 +1,9 @@
 import React, {useMemo} from 'react';
 import {ThreeCanvas} from '@remotion/three';
-import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Img, useCurrentFrame, useVideoConfig} from 'remotion';
 import {Box3, OrthographicCamera, Vector3} from 'three';
-import {revisionBeatAtFrame, revisionTimeline} from './revision-shot-contract.mjs';
+import {isPremiumShape, revisionBeatAtFrame, revisionTimeline} from './revision-shot-contract.mjs';
+import {AssetV4, StudioLighting} from '../components/architectural-thinking/ATPremiumPaymentAssetsV4';
 import type {RevisionObject, RevisionShotProps, TimedBeat} from './revision-shot-contract.mjs';
 
 // Preserve the established premium background without pulling the legacy component tree into this composition.
@@ -40,7 +41,10 @@ function frameWorld(timeline: TimedBeat[], aspect: number) {
     depth = Math.max(depth, Math.abs(offset.dot(direction)));
   }
   // The margin includes the unit-size primitives, not just their centers.
-  const halfHeight = Math.max(2.3, vertical + 1.2, (horizontal + 1.2) / aspect);
+  const premium = timeline.some(b => b.objects.some(o => isPremiumShape(o.shape)));
+  const margin = premium ? 3.2 : 1.2;
+  const zoomAllowance = timeline.some(b => (b.cameraZoom ?? 1) > 1) ? 1.08 : 1;
+  const halfHeight = Math.max(2.3, vertical + margin, (horizontal + margin) / aspect) * zoomAllowance;
   const distance = depth + 8;
   const camera = new OrthographicCamera(-halfHeight * aspect, halfHeight * aspect,
     halfHeight, -halfHeight, 0.1, distance + depth + 8);
@@ -49,7 +53,10 @@ function frameWorld(timeline: TimedBeat[], aspect: number) {
   return camera;
 }
 
-function RevisionMesh({object, scale}: {object: RevisionObject; scale: number}) {
+function RevisionMesh({object, scale, phase}: {object: RevisionObject; scale: number; phase: number}) {
+  if (isPremiumShape(object.shape)) return <AssetV4 id={object.shape}
+    position={[object.x, object.y, object.z]} rotation={[0, object.yaw ?? 0, 0]}
+    scale={(object.scale ?? .65) * scale} state={object.state ?? 'quiet'} phase={phase}/>;
   return <mesh position={[object.x, object.y, object.z]} scale={scale}>
     {object.shape === 'box' ? <boxGeometry args={[1.2, 0.82, 0.95]}/>
       : object.shape === 'cylinder' ? <cylinderGeometry args={[0.55, 0.55, 1.05, 40]}/>
@@ -61,19 +68,30 @@ function RevisionMesh({object, scale}: {object: RevisionObject; scale: number}) 
 export const FactoryRevisionShot: React.FC<RevisionShotProps> = (props) => {
   const frame = useCurrentFrame();
   const {width, height} = useVideoConfig();
-  const {episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats} = props;
-  const timeline = useMemo(() => revisionTimeline({episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats}),
-    [episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats]);
+  const {episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats, packageSceneRevision, packageId, sourceSha256} = props;
+  const timeline = useMemo(() => revisionTimeline({episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats, packageSceneRevision, packageId, sourceSha256}),
+    [episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats, packageSceneRevision, packageId, sourceSha256]);
   const camera = useMemo(() => frameWorld(timeline, width / height), [timeline, width, height]);
   const active = revisionBeatAtFrame(timeline, frame);
+  // Use a frame-specific camera so random-access rendering has no prior-frame dependency.
+  const frameCamera = useMemo(() => {
+    const next = camera.clone();
+    next.zoom = active?.zoom ?? 1;
+    next.updateProjectionMatrix();
+    return next;
+  }, [camera, active?.zoom]);
+  const premium = timeline.some(b => b.objects.some(o => isPremiumShape(o.shape)));
   return <AbsoluteFill style={{background: AT_PREMIUM_BACKGROUND}}>
-    <ThreeCanvas width={width} height={height} camera={camera} orthographic
+    <ThreeCanvas width={width} height={height} camera={frameCamera} orthographic
       gl={{alpha: true, antialias: true}}>
-      <hemisphereLight args={['#e6f6ff', '#364955', 1.65]}/>
+      {premium ? <StudioLighting/> : <><hemisphereLight args={['#e6f6ff', '#364955', 1.65]}/>
       <directionalLight position={[3, 5, 7]} intensity={2.2}/>
-      <directionalLight position={[-5, 2, -6]} color="#9bd9f9" intensity={1.4}/>
+      <directionalLight position={[-5, 2, -6]} color="#9bd9f9" intensity={1.4}/></>}
       {active?.beat.objects.map((object, index) =>
-        <RevisionMesh key={`${active.beat.startFrame}:${index}`} object={object} scale={active.scale}/>)}
+        <RevisionMesh key={`${active.beat.startFrame}:${index}`} object={object} scale={active.scale} phase={active.phase}/>)}
     </ThreeCanvas>
+    {packageSceneRevision && frame<32 && props.previousLastFrameDataUri &&
+      <Img src={props.previousLastFrameDataUri} style={{position:'absolute',inset:0,width:'100%',height:'100%',
+        opacity:1-frame/32}}/>}
   </AbsoluteFill>;
 };

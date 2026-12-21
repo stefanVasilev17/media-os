@@ -154,7 +154,9 @@ public class EpisodeRevisionVideoController {
         var plan = ShotRevisionAgentController.lockedVisualPlan(stages, shotKey);
         Voice voice = jdbc.sql("""
                 select id,audio,generated_alignment::text,content_type,storage_status,audio_object_key,audio_sha256,audio_size_bytes from episode_revision_voice_take
-                where episode_id=:episode and shot_key=:shot and shot_revision=:revision and approved_at is not null
+                where episode_id=:episode and shot_key=:shot and approved_at is not null
+                  and id=(select take_id from episode_revision_effective_voice
+                           where episode_id=:episode and shot_key=:shot and target_revision=:revision)
                 """).param("episode", episodeId).param("shot", shotKey).param("revision", approved.revision())
                 .query((rs, n) -> new Voice(rs.getObject(1, UUID.class), RevisionVoiceMedia.from(rs).read(objects), rs.getString(3), rs.getString(4)))
                 .optional().orElseThrow(() -> conflict("Director-approved voice for this SHOT revision is required."));
