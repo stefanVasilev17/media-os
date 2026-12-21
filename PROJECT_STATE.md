@@ -1,3 +1,13 @@
+# 2026-12-22 — V171 build-blocker correction (diagnostic candidate only)
+
+Parent: `1b7a05dfb4f1ae2e98ba27fd9849ea6cad5f9dff`. The two approved Railway builds failed before deployment: Backend `c55acc5d-1268-4cf0-bc9a-68eceedd10d8` rejected Dockerfile `RUN --network=none`; Worker `f40cd39f-25af-4090-be7e-7d20a3db9a9b` failed the historical RSA audio test with `spawnSync ffmpeg ENOENT`. Previous Backend health returned UP; V171 migration and runtime isolation diagnostic were not executed.
+
+Changes: both Dockerfiles plus `scripts/build-network-isolated.sh` and `scripts/build-postgres-verification.sh`. Replace rejected Dockerfile network flags and nested heredoc with a real, distinct network namespace containing only loopback, verified before each trusted offline build/test command; retain scrubbed environment, Maven offline mode, local PostgreSQL full test gate and runtime candidate isolation restrictions. No fallback to a network-enabled build on isolation failure. Install FFmpeg/ffprobe in Worker build stage before regression tests; preserve runtime dependencies and tests.
+
+Actual local checks: 36 Worker Node tests (including real FFmpeg RSA MP3->PCM WAV regression and synthetic isolation-probe unit checks), 31 Vitest tests, 4 frontend Node contracts, shell syntax, and same-namespace rejection passed. Local kernel denies `unshare --net`; verified guarded command never executes on this denial. Full Docker build and successful namespace creation are NOT verified; Railway build namespace capability is unknown and may reject the guard. This is diagnostic-only, not a production-ready attestation. Do not waive isolation or remove tests to get a green build. No generated source execution, render, production deployment, paid AI calls, or new service. Next: separately authorize exact reviewed SHA and two diagnostic builds; verify Backend health, migration V171, Worker startup synthetic probe and exact active SHAs. If build namespace capability fails, stop and resolve without lowering the security boundary.
+
+---
+
 # MediaOS Video Factory — SHOT Workspace candidate (2026-12-21)
 
 Status: implemented offline, targeted Node checks passed, **NOT production-ready or deployed**. Baseline is reconstructed from the verified EXEC01 ZIP and production export dc67dfe7147e8c65067cb221e4dc478c643b32b1, not a remote branch. Railway read-only deployment list confirmed both existing services SUCCESS on that SHA. No provider calls, render, production data changes, GitHub writes, new infrastructure, QA or staging occurred.

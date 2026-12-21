@@ -1,5 +1,7 @@
 FROM node:22-alpine AS remotion-build
 WORKDIR /app/remotion-engine
+# The historical RSA audio regression invokes ffmpeg and ffprobe during build.
+RUN apk add --no-cache ffmpeg && ffmpeg -version && ffprobe -version
 COPY remotion-engine/package*.json ./
 RUN npm install --no-audit --no-fund --prefer-offline
 COPY remotion-engine/ ./
