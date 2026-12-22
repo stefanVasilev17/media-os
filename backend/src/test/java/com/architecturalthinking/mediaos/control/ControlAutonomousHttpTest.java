@@ -82,6 +82,8 @@ class ControlAutonomousHttpTest {
         @Bean DirectorGatewayBridge bridge(UniversalAiGateway g,ObjectMapper m){return new DirectorGatewayBridge(g,m,"deepseek-v4-pro",true,100);}
     }
     @Autowired MockMvc mvc;@Autowired JdbcClient jdbc;@Autowired ObjectMapper mapper;
+    @MockitoBean ReviewedSceneReleaseService reviewedSceneReleases;
+    @MockitoBean com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService reviewedSceneRenders;
     @MockitoBean ControlGitHubService github;@MockitoBean ControlEngineeringService engineering;@MockitoBean ControlRailwayProduction railway; @Autowired ControlAutonomousService orchestration;
     @MockitoBean ProductionMemoryService memory;@MockitoBean EpisodeWorkspaceService workspace;
     @MockitoBean EpisodeDirectorOverviewController nativeDirector;
@@ -266,6 +268,7 @@ class ControlAutonomousHttpTest {
         assertEquals("failure",feedback.checks().getFirst().conclusion());
         evidenceSha.set(base);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->publisher.autonomousFeedback(72,sha,branch));
+        publisher.confirmSceneCandidate(f.revision(),base,base,72,sha,branch,jdbc.sql("select candidate_json from ai_engineering_run where id=:id").param("id",id).query(String.class).single());
         assertEquals(6,CALLS.get());
         assertEquals(0L,jdbc.sql("select count(*) from ai_engineering_release where run_id=:id").param("id",id).query(Long.class).single());
         org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatch(org.mockito.ArgumentMatchers.any());
@@ -279,6 +282,37 @@ class ControlAutonomousHttpTest {
         assertFalse(matchesDraft(props));assertFalse(admitted(props));
         jdbc.sql("update episode_package_voice_take set generated_alignment='{\"fixture\":true}' where id=:id").param("id",f.take()).update();
         assertTrue(matchesDraft(props));assertFalse(admitted(props));
+        UUID release=UUID.randomUUID(),deployment=UUID.randomUUID(),render=UUID.randomUUID();
+        jdbc.sql("""
+            insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,deployment_id,state)
+            select :release,:revision,id,actor_id,audit_id,commit_sha,gen_random_uuid(),base_commit,:deployment,'PENDING'
+            from ai_engineering_run where id=:run
+            """).param("release",release).param("revision",f.revision()).param("deployment",deployment).param("run",id).update();
+        var manifest=new LinkedHashMap<String,Object>(props);
+        manifest.put("reviewedReleaseId",release.toString());manifest.put("directorCpuApproved",true);manifest.put("previewOnly",false);
+        String payload=mapper.writeValueAsString(manifest);
+        jdbc.sql("""
+            insert into remotion_render(id,project_id,composition_id,render_key,engine_version,input_props,render_hash,profile,status,width,height,fps,duration_in_frames,progress)
+            values(:id,'11111111-1111-1111-1111-111111111111','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','fixture','fixture',cast(:payload as jsonb),:hash,'REVIEW','QUEUED',1920,1080,30,600,0)
+            """).param("id",render).param("payload",payload).param("hash",render.toString()).update();
+        jdbc.sql("""
+            insert into director_scene_render(render_id,release_id,revision_id,actor_id,audit_id,manifest)
+            select :render,id,revision_id,actor_id,audit_id,cast(:payload as jsonb) from director_scene_release where id=:release
+            """).param("render",render).param("payload",payload).param("release",release).update();
+        assertFalse(reviewedAdmitted(render,payload));
+        jdbc.sql("update director_scene_release set state='HEALTHY' where id=:id").param("id",release).update();
+        jdbc.sql("""
+            insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id)
+            values('qa-reviewed',:sha,'["EP0072-SHOT04"]',true,now(),true,:deployment)
+            """).param("sha",sha).param("deployment",deployment.toString()).update();
+        assertTrue(reviewedAdmitted(render,payload));
+        assertFalse(reviewedAdmitted(render,payload.replace(sha,base)));
+        jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now()-interval '3 minutes' where worker_id='qa-reviewed'").update();
+        assertFalse(reviewedAdmitted(render,payload));
+        jdbc.sql("delete from director_scene_render where render_id=:id").param("id",render).update();
+        jdbc.sql("delete from remotion_render where id=:id").param("id",render).update();
+        jdbc.sql("delete from episode_factory_worker_capability where worker_id='qa-reviewed'").update();
+        jdbc.sql("delete from director_scene_release where id=:id").param("id",release).update();
         // A second SHOT cannot continue the first SHOT's draft. The same SHOT gets the exact draft as its base.
         UUID secondShot=UUID.randomUUID();
         jdbc.sql("""
@@ -315,6 +349,9 @@ class ControlAutonomousHttpTest {
         jdbc.sql("delete from episode_package_shot_revision where shot_id=:id").param("id",f.shot()).update();
         jdbc.sql("delete from episode_package_shot where id=:id").param("id",f.shot()).update();
         jdbc.sql("delete from episode_package_import where id=:id").param("id",Shot04RevisionFixture.PACKAGE).update();
+    }
+    private boolean reviewedAdmitted(UUID render,String payload){
+        return jdbc.sql("select director_scene_render_admitted(:id,cast(:payload as jsonb))").param("id",render).param("payload",payload).query(Boolean.class).single();
     }
     private boolean matchesDraft(Map<String,String> props) {
         return jdbc.sql("""
