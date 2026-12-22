@@ -1,6 +1,6 @@
 -- Exact owner approval is separate from the paid AI grant and immutable draft.
 alter table episode_factory_worker_capability add column reviewed_release_protocol boolean not null default false,
-    add column railway_deployment_id text;
+    add column railway_deployment_id text, add column reviewed_baseline boolean not null default false;
 create table director_scene_release (
     id uuid primary key,
     revision_id uuid not null,
