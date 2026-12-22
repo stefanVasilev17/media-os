@@ -22,6 +22,8 @@ class ControlProductionReleases {
     private static ResponseStatusException denied(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
     void approve(ControlAutonomousService.Run run,String actor,UUID audit,String previous){
         try{tx.executeWithoutResult(s->{
+            ReviewedSceneReleaseService.fence(jdbc);
+            if(jdbc.sql("select exists(select 1 from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))").query(Boolean.class).single())throw denied("Worker release active.");
             var locked=jdbc.sql("""
                 select id from ai_engineering_run where id=:id and actor_id=:actor and state='READY' and commit_sha=:sha
                   and production_target=:target and expires_at>now() and not cancel_requested for update
