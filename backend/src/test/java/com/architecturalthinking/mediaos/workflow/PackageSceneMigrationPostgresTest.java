@@ -23,7 +23,11 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("171",flyway.info().current().getVersion().toString());
+        assertEquals("172",flyway.info().current().getVersion().toString());
+        var worker=new com.architecturalthinking.mediaos.remotion.RemotionCpuWorkerController(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),
+            org.mockito.Mockito.mock(com.architecturalthinking.mediaos.remotion.StorageHealthService.class),"qa-reviewed-key");
+        var claim=new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(tx->worker.claim("qa-reviewed-key","no-reviewed-capability","a".repeat(40),"REVIEWED-SCENE"));
+        assertEquals(204,claim.getStatusCode().value());
         assertFalse(jdbc.sql("select ep0072_shot04_revision_admitted(' {\"sourceRevisionId\": \"synthetic\"}'::jsonb)").query(Boolean.class).single());
         new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
             tx.setRollbackOnly();
