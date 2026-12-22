@@ -22,16 +22,16 @@ const props={episodeKey:'EP003',shotKey:'SHOT01',durationInFrames:150,narrationR
 try{
  await withOfflineBundle({command:'/bin/setpriv',args:chromiumArgs,env,job,root:resolve(bundle)},async call=>{
    const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error('Remotion evaluation failed');return r.result.value;};
-   const wait=async(expression)=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await sleep(100);}throw new Error('Remotion readiness timeout');};
+   const wait=async(expression,stage)=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await sleep(100);}throw new Error('Remotion readiness timeout: '+stage+' state='+JSON.stringify(await evaluate('({ready:document.readyState,bundle:typeof window.remotion_setBundleMode,render:window.remotion_renderReady,scripts:[...document.scripts].map(s=>s.getAttribute("src")).filter(Boolean).slice(0,4)})')));};
    await call('Emulation.setDeviceMetricsOverride',{width:480,height:270,deviceScaleFactor:1,mobile:false});
    await call('Page.addScriptToEvaluateOnNewDocument',{source:'Object.assign(window,'+JSON.stringify({remotion_inputProps:JSON.stringify(props),remotion_initialFrame:0,remotion_attempt:1,remotion_envVariables:{},remotion_audioEnabled:false,remotion_videoEnabled:true,remotion_logLevel:'warn',remotion_puppeteerTimeout:10000,remotion_isMainTab:true,remotion_mediaCacheSizeInBytes:33554432,remotion_initialMemoryAvailable:536870912,remotion_sampleRate:48000,remotion_proxyPort:0})+');window.process={env:{NODE_ENV:"production"}};window.remotion_broadcastChannel=new BroadcastChannel("remotion-video-frame-extraction");'});
-   await call('Page.navigate',{url:OFFLINE_ORIGIN+'/'});
-   await wait('typeof window.remotion_setBundleMode==="function"');
+   const nav=await call('Page.navigate',{url:OFFLINE_ORIGIN+'/'});console.log('NAVIGATION '+(nav.errorText??'OK'));
+   await wait('typeof window.remotion_setBundleMode==="function"','bundle');
    await evaluate('window.remotion_setBundleMode('+JSON.stringify({type:'composition',compositionName:'AT-FACTORY-SHOT',serializedResolvedPropsWithSchema:JSON.stringify(props),compositionDurationInFrames:150,compositionFps:30,compositionHeight:1080,compositionWidth:1920,compositionDefaultCodec:null,compositionDefaultOutName:null,compositionDefaultVideoImageFormat:null,compositionDefaultPixelFormat:null,compositionDefaultProResProfile:null,compositionDefaultSampleRate:null})+');true');
-   await wait('window.remotion_renderReady===true');
+   await wait('window.remotion_renderReady===true','render');
    for(let frame=0;frame<3;frame++){
      await evaluate('window.remotion_setFrame('+frame+',"AT-FACTORY-SHOT",1);true');
-     await wait('window.remotion_renderReady===true');
+     await wait('window.remotion_renderReady===true','render');
      const {data}=await call('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:480,height:270,scale:1}});
      const png=Buffer.from(data,'base64');if(png.readUInt32BE(16)!==480||png.readUInt32BE(20)!==270)throw new Error('Unexpected image dimensions');
      const file=join(job,'frame-'+frame+'.png');writeFileSync(file,png,{mode:0o644});
