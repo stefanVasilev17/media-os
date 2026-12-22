@@ -64,7 +64,7 @@ export class CdpPipe {
 export async function withOfflineBundle({command,args,env,job,root}, action) {
   const child=spawn(command,args,{cwd:job,env,detached:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
   const pipe=new CdpPipe(child);
-  let count=0,totalBytes=0;
+  let count=0,totalBytes=0,errors=0;
   try {
     const {targetId}=await pipe.command('Target.createTarget',{url:'about:blank'});
     const {sessionId}=await pipe.command('Target.attachToTarget',{targetId,flatten:true});
@@ -79,6 +79,7 @@ export async function withOfflineBundle({command,args,env,job,root}, action) {
       totalBytes+=asset.bytes.length;if(totalBytes>256*1024*1024)throw new Error('Offline byte limit exceeded');
       await call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:asset.type},{name:'Cache-Control',value:'no-store'}],body:asset.bytes.toString('base64')});
     });
+    pipe.handlers.set('Runtime.exceptionThrown',m=>{if(errors++<4)console.log('TRUSTED_BUNDLE_EXCEPTION '+String(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text).slice(0,320).replace(/\n/g,' '));});
     await call('Page.enable',{});await call('Runtime.enable',{});
     await call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
     return await action(call);
