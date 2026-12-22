@@ -67,13 +67,45 @@ class ControlRailwayProduction {
         require(uuid(id)&&matches(d,id)&&"SUCCESS".equals(d.path("status").asText())&&base.equals(d.path("meta").path("commitHash").asText()));
         return new Live(id,base);
     }
-    String dispatch(String commit){
+    // Only enabled by the consolidated, owner-reviewed production release configuration.
+    static final String REVIEW_GUARD="sh -ec 'test \"${MEDIA_OS_REVIEWED_SCENE_RELEASES_ENABLED:-}\" = true; test \"${MEDIA_OS_REMOTION_CLAIMS_ENABLED:-}\" = true; test \"${MEDIA_OS_REMOTION_RENDER_CONCURRENCY:-}\" = 1; test \"${MEDIA_OS_REMOTION_TARGET_COMPOSITION:-}\" = REVIEWED-SCENE; echo MEDIAOS_REVIEWED_RELEASE_GUARD_PASS'";
+    Live workerPreflight(){
+        require(available());
+        var data=api.request("""
+            query ReviewedWorkerTarget($project:String!,$environment:String!,$service:String!,$backend:String!){
+              projectToken { projectId environmentId }
+              serviceInstance(environmentId:$environment,serviceId:$service){
+                environmentId serviceId source { repo image } rootDirectory dockerfilePath buildCommand startCommand cronSchedule preDeployCommand
+                activeDeployments { id projectId environmentId serviceId status meta }
+                latestDeployment { status }
+              }
+              workerAuto: serviceInstanceAutoDeployStatus(projectId:$project,environmentId:$environment,serviceId:$service){enabled}
+              backendAuto: serviceInstanceAutoDeployStatus(projectId:$project,environmentId:$environment,serviceId:$backend){enabled}
+            }
+            """,Map.of("project",PROJECT,"environment",ENV,"service",WORKER,"backend",BACKEND));
+        var t=data.path("projectToken");var b=data.path("serviceInstance");var live=b.path("activeDeployments");var pre=b.path("preDeployCommand");
+        require(PROJECT.equals(t.path("projectId").asText())&&ENV.equals(t.path("environmentId").asText())
+            &&ENV.equals(b.path("environmentId").asText())&&WORKER.equals(b.path("serviceId").asText())
+            &&REPO.equals(b.path("source").path("repo").asText())&&blank(b.path("source"),"image")
+            &&(blank(b,"rootDirectory")||"/".equals(b.path("rootDirectory").asText()))
+            &&"Dockerfile.remotion-worker".equals(b.path("dockerfilePath").asText())&&blank(b,"buildCommand")&&blank(b,"cronSchedule")
+            &&"/app/docker-entrypoint.sh".equals(b.path("startCommand").asText())
+            &&pre.isArray()&&pre.size()==1&&REVIEW_GUARD.equals(pre.get(0).asText())
+            &&off(data,"backendAuto")&&off(data,"workerAuto")&&TERMINAL.contains(b.path("latestDeployment").path("status").asText())
+            &&live.isArray()&&live.size()==1);
+        var d=live.get(0);String id=d.path("id").asText(),sha=d.path("meta").path("commitHash").asText();
+        require(uuid(id)&&sha(sha)&&matches(d,id,WORKER)&&"SUCCESS".equals(d.path("status").asText()));
+        return new Live(id,sha);
+    }
+    String dispatchWorker(String commit){return dispatchFor(commit,WORKER);}
+    String dispatch(String commit){return dispatchFor(commit,BACKEND);}
+    private String dispatchFor(String commit,String service){
         require(available()&&sha(commit));
         var data=api.request("""
             mutation ProductionDeploy($environment: String!, $service: String!, $sha: String!) {
               serviceInstanceDeployV2(environmentId:$environment,serviceId:$service,commitSha:$sha)
             }
-            """,Map.of("environment",ENV,"service",BACKEND,"sha",commit));
+            """,Map.of("environment",ENV,"service",service,"sha",commit));
         String id=data.path("serviceInstanceDeployV2").asText();require(uuid(id));return id;
     }
     Result result(String id,String commit){return resultFor(id,commit,BACKEND,List.of());}
@@ -110,7 +142,7 @@ class ControlRailwayProduction {
                 """,Map.of("environment",ENV,"service",service)).path("serviceInstance").path("activeDeployments");
             boolean exact=active.isArray()&&active.size()==1&&matches(active.path(0),id,service)&&"SUCCESS".equals(active.path(0).path("status").asText())
                     &&commit.equals(active.path(0).path("meta").path("commitHash").asText());
-            if(WORKER.equals(service))return new Result(exact?"AWAITING_ISOLATED_CAPABILITY":"PENDING",null);
+            if(WORKER.equals(service))return new Result(exact?"AWAITING_REVIEWED_CAPABILITY":"PENDING",null);
             return new Result(exact&&event(edges,"HEALTHCHECK",false)?"HEALTHY":"PENDING",null);
         }
         if("FAILED".equals(status)&&event(edges,"BUILD_IMAGE",true)){
