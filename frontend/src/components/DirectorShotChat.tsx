@@ -54,7 +54,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   {error&&<p role="alert">{error}</p>}
   <button type="button" disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh revisions</button>
   {scene&&<>
-   {!scene.enabled&&<p>Correction is unavailable. Check the pinned Backend source and DeepSeek engineering gates. Native SHOTs also require episode writes and a Director-locked Script.</p>}
+   {!scene.enabled&&<p>Correction is unavailable. Check the pinned scene source and DeepSeek engineering gates. Native SHOTs also require episode writes and a Director-locked Script.</p>}
    <button type="button" disabled={!scene.enabled||busy||disabled||(!!current&&current.status!=='READY')} onClick={()=>void perform(async()=>{
     const result=await post<{id:string;legacyRender?:boolean}>(base,{parentRevisionId:current?.id??null});
     choose(result.id,!!result.legacyRender);await refresh();
@@ -63,12 +63,22 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     <option value="">Original SHOT</option>{scene.revisions.map(r=><option key={r.id} value={r.id}>{r.id.slice(0,8)} · {r.status??'Editable'}</option>)}
    </select></label>
   </>}
+  {scene&&scene.revisions.some(r=>r.runId&&r.id!==revisionId)&&
+   <div className="shot-revision-messages" aria-label="Previous Director Chat messages">
+    {scene.revisions.filter(r=>r.runId&&r.id!==revisionId).slice().reverse().map(r=>
+     <div key={r.id}>
+      <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
+      <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status} · {r.phase}</p><p>{r.summary}</p>
+       <button type="button" disabled={busy||disabled} onClick={()=>choose(r.id)}>Select revision {r.id.slice(0,8)}</button>
+      </div>
+     </div>)}
+   </div>}
   {current&&<>
    <p>Pinned base: <code>{current.baseCommit}</code></p>
    {current.runId?<div className="shot-revision-messages" aria-live="polite">
     <div className="shot-revision-message user"><span>Director</span><p>{current.message}</p></div>
     <div className="shot-revision-message agent"><span>DeepSeek</span><p>{current.status} · {current.phase}</p><p>{current.summary}</p>
-     {current.status==='READY'&&current.commitSha&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Draft PR #{current.prNumber}</a> · <code>{current.commitSha}</code>. Draft only. Review and validate the exact commit in a trusted isolated environment before considering a separately approved Worker release.</p>}
+     {current.status==='READY'&&current.commitSha&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Draft PR #{current.prNumber}</a> · <code>{current.commitSha}</code>. Draft only. Review the full exact commit before approving a Worker release. Unreviewed code cannot render.</p>}
      {current.status==='READY'&&current.commitSha&&<button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
       const result=await fetch(runs+'/'+current.runId+'/feedback',{cache:'no-store'}).then(read<Feedback>);
       if(result.commitSha!==current.commitSha)throw Error('Build feedback does not match the selected commit.');
@@ -93,3 +103,4 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   </>}
  </section>;
 }
+
