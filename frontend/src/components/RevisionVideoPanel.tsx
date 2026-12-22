@@ -95,7 +95,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,co
   }
 
   const scope = inputs?.scope;
-  const blocker = codingRevisionId ? 'Selected coding revision has no verified Worker release. Select Original SHOT to render the existing approved source.' : loadError ? 'Refresh render status and revision before submitting.'
+  const blocker = codingRevisionId ? 'Use the exact-release Render SHOT controls in Director Chat for the selected coding revision.' : loadError ? 'Refresh render status and revision before submitting.'
     : history?.enabled === false ? 'Video rendering is not enabled for this SHOT.'
     : inputs?.blocker || (active ? 'A render is already queued or running for this SHOT.' : '');
   const currentRun = scope && history?.runs.find(run => matches(scope, run));
