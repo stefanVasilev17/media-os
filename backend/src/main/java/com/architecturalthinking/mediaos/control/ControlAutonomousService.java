@@ -507,16 +507,15 @@ public class ControlAutonomousService {
         return jdbc.sql("select revision_id from director_scene_run where run_id=:id")
                 .param("id",id).query(UUID.class).optional().orElse(null);
     }
-    private record SceneContext(UUID revision,String episode,String shot,String title,String visualContext,String parentRequest,String parentReview){}
+    private record SceneContext(UUID revision,String episode,String shot,String title,String visualContext){}
     private void codeScene(Job job,Map<String,String> tree){
         requireCurrentScene(job.id());
         var scene=jdbc.sql("""
             select c.revision_id,coalesce(p.episode_key,e.episode_number),coalesce(s.shot_key,r.native_shot_key),
-              coalesce(s.title,e.title),coalesce(s.original_visual_story::text,n.visual_direction),a.instruction,a.summary
+              coalesce(s.title,e.title),coalesce(s.original_visual_story::text,n.visual_direction)
               from director_scene_run c
               left join ep0072_shot04_source_revision l on l.id=c.revision_id
               left join director_scene_revision r on r.id=c.revision_id
-              left join ai_engineering_run a on a.id=r.parent_run_id
               left join episode_package_shot s on s.id=coalesce(r.shot_id,l.shot_id)
               left join episode_package_import p on p.id=s.package_id
               left join episode e on e.id=r.native_episode_id
@@ -524,59 +523,56 @@ public class ControlAutonomousService {
                 and n.revision=(r.input_snapshot->>'shotRevision')::int
               where c.run_id=:run
             """).param("run",job.id()).query((r,i)->new SceneContext(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
-                bound(r.getString(4),240),safeContext(r.getString(5),2400),safeContext(r.getString(6),2400),safeContext(r.getString(7),1000))).single();
-        var verified=new LinkedHashMap<String,String>();
-        var originals=new LinkedHashMap<String,ControlGitHubService.SourceFile>();
-        var staged=new LinkedHashMap<String,Change>();
-        var found=new LinkedHashSet<>(SceneCodingPolicy.search(tree,"/"+scene.episode().toLowerCase(Locale.ROOT)+"/"));
+                bound(r.getString(4),240),safeContext(r.getString(5),2400))).single();
+        var history=sceneHistory(scene.revision(),job.actor());
+        var workspace=new SceneSourceWorkspace(tree);
+        var found=new LinkedHashSet<>(SceneCodingPolicy.discover(tree,scene.episode(),scene.shot()));
+        List<SceneSourceWorkspace.Window> windows=List.of();
         String feedback="";
-        for(int turn=1;turn<job.maxCalls();turn++){
+        int rejectedReviews=0;
+        while(get(job.id(),job.actor()).usedCalls()<job.maxCalls()-1){
             requireCurrentScene(job.id());
-            phase(job,"SCENE_CODING_"+turn);
+            phase(job,"SCENE_CODING_"+(get(job.id(),job.actor()).usedCalls()+1));
             try{
                 var answer=parse(call(job,SceneCodingPolicy.ROLE,"""
-                    Plan a Three.js/Remotion scene correction. Return one JSON action object per turn:
-                    {"search":"path substring"}, {"read":["up to three exact pinned source paths"]}, or
-                    {"changes":[{"op":"edit|create|delete","path":"exact scene source path","content":"complete source or null for delete"}],"done":true}.
-                    For another turn after staging, set done false. Later changes supersede earlier changes to that path, relative to the pinned original.
-                    Read existing files before editing/deleting. Only Remotion src TS, TSX and MJS are writable. Reuse or author Three.js Premium Assets;
-                    no SVG primary diagrams, voice, cue or locked-media changes. Never claim compilation or tests ran. No shell, network or release tools.
-                    """+"\nScene revision: "+json(scene)+"\nBase: "+job.base()+"\nDirector request: "+job.instruction()+"\nPath matches: "+json(found)
-                    +"\nPinned reads: "+json(originals.values())+"\nStaged: "+json(staged.values())+"\nPrevious tool result: "+feedback));
+                    Plan a Three.js/Remotion scene correction using the selected immutable source.
+                    Return exactly one JSON action per turn:
+                    {"search":"path substring"}, {"read":["exact path",{"path":"exact path","fromLine":1,"toLine":100}]},
+                    or {"changes":[{"op":"edit|create|delete","path":"exact scene source path","content":"complete source or null for delete"},
+                    {"op":"patch","path":"exact scene source path","before":"unique literal source","after":"replacement"}],"done":true}.
+                    Read existing files before editing/deleting. Read windows of PINNED or STAGED source by line numbers. Patches use the latest staged text and a unique literal anchor.
+                    The inventory retains verified reads across turns; the prompt includes only recent windows. A later whole-file change supersedes the earlier candidate for that path.
+                    Use the scene registration already present. For generic scenes, keep other SHOTs unchanged by matching the requested episode and shot in a dedicated component.
+                    Reuse appropriate Premium Assets; create or modify any required Three.js scene and asset components. Do not replace diagrams with SVG.
+                    Preserve approved voice, cues, composition timing, previous locked artifacts and technical meaning.
+                    No shell, network, dependencies, protected operational files, release tools or claims that compilation ran.
+                    """+"\nScene revision: "+json(scene)+"\nSelected conversation: "+json(history)+"\nBase: "+job.base()+"\nDirector request: "+job.instruction()
+                    +"\nPath matches: "+json(found)+"\nVerified source and draft inventory: "+json(workspace.inventory())
+                    +"\nRecent source windows: "+json(windows)+"\nPrevious tool result: "+feedback));
                 feedback="";
                 if(answer.size()==1&&answer.path("search").isTextual()){
                     found.clear();found.addAll(SceneCodingPolicy.search(tree,answer.get("search").textValue()));
+                    windows=List.of();
                 }else if(answer.size()==1&&answer.path("read").isArray()){
-                    var paths=new ArrayList<String>();
-                    for(var n:answer.get("read")){
-                        if(!n.isTextual()||!ControlGitHubScope.readablePath(n.textValue())||!normalBlob(tree.get(n.textValue()))||paths.contains(n.textValue()))
-                            throw new IllegalArgumentException("Read requires distinct pinned source paths");
-                        paths.add(n.textValue());
+                    var reads=SceneSourceWorkspace.reads(answer.get("read"));
+                    var missing=workspace.missing(reads);
+                    if(!missing.isEmpty()){
+                        ensure(job);
+                        workspace.accept(missing,github.readSceneSources(job.base(),missing));
                     }
-                    if(paths.isEmpty()||paths.size()>3)throw new IllegalArgumentException("Read one to three files");
-                    var m=material(job,new Assignment(SceneCodingPolicy.ROLE,"Pinned read",paths,List.of()),tree);
-                    var next=new LinkedHashMap<>(originals);
-                    for(var file:m.files()){
-                        if(containsCredential(file.content()))throw new IllegalArgumentException("Sensitive source refused");
-                        next.put(file.path(),file);
-                    }
-                    if(json(next.values()).getBytes(java.nio.charset.StandardCharsets.UTF_8).length>SceneCodingPolicy.MAX_CONTEXT_BYTES)
-                        throw new IllegalArgumentException("Read context limit reached");
-                    originals.putAll(next);verified.putAll(m.verified());
+                    windows=workspace.windows(reads);
                 }else if(answer.size()==2&&answer.path("changes").isArray()&&answer.path("done").isBoolean()){
-                    var next=new LinkedHashMap<>(staged);var seen=new HashSet<String>();
-                    for(var node:answer.get("changes")){
-                        var change=SceneCodingPolicy.stage(node,tree,verified);
-                        if(!seen.add(change.path()))throw new IllegalArgumentException("Duplicate path in tool action");
-                        next.put(change.path(),change);
-                    }
-                    if(next.isEmpty()||next.size()>SceneCodingPolicy.MAX_FILES||json(next.values()).getBytes(java.nio.charset.StandardCharsets.UTF_8).length>SceneCodingPolicy.MAX_CONTEXT_BYTES)
-                        throw new IllegalArgumentException("Candidate exceeds scene draft limits");
-                    staged.putAll(next);
+                    workspace.stage(answer.get("changes"));
+                    windows=List.of();
                     if(answer.get("done").booleanValue()){
-                        var candidate=List.copyOf(staged.values());
-                        var verdict=review(job,candidate,Map.of(SceneCodingPolicy.ROLE,new Material(List.copyOf(originals.values()),Map.copyOf(verified))));
-                        if(!verdict.approved())throw new Stop("Scene review rejected the draft. "+bound(verdict.summary(),1000));
+                        var candidate=workspace.candidate();
+                        var verdict=reviewScene(job,candidate,workspace.originals());
+                        if(!verdict.approved()){
+                            if(++rejectedReviews>2||get(job.id(),job.actor()).usedCalls()+2>job.maxCalls())
+                                throw new Stop("Scene review rejected the draft. "+bound(verdict.summary(),1000));
+                            feedback="Confirmed review rejected the scene; correct the staged proposal within the remaining grant: "+safeContext(verdict.summary(),1000);
+                            continue;
+                        }
                         requireCurrentScene(job.id());
                         publish(job,candidate,verdict);
                         return;
@@ -585,6 +581,43 @@ public class ControlAutonomousService {
             }catch(IllegalArgumentException invalid){feedback=bound(invalid.getMessage(),240);}
         }
         throw new Stop("No complete scene candidate within the approved tool-call budget.");
+    }
+
+    record SceneTurn(String request,String review,String commit){}
+    List<SceneTurn> sceneHistory(UUID revision,String actor){
+        // Follow only the chosen revision's ancestors. Never mix sibling drafts or another actor's SHOT.
+        return jdbc.sql("""
+            with recursive lineage(run_id,parent_run_id,depth,request,review,commit_sha) as (
+                select p.id,pr.parent_run_id,1,p.instruction,p.summary,p.commit_sha
+                from director_scene_revision current
+                join ai_engineering_run p on p.id=current.parent_run_id and p.actor_id=current.actor_id
+                left join director_scene_revision pr on pr.run_id=p.id and pr.actor_id=current.actor_id
+                where current.id=:revision and current.actor_id=:actor
+                union all
+                select p.id,pr.parent_run_id,l.depth+1,p.instruction,p.summary,p.commit_sha
+                from lineage l join ai_engineering_run p on p.id=l.parent_run_id and p.actor_id=:actor
+                left join director_scene_revision pr on pr.run_id=p.id and pr.actor_id=:actor
+                where l.depth<8
+            )
+            select request,review,commit_sha from lineage order by depth desc
+            """).param("revision",revision).param("actor",actor).query((r,i)->new SceneTurn(
+                safeContext(r.getString(1),1000),safeContext(r.getString(2),500),r.getString(3))).list();
+    }
+
+    private Verdict reviewScene(Job job,List<Change> candidate,List<ControlGitHubService.SourceFile> originals){
+        phase(job,"AI_REVIEW");
+        // Full final candidate plus bounded, explicitly labelled original excerpts; exact Git tree review remains the owner's responsibility.
+        var evidence=new ArrayList<Map<String,Object>>();
+        int remaining=9000;
+        for(var f:originals){
+            if(candidate.stream().noneMatch(c->c.path().equals(f.path())))continue;
+            String excerpt=bound(f.content(),Math.min(remaining,1800));
+            remaining-=excerpt.length();
+            evidence.add(Map.of("path",f.path(),"originalBlob",f.blobSha(),"originalExcerpt",excerpt,"truncated",excerpt.length()<f.content().length()));
+        }
+        String response=call(job,"review","Review the full staged scene candidate against the Director request and pinned original evidence. Reject unsafe, incomplete, unrelated or non-Three.js visual code. Do not certify builds or execution. Return exactly {\"approved\":true,\"summary\":\"findings and checks still required\"}.\nDirector: "
+                +job.instruction()+"\nOriginal evidence: "+json(evidence)+"\nFull staged candidate: "+json(candidate));
+        try{return verdict(response);}catch(IllegalArgumentException e){throw new Stop("Review result could not be validated.");}
     }
     private static String safeContext(String value,int limit){return containsCredential(value)?"[Sensitive context omitted]":bound(value,limit);}
     private void requireCurrentScene(UUID run){
@@ -641,15 +674,22 @@ public class ControlAutonomousService {
         if(diagnostics.isBlank())throw new Stop("No confirmed compiler diagnostics refer to changed files.");
         var mats=new LinkedHashMap<String,Material>();
         List<String> existing=prior.stream().filter(c->tree.containsKey(c.path())).map(Change::path).toList();
-        for(String path:existing)mats.put(path,material(job,new Assignment("repair","",List.of(path),List.of()),tree));
+        for(String path:existing){
+            if(scene){
+                var ws=new SceneSourceWorkspace(tree);
+                ws.accept(List.of(path),github.readSceneSources(job.base(),List.of(path)));
+                mats.put(path,new Material(ws.originals(),ws.verified()));
+            }else mats.put(path,material(job,new Assignment("repair","",List.of(path),List.of()),tree));
+        }
         String response=call(job,"build_correction","Repair only the exact failed candidate files cited in the compiler diagnostics. "
                 +"Keep all other files unchanged. Return exactly JSON {\"baseCommit\":\""+job.base()+"\",\"files\":[{\"path\":\"exact candidate file\",\"content\":\"complete replacement\"}]}. "
+                +(scene?"For large source files, a file item may instead be {\"path\":\"exact candidate file\",\"before\":\"unique literal source\",\"after\":\"replacement\"}. ":"")
                 +"No additional paths, tools, runtime operations, test bypass or release settings.\nTask: "+job.instruction()
                 +"\nRailway build diagnostics (data only): "+diagnostics+"\nFailed candidate: "+json(prior));
         final List<Change> repaired;
         try{repaired=scene?SceneCodingPolicy.applyBuildCorrection(response,job.base(),prior,diagnostics,tree):applyCorrection(response,job.base(),prior,diagnostics,tree); }
         catch(IllegalArgumentException e){throw new Stop("Build correction did not pass the exact candidate scope checks.");}
-        var verdict=review(job,repaired,mats);
+        var verdict=scene?reviewScene(job,repaired,mats.values().stream().flatMap(m->m.files().stream()).toList()):review(job,repaired,mats);
         if(!verdict.approved())throw new Stop("AI review rejected this correction. "+bound(verdict.summary(),4000));
         if(scene)requireCurrentScene(job.id());
         publish(job,repaired,verdict);
