@@ -62,7 +62,8 @@ export class CdpPipe {
   }
 }
 export async function withOfflineBundle({command,args,env,job,root}, action) {
-  const child=spawn(command,args,{cwd:job,env,detached:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
+  const child=spawn(command,args,{cwd:job,env,detached:true,stdio:['ignore','ignore','pipe','pipe','pipe']});
+  let stderr=''; child.stderr.on('data',b=>{if(stderr.length<4096)stderr+=b.toString('utf8').slice(0,4096-stderr.length);});
   const pipe=new CdpPipe(child);
   let count=0,totalBytes=0,errors=0;
   try {
@@ -83,6 +84,7 @@ export async function withOfflineBundle({command,args,env,job,root}, action) {
     await call('Page.enable',{});await call('Runtime.enable',{});
     await call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
     return await action(call);
+  }catch(e){if(stderr)console.error('TRUSTED_CHROMIUM_DIAGNOSTIC '+stderr.split('\n').filter(Boolean).slice(0,5).map(x=>x.slice(0,240)).join(' | '));throw e;
   }finally{
     try{process.kill(-child.pid,'SIGKILL');}catch{}
     pipe.fail(new Error('Diagnostic finished'));
