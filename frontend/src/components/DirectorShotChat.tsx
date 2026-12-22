@@ -6,7 +6,8 @@ type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:stri
 type Feedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[]};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
-type Preview={token:string;baseCommit:string;expiresAt:string;maxMicros:number;permissions:string};
+type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
+const correctionBudgets=[{label:'Quick · up to 5 calls',maxCalls:5,maxMicros:5000000},{label:'Standard · up to 7 calls',maxCalls:7,maxMicros:9000000},{label:'Complex · up to 10 calls',maxCalls:10,maxMicros:12000000}] as const;
 const runs='/api/v1/control/development/runs';
 async function read<T>(r:Response):Promise<T>{
  if(!r.ok)throw Error('Request not confirmed (HTTP '+r.status+'). Refresh before trying again.');
@@ -21,6 +22,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
  const [revisionId,setRevisionId]=useState<string|null>(null);
+ const [budgetIndex,setBudgetIndex]=useState(1);
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState<Feedback>();
  const mutating=useRef(false),reading=useRef<AbortController|null>(null);
@@ -88,10 +90,14 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      {current.status==='UNCERTAIN'&&<p>Reconcile the existing request before sending another paid correction.</p>}
     </div>
    </div>:<>
-    <textarea rows={3} maxLength={3000} aria-label={shotKey+' visual correction'} placeholder="Describe the Three.js scene or Premium Asset changes." disabled={!editable} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
+    <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the Three.js scene or Premium Asset changes." disabled={!editable} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
+    <label>Correction budget <select aria-label="Correction budget" value={budgetIndex} disabled={!editable} onChange={e=>{setBudgetIndex(Number(e.target.value));setPending(null);}}>
+     {correctionBudgets.map((b,i)=><option key={i} value={i}>{b.label} · max ${(b.maxMicros/1000000).toFixed(2)}</option>)}
+    </select></label>
     <button type="button" disabled={!editable||!message.trim()} onClick={()=>void perform(async()=>{
-     const task={id:crypto.randomUUID(),instruction:message.trim(),maxCalls:7,maxMicros:9000000,sourceRevisionId:current.id};
-     const preview=await post<Preview>(runs+'/preview',task);if(preview.baseCommit!==current.baseCommit)throw Error('The pinned base moved.');
+     const budget=correctionBudgets[budgetIndex];
+     const task={id:crypto.randomUUID(),instruction:message.trim(),maxCalls:budget.maxCalls,maxMicros:budget.maxMicros,sourceRevisionId:current.id};
+     const preview=await post<Preview>(runs+'/preview',task);if(preview.baseCommit!==current.baseCommit||preview.maxCalls!==task.maxCalls||preview.maxMicros!==task.maxMicros)throw Error('The pinned base or authorized budget changed.');
      setPending({task,preview});
     })}>Preview DeepSeek correction</button>
     {pending&&<><p>{pending.preview.permissions} Approval expires at {new Date(pending.preview.expiresAt).toLocaleTimeString()}.</p>
