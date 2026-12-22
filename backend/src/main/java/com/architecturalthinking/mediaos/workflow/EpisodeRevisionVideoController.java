@@ -151,6 +151,11 @@ public class EpisodeRevisionVideoController {
         return episodeKey;
     }
 
+    Map<String,Object> reviewedInputs(UUID episodeId,String episodeKey,String shotKey,int revision,String commit){
+        revisions.requirePreviousVideoLocked(episodeId,shotKey);
+        return approvedInputs(episodeId,episodeKey,shotKey,revision,commit);
+    }
+
     Map<String,Object> approvedInputs(UUID episodeId, String episodeKey, String shotKey, int revision, String sourceCommit) {
         var stages = episodes.stages(episodeId);
         for (String key : new String[]{"RESEARCH", "SCRIPT", "SCENE"}) {
