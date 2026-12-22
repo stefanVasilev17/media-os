@@ -74,6 +74,7 @@ export async function withOfflineBundle({command,args,env,job,root}, action) {
       const {requestId,request}=m.params;
       if(++count>2000)throw new Error('Offline request limit exceeded');
       const asset=await readBundleAsset(root,request.url,request.method);
+      if(count<=8)console.log('OFFLINE_ASSET '+(bundleRequestPath(request.url,request.method)??'DENIED')+' '+(asset?'OK':'MISSING'));
       if(!asset)return call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'});
       totalBytes+=asset.bytes.length;if(totalBytes>256*1024*1024)throw new Error('Offline byte limit exceeded');
       await call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:asset.type},{name:'Cache-Control',value:'no-store'}],body:asset.bytes.toString('base64')});
