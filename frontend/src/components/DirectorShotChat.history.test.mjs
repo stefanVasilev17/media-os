@@ -13,3 +13,10 @@ test('reviewing the draft is not render authorization',()=>{
   assert.match(source,/Review the full exact commit before approving a Worker release\. Unreviewed code cannot render\./);
   assert.doesNotMatch(source,/fetch\([^\n]*\/render/);
 });
+
+test('budget preview binds selected revision and approved spend before starting',()=>{
+  assert.match(source,/preview\.baseCommit!==current\.baseCommit\|\|preview\.maxCalls!==task\.maxCalls\|\|preview\.maxMicros!==task\.maxMicros/);
+  assert.match(source,/setBudgetIndex\(Number\(e\.target\.value\)\);setPending\(null\)/);
+  assert.match(source,/sourceRevisionId:current\.id/);
+  assert.match(source,/token:pending\.preview\.token\},pending\.preview\.maxMicros/);
+});
