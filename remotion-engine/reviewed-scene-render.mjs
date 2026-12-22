@@ -13,7 +13,7 @@ const MAX_INPUT_BYTES=24*1024*1024;
 const MAX_OUTPUT_BYTES=512*1024*1024;
 const MAX_RUN_MS=20*60*1000;
 const ENGINE=path.dirname(fileURLToPath(import.meta.url));
-const BROWSER='/app/chromium-reviewed-webgl.sh';
+const BROWSER=path.join(ENGINE,'chromium-reviewed-webgl.sh');
 const UID=65534,GID=65534;
 const REVIEW_COMPOSITIONS=new Set(['EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','AT-FACTORY-REVISION-SHOT']);
 
@@ -31,7 +31,7 @@ export function requireReviewedScene(job,source,ownerReviewedSource){
 export function reviewedEnvironment(jobDir,display){
   if(!/^:\d{1,4}(?:\.\d+)?$/.test(display??''))throw Error('REVIEWED_SCENE_PRIVATE_DISPLAY_REQUIRED');
   return {PATH:'/usr/local/bin:/usr/bin:/bin',HOME:jobDir,TMPDIR:jobDir,XDG_CACHE_HOME:jobDir,XDG_RUNTIME_DIR:jobDir,DISPLAY:display,
-    NODE_ENV:'production',VK_ICD_FILENAMES:'/usr/lib/chromium/vk_swiftshader_icd.json'};
+    NODE_ENV:'production',VK_ICD_FILENAMES:path.join(ENGINE,'chromium-runtime','vk_swiftshader_icd.json')};
 }
 
 export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,spawnProcess=spawn}={}){
