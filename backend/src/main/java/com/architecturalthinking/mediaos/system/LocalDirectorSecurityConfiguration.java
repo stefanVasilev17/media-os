@@ -60,6 +60,8 @@ public class LocalDirectorSecurityConfiguration {
                                 response.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED))
                         .accessDeniedHandler(new DirectorVoiceCueAccessDeniedHandler()))
                 .authorizeHttpRequests(authorization -> authorization
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ERROR
+                                && "/error".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/api/v1/auth/mode", "/api/v1/auth/csrf", "/api/v1/auth/login", "/api/v1/auth/claim/redeem").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/creative/episodes/EP002/shots/SHOT01/render-preview", "/api/v1/auth/logout").authenticated()

@@ -38,6 +38,8 @@ public class DirectorSecurityConfiguration {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorization -> authorization
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ERROR
+                                && "/error".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/v1/**").denyAll()
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
@@ -51,6 +53,8 @@ public class DirectorSecurityConfiguration {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorization -> authorization
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ERROR
+                                && "/error".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/v1/worker/**", "/api/v1/remotion/renders/worker/**",
                                 "/api/v1/remotion/gpu-renders/**", "/api/v1/spline/gpu-renders/**").denyAll()

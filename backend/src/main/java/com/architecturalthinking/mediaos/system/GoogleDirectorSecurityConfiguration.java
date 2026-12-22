@@ -89,6 +89,8 @@ public class GoogleDirectorSecurityConfiguration {
                         (request, response, error) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED))
                         .accessDeniedHandler(new DirectorVoiceCueAccessDeniedHandler()))
                 .authorizeHttpRequests(access -> access
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ERROR
+                                && "/error".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**",
                                 "/api/v1/auth/mode", "/api/v1/auth/csrf",
                                 "/oauth2/authorization/google",
