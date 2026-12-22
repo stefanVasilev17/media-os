@@ -50,7 +50,7 @@ export function probeKernelDiagnostics() {
       ['/dev/urandom','read-file'],['/proc','read-dir'],
       ['/proc/sys/fs/inotify/max_user_watches','read-file'],[job,write]
     ])if(existsSync(path))args.push('--landlock-rule','path-beneath:'+rights+':'+path);
-    const run=(cmd,argv,extraEnv={})=>spawnSync('/usr/bin/setpriv',[...args,'--',cmd,...argv],
+    const run=(cmd,argv,extraEnv={})=>spawnSync('/bin/setpriv',[...args,'--',cmd,...argv],
       {cwd:job,env:{...env,...extraEnv},encoding:'utf8',timeout:20000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
     const node=run(process.execPath,['--input-type=module','-e',`
       import fs from 'node:fs'; import net from 'node:net'; import dgram from 'node:dgram';
