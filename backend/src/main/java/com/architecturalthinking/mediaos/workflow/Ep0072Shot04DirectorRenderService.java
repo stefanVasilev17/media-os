@@ -129,7 +129,7 @@ public class Ep0072Shot04DirectorRenderService {
                 """).param("shot",shot).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,i)->new SourceRevision(
                 r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
                 r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),true)).list();
-        return new SceneState(engineering.sourceRevisionAvailable(approvedCommit),items);
+        return new SceneState(engineering.sourceRevisionAvailable(engineering.sceneBaseCommit()),items);
     }
     @Transactional
     public UUID fork(UUID packageId,UUID auditId){
@@ -139,7 +139,7 @@ public class Ep0072Shot04DirectorRenderService {
     public UUID fork(UUID packageId,UUID auditId,String auditRoute){
         var shot=ownedShot(packageId,true);
         requireAudit(packageId,auditRoute,auditId);
-        if(!engineering.sourceRevisionAvailable(approvedCommit))throw blocked("Pinned DeepSeek engineering is unavailable.");
+        if(!engineering.sourceRevisionAvailable(engineering.sceneBaseCommit()))throw blocked("Pinned DeepSeek engineering is unavailable.");
         var take=selected(shot,packageId);
         if(take==null||take.unresolved()||!NARRATION_SHA.equals(take.spokenSha())||!NARRATION_SHA.equals(EpisodePackageValidator.sha256(take.narration()))
                 ||!SOURCE_SHA.equals(take.sourceSha())||!supportedReviewAudio(take.contentType(),take.outputFormat())
@@ -286,3 +286,4 @@ public class Ep0072Shot04DirectorRenderService {
         return receipt;
     }
 }
+
