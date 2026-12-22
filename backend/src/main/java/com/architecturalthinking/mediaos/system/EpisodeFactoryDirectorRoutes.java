@@ -2,6 +2,8 @@ package com.architecturalthinking.mediaos.system;
 
 final class EpisodeFactoryDirectorRoutes {
     static final String[] POST_PATHS = {
+            "/api/v1/control/development/runs/{run}/scene-release",
+            "/api/v1/control/development/runs/{run}/scene-render",
             "/api/v1/episode-packages/prepare-ep003",
             "/api/v1/episode-packages/{packageId}/shots/SHOT06/scene-chat/preview",
             "/api/v1/episode-packages/{packageId}/shots/SHOT06/scene-chat/run",
