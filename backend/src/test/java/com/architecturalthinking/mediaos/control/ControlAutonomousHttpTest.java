@@ -59,9 +59,14 @@ class ControlAutonomousHttpTest {
                     case 1->ControlAutonomousPolicy.json(Map.of("search","ep0072"));
                     case 2->ControlAutonomousPolicy.json(Map.of("read",List.of(SCENE,OBSOLETE)));
                     case 3->ControlAutonomousPolicy.json(Map.of("changes",List.of(
-                        Map.of("op","edit","path",SCENE,"content",SCENE_AFTER),Map.of("op","create","path",ASSET,"content",ASSET_TEXT),
+                        Map.of("op","patch","path",SCENE,"before","null","after","<group />"),Map.of("op","create","path",ASSET,"content",ASSET_TEXT),
                         Map.of("op","delete","path",OBSOLETE,"content",com.fasterxml.jackson.databind.node.NullNode.getInstance())),"done",true));
-                    case 4->"{\"approved\":true,\"summary\":\"Multi-file test draft; no build performed.\"}";
+                    case 4->"{\"approved\":false,\"summary\":\"Use the requested mesh rather than a group.\"}";
+                    case 5->{
+                        assertTrue(body.toString().contains("Use the requested mesh"));
+                        yield ControlAutonomousPolicy.json(Map.of("changes",List.of(Map.of("op","patch","path",SCENE,"before","<group />","after","<mesh />")),"done",true));
+                    }
+                    case 6->"{\"approved\":true,\"summary\":\"Multi-file test draft; no build performed.\"}";
                     default->throw new AssertionError("Unexpected scene provider call");
                 }:switch(run){
                     case 1->ControlAutonomousPolicy.json(Map.of("assignments",List.of(Map.of("role","frontend","instruction","Fix mobile width","paths",List.of(PATH),"dependsOn",List.of()))));
@@ -241,11 +246,11 @@ class ControlAutonomousHttpTest {
         org.mockito.Mockito.when(github.requireAutonomousBase(base)).thenAnswer(inv->publisher.requireAutonomousBase(base));
         org.mockito.Mockito.when(github.requireSceneBase(base,base,f.revision())).thenAnswer(inv->publisher.requireSceneBase(base,base,f.revision()));
         org.mockito.Mockito.when(github.immutableTree(base)).thenAnswer(inv->publisher.immutableTree(base));
-        org.mockito.Mockito.when(github.readSources(base,List.of(path,OBSOLETE))).thenAnswer(inv->publisher.readSources(base,List.of(path,OBSOLETE)));
+        org.mockito.Mockito.when(github.readSceneSources(base,List.of(path,OBSOLETE))).thenAnswer(inv->publisher.readSceneSources(base,List.of(path,OBSOLETE)));
         org.mockito.Mockito.when(github.publishAutonomous(id)).thenAnswer(inv->publisher.publishAutonomous(id));
         jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
         jdbc.sql("insert into ai_gateway_budget_limit values ('GLOBAL','*',12000000),('PROVIDER','deepseek',12000000),('TASK','ENGINEERING/CONTROL_ENGINEERING',12000000) on conflict(kind,scope_key) do update set limit_micros=12000000").update();
-        var input=new ControlAutonomousService.Input(id,"Rewrite the visual and add a Premium Asset",5,3000000,f.revision());
+        var input=new ControlAutonomousService.Input(id,"Rewrite the visual and add a Premium Asset",7,3000000,f.revision());
         String token=response(write(BASE+"/preview",input)).token();
         var start=Map.of("task",input,"token",token);
         mvc.perform(write(BASE+"/start",start)).andExpect(status().isPreconditionRequired());
@@ -253,15 +258,15 @@ class ControlAutonomousHttpTest {
         assertEquals(0,CALLS.get());
         orchestration.runNext();
         mvc.perform(get(BASE+"/"+id).with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk())
-            .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.commitSha").value(sha)).andExpect(jsonPath("$.usedCalls").value(4));
-        assertEquals(4L,jdbc.sql("select count(*) from ai_engineering_step where run_id=:id and state='COMPLETE'").param("id",id).query(Long.class).single());
+            .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.commitSha").value(sha)).andExpect(jsonPath("$.usedCalls").value(6));
+        assertEquals(6L,jdbc.sql("select count(*) from ai_engineering_step where run_id=:id and state='COMPLETE'").param("id",id).query(Long.class).single());
         assertEquals(List.of("/git/trees","/git/commits","/git/refs","/pulls"),writes);
         var feedback=publisher.autonomousFeedback(72,sha,branch);
         assertEquals(sha,feedback.deploymentCommit());
         assertEquals("failure",feedback.checks().getFirst().conclusion());
         evidenceSha.set(base);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->publisher.autonomousFeedback(72,sha,branch));
-        assertEquals(4,CALLS.get());
+        assertEquals(6,CALLS.get());
         assertEquals(0L,jdbc.sql("select count(*) from ai_engineering_release where run_id=:id").param("id",id).query(Long.class).single());
         org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatch(org.mockito.ArgumentMatchers.any());
         var props=new LinkedHashMap<>(Map.of("sourceRevisionId",f.revision().toString(),"packageId",Shot04RevisionFixture.PACKAGE.toString(),
@@ -291,6 +296,12 @@ class ControlAutonomousHttpTest {
             UUID second=orchestration.forkScene(secondShot,null,audit);
             assertEquals(sha,orchestration.sceneRevisions(f.shot()).revisions().getFirst().baseCommit());
             assertEquals(ref,publisher.requireSceneBase(sha,base,continued));
+            var history=orchestration.sceneHistory(continued,identity.auditName());
+            assertEquals(1,history.size());
+            assertEquals(sha,history.getFirst().commit());
+            assertEquals("Rewrite the visual and add a Premium Asset",history.getFirst().request());
+            assertTrue(orchestration.sceneHistory(second,identity.auditName()).isEmpty());
+            assertTrue(orchestration.sceneHistory(continued,"other-actor").isEmpty());
             assertEquals(base,orchestration.sceneRevisions(secondShot).revisions().getFirst().baseCommit());
             jdbc.sql("delete from director_scene_revision where id in (:continued,:second)").param("continued",continued).param("second",second).update();
         }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
