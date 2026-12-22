@@ -18,7 +18,12 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 COPY backend/pom.xml ./
 RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:go-offline && \
     env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.4 && \
-    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.12.2
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=org.junit.platform:junit-platform-launcher:1.12.2 && \
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:resolve -DincludeScope=test && \
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=org.jboss.logging:jboss-logging:3.6.1.Final && \
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=com.fasterxml:classmate:1.7.0 && \
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -q -B dependency:get -Dartifact=com.fasterxml.jackson.dataformat:jackson-dataformat-toml:2.19.2 && \
+    env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" mvn -o -q -B dependency:resolve -DincludeScope=test
 COPY backend/src ./src
 COPY docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json ./src/test/resources/ep006-director-locked-package-v1.json
 COPY --from=frontend-build /frontend/dist ./src/main/resources/static
