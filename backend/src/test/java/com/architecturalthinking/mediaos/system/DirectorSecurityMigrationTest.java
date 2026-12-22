@@ -45,7 +45,8 @@ class DirectorSecurityMigrationTest {
                     "select count(*) from mediaos_director_membership"));
             assertEquals(8, count(statement, """
                     select count(*) from information_schema.columns
-                    where (table_name='episode_workspace_event'
+                    where table_schema=current_schema()
+                      and (table_name='episode_workspace_event'
                            or table_name='episode_learning_proposal'
                            or table_name='ai_preview_authorization'
                            or table_name='ai_runtime_policy_change_audit')
