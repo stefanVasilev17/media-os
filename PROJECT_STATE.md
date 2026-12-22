@@ -1,3 +1,9 @@
+# 2026-12-22 — V171 Backend build network recovery candidate
+
+Parent: `35fd76f5f7fd3822b6b73c9af8933ff6a2e12e82`. Existing production Worker from this parent succeeded, serving 38 registered scenes; its generated-code diagnostic failed closed. Backend build `92593fc7-6777-4bfb-8046-ad3d2d894bbf` failed because `unshare --net` is prohibited. Existing production Backend remains on its previous successful deployment.
+
+Observed on existing Railway runtime consoles: signed Alpine Syd 3.48.4-r0 APK verified on both services (SHA-256 pinned in Dockerfile); Node trusted synthetic loopback TCP succeeded, outside TCP and UDP were explicitly denied in Syd audit. Java 21 baseline succeeded and succeeded under the locked network profile with trusted-only JIT and normal dynamic-linker compatibility (`JVM_EXIT=0`); without the latter, libjli failed. No generated code was executed, no credential values were read, no paid AI or render. These do not prove full candidate isolation or build-platform support. The replacement guard verifies loopback and denial against an actually reachable non-loopback listener before running each trusted build command and fails closed. Maven tests, scrubbed environments and runtime candidate admission gates remain unchanged. Actual Docker build and PostgreSQL test suite are still pending. No new service.
+
 # 2026-12-22 — V171 build-blocker correction (diagnostic candidate only)
 
 Parent: `1b7a05dfb4f1ae2e98ba27fd9849ea6cad5f9dff`. The two approved Railway builds failed before deployment: Backend `c55acc5d-1268-4cf0-bc9a-68eceedd10d8` rejected Dockerfile `RUN --network=none`; Worker `f40cd39f-25af-4090-be7e-7d20a3db9a9b` failed the historical RSA audio test with `spawnSync ffmpeg ENOENT`. Previous Backend health returned UP; V171 migration and runtime isolation diagnostic were not executed.

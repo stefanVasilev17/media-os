@@ -1,7 +1,20 @@
+FROM node:22-alpine AS syd-build-tools
+RUN apk add --no-cache libseccomp libgcc && mkdir -p /opt/mediaos-syd/lib /tmp/syd-package && \
+    apk fetch --no-cache --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing --output /tmp/syd-package sydbox-syd && \
+    apk verify /tmp/syd-package/sydbox-syd-3.48.4-r0.apk && \
+    echo "af1e6fdfc61b622fb75d369f27eb215b58f514e99fbb1e24dd49346a72ba25cf  /tmp/syd-package/sydbox-syd-3.48.4-r0.apk" | sha256sum -c - && \
+    tar -xzf /tmp/syd-package/sydbox-syd-3.48.4-r0.apk -C /tmp/syd-package usr/bin/syd && \
+    cp /tmp/syd-package/usr/bin/syd /opt/mediaos-syd/syd && \
+    cp -L /lib/ld-musl-x86_64.so.1 /opt/mediaos-syd/lib/ld-musl-x86_64.so.1 && \
+    cp -L /usr/lib/libseccomp.so.2 /usr/lib/libgcc_s.so.1 /opt/mediaos-syd/lib/ && \
+    /opt/mediaos-syd/syd --version && rm -rf /tmp/syd-package
+
 FROM node:22-alpine AS frontend-build
 WORKDIR /frontend
-RUN apk add --no-cache util-linux iproute2
+RUN apk add --no-cache python3 iproute2 libseccomp libgcc
+COPY --from=syd-build-tools /opt/mediaos-syd /opt/mediaos-syd
 COPY scripts/build-network-isolated.sh /usr/local/bin/mediaos-build-network-isolated
+COPY scripts/build-network-probe.py /usr/local/bin/mediaos-build-network-probe.py
 COPY frontend/package*.json ./
 RUN npm install --no-audit --no-fund --prefer-offline
 COPY frontend/ ./
@@ -13,8 +26,11 @@ RUN env -i PATH="$PATH" HOME=/root /bin/sh /usr/local/bin/mediaos-build-network-
 
 FROM maven:3.9-eclipse-temurin-21 AS backend-build
 WORKDIR /backend
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg fonts-liberation fonts-freefont-ttf fontconfig util-linux iproute2 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg fonts-liberation fonts-freefont-ttf fontconfig util-linux iproute2 python3 && rm -rf /var/lib/apt/lists/*
 COPY scripts/build-network-isolated.sh /usr/local/bin/mediaos-build-network-isolated
+COPY scripts/build-network-probe.py /usr/local/bin/mediaos-build-network-probe.py
+COPY --from=syd-build-tools /opt/mediaos-syd /opt/mediaos-syd
+RUN cp /opt/mediaos-syd/lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1 && printf '%s\n' /opt/mediaos-syd/lib > /etc/ld-musl-x86_64.path
 COPY backend/pom.xml ./
 RUN mvn -q -B dependency:go-offline && \
     mvn -q -B dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.4 && \

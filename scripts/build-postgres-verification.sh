@@ -1,5 +1,5 @@
 #!/bin/sh
-# Only invoked inside the isolated build namespace with a scrubbed environment.
+# Only invoked under the verified build network guard with a scrubbed environment.
 set -eux
 service postgresql start
 trap 'service postgresql stop' EXIT
