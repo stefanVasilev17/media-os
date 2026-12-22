@@ -1,5 +1,6 @@
 import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
+import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
 const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
 import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
@@ -4915,6 +4916,8 @@ async function renderEp002DirectorMaster(job,outputPath,inputProps,onProgress){
 async function render(job) {
   const outputPath = path.join(os.tmpdir(), `media-os-remotion-${job.renderId}.mp4`);
   const inputProps = job.inputProps && typeof job.inputProps === 'object' ? job.inputProps : {};
+  const ownerReviewedSource=String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim();
+  const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,ownerReviewedSource);
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
   if(tierPlusPlusPreflight)
     console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_RENDER_START',
@@ -5276,67 +5279,74 @@ async function render(job) {
         ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
       }
     }
-    const serveUrl = ['AT-FACTORY-SHOT',REVISION_SHOT].includes(job.compositionId)
-      ? await getFactoryServeUrl() : await getServeUrl();
-    const composition = await selectComposition({
-      serveUrl,
-      id: job.compositionId,
-      inputProps,
-      browserExecutable: CHROMIUM_PATH,
-      timeoutInMilliseconds: 120_000,
-      logLevel: 'warn',
-    });
-
-    if (composition.fps !== Number(job.fps)) {
-      throw new Error(`Composition fps mismatch expected=${job.fps} actual=${composition.fps}`);
+    if(reviewedScene){
+      // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
+      await renderReviewedScene(job,FACTORY_SOURCE_SHA,ownerReviewedSource,outputPath);
+      heartbeatProgress=90;
+      await progress(job.renderId,90);
+    }else{
+      const serveUrl = ['AT-FACTORY-SHOT',REVISION_SHOT].includes(job.compositionId)
+        ? await getFactoryServeUrl() : await getServeUrl();
+      const composition = await selectComposition({
+        serveUrl,
+        id: job.compositionId,
+        inputProps,
+        browserExecutable: CHROMIUM_PATH,
+        timeoutInMilliseconds: 120_000,
+        logLevel: 'warn',
+      });
+  
+      if (composition.fps !== Number(job.fps)) {
+        throw new Error(`Composition fps mismatch expected=${job.fps} actual=${composition.fps}`);
+      }
+      if (composition.durationInFrames !== Number(job.durationInFrames)) {
+        throw new Error(
+          `Composition duration mismatch expected=${job.durationInFrames} actual=${composition.durationInFrames}`,
+        );
+      }
+  
+      const widthScale = Number(job.width) / composition.width;
+      const heightScale = Number(job.height) / composition.height;
+      if (Math.abs(widthScale - heightScale) > 0.0001) {
+        throw new Error(`Output aspect ratio mismatch target=${job.width}x${job.height} composition=${composition.width}x${composition.height}`);
+      }
+  
+      let lastBucket = -1;
+      await renderMedia({
+        composition,
+        serveUrl,
+        codec: 'h264',
+        outputLocation: outputPath,
+        inputProps,
+        browserExecutable: CHROMIUM_PATH,
+        scale: widthScale,
+        imageFormat: 'jpeg',
+        jpegQuality: 90,
+        crf: 18,
+        x264Preset: 'veryfast',
+        hardwareAcceleration: 'disable',
+        overwrite: true,
+        concurrency: RENDER_CONCURRENCY,
+        disallowParallelEncoding: true,
+        ffmpegOverride: ({args}) => {
+          if (args.length === 0) return args;
+          const output = args[args.length - 1];
+          return [...args.slice(0, -1), '-threads', '2', output];
+        },
+        timeoutInMilliseconds: 120_000,
+        logLevel: 'warn',
+        onProgress: ({progress: ratio}) => {
+          const percent = Math.max(5, Math.min(99, Math.round(ratio * 100)));
+          heartbeatProgress = percent;
+          const bucket = Math.floor(percent / 10);
+          if (bucket !== lastBucket) {
+            lastBucket = bucket;
+            void progress(job.renderId, percent);
+            console.log(`Render ${job.renderId} progress=${percent}%`);
+          }
+        },
+      });
     }
-    if (composition.durationInFrames !== Number(job.durationInFrames)) {
-      throw new Error(
-        `Composition duration mismatch expected=${job.durationInFrames} actual=${composition.durationInFrames}`,
-      );
-    }
-
-    const widthScale = Number(job.width) / composition.width;
-    const heightScale = Number(job.height) / composition.height;
-    if (Math.abs(widthScale - heightScale) > 0.0001) {
-      throw new Error(`Output aspect ratio mismatch target=${job.width}x${job.height} composition=${composition.width}x${composition.height}`);
-    }
-
-    let lastBucket = -1;
-    await renderMedia({
-      composition,
-      serveUrl,
-      codec: 'h264',
-      outputLocation: outputPath,
-      inputProps,
-      browserExecutable: CHROMIUM_PATH,
-      scale: widthScale,
-      imageFormat: 'jpeg',
-      jpegQuality: 90,
-      crf: 18,
-      x264Preset: 'veryfast',
-      hardwareAcceleration: 'disable',
-      overwrite: true,
-      concurrency: RENDER_CONCURRENCY,
-      disallowParallelEncoding: true,
-      ffmpegOverride: ({args}) => {
-        if (args.length === 0) return args;
-        const output = args[args.length - 1];
-        return [...args.slice(0, -1), '-threads', '2', output];
-      },
-      timeoutInMilliseconds: 120_000,
-      logLevel: 'warn',
-      onProgress: ({progress: ratio}) => {
-        const percent = Math.max(5, Math.min(99, Math.round(ratio * 100)));
-        heartbeatProgress = percent;
-        const bucket = Math.floor(percent / 10);
-        if (bucket !== lastBucket) {
-          lastBucket = bucket;
-          void progress(job.renderId, percent);
-          console.log(`Render ${job.renderId} progress=${percent}%`);
-        }
-      },
-    });
 
     if (job.compositionId === 'EP001-Shot10-SessionCreationShortV6') {
       await addShot10V6SoundDesign(job, outputPath, inputProps);
