@@ -155,7 +155,7 @@ public class ProductionMemoryService {
                 .param("id", auditId)
                 .param("episodeId", episodeId)
                 .param("scope", scope)
-                .param("action", action.length() > 100 ? action.substring(0, 100) : action)
+                .param("action", action)
                 .param("count", rules.size())
                 .param("ids", writeJson(ids))
                 .param("passed", passed)

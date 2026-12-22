@@ -74,6 +74,17 @@ class GlobalCreationPreflightMigrationTest {
             }
         }
 
+        // Regression: the real SHOT04 coding route requires exact, untruncated audit binding.
+        String route = "/api/v1/episode-packages/9dac04aa-6177-4a24-8f82-3b76d9242c68/shots/SHOT04/scene-chat/coding-revisions";
+        String action = ("POST_" + route.replaceAll("[^A-Za-z0-9]+", "_")).toUpperCase(java.util.Locale.ROOT);
+        assertThat(action.length()).isEqualTo(107);
+        var sceneAudit = memory.preflight("VISUAL", action, ProductionOverviewService.EPISODE_ID);
+        var client = JdbcClient.create(new DriverManagerDataSource(url, "media_os", "media_os"));
+        assertThat(client.sql("select exists(select 1 from production_preflight_audit where id=:audit and passed=true and action_key=:action)")
+                .param("audit", sceneAudit.get("auditId")).param("action", action).query(Boolean.class).single()).isTrue();
+        assertThat(client.sql("select exists(select 1 from production_preflight_audit where id=:audit and action_key=:action)")
+                .param("audit", sceneAudit.get("auditId")).param("action", action.substring(0,100)).query(Boolean.class).single()).isFalse();
+
         // Fail closed when the required project-wide rule is inactive.
         // The isolated CI database is restored even if the negative assertion fails.
         try (Connection connection = DriverManager.getConnection(url, "media_os", "media_os");
