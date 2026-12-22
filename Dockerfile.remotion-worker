@@ -3,7 +3,7 @@ WORKDIR /app/remotion-engine
 # The historical RSA audio regression invokes ffmpeg and ffprobe during build.
 RUN apk add --no-cache ffmpeg && ffmpeg -version && ffprobe -version
 COPY remotion-engine/package*.json ./
-RUN npm install --no-audit --no-fund --prefer-offline
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm install --no-audit --no-fund --prefer-offline
 COPY remotion-engine/ ./
 COPY docs/engineering/EP002_DIRECTOR_LOCKED_MASTER_INPUTS_20261111.json /app/docs/engineering/EP002_DIRECTOR_LOCKED_MASTER_INPUTS_20261111.json
 COPY frontend/src/components/Ep002LockedCutReviewRoom.tsx /app/frontend/src/components/Ep002LockedCutReviewRoom.tsx
@@ -50,53 +50,57 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot0
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot10DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot10DirectorRenderService.java
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot11DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot11DirectorRenderService.java
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java
-RUN node --check cpu-worker.mjs
-RUN node --test ep0072-approved-audio.test.mjs
-RUN node --experimental-strip-types --test ep0072-premium-motion.test.mjs
-RUN node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
-RUN node --experimental-strip-types --test ep0072-shot03-timing.test.mjs ep0072-shot03-architecture.test.mjs ep0072-shot03-worker.test.mjs
-RUN node --experimental-strip-types --test ep0072-shot04-architecture.test.mjs ep0072-shot04-worker.test.mjs ep0072-shot04-premium-v2.test.mjs
-RUN node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs ep005-shot08-layout.test.mjs ep005-shot09-model.test.mjs ep005-shot09-state.test.mjs ep005-shot10-model.test.mjs ep005-shot10-state.test.mjs ep005-shot10-overlay.test.mjs ep005-shot11-model.test.mjs ep005-shot11-state.test.mjs ep005-shot12-model.test.mjs ep005-shot12-state.test.mjs
-RUN node acquire-ep005-logo.mjs
-RUN node --test at-premium-behavior-v1.test.mjs factory-revision-shot.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check cpu-worker.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test reviewed-scene-render.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep0072-approved-audio.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-premium-motion.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-shot03-timing.test.mjs ep0072-shot03-architecture.test.mjs ep0072-shot03-worker.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-shot04-architecture.test.mjs ep0072-shot04-worker.test.mjs ep0072-shot04-premium-v2.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep005-shot01-state.test.mjs ep005-shot02-state.test.mjs ep005-shot03-state.test.mjs ep005-shot04-state.test.mjs ep005-shot05-state.test.mjs ep005-shot06-state.test.mjs ep005-shot07-state.test.mjs ep005-shot08-state.test.mjs ep005-shot08-continuity.test.mjs ep005-shot08-layout.test.mjs ep005-shot09-model.test.mjs ep005-shot09-state.test.mjs ep005-shot10-model.test.mjs ep005-shot10-state.test.mjs ep005-shot10-overlay.test.mjs ep005-shot11-model.test.mjs ep005-shot11-state.test.mjs ep005-shot12-model.test.mjs ep005-shot12-state.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node acquire-ep005-logo.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test at-premium-behavior-v1.test.mjs factory-revision-shot.test.mjs
 COPY docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json /app/docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json
-RUN node --test ep006-living-world.test.mjs ep007-shot01-contract.test.mjs ep007-shot02-contract.test.mjs ep007-shot03-contract.test.mjs ep007-shot04-contract.test.mjs ep007-shot05-contract.test.mjs ep007-shot06-contract.test.mjs
-RUN node --test ep004-shot01-world.test.mjs
-RUN node --test ep004-shot02-continuity.test.mjs
-RUN node --test ep004-shot02-production.test.mjs
-RUN node --test ep004-shot03-living-world.test.mjs
-RUN node --test ep004-shot03-production.test.mjs
-RUN node --test ep004-shot04-production.test.mjs
-RUN node --test ep004-shot05-production.test.mjs
-RUN node --test ep004-shot06-fleet-preview.test.mjs ep004-shot06-production.test.mjs ep004-shot07-production.test.mjs ep004-shot08-production.test.mjs ep004-shot09-production.test.mjs ep004-shot10-production.test.mjs ep004-shot11-production.test.mjs ep004-shot12-production.test.mjs ep004-shot13-production.test.mjs ep004-shot14-production.test.mjs ep004-shot15-production.test.mjs
-RUN node --check ep002-locked-master-assembly.mjs
-RUN node --test ep002-locked-master-assembly.test.mjs
-RUN node --test ep002-director-breathing-master.test.mjs
-RUN node --test ep002-director-continuity-master.test.mjs
-RUN node --test shot07-retry-storm-contract.test.mjs shot08-shared-bottleneck-contract.test.mjs shot08-render-pipeline.test.mjs shot07-08-moving-flow.test.mjs shot09-admission-control-contract.test.mjs shot10-recovery-contract.test.mjs shot11-finale-contract.test.mjs
-RUN node --test worker-token-rotation.test.mjs cpu-worker-lease.test.mjs worker-claim-authorization.test.mjs shot01-readability.test.mjs shot01-unified-visual.test.mjs factory-media-worker.test.mjs validate-factory-scenes.test.mjs shot02-readiness.test.mjs shot02-premium-layout.test.mjs shot02-director-v2.test.mjs shot02-pressure-visuals.test.mjs shot02-v5-director-visual.test.mjs shot02-v6-polish.test.mjs shot02-v7-final-caption-and-flow.test.mjs shot03-tierpp-contract.test.mjs shot03-render-pipeline.test.mjs shot04-alive-available-contract.test.mjs shot04-render-pipeline.test.mjs shot05-connection-pool-contract.test.mjs shot05-render-pipeline.test.mjs shot06-deadline-contract.test.mjs shot06-render-pipeline.test.mjs shot07-retry-storm-contract.test.mjs shot07-render-pipeline.test.mjs shot08-shared-bottleneck-contract.test.mjs shot08-render-pipeline.test.mjs shot07-08-moving-flow.test.mjs shot09-admission-control-contract.test.mjs shot10-recovery-contract.test.mjs shot11-finale-contract.test.mjs tier-plus-plus-render-quality.test.mjs shot02-editorial-audio.test.mjs > /tmp/remotion-tests.log 2>&1 || { grep -A 40 '^not ok ' /tmp/remotion-tests.log; tail -n 25 /tmp/remotion-tests.log; exit 1; }; tail -n 15 /tmp/remotion-tests.log
-RUN npm run generate:factory
-RUN node validate-factory-scenes.mjs
-RUN node build-typecheck-preflight.mjs
-RUN npm run build
-RUN npm run build:factory
-RUN npm prune --omit=dev
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep006-living-world.test.mjs ep007-shot01-contract.test.mjs ep007-shot02-contract.test.mjs ep007-shot03-contract.test.mjs ep007-shot04-contract.test.mjs ep007-shot05-contract.test.mjs ep007-shot06-contract.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot01-world.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot02-continuity.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot02-production.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot03-living-world.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot03-production.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot04-production.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot05-production.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep004-shot06-fleet-preview.test.mjs ep004-shot06-production.test.mjs ep004-shot07-production.test.mjs ep004-shot08-production.test.mjs ep004-shot09-production.test.mjs ep004-shot10-production.test.mjs ep004-shot11-production.test.mjs ep004-shot12-production.test.mjs ep004-shot13-production.test.mjs ep004-shot14-production.test.mjs ep004-shot15-production.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check ep002-locked-master-assembly.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep002-locked-master-assembly.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep002-director-breathing-master.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep002-director-continuity-master.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test shot07-retry-storm-contract.test.mjs shot08-shared-bottleneck-contract.test.mjs shot08-render-pipeline.test.mjs shot07-08-moving-flow.test.mjs shot09-admission-control-contract.test.mjs shot10-recovery-contract.test.mjs shot11-finale-contract.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test worker-token-rotation.test.mjs cpu-worker-lease.test.mjs worker-claim-authorization.test.mjs shot01-readability.test.mjs shot01-unified-visual.test.mjs factory-media-worker.test.mjs validate-factory-scenes.test.mjs shot02-readiness.test.mjs shot02-premium-layout.test.mjs shot02-director-v2.test.mjs shot02-pressure-visuals.test.mjs shot02-v5-director-visual.test.mjs shot02-v6-polish.test.mjs shot02-v7-final-caption-and-flow.test.mjs shot03-tierpp-contract.test.mjs shot03-render-pipeline.test.mjs shot04-alive-available-contract.test.mjs shot04-render-pipeline.test.mjs shot05-connection-pool-contract.test.mjs shot05-render-pipeline.test.mjs shot06-deadline-contract.test.mjs shot06-render-pipeline.test.mjs shot07-retry-storm-contract.test.mjs shot07-render-pipeline.test.mjs shot08-shared-bottleneck-contract.test.mjs shot08-render-pipeline.test.mjs shot07-08-moving-flow.test.mjs shot09-admission-control-contract.test.mjs shot10-recovery-contract.test.mjs shot11-finale-contract.test.mjs tier-plus-plus-render-quality.test.mjs shot02-editorial-audio.test.mjs > /tmp/remotion-tests.log 2>&1 || { grep -A 40 '^not ok ' /tmp/remotion-tests.log; tail -n 25 /tmp/remotion-tests.log; exit 1; }; tail -n 15 /tmp/remotion-tests.log
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm run generate:factory
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node validate-factory-scenes.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node build-typecheck-preflight.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm run build
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm run build:factory
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
-RUN apk add --no-cache chromium ffmpeg xvfb nss freetype harfbuzz ttf-freefont ca-certificates mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium setpriv bubblewrap
+RUN apk add --no-cache chromium chromium-swiftshader ffmpeg xvfb nss freetype harfbuzz ttf-freefont ca-certificates mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium setpriv bubblewrap
 COPY --from=remotion-build /app/remotion-engine /app/remotion-engine
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
-RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh
+COPY chromium-reviewed-webgl.sh /app/chromium-reviewed-webgl.sh
+RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/chromium-reviewed-webgl.sh
 ENV MEDIA_OS_PROCESS_ROLE=render-worker
 ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1
 ENV GALLIUM_DRIVER=llvmpipe
 ENV MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
 # Build-only native smoke: exercise browser scene with a valid synthetic UUID and cues; never contact production or generate voice.
-RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/ep007-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; node ep007-shot01-native-frame-smoke.mjs; node ep007-shot02-native-frame-smoke.mjs; node ep007-shot03-native-frame-smoke.mjs; node ep0072-v4-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot02-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot03-native-frame-smoke.mjs; node --experimental-strip-types ep0072-shot04-native-frame-smoke.mjs
-RUN cd /app/remotion-engine && node ep007-shot03-native-ffmpeg-smoke.mjs
-RUN cd /app/remotion-engine && node ep0072-shot02-native-ffmpeg-smoke.mjs
-RUN cd /app/remotion-engine && node --test ep0072-shot03-native-media.test.mjs
+RUN set -eu; export DISPLAY=:99; Xvfb :99 -screen 0 1600x900x24 -nolisten tcp >/tmp/ep007-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep007-shot01-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep007-shot02-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep007-shot03-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep0072-v4-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node --experimental-strip-types ep0072-shot02-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node --experimental-strip-types ep0072-shot03-native-frame-smoke.mjs; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:99 CHROMIUM_PATH=/app/chromium-software-webgl.sh node --experimental-strip-types ep0072-shot04-native-frame-smoke.mjs
+RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep007-shot03-native-ffmpeg-smoke.mjs
+RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp CHROMIUM_PATH=/app/chromium-software-webgl.sh node ep0072-shot02-native-ffmpeg-smoke.mjs
+RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp CHROMIUM_PATH=/app/chromium-software-webgl.sh node --test ep0072-shot03-native-media.test.mjs
+# Trusted build-only 3-frame MP4 exercises the reviewed-source subprocess, not a production queue.
+RUN set -eu; Xvfb :98 -screen 0 1600x900x24 -nolisten tcp >/tmp/reviewed-smoke-xvfb.log 2>&1 & xvfb_pid=$!; trap 'kill "$xvfb_pid" 2>/dev/null || true' EXIT; sleep 1; cd /app/remotion-engine; env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp DISPLAY=:98 node --experimental-strip-types reviewed-scene-native-smoke.mjs
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
