@@ -10,7 +10,9 @@ import java.util.*;
 @RequestMapping("/api/v1/control/development/runs")
 public class ControlAutonomousController {
     private final ControlAutonomousService service;
-    public ControlAutonomousController(ControlAutonomousService service){this.service=service;}
+    private final ReviewedSceneReleaseService sceneReleases;
+    private final com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService sceneRenders;
+    public ControlAutonomousController(ControlAutonomousService service,ReviewedSceneReleaseService sceneReleases,com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService sceneRenders){this.service=service;this.sceneReleases=sceneReleases;this.sceneRenders=sceneRenders;}
     record Start(ControlAutonomousService.Input task,String token){}
     record DeploymentApproval(String commitSha){}
     @GetMapping public Object list(){return service.view();}
@@ -21,6 +23,16 @@ public class ControlAutonomousController {
     @PostMapping("/{run}/cancel") public Object cancel(@PathVariable UUID run,HttpServletRequest request){return service.cancel(run,audit(request));}
     @PostMapping("/{run}/deploy") public Object deploy(@PathVariable UUID run,@RequestBody DeploymentApproval body,HttpServletRequest request){
         return service.approveDeployment(run,body.commitSha(),audit(request));
+    }
+    record ReviewedApproval(String commitSha,boolean confirmReviewedBuild){}
+    record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){}
+    @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run){return sceneReleases.status(run);}
+    @PostMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,@RequestBody ReviewedApproval body,HttpServletRequest request){
+        return sceneReleases.approve(run,body.commitSha(),audit(request),body.confirmReviewedBuild());
+    }
+    @GetMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run){return sceneRenders.status(run);}
+    @PostMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run,@RequestBody SceneRenderApproval body,HttpServletRequest request){
+        return sceneRenders.queue(run,body.revisionId(),body.commitSha(),body.confirmCpuRender(),audit(request));
     }
     private UUID audit(HttpServletRequest request){
         if(request.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> m&&m.get("auditId") instanceof UUID id)return id;
