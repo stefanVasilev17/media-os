@@ -45,7 +45,7 @@ export class CdpPipe {
         else if(m.method){const handler=this.handlers.get(m.method);if(handler)Promise.resolve(handler(m)).catch(e=>this.fail(e));}
       }
     });
-    child.on('error',()=>this.fail(new Error('Browser spawn failed')));
+    child.on('error',e=>this.fail(new Error('Browser spawn failed: '+(e.code??'UNKNOWN'))));
     child.on('exit',()=>this.fail(new Error('Browser exited')));
     child.stdio[3].on('error',()=>this.fail(new Error('CDP input closed')));
     child.stdio[4].on('error',()=>this.fail(new Error('CDP output closed')));
