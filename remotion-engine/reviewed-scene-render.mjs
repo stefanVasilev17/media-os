@@ -1,0 +1,83 @@
+import {spawn} from 'node:child_process';
+import {constants} from 'node:fs';
+import {access,chmod,chown,copyFile,lstat,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+// Release policy, not an arbitrary untrusted-code sandbox. The operator must
+// review the exact complete tree before allowing a Worker build/deployment.
+const SHA=/^[a-f0-9]{40}$/;
+const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const MAX_INPUT_BYTES=24*1024*1024;
+const MAX_OUTPUT_BYTES=512*1024*1024;
+const MAX_RUN_MS=20*60*1000;
+const ENGINE=path.dirname(fileURLToPath(import.meta.url));
+const BROWSER='/app/chromium-reviewed-webgl.sh';
+const UID=65534,GID=65534;
+const REVIEW_COMPOSITIONS=new Set(['EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','AT-FACTORY-REVISION-SHOT']);
+
+export function requireReviewedScene(job,source,ownerReviewedSource){
+  const p=job?.inputProps;
+  if(!p||!Object.hasOwn(p,'sourceRevisionId'))return false;
+  if(!UUID.test(p.sourceRevisionId??'')||!SHA.test(source)||source!==ownerReviewedSource||p.expectedSourceCommit!==source||
+    p.directorCpuApproved!==true||p.previewOnly!==false||job.profile!=='REVIEW'||
+    !UUID.test(job.renderId??'')||!Number.isInteger(job.durationInFrames)||job.durationInFrames<1||job.durationInFrames>9054||
+    job.fps!==30||job.width!==1920||job.height!==1080||!REVIEW_COMPOSITIONS.has(job.compositionId))
+    throw Error('REVIEWED_SCENE_EXACT_OWNER_SOURCE_AND_CPU_APPROVAL_REQUIRED');
+  return true;
+}
+
+export function reviewedEnvironment(jobDir,display){
+  if(!/^:\d{1,4}(?:\.\d+)?$/.test(display??''))throw Error('REVIEWED_SCENE_PRIVATE_DISPLAY_REQUIRED');
+  return {PATH:'/usr/local/bin:/usr/bin:/bin',HOME:jobDir,TMPDIR:jobDir,XDG_CACHE_HOME:jobDir,XDG_RUNTIME_DIR:jobDir,DISPLAY:display,
+    NODE_ENV:'production',VK_ICD_FILENAMES:'/usr/lib/chromium/vk_swiftshader_icd.json'};
+}
+
+export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,spawnProcess=spawn}={}){
+  return new Promise((resolve,reject)=>{
+    const child=spawnProcess(command,args,{cwd,env,detached:true,stdio:['pipe','ignore','ignore']});
+    let timedOut=false,settled=false;
+    const kill=()=>{try{process.kill(-child.pid,'SIGKILL');}catch{}};
+    const done=err=>{if(settled)return;settled=true;clearTimeout(timer);kill();err?reject(err):resolve();};
+    const timer=setTimeout(()=>{timedOut=true;kill();},timeout);
+    child.once('error',()=>done(Error('REVIEWED_SCENE_CHILD_START_FAILED')));
+    child.once('close',code=>done(timedOut?Error('REVIEWED_SCENE_TIMEOUT'):code===0?null:Error('REVIEWED_SCENE_CHILD_FAILED')));
+    child.stdin.on('error',()=>{});
+    child.stdin.end(input);
+  });
+}
+
+export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange}={}){
+  if(!requireReviewedScene(job,source,ownerReviewedSource))throw Error('REVIEWED_SCENE_REVISION_REQUIRED');
+  if(process.getuid?.()!==0)throw Error('REVIEWED_SCENE_UID_DROP_UNAVAILABLE');
+  const bundle=path.join(ENGINE,['AT-FACTORY-SHOT','AT-FACTORY-REVISION-SHOT'].includes(job.compositionId)?'build-factory':'build');
+  await access(path.join(bundle,'index.html'),constants.R_OK);
+  const dir=await mkdtemp(path.join(tmpdir(),'mediaos-reviewed-scene-'));
+  try{
+    await chmod(dir,0o700);await chown(dir,UID,GID);
+    const output=path.join(dir,'render.mp4');
+    // Only fixed render metadata and already prepared approved visual input cross this boundary.
+    const payload=JSON.stringify({compositionId:job.compositionId,durationInFrames:job.durationInFrames,fps:job.fps,width:job.width,height:job.height,
+      inputProps:job.inputProps,bundle,output,...(syntheticFrameRange?{frameRange:syntheticFrameRange}:{})});
+    if(Buffer.byteLength(payload)>MAX_INPUT_BYTES)throw Error('REVIEWED_SCENE_INPUT_LIMIT');
+    await runBoundedChild('/bin/setpriv',['--reuid='+UID,'--regid='+GID,'--clear-groups','--no-new-privs','--',process.execPath,fileURLToPath(import.meta.url),'--render-child'],
+      {cwd:dir,env:reviewedEnvironment(dir,display),input:payload,timeout:syntheticFrameRange?180000:MAX_RUN_MS});
+    const stat=await lstat(output);
+    if(!stat.isFile()||stat.nlink!==1||stat.size<100||stat.size>MAX_OUTPUT_BYTES)throw Error('REVIEWED_SCENE_OUTPUT_INVALID');
+    await copyFile(output,outputPath,constants.COPYFILE_EXCL);
+  }finally{await rm(dir,{recursive:true,force:true});}
+}
+
+async function childMain(){
+  if(process.getuid?.()!==UID||process.getgid?.()!==GID||process.getgroups?.().some(g=>g!==GID))throw Error('REVIEWED_SCENE_UID_REQUIRED');
+  let input='';for await(const chunk of process.stdin){input+=chunk;if(Buffer.byteLength(input)>MAX_INPUT_BYTES)throw Error('REVIEWED_SCENE_INPUT_LIMIT');}
+  const p=JSON.parse(input);
+  const {selectComposition,renderMedia}=await import('@remotion/renderer');
+  const common={serveUrl:p.bundle,inputProps:p.inputProps,browserExecutable:BROWSER,timeoutInMilliseconds:120_000,logLevel:'warn'};
+  const composition=await selectComposition({...common,id:p.compositionId});
+  if(composition.durationInFrames!==p.durationInFrames||composition.fps!==p.fps||composition.width!==p.width||composition.height!==p.height)
+    throw Error('REVIEWED_SCENE_COMPOSITION_MISMATCH');
+  await renderMedia({...common,composition,codec:'h264',outputLocation:p.output,imageFormat:'jpeg',jpegQuality:90,crf:18,x264Preset:'veryfast',hardwareAcceleration:'disable',overwrite:false,concurrency:1,disallowParallelEncoding:true,ffmpegOverride:({args})=>[...args.slice(0,-1),'-threads','2',args.at(-1)],...(p.frameRange?{frameRange:p.frameRange}:{})});
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)&&process.argv[2]==='--render-child')childMain().catch(()=>{process.exitCode=1;});
