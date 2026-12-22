@@ -1,0 +1,138 @@
+package com.architecturalthinking.mediaos.workflow;
+
+import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.remotion.StorageHealthService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+
+import static com.architecturalthinking.mediaos.workflow.ProductionOverviewService.PROJECT_ID;
+
+/** Only private REVIEW jobs. Never modifies an original render, lock or voice. */
+@Service
+public class ReviewedSceneRenderService {
+    private final JdbcClient jdbc;
+    private final ObjectMapper mapper;
+    private final EpisodeRevisionVideoController nativeIntake;
+    private final StorageHealthService storage;
+    private final MediaObjectStore objects;
+    private final boolean enabled;
+    public ReviewedSceneRenderService(JdbcClient jdbc,ObjectMapper mapper,EpisodeRevisionVideoController nativeIntake,
+            StorageHealthService storage,MediaObjectStore objects,@Value("${mediaos.ai.control-autonomous.scene-release-enabled:false}") boolean enabled){
+        this.jdbc=jdbc;this.mapper=mapper;this.nativeIntake=nativeIntake;this.storage=storage;this.objects=objects;this.enabled=enabled;
+    }
+    private static ResponseStatusException denied(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
+    private record Release(UUID id,UUID revision,UUID shot,UUID episode,String shotKey,String sha,JsonNode snapshot){}
+    private JsonNode json(String text){try{return mapper.readTree(text);}catch(Exception e){throw denied("Invalid approved manifest.");}}
+    private String serialize(Object value){try{return mapper.writeValueAsString(value);}catch(Exception e){throw denied("Invalid approved manifest.");}}
+    private Release ready(UUID run,String actor){
+        return jdbc.sql("""
+            select id,revision_id,shot_id,native_episode_id,native_shot_key,commit_sha,snapshot::text
+            from director_scene_ready_release where run_id=:run and actor_id=:actor order by created_at desc limit 1
+            """).param("run",run).param("actor",actor).query((r,n)->new Release(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
+                r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getString(5),r.getString(6),json(r.getString(7))))
+            .optional().orElseThrow(()->denied("Selected revision has no fresh, exact reviewed Worker release."));
+    }
+    public Map<String,Object> status(UUID run){
+        return jdbc.sql("""
+            select r.id,r.status,r.progress,r.input_props->>'expectedSourceCommit',r.video_object_key
+            from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
+            where e.run_id=:run and q.actor_id=:actor and e.commit_sha=(select commit_sha from ai_engineering_run where id=:run) order by q.created_at desc limit 1
+            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
+                Map<String,Object> out=new LinkedHashMap<>();
+                out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
+                if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null)out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
+                return out;
+            }).optional().orElse(Map.of("state","NOT_QUEUED"));
+    }
+    record Manifest(UUID original,UUID episode,String composition,String engine,String key,int frames,Map<String,Object> props){}
+    static boolean compatible(JsonNode snapshot,JsonNode props){
+        return snapshot.path("take").isTextual()&&snapshot.path("audio").isTextual()
+            &&snapshot.path("audio").asText().matches("[a-f0-9]{64}")
+            &&snapshot.path("take").asText().equals(props.path("voiceTakeId").asText())
+            &&snapshot.path("audio").asText().equals(props.path("audioSha256").asText());
+    }
+    private Manifest inputs(Release release){
+        if(release.episode()!=null){
+            EpisodeWorkspaceService.requireRevisionDirector(jdbc,release.episode());
+            String key=nativeIntake.lockDraftEpisode(release.episode());
+            int revision=release.snapshot().path("shotRevision").asInt();
+            var props=nativeIntake.reviewedInputs(release.episode(),key,release.shotKey(),revision,release.sha());
+            return new Manifest(null,release.episode(),FactoryShotSceneCompiler.COMPOSITION,FactoryShotSceneCompiler.ENGINE,
+                key+"-"+release.shotKey(),(Integer)props.get("durationInFrames"),props);
+        }
+        // Existing imported scenes retain their exact verified original render contract (including predecessor and cue inputs).
+        // If no trusted original contract exists, refuse rather than invent timing or use another SHOT.
+        return jdbc.sql("""
+            select r.id,r.composition_id,r.engine_version,r.render_key,r.duration_in_frames,r.input_props::text
+            from episode_package_shot s join episode_package_import p on p.id=s.package_id
+            join remotion_render r on r.input_props->>'packageId'=p.id::text and r.input_props->>'shotKey'=s.shot_key
+            join episode_package_voice_take take on take.shot_id=s.id and take.id::text=r.input_props->>'voiceTakeId'
+              and take.storage_status='OBJECT_VERIFIED' and take.audio_sha256=r.input_props->>'audioSha256'
+            join episode_factory_worker_capability cap on cap.source_commit=:commit and cap.reviewed_release_protocol
+              and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds'
+              and cap.bundled_scenes @> jsonb_build_array(p.episode_key||'-'||s.shot_key)
+            where s.id=:shot and p.director_issuer=:issuer and p.director_subject=:subject
+              and r.project_id=:project and r.episode_id is null and r.status='SUCCEEDED' and r.profile='REVIEW'
+              and r.width=1920 and r.height=1080 and r.fps=30 and r.duration_in_frames between 1 and 9054
+              and r.video_object_key is not null and r.video_sha256 ~ '^[0-9a-f]{64}$'
+              and not (r.input_props ?? 'sourceRevisionId')
+              and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
+              and r.input_props->>'voiceTakeId'=:take and r.input_props->>'audioSha256'=:audio
+              and r.composition_id ~ '^EP[0-9]{3,}-SHOT[0-9]{2}-[A-Z0-9-]+-VISUAL$'
+              and r.input_props->>'scriptRevision'=:scriptRevision
+              and (cast(:locked as text) is null or r.id::text=:locked)
+              and not exists(select 1 from episode_package_voice_request req where req.shot_id=s.id and req.status in ('IN_FLIGHT','UNCERTAIN'))
+            order by r.finished_at desc nulls last limit 1
+            """).param("shot",release.shot()).param("issuer",DirectorIdentity.requireDirector().issuer())
+            .param("subject",DirectorIdentity.requireDirector().subject()).param("project",PROJECT_ID)
+            .param("take",release.snapshot().path("take").asText()).param("audio",release.snapshot().path("audio").asText())
+            .param("scriptRevision",release.snapshot().path("scriptRevision").asText()).param("commit",release.sha())
+            .param("locked",release.snapshot().path("lock").asText(null))
+            .query((r,n)->new Manifest(r.getObject(1,UUID.class),null,r.getString(2),r.getString(3),r.getString(4),r.getInt(5),
+                mapper.convertValue(json(r.getString(6)),new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String,Object>>(){})))
+            .optional().orElseThrow(()->denied("No verified original render contract for this approved imported SHOT. Render the original first."));
+    }
+    @Transactional
+    public Map<String,Object> queue(UUID run,UUID revision,String commit,boolean confirmed,UUID audit){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        if(!enabled||!confirmed||revision==null||commit==null||!objects.writable()
+                ||!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)")
+                .param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Audited CPU approval and private storage required.");
+        jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,n)->true).single();
+        var release=ready(run,actor);
+        if(!release.revision().equals(revision)||!release.sha().equals(commit))throw denied("Render selection changed.");
+        var existing=jdbc.sql("select render_id from director_scene_render where release_id=:id").param("id",release.id()).query(UUID.class).optional();
+        if(existing.isPresent())return status(run);
+        if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING')) or exists(select 1 from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))")
+                .query(Boolean.class).single())throw denied("Another production job is active.");
+        var input=inputs(release);
+        var props=new LinkedHashMap<>(input.props());
+        if(!compatible(release.snapshot(),mapper.valueToTree(props)))throw denied("Approved voice changed.");
+        props.remove("retryOf");props.put("sourceRevisionId",revision.toString());props.put("reviewedReleaseId",release.id().toString());
+        props.put("expectedSourceCommit",commit);props.put("directorCpuApproved",true);props.put("previewOnly",false);
+        if(input.frames()<1||input.frames()>9054)throw denied("Review frame limit exceeded.");
+        if(!release.equals(ready(run,actor)))throw denied("Approved inputs changed.");
+        storage.requireRenderHeadroom();
+        UUID id=UUID.randomUUID();String manifest=serialize(props);
+        String hash=FactoryShotSceneCompiler.sha256((input.engine()+"\n"+release.id()+"\n"+manifest).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        jdbc.sql("""
+            insert into remotion_render(id,project_id,episode_id,composition_id,render_key,engine_version,input_props,render_hash,
+              profile,status,width,height,fps,duration_in_frames,progress)
+            values(:id,:project,:episode,:composition,:key,:engine,cast(:manifest as jsonb),:hash,'REVIEW','QUEUED',1920,1080,30,:frames,0)
+            """).param("id",id).param("project",PROJECT_ID).param("episode",input.episode()).param("composition",input.composition())
+            .param("key",input.key()).param("engine",input.engine()).param("manifest",manifest).param("hash",hash).param("frames",input.frames()).update();
+        jdbc.sql("""
+            insert into director_scene_render(render_id,release_id,revision_id,actor_id,audit_id,original_render_id,manifest)
+            values(:id,:release,:revision,:actor,:audit,:original,cast(:manifest as jsonb))
+            """).param("id",id).param("release",release.id()).param("revision",revision).param("actor",actor).param("audit",audit)
+            .param("original",input.original()).param("manifest",manifest).update();
+        return status(run);
+    }
+}
