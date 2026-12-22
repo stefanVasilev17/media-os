@@ -33,6 +33,8 @@ public class ControlGitHubService {
     private final ObjectMapper json;
     private final boolean enabled;
     private final String token, baseRef, baseCommit;
+    @Value("${mediaos.control.github.scene-base-commit:}") private String configuredSceneBase;
+    @Value("${mediaos.control.github.scene-base-ref:}") private String configuredSceneRef;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -334,8 +336,19 @@ public class ControlGitHubService {
         return branch;
     }
 
+    private String requireReviewedSceneRoot(String root){
+        if(!ReviewedSceneSourcePin.configured(configuredSceneBase)&&!ReviewedSceneSourcePin.configured(configuredSceneRef))
+            return requireAutonomousBase(root);
+        if(!available()||!ReviewedSceneSourcePin.sha(configuredSceneBase)||!ReviewedSceneSourcePin.branch(configuredSceneRef)
+                ||!configuredSceneBase.equals(root))throw denied("Owner-reviewed Worker source pin required.");
+        String observed=request("GET","/git/ref/heads/"+configuredSceneRef,null).path("object").path("sha").asText();
+        if(!ReviewedSceneSourcePin.matches(configuredSceneBase,configuredSceneRef,root,observed))
+            throw denied("Reviewed Worker source branch moved.");
+        return configuredSceneRef;
+    }
+
     String requireSceneBase(String commit,String root,UUID revision){
-        String baseBranch=requireAutonomousBase(root);
+        String baseBranch=requireReviewedSceneRoot(root);
         if(root.equals(commit))return baseBranch;
         var parent=jdbc.sql("""
             select r.pr_number,r.branch from director_scene_revision s join ai_engineering_run r on r.id=s.parent_run_id
@@ -401,7 +414,11 @@ public class ControlGitHubService {
         });
         String branch="mediaos/v54-run-"+run+(p.round()==0?"":"-r"+p.round());
         requireAutonomousPublication(run);
-        var selected=jdbc.sql("select id,root_commit from director_scene_revision where run_id=:run")
+        var selected=jdbc.sql("""
+            select id,root_commit from director_scene_revision where run_id=:run
+            union all select s.id,s.base_commit from ep0072_shot04_source_revision s
+                join ep0072_shot04_source_correction c on c.revision_id=s.id where c.run_id=:run
+            """)
             .param("run",run).query((r,i)->Map.entry(r.getObject(1,UUID.class),r.getString(2))).optional();
         java.util.function.Supplier<String> verifyBase=()->selected.isPresent()
                 ?requireSceneBase(p.base(),selected.get().getValue(),selected.get().getKey()):requireAutonomousBase(p.base());
@@ -530,3 +547,4 @@ public class ControlGitHubService {
     private static String sha(JsonNode n){String s=n.asText();if(!s.matches("[0-9a-f]{40}"))throw denied("GitHub SHA mismatch.");return s;}
     private static ResponseStatusException denied(String s){return new ResponseStatusException(HttpStatus.CONFLICT,s);}
 }
+
