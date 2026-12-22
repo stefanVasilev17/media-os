@@ -26,3 +26,10 @@ test('actual child timeout and nonzero exit reject',async()=>{
   await assert.rejects(runBoundedChild(process.execPath,['-e','setInterval(()=>{},1000)'],{env:{},input:'',timeout:200}),/TIMEOUT/);
   await assert.rejects(runBoundedChild(process.execPath,['-e','process.exit(7)'],{env:{},input:'',timeout:3000}),/CHILD_FAILED/);
 });
+test('a different registered imported composition needs an exact reviewed release receipt',()=>{
+  const selected={...job,compositionId:'EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL',inputProps:{...job.inputProps,reviewedReleaseId:id}};
+  assert.equal(requireReviewedScene(selected,sha,sha),true);
+  assert.throws(()=>requireReviewedScene({...selected,inputProps:{...selected.inputProps,reviewedReleaseId:'invalid'}},sha,sha));
+  assert.throws(()=>requireReviewedScene({...selected,inputProps:{...selected.inputProps,reviewedReleaseId:undefined}},sha,sha));
+  assert.throws(()=>requireReviewedScene(selected,sha,'b'.repeat(40)));
+});
