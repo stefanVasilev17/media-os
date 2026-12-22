@@ -1982,6 +1982,9 @@ public class RemotionRenderController {
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.NOT_FOUND,"Rendered Remotion preview is not available."));
 
+        var reviewedActor=jdbc.sql("select actor_id from director_scene_render where render_id=:id").param("id",renderId).query(String.class).optional();
+        if(reviewedActor.isPresent()&&(!reviewedActor.get().equals(com.architecturalthinking.mediaos.system.DirectorIdentity.requireDirector().auditName())||artifact.objectKey()==null))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private reviewed scene video required.");
         boolean revision=RevisionRenderContract.SHOT.equals(artifact.compositionId())||RevisionRenderContract.FINAL.equals(artifact.compositionId());
         if(revision){
             if(artifact.episodeId()==null && RevisionRenderContract.SHOT.equals(artifact.compositionId())) requirePackageSceneOwner(renderId);
