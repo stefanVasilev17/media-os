@@ -89,8 +89,8 @@ RUN apk add --no-cache chromium chromium-swiftshader ffmpeg xvfb nss freetype ha
 COPY --from=remotion-build /app/remotion-engine /app/remotion-engine
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
-COPY chromium-reviewed-webgl.sh /app/chromium-reviewed-webgl.sh
-RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/chromium-reviewed-webgl.sh
+COPY chromium-reviewed-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh
+RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh && ln -s /usr/lib/chromium /app/remotion-engine/chromium-runtime
 ENV MEDIA_OS_PROCESS_ROLE=render-worker
 ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1
