@@ -14,7 +14,7 @@ const chrom=process.argv[2]||'/usr/lib/chromium/chromium', driver=dirname(chrom)
 const bundle=process.argv[3]||'/app/remotion-engine/build-factory';
 const R='read-file,read-dir,execute',W='read-file,read-dir,write-file,truncate,make-reg,make-dir,remove-file,remove-dir,refer,make-sock,make-sym';
 const env={PATH:'/usr/local/bin:/usr/bin:/bin',HOME:job,TMPDIR:job,XDG_RUNTIME_DIR:job,OPENSSL_CONF:'/dev/null',LD_LIBRARY_PATH:driver,VK_ICD_FILENAMES:join(driver,'vk_swiftshader_icd.json')};
-const args=['--reuid=65534','--regid=65534','--clear-groups','--no-new-privs','--seccomp-filter',filter,'--landlock-access','fs:'+R+',write-file,truncate,make-reg,make-dir,remove-file,remove-dir,refer,make-sock,make-sym'];
+const args=['--reuid=65534','--regid=65534','--clear-groups','--no-new-privs','--','/bin/setpriv','--no-new-privs','--seccomp-filter',filter,'--landlock-access','fs:'+R+',write-file,truncate,make-reg,make-dir,remove-file,remove-dir,refer,make-sock,make-sym'];
 for(const p of ['/usr','/bin','/lib','/lib64',driver])if(existsSync(p))args.push('--landlock-rule','path-beneath:'+R+':'+p);
 for(const [p,r] of [['/etc/fonts','read-file,read-dir'],['/etc/passwd','read-file'],['/dev/null','read-file,write-file'],['/dev/urandom','read-file'],['/proc','read-dir'],['/proc/sys/fs/inotify/max_user_watches','read-file'],[job,W]])if(existsSync(p))args.push('--landlock-rule','path-beneath:'+r+':'+p);
 const chromiumArgs=[...args,'--',chrom,'--headless','--no-sandbox','--remote-debugging-pipe','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-breakpad','--disable-crash-reporter','--disable-background-networking','--no-first-run','--user-data-dir='+join(job,'profile'),'about:blank'];
