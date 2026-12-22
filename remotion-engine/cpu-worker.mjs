@@ -64,7 +64,10 @@ if (NEXT_TOKEN_FILE && !path.isAbsolute(NEXT_TOKEN_FILE)) {
 const AUTO_LEASE = process.env.MEDIA_OS_REMOTION_CPU_AUTO_LEASE === 'true';
 const CLAIMS_ENABLED = shouldClaimRenderWork(process.env.MEDIA_OS_REMOTION_CLAIMS_ENABLED);
 const TARGET_COMPOSITION = String(process.env.MEDIA_OS_REMOTION_TARGET_COMPOSITION || '').trim();
-requireSupportedTargetComposition(TARGET_COMPOSITION);
+const REVIEWED_RELEASES = process.env.MEDIA_OS_REVIEWED_SCENE_RELEASES_ENABLED==='true';
+if(TARGET_COMPOSITION==='REVIEWED-SCENE'){
+  if(!REVIEWED_RELEASES)throw Error('REVIEWED_RELEASE_MODE_DISABLED');
+}else requireSupportedTargetComposition(TARGET_COMPOSITION);
 
 let leaseClient;
 const workloadTokens = createWorkerTokenTransport(
@@ -140,7 +143,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4917,7 +4920,9 @@ async function render(job) {
   const outputPath = path.join(os.tmpdir(), `media-os-remotion-${job.renderId}.mp4`);
   const inputProps = job.inputProps && typeof job.inputProps === 'object' ? job.inputProps : {};
   const ownerReviewedSource=String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim();
-  const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,ownerReviewedSource);
+  if(TARGET_COMPOSITION==='REVIEWED-SCENE'&&!inputProps.reviewedReleaseId)throw Error('REVIEWED_RELEASE_RECEIPT_REQUIRED');
+  const releaseSource=REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&inputProps.reviewedReleaseId?FACTORY_SOURCE_SHA:ownerReviewedSource;
+  const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource);
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
   if(tierPlusPlusPreflight)
     console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_RENDER_START',
@@ -5281,7 +5286,7 @@ async function render(job) {
     }
     if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
-      await renderReviewedScene(job,FACTORY_SOURCE_SHA,ownerReviewedSource,outputPath);
+      await renderReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource,outputPath);
       heartbeatProgress=90;
       await progress(job.renderId,90);
     }else{
