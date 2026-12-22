@@ -8,14 +8,17 @@ import static com.architecturalthinking.mediaos.control.ControlAutonomousPolicy.
 /** Text-only scene drafts. Execution and production release are not agent tools. */
 final class SceneCodingPolicy {
     static final String ROLE="remotion-engineering";
-    static final int MAX_FILES=8;
-    static final int MAX_CONTEXT_BYTES=34000;
+    static final int MAX_FILES=12;
+    static final int MAX_CONTEXT_BYTES=60000;
+    static final int MAX_SOURCE_BYTES=64000;
+    static final int MAX_SCENE_FILE_BYTES=56000;
     private SceneCodingPolicy(){}
 
     static boolean writable(String path){
         return ControlGitHubScope.safePath(path)
                 && path.matches("remotion-engine/src/[A-Za-z0-9_./-]+\\.(ts|tsx|mjs)")
                 && !path.endsWith(".d.ts") && !path.equals("remotion-engine/src/Root.tsx")
+                && !path.equals("remotion-engine/src/factory/FactoryRoot.tsx")
                 && !path.startsWith("remotion-engine/src/contracts/")
                 && !path.matches("(?i).*/[^/]*(timing|narration|voicetake|predecessor)[^/]*\\.(ts|tsx|mjs)");
     }
@@ -25,6 +28,18 @@ final class SceneCodingPolicy {
         String term=query.toLowerCase(Locale.ROOT);
         return tree.entrySet().stream().filter(e->normalBlob(e.getValue())&&ControlGitHubScope.readablePath(e.getKey()))
                 .map(Map.Entry::getKey).filter(p->p.toLowerCase(Locale.ROOT).contains(term)).sorted().limit(80).toList();
+    }
+
+    static List<String> discover(Map<String,String> tree,String episode,String shot){
+        var items=new LinkedHashSet<String>();
+        String ep=episode.toLowerCase(Locale.ROOT);
+        String key=shot.replace(" ","").toLowerCase(Locale.ROOT);
+        var eligible=tree.entrySet().stream().filter(e->normalBlob(e.getValue())&&ControlGitHubScope.readablePath(e.getKey()))
+                .map(Map.Entry::getKey).sorted().toList();
+        eligible.stream().filter(p->p.toLowerCase(Locale.ROOT).contains("/"+ep+"/")&&p.toLowerCase(Locale.ROOT).contains(key)).limit(20).forEach(items::add);
+        eligible.stream().filter(p->p.toLowerCase(Locale.ROOT).contains("/"+ep+"/")).limit(24).forEach(items::add);
+        eligible.stream().filter(p->p.startsWith("remotion-engine/src/")&&(p.toLowerCase(Locale.ROOT).contains("premium")||p.contains("/factory/"))).limit(30).forEach(items::add);
+        return List.copyOf(items);
     }
 
     static Change stage(JsonNode node,Map<String,String> tree,Map<String,String> verified){
@@ -94,16 +109,22 @@ final class SceneCodingPolicy {
         for(var c:original)candidate.put(c.path(),c);
         var edited=new HashSet<String>();
         for(var f:files){
-            String path=f.path("path").asText(),content=f.path("content").asText();var c=candidate.get(path);
-            if(c==null||c.content()==null||!f.isObject()||f.size()!=2||!f.path("path").isTextual()||!f.path("content").isTextual()
-                    ||!edited.add(path)||diagnostics.lines().noneMatch(line->line.matches(java.util.regex.Pattern.quote(path)+":\\d{1,6}:\\d{1,5} TS\\d{4,5}"))
-                    ||!validText(content)||c.content().equals(content))throw new IllegalArgumentException("Correction outside diagnosed scene files");
+            String path=f.path("path").asText();var c=candidate.get(path);
+            if(c==null||c.content()==null||!f.isObject()||!f.path("path").isTextual()||!edited.add(path)
+                    ||diagnostics.lines().noneMatch(line->line.matches(java.util.regex.Pattern.quote(path)+":\\d{1,6}:\\d{1,5} TS\\d{4,5}")))
+                throw new IllegalArgumentException("Correction outside diagnosed scene files");
+            String content;
+            if(f.size()==2&&f.path("content").isTextual())content=f.path("content").textValue();
+            else if(f.size()==3&&f.path("before").isTextual()&&f.path("after").isTextual())
+                content=SceneSourceWorkspace.replaceUnique(c.content(),f.path("before").textValue(),f.path("after").textValue());
+            else throw new IllegalArgumentException("Invalid correction operation");
+            if(!validText(content)||c.content().equals(content))throw new IllegalArgumentException("Invalid or unchanged correction");
             candidate.put(path,new Change(ROLE,path,content,c.originalBlob()));
         }
         return checkedCandidate(List.copyOf(candidate.values()),tree);
     }
 
     static boolean validText(String content){
-        return content!=null&&!content.isBlank()&&content.indexOf('\0')<0&&EngineeringDailyPolicy.fileFits(content)&&!ControlAutonomousService.containsCredential(content);
+        return content!=null&&!content.isBlank()&&content.indexOf('\0')<0&&SceneSourceWorkspace.bytes(content)<=MAX_SCENE_FILE_BYTES&&!ControlAutonomousService.containsCredential(content);
     }
 }
