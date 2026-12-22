@@ -1,3 +1,7 @@
+# 2026-12-22 — V171 trusted-only Backend recovery
+
+Parent `c570ff49f86b4ebba0f58a7e8fabe0fe55db7dd1`; Railway Backend build `41061b78-bdcf-4207-bb7f-f3227e4ac876` failed closed at Syd preflight with LinuxError ENOSYS. Owner explicitly approved standard network-capable build/test ONLY for manually reviewed trusted Backend application source, with scrubbed environment and offline Maven compile/tests. Generated DeepSeek execution remains blocked; this is not a candidate execution waiver. All prior frontend/Maven/PostgreSQL test commands and runtime stage preserved. Dependency acquisition scrubbed as well. Four exact-source frontend Node contracts passed. No generated source or paid operations run. Runtime Worker synthetic unprivileged UID 65534 Node probe: allowed workspace read/write, denied host sentinel read/write EACCES; earlier network denial passed. This is not a complete Remotion isolation attestation. Backend candidate build pending.
+
 # 2026-12-22 — V171 Backend build network recovery candidate
 
 Parent: `35fd76f5f7fd3822b6b73c9af8933ff6a2e12e82`. Existing production Worker from this parent succeeded, serving 38 registered scenes; its generated-code diagnostic failed closed. Backend build `92593fc7-6777-4bfb-8046-ad3d2d894bbf` failed because `unshare --net` is prohibited. Existing production Backend remains on its previous successful deployment.

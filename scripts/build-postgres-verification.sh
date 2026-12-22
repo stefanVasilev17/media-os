@@ -1,5 +1,6 @@
 #!/bin/sh
-# Only invoked under the verified build network guard with a scrubbed environment.
+# Only invoked for owner-reviewed trusted application source, with a scrubbed environment.
+# Uses an ephemeral build-local PostgreSQL server; never connect to production.
 set -eux
 service postgresql start
 trap 'service postgresql stop' EXIT
