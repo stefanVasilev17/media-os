@@ -143,7 +143,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim()}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4920,7 +4920,7 @@ async function render(job) {
   const outputPath = path.join(os.tmpdir(), `media-os-remotion-${job.renderId}.mp4`);
   const inputProps = job.inputProps && typeof job.inputProps === 'object' ? job.inputProps : {};
   const ownerReviewedSource=String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim();
-  if(TARGET_COMPOSITION==='REVIEWED-SCENE'&&!inputProps.reviewedReleaseId)throw Error('REVIEWED_RELEASE_RECEIPT_REQUIRED');
+  if(TARGET_COMPOSITION==='REVIEWED-SCENE'&&!inputProps.reviewedReleaseId&&(Object.hasOwn(inputProps,'sourceRevisionId')||FACTORY_SOURCE_SHA!==ownerReviewedSource||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA))throw Error('REVIEWED_RELEASE_RECEIPT_REQUIRED');
   const releaseSource=REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&inputProps.reviewedReleaseId?FACTORY_SOURCE_SHA:ownerReviewedSource;
   const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource);
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
