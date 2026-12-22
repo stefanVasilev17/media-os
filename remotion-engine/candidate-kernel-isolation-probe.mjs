@@ -50,8 +50,8 @@ export function probeKernelDiagnostics() {
       ['/dev/urandom','read-file'],['/proc','read-dir'],
       ['/proc/sys/fs/inotify/max_user_watches','read-file'],[job,write]
     ])if(existsSync(path))args.push('--landlock-rule','path-beneath:'+rights+':'+path);
-    const run=(cmd,argv)=>spawnSync('/usr/bin/setpriv',[...args,'--',cmd,...argv],
-      {cwd:job,env,encoding:'utf8',timeout:20000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+    const run=(cmd,argv,extraEnv={})=>spawnSync('/usr/bin/setpriv',[...args,'--',cmd,...argv],
+      {cwd:job,env:{...env,...extraEnv},encoding:'utf8',timeout:20000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
     const node=run(process.execPath,['--input-type=module','-e',`
       import fs from 'node:fs'; import net from 'node:net'; import dgram from 'node:dgram';
       import {fork} from 'node:child_process';
@@ -75,7 +75,16 @@ export function probeKernelDiagnostics() {
       '--user-data-dir='+join(job,'profile'),'--dump-dom','data:text/html,<h1>MEDIAOS_PRIVATE_TMP</h1>']);
     if(chromium.error||chromium.status!==0||!chromium.stdout.includes('<h1>MEDIAOS_PRIVATE_TMP</h1>'))
       return fail('CHROMIUM_PRIVATE_TMP_DIAGNOSTIC_FAILED');
-    return {diagnosticPassed:true,authorizedForGeneratedCode:false,reason:'TRUSTED_SYNTHETIC_DIAGNOSTICS_PASSED'};
+    // Keep WebGL a separate positive check; HTML success is not a Three.js rendering pass.
+    const webgl=run('/usr/bin/chromium',['--headless','--no-sandbox','--use-gl=angle','--use-angle=gl',
+      '--ozone-platform=headless','--ignore-gpu-blocklist','--disable-gpu-compositing','--disable-dev-shm-usage',
+      '--disable-breakpad','--disable-crash-reporter','--disable-background-networking','--no-first-run',
+      '--user-data-dir='+join(job,'webgl-profile'),'--dump-dom',
+      'data:text/html,<canvas id=c width=4 height=4></canvas><p id=r></p><script>let g=c.getContext("webgl2");if(g){g.clearColor(1,0,0,1);g.clear(g.COLOR_BUFFER_BIT);let b=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,b);r.textContent=b.join(",")}else r.textContent="NO_WEBGL"</script>'],
+      {LIBGL_ALWAYS_SOFTWARE:'1',GALLIUM_DRIVER:'llvmpipe',MESA_LOADER_DRIVER_OVERRIDE:'llvmpipe',EGL_PLATFORM:'surfaceless'});
+    const graphicsDiagnosticPassed=!webgl.error&&webgl.status===0&&webgl.stdout.includes('<p id="r">255,0,0,255</p>');
+    return {diagnosticPassed:true,graphicsDiagnosticPassed,authorizedForGeneratedCode:false,
+      reason:graphicsDiagnosticPassed?'TRUSTED_SYNTHETIC_DIAGNOSTICS_PASSED':'WEBGL_DIAGNOSTIC_FAILED'};
   } catch {return fail('KERNEL_DIAGNOSTIC_UNAVAILABLE');}
   finally {if(root)rmSync(root,{recursive:true,force:true});}
 }
@@ -83,5 +92,5 @@ export function probeKernelDiagnostics() {
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
   const result=probeKernelDiagnostics();
   console.log(JSON.stringify(result));
-  if(!result.diagnosticPassed)process.exitCode=1;
+  if(!result.diagnosticPassed||!result.graphicsDiagnosticPassed)process.exitCode=1;
 }
