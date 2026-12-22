@@ -25,6 +25,14 @@ class ControlRailwayProductionTest {
         assertEquals(ID,client.dispatch(SHA));
         assertThrows(IllegalStateException.class,()->client.dispatch("main"));
     }
+    @Test void workerDispatchTargetsOnlyExactSha(){
+        var client=new ControlRailwayProduction(true,(q,v)->{
+            assertEquals(Map.of("environment",ENV,"service",WORKER,"sha",SHA),v);
+            return node(Map.of("serviceInstanceDeployV2",ID));
+        });
+        assertEquals(ID,client.dispatchWorker(SHA));
+        assertThrows(IllegalStateException.class,()->client.dispatchWorker("main"));
+    }
     @Test void pinnedTargetRejectsWorkerAutoDeployAndWrongBase(){
         var data=(com.fasterxml.jackson.databind.node.ObjectNode)node(Map.of("projectToken",Map.of("projectId",PROJECT,"environmentId",ENV),
                 "backendAuto",Map.of("enabled",false),"workerAuto",Map.of("enabled",false)));
@@ -86,7 +94,7 @@ class ControlRailwayProductionTest {
             }
             return node(Map.of("deployment",worker));
         });
-        assertEquals(new Result("AWAITING_ISOLATED_CAPABILITY",null),client.workerResult(ID,SHA,List.of()));
+        assertEquals(new Result("AWAITING_REVIEWED_CAPABILITY",null),client.workerResult(ID,SHA,List.of()));
         assertThrows(IllegalStateException.class,()->client.result(ID,SHA));
         assertEquals(new Result("UNCERTAIN",null),client.workerResult(ID,"b".repeat(40),List.of()));
     }
