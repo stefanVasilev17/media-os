@@ -56,7 +56,11 @@ class ControlAutonomousHttpTest {
             var transport=ProviderAdapters.deepSeek((endpoint,key,body)->{
                 int run=CALLS.incrementAndGet();
                 String output=shot04?switch(run){
-                    case 1->ControlAutonomousPolicy.json(Map.of("search","ep0072"));
+                    case 1->{
+                        assertTrue(body.toString().contains("Prepared pinned source"));
+                        assertTrue(body.toString().contains(SCENE_BEFORE.trim()));
+                        yield ControlAutonomousPolicy.json(Map.of("search","ep0072"));
+                    }
                     case 2->ControlAutonomousPolicy.json(Map.of("read",List.of(SCENE,OBSOLETE)));
                     case 3->ControlAutonomousPolicy.json(Map.of("changes",List.of(
                         Map.of("op","patch","path",SCENE,"before","null","after","<group />"),Map.of("op","create","path",ASSET,"content",ASSET_TEXT),
@@ -248,7 +252,11 @@ class ControlAutonomousHttpTest {
         org.mockito.Mockito.when(github.requireAutonomousBase(base)).thenAnswer(inv->publisher.requireAutonomousBase(base));
         org.mockito.Mockito.when(github.requireSceneBase(base,base,f.revision())).thenAnswer(inv->publisher.requireSceneBase(base,base,f.revision()));
         org.mockito.Mockito.when(github.immutableTree(base)).thenAnswer(inv->publisher.immutableTree(base));
-        org.mockito.Mockito.when(github.readSceneSources(base,List.of(path,OBSOLETE))).thenAnswer(inv->publisher.readSceneSources(base,List.of(path,OBSOLETE)));
+        org.mockito.Mockito.when(github.readSceneSources(base,List.of(path))).thenAnswer(inv->{
+            assertEquals(0,CALLS.get(),"Scene source must be loaded before the first paid model call");
+            return publisher.readSceneSources(base,List.of(path));
+        });
+        org.mockito.Mockito.when(github.readSceneSources(base,List.of(OBSOLETE))).thenAnswer(inv->publisher.readSceneSources(base,List.of(OBSOLETE)));
         org.mockito.Mockito.when(github.publishAutonomous(id)).thenAnswer(inv->publisher.publishAutonomous(id));
         jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
         jdbc.sql("insert into ai_gateway_budget_limit values ('GLOBAL','*',12000000),('PROVIDER','deepseek',12000000),('TASK','ENGINEERING/CONTROL_ENGINEERING',12000000) on conflict(kind,scope_key) do update set limit_micros=12000000").update();
@@ -270,6 +278,8 @@ class ControlAutonomousHttpTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->publisher.autonomousFeedback(72,sha,branch));
         publisher.confirmSceneCandidate(f.revision(),base,base,72,sha,branch,jdbc.sql("select candidate_json from ai_engineering_run where id=:id").param("id",id).query(String.class).single());
         assertEquals(6,CALLS.get());
+        org.mockito.Mockito.verify(github).readSceneSources(base,List.of(path));
+        org.mockito.Mockito.verify(github).readSceneSources(base,List.of(OBSOLETE));
         assertEquals(0L,jdbc.sql("select count(*) from ai_engineering_release where run_id=:id").param("id",id).query(Long.class).single());
         org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatch(org.mockito.ArgumentMatchers.any());
         var props=new LinkedHashMap<>(Map.of("sourceRevisionId",f.revision().toString(),"packageId",Shot04RevisionFixture.PACKAGE.toString(),
