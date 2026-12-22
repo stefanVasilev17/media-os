@@ -325,18 +325,22 @@ public class ControlAutonomousService {
                 select exists(select 1 from ai_engineering_run r where state in ('RUNNING','UNCERTAIN') and
                   (production_target is not null or exists(select 1 from director_scene_run c where c.run_id=r.id)))
                     or exists(select 1 from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
+                    or exists(select 1 from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
                 """).query(Boolean.class).single())return null;
             var chosen=jdbc.sql("""
                     select r.id,r.actor_id,r.instruction,r.base_commit,r.max_calls,r.max_micros,r.correction_round,
-                           e.candidate_json,e.diagnostics
+                           coalesce(e.candidate_json,r.candidate_json),coalesce(e.diagnostics,se.diagnostics)
                     from ai_engineering_run r left join ai_engineering_release e on e.run_id=r.id and e.round=r.correction_round
+                    left join lateral (select sr.diagnostics from director_scene_release sr
+                        where sr.run_id=r.id and sr.commit_sha=r.commit_sha and sr.state='BUILD_FAILED'
+                        order by sr.created_at desc limit 1) se on true
                     where not r.cancel_requested and r.expires_at>now() and
                       ((:pd and r.production_target=:target and r.base_commit=:base) or (:scene and r.production_target is null and
                           exists(select 1 from director_scene_run c where c.run_id=r.id and c.approved) and
                           coalesce((select root_commit from director_scene_revision s where s.run_id=r.id),r.base_commit)=:sceneBase))
-                      and (r.state='QUEUED' or (r.state='READY' and r.phase='DRAFT_PR' and e.state='BUILD_FAILED'
-                           and r.correction_round<:maxCorrections and r.max_calls-r.used_calls>=2 and length(e.diagnostics)>0))
-                    order by (e.state='BUILD_FAILED') desc nulls last,r.created_at
+                      and (r.state='QUEUED' or (r.state='READY' and r.phase='DRAFT_PR' and (e.state='BUILD_FAILED' or se.diagnostics is not null)
+                           and r.correction_round<:maxCorrections and r.max_calls-r.used_calls>=2 and length(coalesce(e.diagnostics,se.diagnostics))>0))
+                    order by (e.state='BUILD_FAILED' or se.diagnostics is not null) desc nulls last,r.created_at
                     limit 1 for update of r skip locked
                     """).param("target",production.target()).param("pd",productionEnabled).param("scene",sceneEnabled).param("base",runningCommit).param("sceneBase",sceneBaseCommit()).param("maxCorrections",MAX_CORRECTIONS)
                     .query((r,i)->new Job(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getLong(6),
@@ -583,7 +587,7 @@ public class ControlAutonomousService {
         throw new Stop("No complete scene candidate within the approved tool-call budget.");
     }
 
-    record SceneTurn(String request,String review,String commit){}
+    record SceneTurn(String request,String review,String commit,String buildDiagnostics){}
     List<SceneTurn> sceneHistory(UUID revision,String actor){
         // Follow only the chosen revision's ancestors. Never mix sibling drafts or another actor's SHOT.
         return jdbc.sql("""
@@ -599,9 +603,9 @@ public class ControlAutonomousService {
                 left join director_scene_revision pr on pr.run_id=p.id and pr.actor_id=:actor
                 where l.depth<8
             )
-            select request,review,commit_sha from lineage order by depth desc
+            select request,review,commit_sha,(select e.diagnostics from director_scene_release e where e.run_id=lineage.run_id and e.commit_sha=lineage.commit_sha and e.state='BUILD_FAILED' order by e.created_at desc limit 1) from lineage order by depth desc
             """).param("revision",revision).param("actor",actor).query((r,i)->new SceneTurn(
-                safeContext(r.getString(1),1000),safeContext(r.getString(2),500),r.getString(3))).list();
+                safeContext(r.getString(1),1000),safeContext(r.getString(2),500),r.getString(3),safeContext(r.getString(4),1000))).list();
     }
 
     private Verdict reviewScene(Job job,List<Change> candidate,List<ControlGitHubService.SourceFile> originals){
