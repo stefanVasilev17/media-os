@@ -308,7 +308,11 @@ public class RemotionCpuWorkerController {
                            on cap.railway_deployment_id=rel.deployment_id::text and cap.source_commit=rel.commit_sha
                            where rel.id::text=input_props->>'reviewedReleaseId' and cap.worker_id=:workerId
                              and cap.reviewed_release_protocol and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds')
-                       else :targetComposition<>'REVIEWED-SCENE' end)
+                       else (:targetComposition<>'REVIEWED-SCENE' or (input_props->>'expectedSourceCommit'=:sourceSha
+                           and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
+                             and cap.source_commit=:sourceSha and cap.reviewed_release_protocol and cap.reviewed_baseline
+                             and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds')
+                           and not exists(select 1 from director_scene_release e where e.state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')))) end)
                   and (composition_id<>'AT-FACTORY-REVISION-SHOT' or
                        ((:targetComposition='AT-FACTORY-REVISION-SHOT' or (:targetComposition='REVIEWED-SCENE' and composition_id='AT-FACTORY-REVISION-SHOT')) and engine_version='AT_FACTORY_REVISION_SHOT_V1'
                          and input_props->>'expectedSourceCommit'=:sourceSha
@@ -328,7 +332,7 @@ public class RemotionCpuWorkerController {
                                and v.input_fingerprint=remotion_render.input_props->>'inputFingerprint'
                                and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key=s.shot_key)
                                and not exists(select 1 from episode_director_film f where f.package_id=p.id))))))
-                  and (:targetComposition='' or composition_id=:targetComposition or (:targetComposition='REVIEWED-SCENE' and director_scene_render_admitted(id,input_props))
+                  and (:targetComposition='' or composition_id=:targetComposition or (:targetComposition='REVIEWED-SCENE' and (director_scene_render_admitted(id,input_props) or (not (input_props ?? 'sourceRevisionId') and input_props->>'expectedSourceCommit'=:sourceSha)))
                     or (:targetComposition='EP002-DIRECTOR-V2-PIPELINE'
                       and composition_id in ('EP002-SHOT10-CANDIDATE','EP002-DIRECTOR-MASTER'))
                     or (:targetComposition='EP002-DIRECTOR-SHOT02-SHOT03'
