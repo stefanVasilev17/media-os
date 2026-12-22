@@ -4,6 +4,8 @@ import '../styles/shotRevisionAgent.css';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Feedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[]};
+type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null};
+type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
@@ -25,6 +27,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const [budgetIndex,setBudgetIndex]=useState(1);
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState<Feedback>();
+ const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
  const mutating=useRef(false),reading=useRef<AbortController|null>(null);
  const refresh=useCallback(async()=>{
   if(reading.current)return;
@@ -40,6 +43,24 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const active=!!scene?.revisions.some(r=>r.status==='QUEUED'||r.status==='RUNNING');
  useEffect(()=>{if(!active||busy)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active,busy,refresh]);
  const current=scene?.revisions.find(r=>r.id===revisionId);
+ const selectedRun=current?.status==='READY'?current.runId:null;
+ useEffect(()=>{
+  if(!selectedRun)return;
+  let alive=true;let controller:AbortController|undefined;
+  const refreshProduction=async()=>{
+   if(controller)return;
+   controller=new AbortController();const timeout=window.setTimeout(()=>controller?.abort(),15000);
+   try{
+    const [release,render]=await Promise.all([
+      fetch(runs+'/'+selectedRun+'/scene-release',{cache:'no-store',signal:controller.signal}).then(read<Release>),
+      fetch(runs+'/'+selectedRun+'/scene-render',{cache:'no-store',signal:controller.signal}).then(read<Render>)]);
+    if(alive){setProduction({run:selectedRun,release,render});void refresh();}
+   }catch(e){if(alive)setError(String(e));}finally{window.clearTimeout(timeout);controller=undefined;}
+  };
+  void refreshProduction();const timer=window.setInterval(()=>void refreshProduction(),8000);
+  return()=>{alive=false;controller?.abort();window.clearInterval(timer);};
+ },[selectedRun,refresh]);
+ const selectedProduction=production?.run===selectedRun?production:undefined;
  const editable=!!scene?.enabled&&!!current&&!current.runId&&!busy&&!disabled;
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
@@ -48,10 +69,10 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   try{await action();}catch(e){await refresh();setError(String(e));setPending(null);}
   finally{mutating.current=false;setBusy(false);}
  }
- function choose(id:string|null,legacyRender=!!scene?.revisions.find(r=>r.id===id)?.legacyRender){setRevisionId(id);onRevision?.(legacyRender?id:null);onSelection?.(id,legacyRender);setPending(null);setMessage('');setFeedback(undefined);}
+ function choose(id:string|null,legacyRender=!!scene?.revisions.find(r=>r.id===id)?.legacyRender){setRevisionId(id);onRevision?.(legacyRender?id:null);onSelection?.(id,legacyRender);setPending(null);setMessage('');setFeedback(undefined);setProduction(undefined);}
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
-  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} DeepSeek can draft multi-file Three.js scene changes and reuse or author Premium Asset code. Voice, cues, and locked media stay unchanged. This step does not build, test, deploy, or render the draft.</p>
+  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} DeepSeek can draft multi-file Three.js scene changes and reuse or author Premium Asset code. Voice, cues, and locked media stay unchanged. Each draft needs exact-commit build approval before Render SHOT.</p>
   {!scene&&!error&&<p role="status">Loading revisions…</p>}
   {error&&<p role="alert">{error}</p>}
   <button type="button" disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh revisions</button>
@@ -59,7 +80,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    {!scene.enabled&&<p>Correction is unavailable. Check the pinned scene source and DeepSeek engineering gates. Native SHOTs also require episode writes and a Director-locked Script.</p>}
    <button type="button" disabled={!scene.enabled||busy||disabled||(!!current&&current.status!=='READY')} onClick={()=>void perform(async()=>{
     const result=await post<{id:string;legacyRender?:boolean}>(base,{parentRevisionId:current?.id??null});
-    choose(result.id,!!result.legacyRender);await refresh();
+    choose(result.id,!!result.legacyRender);
+    if(selectedProduction?.release.state==='BUILD_FAILED'&&selectedProduction.release.diagnostics)setMessage('Repair the confirmed compiler failures from the selected revision. Keep unrelated scene and asset changes intact.');
+    await refresh();
    })}>{current?'Continue from selected draft':'Create editable revision'}</button>
    <label>Visual revision <select value={revisionId??''} disabled={busy||disabled} onChange={e=>choose(e.target.value||null)}>
     <option value="">Original SHOT</option>{scene.revisions.map(r=><option key={r.id} value={r.id}>{r.id.slice(0,8)} · {r.status??'Editable'}</option>)}
@@ -87,6 +110,25 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
       setFeedback(result);
      })}>Read GitHub checks for this commit</button>}
      {feedback&&<ul>{feedback.checks.length===0?<li>No GitHub checks reported for this commit.</li>:feedback.checks.map((c,i)=><li key={i}>{c.name}: {c.conclusion||c.status}</li>)}</ul>}
+     {current.status==='READY'&&current.runId&&current.commitSha&&selectedProduction&&<>
+      <p>Worker release: {selectedProduction.release.state} · {selectedProduction.release.ready?'Exact source ready':'Not ready for rendering'}</p>
+      {(selectedProduction.release.state==='AWAITING_APPROVAL'||(selectedProduction.release.state==='HEALTHY'&&!selectedProduction.release.ready))&&selectedProduction.release.enabled&&
+       <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
+        if(!window.confirm('I reviewed the entire exact commit '+current.commitSha+' and approve one paid Railway Worker build. There is no confirmed hard monetary cap.'))return;
+        const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmReviewedBuild:true});
+        setProduction({run:current.runId!,release,render:selectedProduction.render});
+       })}>Approve exact Worker build</button>}
+      {selectedProduction.release.diagnostics&&<p role="status">{selectedProduction.release.diagnostics} — Continue from this draft for a bounded correction.</p>}
+      {selectedProduction.release.ready&&selectedProduction.release.commitSha===current.commitSha&&selectedProduction.render.state==='NOT_QUEUED'&&
+       <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
+        if(!window.confirm('Approve one paid CPU review render of '+shotKey+' at '+current.commitSha+'? The locked video remains unchanged.'))return;
+        const render=await post<Render>(runs+'/'+current.runId+'/scene-render',{revisionId:current.id,commitSha:current.commitSha,confirmCpuRender:true});
+        setProduction({run:current.runId!,release:selectedProduction.release,render});
+       })}>Render SHOT</button>}
+      {selectedProduction.render.state!=='NOT_QUEUED'&&selectedProduction.render.commitSha===current.commitSha&&<p>Review render: {selectedProduction.render.state} {selectedProduction.render.progress??0}%</p>}
+      {selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.videoUrl&&
+       <video controls playsInline preload="metadata" style={{width:'100%'}} src={selectedProduction.render.videoUrl}/>}
+     </>}
      {current.status==='UNCERTAIN'&&<p>Reconcile the existing request before sending another paid correction.</p>}
     </div>
    </div>:<>
