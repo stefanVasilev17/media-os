@@ -11,7 +11,9 @@ test('displays stored conversation once and preserves selected revision',()=>{
 });
 test('reviewing the draft is not render authorization',()=>{
   assert.match(source,/Review the full exact commit before approving a Worker release\. Unreviewed code cannot render\./);
-  assert.doesNotMatch(source,/fetch\([^\n]*\/render/);
+  assert.match(source,/confirmReviewedBuild:true/);
+  assert.match(source,/selectedProduction\.release\.ready&&selectedProduction\.release\.commitSha===current\.commitSha/);
+  assert.match(source,/revisionId:current\.id,commitSha:current\.commitSha,confirmCpuRender:true/);
 });
 
 test('budget preview binds selected revision and approved spend before starting',()=>{
