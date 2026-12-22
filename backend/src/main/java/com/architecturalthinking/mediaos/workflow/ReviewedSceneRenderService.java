@@ -85,7 +85,7 @@ public class ReviewedSceneRenderService {
               and not (r.input_props ?? 'sourceRevisionId')
               and r.input_props->>'directorCpuApproved'='true' and r.input_props->>'previewOnly'='false'
               and r.input_props->>'voiceTakeId'=:take and r.input_props->>'audioSha256'=:audio
-              and r.composition_id ~ '^EP[0-9]{3,}-SHOT[0-9]{2}-[A-Z0-9-]+-VISUAL$'
+              and r.composition_id ~ '^EP(004|005|006|007|0072)-SHOT[0-9]{2}-[A-Z0-9-]+-VISUAL$'
               and r.input_props->>'scriptRevision'=:scriptRevision
               and (cast(:locked as text) is null or r.id::text=:locked)
               and not exists(select 1 from episode_package_voice_request req where req.shot_id=s.id and req.status in ('IN_FLIGHT','UNCERTAIN'))
