@@ -289,6 +289,12 @@ public class ControlGitHubService {
 
     public record SourceFile(String path,String blobSha,String content) {}
     List<SourceFile> readSources(String commit,List<String> paths) {
+        return readSources(commit,paths,com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.MAX_FILE_BYTES);
+    }
+    List<SourceFile> readSceneSources(String commit,List<String> paths) {
+        return readSources(commit,paths,SceneCodingPolicy.MAX_SOURCE_BYTES);
+    }
+    private List<SourceFile> readSources(String commit,List<String> paths,int maxBytes) {
         if(!available() || commit==null || !commit.matches("[0-9a-f]{40}") || paths.size()>3)
             throw denied("Pinned source reading is not available.");
         var files=new ArrayList<SourceFile>();
@@ -296,7 +302,7 @@ public class ControlGitHubService {
             if(!ControlGitHubScope.readablePath(path))throw denied("Source path not allowed.");
             var n=request("GET","/contents/"+path+"?ref="+commit,null);
             if(!"file".equals(n.path("type").asText()) || !path.equals(n.path("path").asText())
-                    || !"base64".equals(n.path("encoding").asText()) || n.path("size").asInt(-1)<0 || n.path("size").asInt()>24000)
+                    || !"base64".equals(n.path("encoding").asText()) || n.path("size").asInt(-1)<0 || n.path("size").asInt()>maxBytes)
                 throw denied("Source is unavailable or exceeds the size limit.");
             try {
                 String encoded=n.path("content").asText().replace("\n","");
@@ -438,7 +444,7 @@ public class ControlGitHubService {
                 boolean allowed=sceneCoding?SceneCodingPolicy.ROLE.equals(change.role())&&SceneCodingPolicy.writable(path)
                         :ControlGitHubScope.allowedPath(change.role(),path);
                 boolean deleting=sceneCoding&&content==null&&before.containsKey(path);
-                if(!allowed||!seen.add(path)||(!deleting&&!SceneCodingPolicy.validText(content))
+                if(!allowed||!seen.add(path)||(!deleting&&(!SceneCodingPolicy.validText(content)||(!sceneCoding&&!com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.fileFits(content))))
                         ||(before.containsKey(path)&&(!ControlAutonomousPolicy.normalBlob(before.get(path))||
                             !Objects.equals(ControlAutonomousPolicy.blob(before.get(path)),change.originalBlob())))
                         ||(!before.containsKey(path)&&change.originalBlob()!=null))
