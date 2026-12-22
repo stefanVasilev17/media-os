@@ -12,7 +12,12 @@ type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;ma
 const correctionBudgets=[{label:'Quick · up to 5 calls',maxCalls:5,maxMicros:5000000},{label:'Standard · up to 7 calls',maxCalls:7,maxMicros:9000000},{label:'Complex · up to 10 calls',maxCalls:10,maxMicros:12000000}] as const;
 const runs='/api/v1/control/development/runs';
 async function read<T>(r:Response):Promise<T>{
- if(!r.ok)throw Error('Request not confirmed (HTTP '+r.status+'). Refresh before trying again.');
+ if(!r.ok){
+  const reason=r.headers.get('X-MediaOS-Denial-Reason');
+  const known=['CSRF_COOKIE_MISSING','CSRF_COOKIE_HEADER_MISMATCH','CSRF_VALIDATION_REJECTED','DIRECTOR_ACCESS_DENIED'];
+  const detail=reason&&known.includes(reason)?' ['+reason+']':'';
+  throw Error('Request not confirmed (HTTP '+r.status+')'+detail+'. Refresh before trying again.');
+ }
  return r.json();
 }
 function post<T>(path:string,body:object,cap?:number){

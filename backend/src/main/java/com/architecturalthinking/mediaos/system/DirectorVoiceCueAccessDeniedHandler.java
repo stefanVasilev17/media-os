@@ -29,7 +29,8 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
         boolean voice=path.matches("^/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])$");
         boolean publishing=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/publishing/(thumbnail|items/[A-Z_]+)$");
         boolean shorts=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/reels/[0-9a-fA-F-]{36}/publishing$");
-        if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts)) {
+        boolean scene=path.matches("^/api/v1/(?:episode-packages/[0-9a-fA-F-]{36}/shots/[A-Z0-9_-]+/scene-chat/coding-revisions|episodes/[0-9a-fA-F-]{36}/shots/[A-Z0-9_-]+/scene-chat/revisions)$");
+        if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts && !scene)) {
             fallback.handle(request, response, denied);
             return;
         }
@@ -40,13 +41,13 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
                     : denied instanceof CsrfException
                         ? "CSRF_VALIDATION_REJECTED"
                         : "DIRECTOR_ACCESS_DENIED";
-        LOG.warn("{} reason={} route={}", voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":shorts?"SHORTS_PUBLISHING_DIRECTOR_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
+        LOG.warn("{} reason={} route={}", scene?"DIRECTOR_SCENE_REVISION_DENIED":voice?"EP002_DIRECTOR_VOICE_CUE_DENIED":shorts?"SHORTS_PUBLISHING_DIRECTOR_DENIED":"PUBLISHING_DIRECTOR_DENIED", reason, path);
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-MediaOS-Denial-Reason", reason);
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        String message=voice?"Voice cue review denied by the security layer; no verification or render was performed."
+        String message=scene?"Scene revision denied by the security layer; no revision was confirmed.":voice?"Voice cue review denied by the security layer; no verification or render was performed."
                 :reason.startsWith("CSRF")?"Secure request validation failed. Reload the workspace and try again. No publishing change was made."
                 :"Director access denied. No publishing change was made.";
         response.getWriter().write("{\"error\":\""+reason+"\",\"message\":\""+message+"\"}");
