@@ -119,7 +119,7 @@ public class RemotionCpuWorkerController {
         requireWorker(key, workerId);
         if(mediaObjects!=null)mediaObjects.requireWritable();
         String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !RevisionRenderContract.SHOT.equals(scope) && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
+        if (!scope.isEmpty() && !"REVIEWED-SCENE".equals(scope) && !RevisionRenderContract.SHOT.equals(scope) && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
                 && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
                     && !"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)
                     && !"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(scope)
@@ -268,6 +268,7 @@ public class RemotionCpuWorkerController {
                 where project_id=:projectId
                   and composition_id in ('EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
                   and status='RUNNING'
+                  and not (input_props ?? 'sourceRevisionId')
                   and updated_at < now() - interval '90 seconds'
                 """)
                 .param("projectId", PROJECT_ID)
@@ -281,6 +282,7 @@ public class RemotionCpuWorkerController {
                 where project_id=:projectId
                   and composition_id not in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL','EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
                   and status='RUNNING'
+                  and not (input_props ?? 'sourceRevisionId')
                   and updated_at < now() - interval '90 seconds'
                 """)
                 .param("projectId", PROJECT_ID)
@@ -288,16 +290,29 @@ public class RemotionCpuWorkerController {
 
         }
 
+        if("REVIEWED-SCENE".equals(scope))jdbc.sql("""
+                update remotion_render set status='FAILED',error='Reviewed render interrupted; no automatic retry.',finished_at=now(),updated_at=now()
+                where project_id=:projectId and status='RUNNING' and input_props ?? 'sourceRevisionId'
+                  and updated_at<now()-interval '90 seconds'
+                """).param("projectId",PROJECT_ID).update();
         Map<String, Object> work = jdbc.sql(String.join("", """
                 select id, episode_id, composition_id, render_key, engine_version, input_props::text as input_props,
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
                 where project_id=:projectId and status='QUEUED'
                   and composition_id<>'AT-FACTORY-REVISION-FINAL'
+                  and (case when input_props ?? 'sourceRevisionId' then
+                       :targetComposition='REVIEWED-SCENE' and input_props->>'expectedSourceCommit'=:sourceSha
+                       and director_scene_render_admitted(id,input_props)
+                       and exists(select 1 from episode_factory_worker_capability cap join director_scene_release rel
+                           on cap.railway_deployment_id=rel.deployment_id::text and cap.source_commit=rel.commit_sha
+                           where rel.id::text=input_props->>'reviewedReleaseId' and cap.worker_id=:workerId
+                             and cap.reviewed_release_protocol and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds')
+                       else :targetComposition<>'REVIEWED-SCENE' end)
                   and (composition_id<>'AT-FACTORY-REVISION-SHOT' or
-                       (:targetComposition='AT-FACTORY-REVISION-SHOT' and engine_version='AT_FACTORY_REVISION_SHOT_V1'
+                       ((:targetComposition='AT-FACTORY-REVISION-SHOT' or (:targetComposition='REVIEWED-SCENE' and composition_id='AT-FACTORY-REVISION-SHOT')) and engine_version='AT_FACTORY_REVISION_SHOT_V1'
                          and input_props->>'expectedSourceCommit'=:sourceSha
-                         and (exists(select 1 from episode_workspace_event e
+                         and (director_scene_render_admitted(remotion_render.id,remotion_render.input_props) or exists(select 1 from episode_workspace_event e
                             where e.episode_id=remotion_render.episode_id and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
                               and e.revision::text=remotion_render.input_props->>'shotRevision'
                               and left(e.note,38)=remotion_render.id::text || ': '
@@ -313,7 +328,7 @@ public class RemotionCpuWorkerController {
                                and v.input_fingerprint=remotion_render.input_props->>'inputFingerprint'
                                and not exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key=s.shot_key)
                                and not exists(select 1 from episode_director_film f where f.package_id=p.id))))))
-                  and (:targetComposition='' or composition_id=:targetComposition
+                  and (:targetComposition='' or composition_id=:targetComposition or (:targetComposition='REVIEWED-SCENE' and director_scene_render_admitted(id,input_props))
                     or (:targetComposition='EP002-DIRECTOR-V2-PIPELINE'
                       and composition_id in ('EP002-SHOT10-CANDIDATE','EP002-DIRECTOR-MASTER'))
                     or (:targetComposition='EP002-DIRECTOR-SHOT02-SHOT03'
@@ -398,7 +413,7 @@ public class RemotionCpuWorkerController {
                                    'DIRECTOR_V2_60_FRAME_BREATHS','DIRECTOR_V3_EXACT_FRAME_MATCHED_SEAMS',
                                    'DIRECTOR_V4_CLEAN_CUT_NO_BRIDGE')))
                   and (composition_id<>'EP005-SHOT12-REUSE-FINALE-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT12-REUSE-FINALE-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT12-REUSE-FINALE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT12-REUSE-FINALE-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -426,7 +441,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT12"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT11-DELIVERY-COST-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT11-DELIVERY-COST-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT11-DELIVERY-COST-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT11-DELIVERY-COST-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -454,7 +469,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT11"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -482,7 +497,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT10"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -510,7 +525,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT09"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -532,7 +547,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT08"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -554,7 +569,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT07"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -576,7 +591,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT06"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -598,7 +613,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT05"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -620,7 +635,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT04"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT03-COLD-CACHE-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT03-COLD-CACHE-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT03-COLD-CACHE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT03-COLD-CACHE-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -642,7 +657,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT03"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -664,7 +679,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP005-SHOT02"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP006-SHOT01-HUMAN-ACTION-V1-VISUAL'
-                    or (:targetComposition='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL'
+                    or ((:targetComposition='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -680,7 +695,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP006-SHOT01"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT01-RSA-TRUST-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT01-RSA-TRUST-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT01-RSA-TRUST-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT01-RSA-TRUST-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -696,7 +711,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT01"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP0072-SHOT01-P2-V4-VISUAL'
-                    or (:targetComposition='EP0072-SHOT01-P2-V4-VISUAL'
+                    or ((:targetComposition='EP0072-SHOT01-P2-V4-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP0072-SHOT01-P2-V4-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and profile='REVIEW' and episode_id is null
@@ -730,7 +745,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                 """, """
                   and (composition_id<>'EP0072-SHOT02-P1-C03-V1-VISUAL'
-                    or (:targetComposition='EP0072-SHOT02-P1-C03-V1-VISUAL'
+                    or ((:targetComposition='EP0072-SHOT02-P1-C03-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and profile='REVIEW' and episode_id is null
@@ -758,7 +773,7 @@ public class RemotionCpuWorkerController {
                       and input_props->>'voiceTakeId' is not null
                       and jsonb_typeof(input_props->'cueFrames')='object'
                       and jsonb_typeof(input_props->'detailFrames')='object'
-                      and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT02')
+                      and (director_scene_render_admitted(remotion_render.id,remotion_render.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT02'))
                       and remotion_render.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
                       and remotion_render.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
                       and remotion_render.input_props->>'previousFrameCount'='929' and remotion_render.input_props->>'previousLastEncodedFrame'='928'
@@ -783,7 +798,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                 """, """
                   and (composition_id<>'EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'
-                    or (:targetComposition='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'
+                    or ((:targetComposition='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and profile='REVIEW' and episode_id is null
@@ -810,7 +825,7 @@ public class RemotionCpuWorkerController {
                       and input_props->>'narrationSha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
                       and input_props->>'voiceTakeId' is not null
                       and jsonb_typeof(input_props->'cueFrames')='object'
-                      and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT03')
+                      and (director_scene_render_admitted(remotion_render.id,remotion_render.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=remotion_render.input_props->>'packageId' and l.shot_key='SHOT03'))
                       and remotion_render.input_props->>'previousRenderId'='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'
                       and remotion_render.input_props->>'previousSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
                       and remotion_render.input_props->>'previousFrameCount'='1594' and remotion_render.input_props->>'previousLastEncodedFrame'='1593'
@@ -836,7 +851,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                 """, """
                   and (composition_id<>'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
-                    or (:targetComposition='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                    or ((:targetComposition='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and profile='REVIEW' and episode_id is null
@@ -888,7 +903,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP0072-SHOT04"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -907,7 +922,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT02"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -926,7 +941,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT03"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT04-RSA-MATH-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT04-RSA-MATH-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT04-RSA-MATH-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT04-RSA-MATH-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -945,7 +960,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT04"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT05-RSA-SCALE-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT05-RSA-SCALE-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT05-RSA-SCALE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT05-RSA-SCALE-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -964,7 +979,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT05"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP007-SHOT06-AUTHENTICATION-V1-VISUAL'
-                    or (:targetComposition='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'
+                    or ((:targetComposition='EP007-SHOT06-AUTHENTICATION-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP007-SHOT06-AUTHENTICATION-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -983,7 +998,7 @@ public class RemotionCpuWorkerController {
                           and cap.bundled_scenes @> '["EP007-SHOT06"]'::jsonb
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'
-                    or (:targetComposition='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'
+                    or ((:targetComposition='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'))
                       and input_props->>'expectedSourceCommit'=:sourceSha
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
@@ -1045,7 +1060,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1064,7 +1079,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT06-SERVER-FLEET-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT06-SERVER-FLEET-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT06-SERVER-FLEET-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT06-SERVER-FLEET-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1092,7 +1107,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1121,7 +1136,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1150,7 +1165,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1179,7 +1194,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1208,7 +1223,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1237,7 +1252,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1266,7 +1281,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1295,7 +1310,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1324,7 +1339,7 @@ public class RemotionCpuWorkerController {
                           and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (composition_id<>'EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL'
                     or (input_props->>'expectedSourceCommit'=:sourceSha
-                      and :targetComposition='EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL'
+                      and (:targetComposition='EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL' or (:targetComposition='REVIEWED-SCENE' and composition_id='EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL'))
                       and input_props->>'directorCpuApproved'='true'
                       and input_props->>'previewOnly'='false'
                       and input_props->>'episodeKey'='EP004'
@@ -1965,7 +1980,7 @@ public class RemotionCpuWorkerController {
                 select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL'
                   and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                   and r.input_props->>'visualContract'='P1-C03-V1'
-                  and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT02')
+                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT02'))
                   and r.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
                   and r.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
                   and r.input_props->>'previousFrameCount'='929' and r.input_props->>'previousLastEncodedFrame'='928'
@@ -2005,7 +2020,7 @@ public class RemotionCpuWorkerController {
                 select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'
                   and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                   and r.input_props->>'visualContract'='LOCAL-TRUST-V1'
-                  and not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT03')
+                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT03'))
                   and r.input_props->>'previousRenderId'='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'
                   and r.input_props->>'previousSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
                   and r.input_props->>'previousFrameCount'='1594' and r.input_props->>'previousLastEncodedFrame'='1593'
