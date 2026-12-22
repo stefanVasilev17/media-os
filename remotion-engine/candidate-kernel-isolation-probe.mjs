@@ -45,7 +45,7 @@ export function probeKernelDiagnostics() {
     const env={PATH:'/usr/local/bin:/usr/bin:/bin',HOME:job,TMPDIR:job,XDG_RUNTIME_DIR:job,OPENSSL_CONF:'/dev/null'};
     const read='read-file,read-dir,execute';
     const write='read-file,read-dir,write-file,truncate,make-reg,make-dir,remove-file,remove-dir,refer,make-sock,make-sym';
-    const args=['--reuid=65534','--regid=65534','--clear-groups','--no-new-privs',
+    const args=['--reuid=65534','--regid=65534','--clear-groups','--no-new-privs','--','/bin/setpriv','--no-new-privs',
       '--seccomp-filter',filter,'--landlock-access','fs:'+read+',write-file,truncate,make-reg,make-dir,remove-file,remove-dir,refer,make-sock,make-sym'];
     for(const dir of ['/usr','/bin','/lib','/lib64'])if(existsSync(dir))args.push('--landlock-rule','path-beneath:'+read+':'+dir);
     for(const [path,rights] of [
