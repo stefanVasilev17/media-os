@@ -15,7 +15,12 @@ const MAX_RUN_MS=20*60*1000;
 const ENGINE=path.dirname(fileURLToPath(import.meta.url));
 const BROWSER=path.join(ENGINE,'chromium-reviewed-webgl.sh');
 const UID=65534,GID=65534;
-const REVIEW_COMPOSITIONS=new Set(['EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','AT-FACTORY-REVISION-SHOT']);
+const LEGACY_REVIEW_COMPOSITIONS=new Set(['EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','AT-FACTORY-REVISION-SHOT']);
+function reviewedComposition(job){
+  if(!job.inputProps.reviewedReleaseId)return LEGACY_REVIEW_COMPOSITIONS.has(job.compositionId);
+  return UUID.test(job.inputProps.reviewedReleaseId)&&
+    (job.compositionId==='AT-FACTORY-REVISION-SHOT'||/^EP(?:004|005|006|007|0072)-SHOT[0-9]{2}-[A-Z0-9-]+-VISUAL$/.test(job.compositionId));
+}
 
 export function requireReviewedScene(job,source,ownerReviewedSource){
   const p=job?.inputProps;
@@ -23,7 +28,7 @@ export function requireReviewedScene(job,source,ownerReviewedSource){
   if(!UUID.test(p.sourceRevisionId??'')||!SHA.test(source)||source!==ownerReviewedSource||p.expectedSourceCommit!==source||
     p.directorCpuApproved!==true||p.previewOnly!==false||job.profile!=='REVIEW'||
     !UUID.test(job.renderId??'')||!Number.isInteger(job.durationInFrames)||job.durationInFrames<1||job.durationInFrames>9054||
-    job.fps!==30||job.width!==1920||job.height!==1080||!REVIEW_COMPOSITIONS.has(job.compositionId))
+    job.fps!==30||job.width!==1920||job.height!==1080||!reviewedComposition(job))
     throw Error('REVIEWED_SCENE_EXACT_OWNER_SOURCE_AND_CPU_APPROVAL_REQUIRED');
   return true;
 }
