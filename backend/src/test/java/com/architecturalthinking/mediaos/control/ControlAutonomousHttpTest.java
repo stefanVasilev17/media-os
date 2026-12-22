@@ -278,6 +278,11 @@ class ControlAutonomousHttpTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->publisher.autonomousFeedback(72,sha,branch));
         publisher.confirmSceneCandidate(f.revision(),base,base,72,sha,branch,jdbc.sql("select candidate_json from ai_engineering_run where id=:id").param("id",id).query(String.class).single());
         assertEquals(6,CALLS.get());
+        // All fake calls cost exactly three micros. Admission of call six uses five
+        // settled charges rather than the sum of five previous worst-case bounds.
+        assertEquals(15L+jdbc.sql("select max_micros from ai_engineering_step where run_id=:id and seq=6")
+                .param("id",id).query(Long.class).single(),
+                jdbc.sql("select committed_micros from ai_engineering_run where id=:id").param("id",id).query(Long.class).single());
         org.mockito.Mockito.verify(github).readSceneSources(base,List.of(path));
         org.mockito.Mockito.verify(github).readSceneSources(base,List.of(OBSOLETE));
         assertEquals(0L,jdbc.sql("select count(*) from ai_engineering_release where run_id=:id").param("id",id).query(Long.class).single());
@@ -352,6 +357,35 @@ class ControlAutonomousHttpTest {
         jdbc.sql("delete from episode_package_shot where id=:id").param("id",secondShot).update();
         jdbc.sql("delete from episode_director_shot_lock where package_id=:p and shot_key='SHOT04'").param("p",Shot04RevisionFixture.PACKAGE).update();
         assertFalse(admitted(props));
+        // Simulate a stopped, unpublished checkpoint using the exact candidate already
+        // produced by the synthetic end-to-end run. No provider or publication replay.
+        jdbc.sql("update ai_engineering_run set state='UNCERTAIN',phase='AI_REVIEW',publication_started=false,reviewed_sha=null,pr_number=null,commit_sha=null,branch=null where id=:id")
+                .param("id",id).update();
+        String recovery=BASE+"/"+id+"/recovery";
+        mvc.perform(get(recovery).with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
+        mvc.perform(get(recovery).with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
+        mvc.perform(get(recovery).with(authentication(session(actor,"ROLE_DIRECTOR"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.engineeringState").value("UNCERTAIN"))
+                .andExpect(jsonPath("$.financialState").value("SETTLED"))
+                .andExpect(jsonPath("$.settledMicros").value(18))
+                .andExpect(jsonPath("$.outstandingBoundMicros").value(0))
+                .andExpect(jsonPath("$.independentlyReviewed").value(false))
+                .andExpect(jsonPath("$.candidate[0].path").value(path))
+                .andExpect(jsonPath("$.candidate[0].content").value(next));
+        // A missing reservation is conservatively counted at its full step bound.
+        var lastCall=jdbc.sql("select call_id from ai_engineering_step where run_id=:id and seq=6").param("id",id).query(UUID.class).single();
+        jdbc.sql("update ai_gateway_reservation set state='UNCERTAIN',held_micros=(select max_micros from ai_engineering_step where call_id=:call) where id=:call").param("call",lastCall).update();
+        long outstanding=jdbc.sql("select max_micros from ai_engineering_step where call_id=:call").param("call",lastCall).query(Long.class).single();
+        mvc.perform(get(recovery).with(authentication(session(actor,"ROLE_DIRECTOR"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.financialState").value("OUTSTANDING"))
+                .andExpect(jsonPath("$.settledMicros").value(15))
+                .andExpect(jsonPath("$.outstandingBoundMicros").value(outstanding));
+        jdbc.sql("update ai_gateway_reservation set state='SETTLED',held_micros=3 where id=:call").param("call",lastCall).update();
+        String digest=jdbc.sql("select candidate_sha from ai_engineering_run where id=:id").param("id",id).query(String.class).single();
+        jdbc.sql("update ai_engineering_run set candidate_sha=:sha where id=:id").param("sha","0".repeat(64)).param("id",id).update();
+        mvc.perform(get(recovery).with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isConflict());
+        jdbc.sql("update ai_engineering_run set candidate_sha=:sha,state='BLOCKED' where id=:id").param("sha",digest).param("id",id).update();
+        assertEquals(6,CALLS.get());
         jdbc.sql("delete from ep0072_shot04_source_correction where revision_id=:id").param("id",f.revision()).update();
         jdbc.sql("delete from ep0072_shot04_source_revision where id=:id").param("id",f.revision()).update();
         jdbc.sql("delete from episode_package_voice_choice where shot_id=:id").param("id",f.shot()).update();

@@ -298,7 +298,9 @@ public class ControlAutonomousService {
     private List<Step> steps(UUID id){
         return jdbc.sql("""
             select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state
-              from ai_engineering_step s left join ai_gateway_reservation b on b.id=s.call_id
+              from ai_engineering_step s join ai_engineering_run r on r.id=s.run_id
+              left join ai_gateway_reservation b on b.id=s.call_id and b.principal_id=r.actor_id
+                and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek'
              where s.run_id=:id order by s.seq
             """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6))).list();
     }
