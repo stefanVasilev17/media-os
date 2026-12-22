@@ -27,8 +27,8 @@ public class EpisodeFactoryWorkerCapabilityController {
         this.secret=workerKey==null?"":workerKey.trim();
     }
 
-    public record Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId) {
-        public Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked){this(sourceCommit,sceneKeys,buildChecked,false,null);}
+    public record Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId,boolean reviewedBaseline) {
+        public Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked){this(sourceCommit,sceneKeys,buildChecked,false,null,false);}
     }
 
     static void validate(Capability data) {
@@ -39,7 +39,7 @@ public class EpisodeFactoryWorkerCapabilityController {
                 ||data.sceneKeys().stream().anyMatch(key->
                     key==null || !key.matches("EP[0-9]{3,}-SHOT[0-9]{2}")
                     ||key.startsWith("EP001-") || key.startsWith("EP002-"))
-                ||!data.buildChecked()||(data.reviewedReleaseProtocol()&&(data.railwayDeploymentId()==null||!data.railwayDeploymentId().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))))
+                ||!data.buildChecked()||(data.reviewedBaseline()&&!data.reviewedReleaseProtocol())||(data.reviewedReleaseProtocol()&&(data.railwayDeploymentId()==null||!data.railwayDeploymentId().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Worker must provide source SHA, safe scene inventory and successful build attestation.");
     }
@@ -57,14 +57,14 @@ public class EpisodeFactoryWorkerCapabilityController {
                 "Factory worker scene inventory cannot be serialized.");}
         jdbc.sql("""
                 insert into episode_factory_worker_capability(
-                    worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id
-                ) values(:worker,:sha,cast(:keys as jsonb),true,now(),:reviewed,:deployment)
+                    worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id,reviewed_baseline
+                ) values(:worker,:sha,cast(:keys as jsonb),true,now(),:reviewed,:deployment,:baseline)
                 on conflict (worker_id) do update
                   set source_commit=excluded.source_commit,
                       bundled_scenes=excluded.bundled_scenes,
-                      build_checked=true,last_heartbeat_at=now(),reviewed_release_protocol=excluded.reviewed_release_protocol,railway_deployment_id=excluded.railway_deployment_id
+                      build_checked=true,last_heartbeat_at=now(),reviewed_release_protocol=excluded.reviewed_release_protocol,railway_deployment_id=excluded.railway_deployment_id,reviewed_baseline=excluded.reviewed_baseline
                 """).param("worker",workerId.trim())
-                .param("sha",body.sourceCommit()).param("keys",json).param("reviewed",body.reviewedReleaseProtocol()).param("deployment",body.railwayDeploymentId()).update();
+                .param("sha",body.sourceCommit()).param("keys",json).param("reviewed",body.reviewedReleaseProtocol()).param("deployment",body.railwayDeploymentId()).param("baseline",body.reviewedBaseline()).update();
         return Map.of("state","FACTORY_BUNDLE_REPORTED",
                 "sceneCount",body.sceneKeys().size(),
                 "sourceCommit",body.sourceCommit());
