@@ -20,7 +20,7 @@ for(const [p,r] of [['/etc/fonts','read-file,read-dir'],['/etc/passwd','read-fil
 const chromiumArgs=[...args,'--',chrom,'--headless','--no-sandbox','--remote-debugging-pipe','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-breakpad','--disable-crash-reporter','--disable-background-networking','--no-first-run','--user-data-dir='+join(job,'profile'),'about:blank'];
 const props={episodeKey:'EP003',shotKey:'SHOT01',durationInFrames:150,narrationRevision:1,voiceTakeId:'',verifiedCues:[]};
 try{
- await withOfflineBundle({command:'/usr/bin/setpriv',args:chromiumArgs,env,job,root:resolve(bundle)},async call=>{
+ await withOfflineBundle({command:'/bin/setpriv',args:chromiumArgs,env,job,root:resolve(bundle)},async call=>{
    const evaluate=async(expression)=>{const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw new Error('Remotion evaluation failed');return r.result.value;};
    const wait=async(expression)=>{for(let i=0;i<100;i++){if(await evaluate(expression))return;await sleep(100);}throw new Error('Remotion readiness timeout');};
    await call('Emulation.setDeviceMetricsOverride',{width:480,height:270,deviceScaleFactor:1,mobile:false});
@@ -37,7 +37,7 @@ try{
      const file=join(job,'frame-'+frame+'.png');writeFileSync(file,png,{mode:0o644});
    }
  });
- const run=(cmd,argv)=>spawnSync('/usr/bin/setpriv',[...args,'--',cmd,...argv],{cwd:job,env,encoding:'utf8',timeout:15000,maxBuffer:16384,stdio:['ignore','pipe','pipe']});
+ const run=(cmd,argv)=>spawnSync('/bin/setpriv',[...args,'--',cmd,...argv],{cwd:job,env,encoding:'utf8',timeout:15000,maxBuffer:16384,stdio:['ignore','pipe','pipe']});
  const output=join(job,'synthetic.mp4');
  const result=run('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-framerate','30','-i',join(job,'frame-%d.png'),'-c:v','libx264','-pix_fmt','yuv420p','-threads','1',output]);
  if(result.error||result.status!==0)throw new Error('Isolated FFmpeg failed');
