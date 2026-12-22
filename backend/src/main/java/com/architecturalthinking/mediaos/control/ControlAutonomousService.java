@@ -44,6 +44,7 @@ public class ControlAutonomousService {
     private final boolean enabled;
     private final boolean ongoing;
     private final String bootstrapBase,runningCommit;
+    @Value("${mediaos.control.github.scene-base-commit:}") private String configuredSceneBase;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
     private final AtomicBoolean scheduled=new AtomicBoolean();
 
@@ -96,7 +97,7 @@ public class ControlAutonomousService {
         return actor;
     }
     private void validate(Input in){
-        if(in==null || !(in.sourceRevisionId()==null?available():sourceRevisionAvailable(runningCommit)))
+        if(in==null || !(in.sourceRevisionId()==null?available():sourceRevisionAvailable(sceneBaseCommit())))
             throw denied("Autonomous engineering is unavailable.");
         if(in==null||in.id()==null||in.instruction()==null||in.instruction().isBlank()||in.instruction().length()>12000
                 ||in.maxCalls()<3||in.maxCalls()>10||in.maxMicros()<1||in.maxMicros()>MAX_MICROS||in.maxMicros()>maximumFor(in.maxCalls()))
@@ -123,12 +124,12 @@ public class ControlAutonomousService {
             new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
             r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(editable&&sourceRevisionAvailable(runningCommit),items);
+        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(editable&&sourceRevisionAvailable(sceneBaseCommit()),items);
     }
     private record SceneParent(UUID run,String sha){}
     public UUID forkScene(UUID shot,UUID selected,UUID audit){
         String actor=DirectorIdentity.requireDirector().auditName();
-        if(!sourceRevisionAvailable(runningCommit))throw denied("Pinned engineering is unavailable.");
+        if(!sourceRevisionAvailable(sceneBaseCommit()))throw denied("Pinned engineering is unavailable.");
         SceneParent parent=selected==null?null:jdbc.sql("""
             select r.id,r.commit_sha from director_scene_run d join ai_engineering_run r on r.id=d.run_id
             left join director_scene_revision s on s.id=d.revision_id
@@ -136,7 +137,7 @@ public class ControlAutonomousService {
             where d.revision_id=:selected and coalesce(s.shot_id,l.shot_id)=:shot and r.actor_id=:actor
               and coalesce(s.root_commit,l.base_commit)=:root and d.approved
               and r.state='READY' and r.phase='DRAFT_PR' and r.publication_started and r.pr_number>0
-            """).param("selected",selected).param("shot",shot).param("actor",actor).param("root",runningCommit)
+            """).param("selected",selected).param("shot",shot).param("actor",actor).param("root",sceneBaseCommit())
             .query((r,i)->new SceneParent(r.getObject(1,UUID.class),r.getString(2))).optional()
             .orElseThrow(()->denied("Selected revision is not a published draft for this SHOT."));
         return jdbc.sql("""
@@ -145,19 +146,19 @@ public class ControlAutonomousService {
             from episode_package_shot s join episode_package_import p on p.id=s.package_id
             where s.id=:shot and p.director_issuer=:issuer and p.director_subject=:subject returning id
             """).param("id",UUID.randomUUID()).param("shot",shot).param("actor",actor).param("audit",audit)
-            .param("root",runningCommit).param("base",parent==null?runningCommit:parent.sha()).param("parent",parent==null?null:parent.run())
+            .param("root",sceneBaseCommit()).param("base",parent==null?sceneBaseCommit():parent.sha()).param("parent",parent==null?null:parent.run())
             .param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
             .query(UUID.class).optional().orElseThrow(()->denied("SHOT not found."));
     }
     public UUID forkNativeScene(UUID episode,String shotKey,UUID selected,UUID audit){
         String actor=DirectorIdentity.requireDirector().auditName();
-        if(!sourceRevisionAvailable(runningCommit))throw denied("Pinned engineering is unavailable.");
+        if(!sourceRevisionAvailable(sceneBaseCommit()))throw denied("Pinned engineering is unavailable.");
         SceneParent parent=selected==null?null:jdbc.sql("""
             select r.id,r.commit_sha from director_scene_revision s join ai_engineering_run r on r.id=s.run_id
             where s.id=:selected and s.native_episode_id=:episode and s.native_shot_key=:shot and s.actor_id=:actor
               and s.root_commit=:root and r.actor_id=:actor and r.state='READY' and r.phase='DRAFT_PR'
               and r.publication_started and r.pr_number>0
-            """).param("selected",selected).param("episode",episode).param("shot",shotKey).param("actor",actor).param("root",runningCommit)
+            """).param("selected",selected).param("episode",episode).param("shot",shotKey).param("actor",actor).param("root",sceneBaseCommit())
             .query((r,i)->new SceneParent(r.getObject(1,UUID.class),r.getString(2))).optional()
             .orElseThrow(()->denied("Selected revision is not a published draft for this SHOT."));
         return jdbc.sql("""
@@ -167,7 +168,7 @@ public class ControlAutonomousService {
             join production_preflight_audit a on a.id=:audit and a.episode_id=:episode and a.passed
             where snapshot.input is not null returning id
             """).param("id",UUID.randomUUID()).param("episode",episode).param("shot",shotKey).param("actor",actor).param("audit",audit)
-            .param("root",runningCommit).param("base",parent==null?runningCommit:parent.sha()).param("parent",parent==null?null:parent.run())
+            .param("root",sceneBaseCommit()).param("base",parent==null?sceneBaseCommit():parent.sha()).param("parent",parent==null?null:parent.run())
             .query(UUID.class).optional().orElseThrow(()->denied("A current Director-locked Script and episode preflight are required."));
     }
     private String requireSourceRevision(Input in,String actor,boolean lock){
@@ -175,7 +176,7 @@ public class ControlAutonomousService {
         var generic=jdbc.sql("""
             select base_commit from director_scene_revision s where id=:id and actor_id=:actor and root_commit=:root
               and run_id is null and input_snapshot=director_scene_current_snapshot(s)
-            """+(lock?" for update":"")).param("id",in.sourceRevisionId()).param("actor",actor).param("root",runningCommit)
+            """+(lock?" for update":"")).param("id",in.sourceRevisionId()).param("actor",actor).param("root",sceneBaseCommit())
             .query(String.class).optional();
         if(generic.isPresent())return generic.get();
 
@@ -187,11 +188,14 @@ public class ControlAutonomousService {
                 where s.id=:id and s.actor_id=:actor and s.base_commit=:base
                   and not exists(select 1 from ep0072_shot04_source_correction c where c.revision_id=s.id)
                 """;
-        if(jdbc.sql(sql).param("id",in.sourceRevisionId()).param("actor",actor).param("base",runningCommit)
+        if(jdbc.sql(sql).param("id",in.sourceRevisionId()).param("actor",actor).param("base",sceneBaseCommit())
                 .query(UUID.class).optional().isEmpty())throw denied("Unknown, stale or already submitted visual revision.");
-        return runningCommit;
+        return sceneBaseCommit();
     }
-    public boolean sourceRevisionAvailable(String sceneCommit){return engineeringAvailable()&&bootstrapBase.equals(runningCommit)&&runningCommit.equals(sceneCommit);}
+    public String sceneBaseCommit(){return ReviewedSceneSourcePin.root(configuredSceneBase,runningCommit);}
+    public boolean sourceRevisionAvailable(String sceneCommit){
+        return engineeringAvailable()&&bootstrapBase.equals(runningCommit)&&ReviewedSceneSourcePin.sha(sceneBaseCommit())&&sceneBaseCommit().equals(sceneCommit);
+    }
     private String binding(Input in,String base){
         String target=in.sourceRevisionId()==null?production.target():"SCENE="+in.sourceRevisionId();
         return "V58|"+target+"|"+in.id()+"|"+ControlFixture.sha(in.instruction())+"|"+runningCommit+"|"+base+"|"+in.maxCalls()+"|"+RUN_MINUTES+"|"+permissions(in)+"|MAX_CHARGE_MICROS="+in.maxMicros();
@@ -202,7 +206,7 @@ public class ControlAutonomousService {
     public Preview preview(Input in,UUID audit){
         String actor=actor(audit);validate(in);String base=requireSourceRevision(in,actor,false);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
         if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit);
-        else github.requireSceneBase(base,runningCommit,in.sourceRevisionId());
+        else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
         var p=approvals.issue(OP,binding(in,base));return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in));
     }
     public Run start(Input in,String token,UUID audit){
@@ -312,7 +316,7 @@ public class ControlAutonomousService {
             """).update();
         releaseWorker.poll();
         if(!engineeringAvailable())return;
-        boolean productionEnabled=available(), sceneEnabled=sourceRevisionAvailable(runningCommit);
+        boolean productionEnabled=available(), sceneEnabled=sourceRevisionAvailable(sceneBaseCommit());
         if(productionEnabled)releaseWorker.dispatchApproved(runningCommit);
         Job job;
         try{job=tx.execute(status->{
@@ -329,12 +333,12 @@ public class ControlAutonomousService {
                     where not r.cancel_requested and r.expires_at>now() and
                       ((:pd and r.production_target=:target and r.base_commit=:base) or (:scene and r.production_target is null and
                           exists(select 1 from director_scene_run c where c.run_id=r.id and c.approved) and
-                          coalesce((select root_commit from director_scene_revision s where s.run_id=r.id),r.base_commit)=:base))
+                          coalesce((select root_commit from director_scene_revision s where s.run_id=r.id),r.base_commit)=:sceneBase))
                       and (r.state='QUEUED' or (r.state='READY' and r.phase='DRAFT_PR' and e.state='BUILD_FAILED'
                            and r.correction_round<:maxCorrections and r.max_calls-r.used_calls>=2 and length(e.diagnostics)>0))
                     order by (e.state='BUILD_FAILED') desc nulls last,r.created_at
                     limit 1 for update of r skip locked
-                    """).param("target",production.target()).param("pd",productionEnabled).param("scene",sceneEnabled).param("base",runningCommit).param("maxCorrections",MAX_CORRECTIONS)
+                    """).param("target",production.target()).param("pd",productionEnabled).param("scene",sceneEnabled).param("base",runningCommit).param("sceneBase",sceneBaseCommit()).param("maxCorrections",MAX_CORRECTIONS)
                     .query((r,i)->new Job(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getLong(6),
                             r.getInt(7)+(r.getString(9)==null?0:1),r.getString(8),r.getString(9))).optional().orElse(null);
             if(chosen==null)return null;
@@ -347,7 +351,7 @@ public class ControlAutonomousService {
         });}catch(DataIntegrityViolationException conflict){return;}
         if(job==null)return;
         try{
-            try{if(isScene(job.id()))github.requireSceneBase(job.base(),runningCommit,sceneRevisionId(job.id()));else verifyProductionBase(job.base());}
+            try{if(isScene(job.id()))github.requireSceneBase(job.base(),sceneBaseCommit(),sceneRevisionId(job.id()));else verifyProductionBase(job.base());}
             catch(ResponseStatusException failure){throw new Stop(failure.getReason());}
             if(job.round()==0)process(job);else correctBuild(job);
         }
@@ -359,7 +363,7 @@ public class ControlAutonomousService {
     }
     private static final class Stop extends RuntimeException{private static final long serialVersionUID=1L;Stop(String msg){super(msg);}}
     private void ensure(Job job){
-        if(!(isScene(job.id())?sourceRevisionAvailable(runningCommit):available()&&runningCommit.equals(job.base()))||!policy.engineeringPaidAiEnabled())throw new Stop("Engineering disabled or deployed source changed.");
+        if(!(isScene(job.id())?sourceRevisionAvailable(sceneBaseCommit()):available()&&runningCommit.equals(job.base()))||!policy.engineeringPaidAiEnabled())throw new Stop("Engineering disabled or deployed source changed.");
         if(!jdbc.sql("select exists(select 1 from ai_engineering_run where id=:id and actor_id=:actor and state='RUNNING' and not cancel_requested and expires_at>now())")
                 .param("id",job.id()).param("actor",job.actor()).query(Boolean.class).single())throw new Stop("Task cancelled or authorization expired.");
     }
@@ -589,7 +593,7 @@ public class ControlAutonomousService {
                       where c.run_id=:run and c.approved and v.base_commit=:root)
                 or exists(select 1 from director_scene_revision s where s.run_id=:run and s.root_commit=:root
                       and s.input_snapshot=director_scene_current_snapshot(s))
-                """).param("run",run).param("root",runningCommit).query(Boolean.class).single())throw new Stop("The original lock or approved Take changed.");
+                """).param("run",run).param("root",sceneBaseCommit()).query(Boolean.class).single())throw new Stop("The original lock or approved Take changed.");
     }
     private void publish(Job job,List<Change> candidate,Verdict verdict){
         ensure(job);
@@ -672,3 +676,4 @@ public class ControlAutonomousService {
     }
     private static String bound(String s,int max){return s==null?"":s.substring(0,Math.min(max,s.length()));}
 }
+
