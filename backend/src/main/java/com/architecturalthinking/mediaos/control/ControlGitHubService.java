@@ -389,6 +389,33 @@ public class ControlGitHubService {
             throw denied("Candidate commit parent changed.");
     }
 
+    void confirmSceneCandidate(UUID revision,String root,String parent,int prNumber,String commit,String branch,String payload){
+        if(!validCandidateBranch(branch)||prNumber<1||!ReviewedSceneSourcePin.sha(commit))throw denied("Invalid scene draft identity.");
+        String expectedBase=requireSceneBase(parent,root,revision);
+        var pr=request("GET","/pulls/"+prNumber,null);
+        if(!"open".equals(pr.path("state").asText())||!pr.path("draft").asBoolean()||pr.path("merged").asBoolean()
+                ||!branch.equals(pr.path("head").path("ref").asText())||!commit.equals(pr.path("head").path("sha").asText())
+                ||!expectedBase.equals(pr.path("base").path("ref").asText())||!root.equals(pr.path("base").path("sha").asText())
+                ||!REPO.equals(pr.path("head").path("repo").path("full_name").asText())||!REPO.equals(pr.path("base").path("repo").path("full_name").asText())
+                ||!commit.equals(request("GET","/git/ref/heads/"+branch,null).path("object").path("sha").asText()))
+            throw denied("Reviewed scene draft changed.");
+        var c=request("GET","/git/commits/"+commit,null);
+        if(!commit.equals(c.path("sha").asText())||c.path("parents").size()!=1||!parent.equals(c.path("parents").get(0).path("sha").asText()))
+            throw denied("Reviewed scene parent changed.");
+        var before=immutableTree(parent);var candidate=SceneCodingPolicy.readCandidate(payload,before);
+        var actual=immutableTree(commit);
+        // Compare normal blob identities and modes, not a mutable branch or just the changed file list.
+        for(var change:candidate){
+            var value=actual.get(change.path());
+            if(change.content()==null?value!=null:!ControlGitHubScope.blobSha(change.content()).equals(ControlAutonomousPolicy.blob(value)))
+                throw denied("Reviewed tree does not match candidate.");
+        }
+        var changed=new java.util.HashSet<>(before.keySet());changed.addAll(actual.keySet());
+        changed.removeIf(path->java.util.Objects.equals(before.get(path),actual.get(path)));
+        if(!changed.equals(candidate.stream().map(ControlAutonomousPolicy.Change::path).collect(java.util.stream.Collectors.toSet())))
+            throw denied("Reviewed tree contains unexpected changes.");
+    }
+
     record AutomaticPublication(int prNumber,String commitSha,String branch){}
     private record AutomaticPlan(String base,String candidate,String digest,int round){}
     private void requireAutonomousPublication(UUID run){
