@@ -8,17 +8,21 @@ import {fileURLToPath} from 'node:url';
 // Trusted synthetic diagnostic only. This is NOT a candidate execution sandbox,
 // an admission attestation, a permission to execute model code or a render gate.
 export function unixOnlyDiagnosticFilter() {
-  const LOAD=0x20, EQ=0x15, SET=0x45, RET=6;
+  const LOAD=0x20, EQ=0x15, SET=0x45, AND=0x54, RET=6;
   const KILL=0x80000000, ALLOW=0x7fff0000, EPERM=0x50001;
   const a=[[LOAD,0,0,4],[EQ,1,0,0xc000003e],[RET,0,0,KILL],
     [LOAD,0,0,0],[SET,0,1,0x40000000],[RET,0,0,KILL]];
-  // Linux x86_64: connect, io_uring_{setup,enter,register}, ptrace,
-  // process_vm_{readv,writev}, pidfd_getfd; never open outbound Unix sockets.
-  for(const n of [42,425,426,427,101,310,311,438])
+  // Deny external connections, named socket listeners, SysV IPC and selected
+  // cross-process/kernel interfaces. Private inherited socketpairs remain usable.
+  for(const n of [42,49,50,29,30,31,64,65,66,67,68,69,70,71,117, 
+    101,248,249,250,298,303,304,310,311,312,321,323,425,426,427,434,438,440,448])
     a.push([EQ,0,1,n],[RET,0,0,EPERM]);
-  // socket and socketpair: permit AF_UNIX only so Chromium IPC can start.
-  for(const n of [41,53])
-    a.push([EQ,0,4,n],[LOAD,0,0,16],[EQ,0,1,1],[RET,0,0,ALLOW],[RET,0,0,EPERM]);
+  // socket(): Unix stream/seqpacket only, no unconnected Unix datagrams.
+  // Mask SOCK_CLOEXEC/SOCK_NONBLOCK flag bits before matching the type.
+  a.push([EQ,0,9,41],[LOAD,0,0,16],[EQ,1,0,1],[RET,0,0,EPERM],
+    [LOAD,0,0,24],[AND,0,0,0xf],[EQ,2,0,1],[EQ,1,0,5],[RET,0,0,EPERM],[RET,0,0,ALLOW]);
+  // socketpair(): private AF_UNIX pairs can use datagrams as well.
+  a.push([EQ,0,4,53],[LOAD,0,0,16],[EQ,0,1,1],[RET,0,0,ALLOW],[RET,0,0,EPERM]);
   a.push([RET,0,0,ALLOW]);
   const b=Buffer.alloc(a.length*8);
   a.forEach(([c,jt,jf,k],i)=>{b.writeUInt16LE(c,i*8);b[i*8+2]=jt;b[i*8+3]=jf;b.writeUInt32LE(k,i*8+4);});
