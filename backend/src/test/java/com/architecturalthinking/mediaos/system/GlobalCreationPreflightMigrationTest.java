@@ -58,7 +58,7 @@ class GlobalCreationPreflightMigrationTest {
             assertThat(number(statement, "select count(*) from production_memory_rule where active=true and content like 'GLOBAL_CREATION_PREFLIGHT:%'")).isEqualTo(1);
             assertThat(number(statement, "select count(*) from production_asset_catalog where status='LOCKED'")).isGreaterThanOrEqualTo(12);
             assertThat(number(statement, "select count(*) from production_memory_rule where id::text like '90000000-0000-4000-8000-0000000091%'")).isEqualTo(7);
-            assertThat(number(statement, "select count(*) from information_schema.columns where table_name='production_preflight_audit' and column_name in ('policy_version','approved_asset_count')")).isEqualTo(2);
+            assertThat(number(statement, "select count(*) from information_schema.columns where table_schema=current_schema() and table_name='production_preflight_audit' and column_name in ('policy_version','approved_asset_count')")).isEqualTo(2);
 
             try (ResultSet rows = statement.executeQuery("""
                     select payload->'creationPreflight'->>'contract' as contract,
