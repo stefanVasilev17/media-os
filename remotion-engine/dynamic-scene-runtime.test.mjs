@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {validateDynamicCandidate,validateDynamicJob,verifyDynamicIsolation} from './dynamic-scene-runtime.mjs';
+import {validateDynamicCandidate,validateDynamicJob,verifyDynamicIsolation,boundedResourceLimits} from './dynamic-scene-runtime.mjs';
 
 const root='remotion-engine/src/episodes/ep0072/';
 const wrapper="import React from 'react';\nimport {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';\nimport {COMPOSITION,HOLD,requireProps,shot04State,type Props} from './shot04Timing';\nimport {Shot04CreativeVisual} from './Shot04CreativeVisual';\nexport {COMPOSITION as EP0072_SHOT04_COMPOSITION};\nexport function Shot04GeneratedScene(props:Props){\n const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot04State(frame,t);\n if(frame<HOLD)return <AbsoluteFill><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>;\n return <AbsoluteFill>\n  <Shot04CreativeVisual frame={frame} s={s}/>\n  {s.predecessorOpacity>0&&<AbsoluteFill style={{opacity:s.predecessorOpacity}}><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>}\n </AbsoluteFill>;\n}\n";
@@ -29,23 +29,28 @@ test('rejects tampering, traversal, other shots, timing, global assets, duplicat
 });
 test('requires a separate exact runtime and reviewed candidate identity, forwards no arbitrary credentials',()=>{
   const id='00000000-0000-4000-8000-000000000001',runtime='a'.repeat(40),json=JSON.stringify(files);
-  const p={sourceRevisionId:id,reviewedReleaseId:id,expectedSourceCommit:'b'.repeat(40),
-    dynamicRuntimeCommit:runtime,dynamicCandidateSha256:sha(json),directorCpuApproved:true,previewOnly:false,credential:'never'};
+  const p={sourceRevisionId:id,reviewedReleaseId:id,expectedSourceCommit:runtime,
+    dynamicRuntimeCommit:runtime,dynamicSceneCommit:'b'.repeat(40),dynamicCandidateSha256:sha(json),directorCpuApproved:true,previewOnly:false,credential:'never'};
   const job={renderId:id,compositionId:'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL',profile:'REVIEW',
     durationInFrames:1593,width:1920,height:1080,fps:30,inputProps:p};
   assert.equal(validateDynamicJob(job,runtime,json).expectedSourceCommit,p.expectedSourceCommit);
   assert.equal(Object.hasOwn(validateDynamicJob(job,runtime,json),'credential'),false);
   assert.throws(()=>validateDynamicJob(job,'c'.repeat(40),json),/REVIEWED_JOB/);
+  assert.throws(()=>validateDynamicJob({...job,inputProps:{...p,expectedSourceCommit:p.dynamicSceneCommit}},runtime,json),/REVIEWED_JOB/);
   assert.throws(()=>validateDynamicJob({...job,inputProps:{...p,reviewedReleaseId:null}},runtime,json),/REVIEWED_JOB/);
   assert.throws(()=>validateDynamicJob(job,runtime,json+' '),/REVIEWED_JOB/);
 });
-test('no host-side compiler or normal render fallback; dynamic production admission remains off',()=>{
+test('no host-side compiler or ordinary render fallback; dynamic claims require capability',()=>{
   const s=readFileSync(new URL('./dynamic-scene-runtime.mjs',import.meta.url),'utf8');
   assert.match(s,/if\(!\(await verifyDynamicIsolation\(\)\)\.supported\)reject\('DYNAMIC_ISOLATION_NOT_PROVEN'\)/);
   assert.match(s,/runBoundedChild\('\/usr\/bin\/bwrap'/);
   assert.match(s,/--unshare-all/);assert.match(s,/--clearenv/);assert.match(s,/--remount-ro/);
   assert.match(s,/muted:true/);assert.match(s,/DYNAMIC_CHILD_ISOLATION/);
-  assert.doesNotMatch(readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8'),/renderDynamicScene/);
+  const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
+  assert.match(worker,/dynamicScene&&\(!reviewedScene\|\|!\(await dynamicRuntimeCapability\(\)\)\.supported/);
+  assert.match(worker,/if\(dynamicScene\)\{\s+await renderDynamicScene/);
+  assert.match(worker,/else if\(reviewedScene\)/);
+  assert.match(worker,/dynamicRuntimeReady:dynamic\.supported/);
   const entry=readFileSync(new URL('../docker-entrypoint.sh',import.meta.url),'utf8');
   assert.match(entry,/dynamic-scene-runtime\.mjs --probe/);
   assert.match(entry,/MEDIAOS_DYNAMIC_ISOLATION_NOT_PROVEN/);
@@ -54,6 +59,14 @@ test('no host-side compiler or normal render fallback; dynamic production admiss
 
 test('actual synthetic isolation probe reports a bounded result without rendering',async()=>{
   const result=await verifyDynamicIsolation();
-  assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'].includes(result.reason));
+  assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN','DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'].includes(result.reason));
   assert.equal(result.supported,result.reason==='DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN');
+});
+
+test('unlimited or excessive cgroup limits cannot authorize runtime',()=>{
+  assert.equal(boundedResourceLimits('4294967296','256','200000 100000'),true);
+  for(const args of [['max','256','200000 100000'],['4294967296','max','200000 100000'],
+    ['4294967296','256','max 100000'],['9000000000','256','200000 100000'],
+    ['4294967296','513','200000 100000'],['4294967296','256','500000 100000']])
+    assert.equal(boundedResourceLimits(...args),false);
 });

@@ -1,6 +1,7 @@
 import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
+import {renderDynamicScene,verifyDynamicIsolation,resourceLimitsProven} from './dynamic-scene-runtime.mjs';
 const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
 import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
@@ -132,6 +133,16 @@ async function claim() {
 }
 
 let factoryCapabilityLast = 0;
+let dynamicCapability;
+async function dynamicRuntimeCapability(){
+  if(process.env.MEDIA_OS_DYNAMIC_SCENE_RUNTIME_ENABLED!=='true'||!CLAIMS_ENABLED||!REVIEWED_RELEASES||TARGET_COMPOSITION!=='REVIEWED-SCENE'||RENDER_CONCURRENCY!==1)return {supported:false,reason:'DISABLED'};
+  if(!dynamicCapability){
+    dynamicCapability=await verifyDynamicIsolation({compile:true}).catch(()=>({supported:false,reason:'DYNAMIC_COMPILER_NOT_PROVEN'}));
+    console.log('MEDIAOS_DYNAMIC_RUNTIME_CAPABILITY '+dynamicCapability.reason);
+  }
+  if(dynamicCapability.supported&&!resourceLimitsProven())dynamicCapability={supported:false,reason:'DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN'};
+  return dynamicCapability;
+}
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -140,10 +151,11 @@ async function publishFactoryCapability() {
   const keys=JSON.parse(await fs.readFile(path.join(ENGINE_ROOT,'factory-scenes.json'),'utf8'));
   if (!Array.isArray(keys.sceneKeys))throw Error('FACTORY_BUILD_SCENE_INVENTORY_MISSING');
   await leaseClient.refresh();
+  const dynamic=await dynamicRuntimeCapability();
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim()}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:dynamic.supported,dynamicRuntimeReason:dynamic.reason}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4923,6 +4935,9 @@ async function render(job) {
   if(TARGET_COMPOSITION==='REVIEWED-SCENE'&&!inputProps.reviewedReleaseId&&(Object.hasOwn(inputProps,'sourceRevisionId')||FACTORY_SOURCE_SHA!==ownerReviewedSource||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA))throw Error('REVIEWED_RELEASE_RECEIPT_REQUIRED');
   const releaseSource=REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&inputProps.reviewedReleaseId?FACTORY_SOURCE_SHA:ownerReviewedSource;
   const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource);
+  const dynamicScene=Object.hasOwn(inputProps,'dynamicRuntimeCommit');
+  if(dynamicScene&&(!reviewedScene||!(await dynamicRuntimeCapability()).supported||typeof job.dynamicCandidateJson!=='string'))throw Error('DYNAMIC_RUNTIME_NOT_ADMITTED');
+  if(!dynamicScene&&job.dynamicCandidateJson!==undefined)throw Error('DYNAMIC_RECEIPT_REQUIRED');
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
   if(tierPlusPlusPreflight)
     console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_RENDER_START',
@@ -5284,7 +5299,10 @@ async function render(job) {
         ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
       }
     }
-    if(reviewedScene){
+    if(dynamicScene){
+      await renderDynamicScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
+      heartbeatProgress=90;await progress(job.renderId,90);
+    }else if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
       await renderReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource,outputPath);
       heartbeatProgress=90;

@@ -191,10 +191,32 @@ public class ReviewedSceneReleaseService {
             or exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))
             """).query(Boolean.class).single();
     }
+    private String lastBlockerEvidence="";
+    private void reportBlockers(){
+        try{
+            var evidence=jdbc.sql("""
+                select kind,id,state from (
+                  select 'SCENE_RELEASE' kind,id,state from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'ENGINEERING_RELEASE',id,state from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'RENDER',id,status from remotion_render where status in ('QUEUED','RUNNING')
+                ) busy order by kind,id limit 40
+                """).query((r,n)->r.getString(1)+":"+r.getObject(2)+":"+r.getString(3)).list().toString();
+            if(!evidence.equals(lastBlockerEvidence)){
+                lastBlockerEvidence=evidence;
+                org.slf4j.LoggerFactory.getLogger(getClass()).info("MEDIAOS_PRODUCTION_BLOCKERS {}",evidence);
+            }
+        }catch(RuntimeException e){
+            if(!"UNAVAILABLE".equals(lastBlockerEvidence)){
+                lastBlockerEvidence="UNAVAILABLE";
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("MEDIAOS_PRODUCTION_BLOCKER_EVIDENCE_UNAVAILABLE");
+            }
+        }
+    }
     record Intent(UUID id,UUID run,String actor,String commit,String previous,String previousCommit,String state,String deployment){}
     @Scheduled(fixedDelayString="30000")
     public void tick(){
         if(!enabled||!railway.available())return;
+        reportBlockers();
         jdbc.sql("""
             update director_scene_release set state='UNCERTAIN',checked_at=now()
             where (state='DISPATCHING' and checked_at<now()-interval '5 minutes')

@@ -8,7 +8,7 @@ import {probeIsolation} from './candidate-isolation-probe.mjs';
 import {requireReviewedScene,runBoundedChild} from './reviewed-scene-render.mjs';
 
 // Pilot: the original EP0072/SHOT04 production envelope remains trusted.
-// This module is NOT a production claim route. The existing release gates remain intact.
+// Only authenticated exact dynamic receipts reach this module. No ordinary render fallback.
 const ENGINE=path.dirname(fileURLToPath(import.meta.url));
 const SELF=fileURLToPath(import.meta.url);
 const BASE='remotion-engine/src/episodes/ep0072/';
@@ -55,9 +55,9 @@ export function validateDynamicJob(job,runtimeCommit,candidateJson){
   const p=job?.inputProps;
   if(job?.compositionId!==COMPOSITION||!p||!UUID.test(p.reviewedReleaseId??'')||
     !SHA.test(runtimeCommit??'')||p.dynamicRuntimeCommit!==runtimeCommit||
-    !SHA.test(p.expectedSourceCommit??'')||!DIGEST.test(p.dynamicCandidateSha256??'')||
+    p.expectedSourceCommit!==runtimeCommit||!SHA.test(p.dynamicSceneCommit??'')||!DIGEST.test(p.dynamicCandidateSha256??'')||
     typeof candidateJson!=='string'||sha256(candidateJson)!==p.dynamicCandidateSha256||
-    !requireReviewedScene(job,p.expectedSourceCommit,p.expectedSourceCommit))
+    !requireReviewedScene(job,runtimeCommit,runtimeCommit))
     reject('DYNAMIC_REVIEWED_JOB_REQUIRED');
   // The trusted parent prepares original predecessor/cues, and muxes approved PCM after render.
   // Do not pass audio buffers, storage URLs, tokens or arbitrary job properties into the child.
@@ -107,8 +107,24 @@ async function readInput(){
   let input='';for await(const chunk of process.stdin){input+=chunk;if(Buffer.byteLength(input)>MAX_INPUT)reject('DYNAMIC_INPUT_LIMIT');}
   return JSON.parse(input);
 }
-export async function verifyDynamicIsolation(){
+// Effective cgroup v2 service limits must be observable. No presumed defaults.
+export function boundedResourceLimits(memory,pids,cpu){
+  if(!/^[1-9]\d*$/.test(memory)||!/^[1-9]\d*$/.test(pids)||!/^[1-9]\d* [1-9]\d*$/.test(cpu))return false;
+  const [quota,period]=cpu.split(' ').map(Number);
+  return Number(memory)<=8*1024**3&&Number(pids)<=512&&quota/period<=4;
+}
+export function resourceLimitsProven(){
+  try{
+    const rel=readFileSync('/proc/self/cgroup','utf8').trim().match(/^0::(\/[^\n]*)$/m)?.[1];
+    if(!rel||rel.split('/').includes('..'))return false;
+    const dir=path.join('/sys/fs/cgroup',rel);
+    const read=n=>readFileSync(path.join(dir,n),'utf8').trim();
+    return boundedResourceLimits(read('memory.max'),read('pids.max'),read('cpu.max'));
+  }catch{return false;}
+}
+export async function verifyDynamicIsolation({compile=false}={}){
   if(!probeIsolation().supported)return {supported:false,reason:'ISOLATION_PROBE_FAILED'};
+  if(!resourceLimitsProven())return {supported:false,reason:'DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN'};
   const dir=await mkdtemp(path.join(tmpdir(),'mediaos-dynamic-probe-'));
   try{
     await chmod(dir,0o700);
@@ -117,16 +133,26 @@ export async function verifyDynamicIsolation(){
     await writeFile(output,'',{mode:0o600,flag:'wx'});
     await runBoundedChild('/usr/bin/bwrap',isolationArgs(output,'--probe-child'),{cwd:dir,
       env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:nonce},
-      input:JSON.stringify({hostNamespaces:namespaces(),sentinel,nonce}),timeout:15000});
+      input:JSON.stringify({hostNamespaces:namespaces(),sentinel,nonce,compile}),timeout:compile?180000:15000});
     if((await readFile(sentinel,'utf8'))!==nonce||(await readFile(output,'utf8'))!==nonce)
       return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};
-    return {supported:true,reason:'DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'};
-  }catch{return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
+    return {supported:true,reason:compile?'DYNAMIC_RUNTIME_PROVEN':'DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'};
+  }catch{return {supported:false,reason:compile?'DYNAMIC_COMPILER_NOT_PROVEN':'DYNAMIC_MOUNT_PROBE_FAILED'};}
   finally{await rm(dir,{recursive:true,force:true});}
 }
 async function probeChild(){
   const p=await readInput();requireChildIsolation(p);
   if(!UUID.test(p.nonce??''))reject('DYNAMIC_PROBE_NONCE');
+  if(p.compile===true){
+    // Fixed trusted fixture only. Exercises wrapper, ThreeCanvas and Premium Asset imports; no frame render.
+    const files=[{path:WRAPPER,content:TRUSTED_WRAPPER},{path:VISUAL,content:
+      "import React from 'react';import {ThreeCanvas} from '@remotion/three';"+
+      "import {AssetV4,StudioLighting} from '../../components/architectural-thinking/ATPremiumPaymentAssetsV4';"+
+      "export function Shot04CreativeVisual(){return <ThreeCanvas width={1920} height={1080}><StudioLighting/><AssetV4 id='payment-card@1' position={[0,0,0]} state='quiet' phase={0}/></ThreeCanvas>;}"}];
+    const serveUrl=await compileOverlay(files,1593);
+    const compiled=await stat(path.join(serveUrl,'index.html'));
+    if(!compiled.isFile()||compiled.size===0)reject('DYNAMIC_COMPILER_NOT_PROVEN');
+  }
   await writeFile('/tmp/isolated-write',p.nonce,{flag:'wx'});
   await writeFile('/result.mp4',await readFile('/tmp/isolated-write'));
 }
@@ -152,11 +178,10 @@ export async function renderDynamicScene(job,runtimeCommit,candidateJson,outputP
     await copyFile(output,outputPath,constants.COPYFILE_EXCL);
   }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function isolatedChild(){
-  const p=await readInput();requireChildIsolation(p);
+async function compileOverlay(files,frames){
   const work='/tmp/work';await mkdir(work);await cp('/engine/src',work+'/src',{recursive:true});
   await symlink('/engine/node_modules',work+'/node_modules','dir');
-  for(const f of p.files){
+  for(const f of files){
     const target=path.join(work,f.path.slice('remotion-engine/'.length));
     await mkdir(path.dirname(target),{recursive:true});await writeFile(target,f.content);
   }
@@ -164,15 +189,19 @@ async function isolatedChild(){
   const entry=work+'/src/dynamic-entry.tsx';
   await writeFile(entry,"import React from 'react';import {Composition,registerRoot} from 'remotion';"+
     "import {Shot04GeneratedScene as Scene} from './episodes/ep0072/Shot04GeneratedScene';"+
-    "registerRoot(()=> <Composition id='"+COMPOSITION+"' component={Scene} durationInFrames={"+p.frames+
+    "registerRoot(()=> <Composition id='"+COMPOSITION+"' component={Scene} durationInFrames={"+frames+
     "} fps={30} width={1920} height={1080} defaultProps={{} as React.ComponentProps<typeof Scene>}/>);");
   const {bundle}=await import('@remotion/bundler');
+  return bundle({entryPoint:entry,rootDir:work,publicDir:null,enableCaching:false,outDir:work+'/bundle'});
+}
+async function isolatedChild(){
+  const p=await readInput();requireChildIsolation(p);
+  const serveUrl=await compileOverlay(p.files,p.frames);
   const {selectComposition,renderMedia}=await import('@remotion/renderer');
-  const serveUrl=await bundle({entryPoint:entry,rootDir:work,publicDir:null,enableCaching:false,outDir:work+'/bundle'});
   const common={serveUrl,inputProps:p.props,browserExecutable:'/engine/chromium-reviewed-webgl.sh',logLevel:'warn',timeoutInMilliseconds:120000};
   const composition=await selectComposition({...common,id:COMPOSITION});
   if(composition.durationInFrames!==p.frames||composition.fps!==30||composition.width!==1920||composition.height!==1080)reject('DYNAMIC_COMPOSITION_MISMATCH');
-  const output=work+'/visual.mp4';
+  const output='/tmp/work/visual.mp4';
   await renderMedia({...common,composition,codec:'h264',outputLocation:output,muted:true,imageFormat:'jpeg',jpegQuality:90,
     crf:18,x264Preset:'veryfast',hardwareAcceleration:'disable',overwrite:false,concurrency:1,disallowParallelEncoding:true,
     ffmpegOverride:({args})=>[...args.slice(0,-1),'-threads','2',args.at(-1)]});
@@ -183,7 +212,7 @@ async function isolatedChild(){
 if(process.argv[1]===SELF){
   if(process.argv[2]==='--isolated-child')isolatedChild().catch(()=>{process.exitCode=1;});
   if(process.argv[2]==='--probe-child')probeChild().catch(()=>{process.exitCode=1;});
-  if(process.argv[2]==='--probe')verifyDynamicIsolation().then(r=>{
+  if(process.argv[2]==='--probe')verifyDynamicIsolation({compile:false}).then(r=>{
     console.log(JSON.stringify(r));if(!r.supported)process.exitCode=1;
   }).catch(()=>{process.exitCode=1;});
 }
