@@ -93,7 +93,8 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
 COPY chromium-reviewed-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh
 RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh && ln -s /usr/lib/chromium /app/remotion-engine/chromium-runtime
-RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test dynamic-scene-runtime.test.mjs candidate-isolation-probe.test.mjs
+COPY Dockerfile.remotion-worker /app/Dockerfile.remotion-worker
+RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test dynamic-scene-runtime.test.mjs candidate-isolation-probe.test.mjs && rm /app/Dockerfile.remotion-worker
 ENV MEDIA_OS_PROCESS_ROLE=render-worker
 ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1

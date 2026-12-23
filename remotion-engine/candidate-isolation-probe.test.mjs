@@ -13,7 +13,9 @@ test('trusted Worker startup runs synthetic probe with no production environment
   const {readFile}=await import('node:fs/promises');
   const entry=await readFile(new URL('../docker-entrypoint.sh',import.meta.url),'utf8');
   const image=await readFile(new URL('../Dockerfile.remotion-worker',import.meta.url),'utf8');
-  assert.match(entry,/env -i PATH=\/usr\/local\/bin:\/usr\/bin:\/bin node \/app\/remotion-engine\/candidate-isolation-probe\.mjs/);
+  assert.match(entry,/env -i PATH=\/usr\/local\/bin:\/usr\/bin:\/bin node \/app\/remotion-engine\/dynamic-scene-runtime\.mjs --probe/);
+  const runtime=await readFile(new URL('./dynamic-scene-runtime.mjs',import.meta.url),'utf8');
+  assert.match(runtime,/if\(!probeIsolation\(\)\.supported\)return/);
   assert.match(entry,/MEDIAOS_CANDIDATE_ISOLATION_NOT_PROVEN/);
   assert.match(image,/setpriv bubblewrap/);
 });

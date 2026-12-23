@@ -3,12 +3,8 @@ set -eu
 
 if [ "${RAILWAY_SERVICE_NAME:-}" = "media-os-render-worker" ] || [ "${MEDIA_OS_PROCESS_ROLE:-}" = "render-worker" ]; then
   # Probe the exact Worker environment, but never activate generated code here.
-  if env -i PATH=/usr/local/bin:/usr/bin:/bin node /app/remotion-engine/candidate-isolation-probe.mjs; then
-    if env -i PATH=/usr/local/bin:/usr/bin:/bin node /app/remotion-engine/dynamic-scene-runtime.mjs --probe; then
-      echo MEDIAOS_DYNAMIC_ISOLATION_SYNTHETIC_PASS
-    else
-      echo MEDIAOS_DYNAMIC_ISOLATION_NOT_PROVEN
-    fi
+  if env -i PATH=/usr/local/bin:/usr/bin:/bin node /app/remotion-engine/dynamic-scene-runtime.mjs --probe; then
+    echo MEDIAOS_DYNAMIC_ISOLATION_SYNTHETIC_PASS
   else
     echo MEDIAOS_CANDIDATE_ISOLATION_NOT_PROVEN
     echo MEDIAOS_DYNAMIC_ISOLATION_NOT_PROVEN
