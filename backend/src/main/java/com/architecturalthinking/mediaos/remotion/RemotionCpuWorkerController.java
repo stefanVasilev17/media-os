@@ -308,7 +308,7 @@ public class RemotionCpuWorkerController {
                            on cap.railway_deployment_id=coalesce(rel.runtime_deployment_id,rel.deployment_id)::text and cap.source_commit=coalesce(rel.runtime_commit,rel.commit_sha)
                            where rel.id::text=input_props->>'reviewedReleaseId' and cap.worker_id=:workerId
                              and cap.reviewed_release_protocol and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds'
-                             and (rel.runtime_commit is null or (cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN')))
+                             and (rel.runtime_commit is null or (cap.dynamic_runtime_ready and cap.dynamic_runtime_reason in ('DYNAMIC_RUNTIME_PROVEN','DECLARATIVE_RUNTIME_PROVEN'))))
                        else (:targetComposition<>'REVIEWED-SCENE' or (input_props->>'expectedSourceCommit'=:sourceSha
                            and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
                              and cap.source_commit=:sourceSha and cap.reviewed_release_protocol and cap.reviewed_baseline

@@ -106,7 +106,7 @@ public class ReviewedSceneReleaseService {
         return ReviewedSceneSourcePin.sha(runningCommit)&&runningCommit.equals(live.commit())&&jdbc.sql("""
             select exists(select 1 from episode_factory_worker_capability cap where cap.source_commit=:sha
               and cap.railway_deployment_id=:deployment and cap.build_checked and cap.reviewed_release_protocol
-              and cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN'
+              and cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DECLARATIVE_RUNTIME_PROVEN'
               and cap.last_heartbeat_at>now()-interval '120 seconds' and cap.bundled_scenes @> '["EP0072-SHOT04"]'::jsonb)
             """).param("sha",live.commit()).param("deployment",live.id()).query(Boolean.class).single();
     }
