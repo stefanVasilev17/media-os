@@ -17,10 +17,17 @@ public final class EngineeringDailyPolicy {
         if(output<1||output>MAX_OUTPUT)throw new IllegalArgumentException("Invalid engineering output limit");
         return inputRate(model)+(outputRate(model)*output+999999)/1000000;
     }
+    /** Video production uses Flash regardless of context size. PRO requires an explicit owner instruction. */
+    public static Selection selectScene(String prompt,String instruction){
+        return select(prompt,instruction,false);
+    }
     public static Selection select(String prompt,String instruction){
+        return select(prompt,instruction,true);
+    }
+    private static Selection select(String prompt,String instruction,boolean promoteLargeContext){
         int size=prompt.getBytes(StandardCharsets.UTF_8).length;
         if(size>MAX_CONTEXT_BYTES)throw new IllegalArgumentException("Engineering context too large");
-        boolean pro=size>24000||instruction.lines().anyMatch("MODEL: PRO"::equals);
+        boolean pro=(promoteLargeContext&&size>24000)||instruction.lines().anyMatch("MODEL: PRO"::equals);
         String model=pro?PRO:FLASH;
         int output=size>24000?MAX_OUTPUT:size>6000?12288:4096;
         return new Selection(model,pro?PRO_ROUTE:FLASH_ROUTE,output,cap(model,output));

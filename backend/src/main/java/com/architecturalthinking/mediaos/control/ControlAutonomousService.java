@@ -426,7 +426,7 @@ public class ControlAutonomousService {
             ensure(job);try{Thread.sleep(1500);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new Stop("Worker interrupted before dispatch.");}
         }
         final EngineeringDailyPolicy.Selection selection;
-        try{selection=EngineeringDailyPolicy.select(prompt,job.instruction());}
+        try{selection=isScene(job.id())?EngineeringDailyPolicy.selectScene(prompt,job.instruction()):EngineeringDailyPolicy.select(prompt,job.instruction());}
         catch(IllegalArgumentException e){throw new Stop("Source context exceeds reviewed model bounds.");}
         UUID approval=UUID.randomUUID();
         Lease lease=tx.execute(status->{

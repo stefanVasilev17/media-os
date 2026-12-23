@@ -25,6 +25,20 @@ class EngineeringDailyPolicyTest {
         assertThrows(IllegalArgumentException.class,()->EngineeringDailyPolicy.select("a".repeat(96001),""));
         assertFalse(EngineeringDailyPolicy.fileFits("é".repeat(12001)));
     }
+    @Test void sceneProductionUsesFlashEvenWithFullContextAndAllowsExplicitPro(){
+        for(int size:new int[]{1,6001,24001,96000}){
+            var selected=EngineeringDailyPolicy.selectScene("a".repeat(size),"Rebuild the entire scene");
+            assertEquals(EngineeringDailyPolicy.FLASH,selected.model());
+            assertEquals(EngineeringDailyPolicy.FLASH_ROUTE,selected.route());
+            assertEquals(EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,selected.output()),selected.cap());
+        }
+        var large=EngineeringDailyPolicy.selectScene("a".repeat(96000),"Independent review");
+        assertEquals(24576,large.output());
+        assertEquals(329492,large.cap());
+        assertEquals(EngineeringDailyPolicy.PRO,EngineeringDailyPolicy.selectScene("short","MODEL: PRO").model());
+        assertEquals(EngineeringDailyPolicy.FLASH,EngineeringDailyPolicy.selectScene("MODEL: PRO","Review scene").model());
+        assertThrows(IllegalArgumentException.class,()->EngineeringDailyPolicy.selectScene("a".repeat(96001),""));
+    }
     private Scope engineering(){return new Scope("owner","ENGINEERING","CONTROL_ENGINEERING",UUID.randomUUID().toString());}
     @Test @EnabledIfEnvironmentVariable(named="CI_POSTGRES_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:55483/postgres")
     void dailyBudgetIsUncappedButSeparateDurableAndRateLimited() throws Exception {
