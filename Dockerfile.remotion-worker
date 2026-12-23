@@ -52,6 +52,7 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot1
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check cpu-worker.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test reviewed-scene-render.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test dynamic-scene-runtime.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep0072-approved-audio.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-premium-motion.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
