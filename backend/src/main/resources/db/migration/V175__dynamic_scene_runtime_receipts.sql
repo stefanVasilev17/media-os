@@ -3,7 +3,8 @@
 alter table episode_factory_worker_capability add column dynamic_runtime_ready boolean not null default false,
     add column dynamic_runtime_reason text not null default 'NOT_REPORTED'
         check(dynamic_runtime_reason in ('NOT_REPORTED','DISABLED','ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED',
-            'DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN','DYNAMIC_COMPILER_NOT_PROVEN','DYNAMIC_RUNTIME_PROVEN'));
+            'DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN','DYNAMIC_COMPILER_NOT_PROVEN','DYNAMIC_RUNTIME_PROVEN')),
+    add constraint dynamic_runtime_proof_consistency check(dynamic_runtime_ready=(dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN'));
 alter table director_scene_release add column runtime_commit text,
     add column runtime_deployment_id uuid, add column dynamic_candidate_sha text, add column dynamic_candidate_json text,
     add constraint director_scene_release_dynamic_identity check(

@@ -67,7 +67,7 @@ export function validateDynamicJob(job,runtimeCommit,candidateJson){
     'previousVideoSha256','previousPngSha256','previousFrameCount','previousLastEncodedFrame','previousLastFrameDataUri'];
   return Object.fromEntries(allowed.map(k=>[k,p[k]]));
 }
-function namespaces(){return ['net','pid','mnt'].map(n=>readlinkSync('/proc/self/ns/'+n));}
+function namespaces(){return ['net','pid','mnt','user','ipc'].map(n=>readlinkSync('/proc/self/ns/'+n));}
 export function isolationArgs(output,mode='--isolated-child'){
   if(!['--isolated-child','--probe-child'].includes(mode))reject('DYNAMIC_CHILD_MODE');
   const args=['--unshare-all','--disable-userns','--die-with-parent','--new-session','--clearenv',
@@ -88,11 +88,12 @@ export function isolationArgs(output,mode='--isolated-child'){
 
 // Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.
 function requireChildIsolation(p){
-  const cap=readFileSync('/proc/self/status','utf8').match(/^CapEff:\s*([0-9a-f]+)$/m);
+  const status=readFileSync('/proc/self/status','utf8');
+  const cap=status.match(/^CapEff:\s*([0-9a-f]+)$/m);
   const own=namespaces();
   if(!Array.isArray(p.hostNamespaces)||p.hostNamespaces.length!==own.length||
     p.hostNamespaces.some(n=>typeof n!=='string'||!n)||own.some((n,i)=>n===p.hostNamespaces[i])||
-    !cap||BigInt('0x'+cap[1])!==0n||typeof p.sentinel!=='string'||existsSync(p.sentinel)||
+    !cap||BigInt('0x'+cap[1])!==0n||!/^NoNewPrivs:\s*1$/m.test(status)||typeof p.sentinel!=='string'||existsSync(p.sentinel)||
     process.env.MEDIAOS_SYNTHETIC_PROBE_SECRET!==undefined||
     Object.values(networkInterfaces()).flat().some(n=>!n.internal))reject('DYNAMIC_CHILD_ISOLATION');
   const mounts=new Map(readFileSync('/proc/self/mountinfo','utf8').trim().split('\n').map(l=>{
@@ -152,6 +153,12 @@ async function probeChild(){
     const serveUrl=await compileOverlay(files,1593);
     const compiled=await stat(path.join(serveUrl,'index.html'));
     if(!compiled.isFile()||compiled.size===0)reject('DYNAMIC_COMPILER_NOT_PROVEN');
+    // Browser metadata only, not a render. This proves Chromium starts in the same outer namespace.
+    const {selectComposition}=await import('@remotion/renderer');
+    const composition=await selectComposition({serveUrl,id:COMPOSITION,inputProps:{},
+      browserExecutable:'/engine/chromium-reviewed-webgl.sh',logLevel:'warn',timeoutInMilliseconds:60000});
+    if(composition.durationInFrames!==1593||composition.fps!==30||composition.width!==1920||composition.height!==1080)
+      reject('DYNAMIC_COMPILER_NOT_PROVEN');
   }
   await writeFile('/tmp/isolated-write',p.nonce,{flag:'wx'});
   await writeFile('/result.mp4',await readFile('/tmp/isolated-write'));

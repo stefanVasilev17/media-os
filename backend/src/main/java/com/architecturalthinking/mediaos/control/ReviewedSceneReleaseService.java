@@ -195,12 +195,152 @@ public class ReviewedSceneReleaseService {
     private void reportBlockers(){
         try{
             var evidence=jdbc.sql("""
-                select kind,id,state from (
-                  select 'SCENE_RELEASE' kind,id::text id,state from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
-                  union all select 'ENGINEERING_RELEASE',run_id::text||':'||round::text,state from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
-                  union all select 'RENDER',id::text,status from remotion_render where status in ('QUEUED','RUNNING')
+                select kind,id,state,source,deployment,checked,detail from (
+                  select 'SCENE_RELEASE' kind,id::text id,state,commit_sha source,coalesce(deployment_id::text,'-') deployment,checked_at checked,'-' detail
+                    from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'ENGINEERING_RELEASE',run_id::text||':'||round::text,state,commit_sha,coalesce(deployment_id::text,'-'),checked_at,'-'
+                    from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'RENDER',id::text,status,
+                    case when input_props->>'expectedSourceCommit' ~ '^[a-f0-9]{40}
+            if(!evidence.equals(lastBlockerEvidence)){
+                lastBlockerEvidence=evidence;
+                org.slf4j.LoggerFactory.getLogger(getClass()).info("MEDIAOS_PRODUCTION_BLOCKERS {}",evidence);
+            }
+        }catch(RuntimeException e){
+            if(!"UNAVAILABLE".equals(lastBlockerEvidence)){
+                lastBlockerEvidence="UNAVAILABLE";
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("MEDIAOS_PRODUCTION_BLOCKER_EVIDENCE_UNAVAILABLE");
+            }
+        }
+    }
+    record Intent(UUID id,UUID run,String actor,String commit,String previous,String previousCommit,String state,String deployment){}
+    @Scheduled(fixedDelayString="30000")
+    public void tick(){
+        if(!enabled||!railway.available())return;
+        reportBlockers();
+        jdbc.sql("""
+            update director_scene_release set state='UNCERTAIN',checked_at=now()
+            where (state='DISPATCHING' and checked_at<now()-interval '5 minutes')
+              or (state='PENDING' and created_at<now()-interval '90 minutes')
+            """).update();
+        var work=jdbc.sql("""
+            select id,run_id,actor_id,commit_sha,previous_deployment_id,previous_commit,state,deployment_id
+            from director_scene_release where state in ('APPROVED','PENDING')
+            order by created_at limit 1
+            """).query((r,n)->new Intent(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getString(4),
+                r.getString(5),r.getString(6),r.getString(7),r.getString(8))).optional().orElse(null);
+        if(work==null)return;
+        if("APPROVED".equals(work.state())){
+            try{
+                var d=draft(work.run(),work.actor());verify(d);var live=railway.workerPreflight();
+                if(!work.commit().equals(d.commit())||!work.previous().equals(live.id())||!work.previousCommit().equals(live.commit()))
+                    throw denied("Worker or reviewed source drifted.");
+                if(!Boolean.TRUE.equals(tx.execute(t->{
+                    fence(jdbc);
+                    if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))").query(Boolean.class).single())return false;
+                    return transition(work,"APPROVED","DISPATCHING",null)==1;
+                })))return;
+            }catch(RuntimeException e){transition(work,"APPROVED","NOT_DISPATCHED",null);return;}
+            try{
+                String receipt=railway.dispatchWorker(work.commit());
+                if(jdbc.sql("update director_scene_release set state='PENDING',deployment_id=cast(:receipt as uuid),checked_at=now() where id=:id and state='DISPATCHING'")
+                        .param("id",work.id()).param("receipt",receipt).update()!=1)throw new IllegalStateException("Missing deployment receipt");
+            }catch(RuntimeException e){transition(work,"DISPATCHING","UNCERTAIN",null);}
+        }else{
+            try{
+                var d=draft(work.run(),work.actor());
+                var candidate=SceneCodingPolicy.readCandidate(d.candidate(),github.immutableTree(d.base()));
+                var result=railway.workerResult(work.deployment(),work.commit(),candidate);
+                if("AWAITING_REVIEWED_CAPABILITY".equals(result.state())){
+                    if(jdbc.sql("""
+                        select exists(select 1 from episode_factory_worker_capability where source_commit=:sha and railway_deployment_id=:deployment
+                         and reviewed_release_protocol and build_checked and last_heartbeat_at>now()-interval '120 seconds')
+                        """).param("sha",work.commit()).param("deployment",work.deployment()).query(Boolean.class).single())
+                        transition(work,"PENDING","HEALTHY",null);
+                }else if(!"PENDING".equals(result.state()))transition(work,"PENDING",result.state(),result.diagnostics());
+            }catch(RuntimeException failure){
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Scene release evidence unavailable id={}",work.id());
+            }
+        }
+    }
+    private int transition(Intent intent,String from,String to,String diagnostic){
+        return jdbc.sql("update director_scene_release set state=:to,diagnostics=:diagnostic,checked_at=now() where id=:id and state=:from")
+            .param("to",to).param("diagnostic",diagnostic,java.sql.Types.VARCHAR).param("id",intent.id()).param("from",from).update();
+    }
+}
+ then input_props->>'expectedSourceCommit' else '-' end,
+                    '-',updated_at,case when composition_id ~ '^[A-Za-z0-9-]{1,120}
+            if(!evidence.equals(lastBlockerEvidence)){
+                lastBlockerEvidence=evidence;
+                org.slf4j.LoggerFactory.getLogger(getClass()).info("MEDIAOS_PRODUCTION_BLOCKERS {}",evidence);
+            }
+        }catch(RuntimeException e){
+            if(!"UNAVAILABLE".equals(lastBlockerEvidence)){
+                lastBlockerEvidence="UNAVAILABLE";
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("MEDIAOS_PRODUCTION_BLOCKER_EVIDENCE_UNAVAILABLE");
+            }
+        }
+    }
+    record Intent(UUID id,UUID run,String actor,String commit,String previous,String previousCommit,String state,String deployment){}
+    @Scheduled(fixedDelayString="30000")
+    public void tick(){
+        if(!enabled||!railway.available())return;
+        reportBlockers();
+        jdbc.sql("""
+            update director_scene_release set state='UNCERTAIN',checked_at=now()
+            where (state='DISPATCHING' and checked_at<now()-interval '5 minutes')
+              or (state='PENDING' and created_at<now()-interval '90 minutes')
+            """).update();
+        var work=jdbc.sql("""
+            select id,run_id,actor_id,commit_sha,previous_deployment_id,previous_commit,state,deployment_id
+            from director_scene_release where state in ('APPROVED','PENDING')
+            order by created_at limit 1
+            """).query((r,n)->new Intent(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getString(4),
+                r.getString(5),r.getString(6),r.getString(7),r.getString(8))).optional().orElse(null);
+        if(work==null)return;
+        if("APPROVED".equals(work.state())){
+            try{
+                var d=draft(work.run(),work.actor());verify(d);var live=railway.workerPreflight();
+                if(!work.commit().equals(d.commit())||!work.previous().equals(live.id())||!work.previousCommit().equals(live.commit()))
+                    throw denied("Worker or reviewed source drifted.");
+                if(!Boolean.TRUE.equals(tx.execute(t->{
+                    fence(jdbc);
+                    if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))").query(Boolean.class).single())return false;
+                    return transition(work,"APPROVED","DISPATCHING",null)==1;
+                })))return;
+            }catch(RuntimeException e){transition(work,"APPROVED","NOT_DISPATCHED",null);return;}
+            try{
+                String receipt=railway.dispatchWorker(work.commit());
+                if(jdbc.sql("update director_scene_release set state='PENDING',deployment_id=cast(:receipt as uuid),checked_at=now() where id=:id and state='DISPATCHING'")
+                        .param("id",work.id()).param("receipt",receipt).update()!=1)throw new IllegalStateException("Missing deployment receipt");
+            }catch(RuntimeException e){transition(work,"DISPATCHING","UNCERTAIN",null);}
+        }else{
+            try{
+                var d=draft(work.run(),work.actor());
+                var candidate=SceneCodingPolicy.readCandidate(d.candidate(),github.immutableTree(d.base()));
+                var result=railway.workerResult(work.deployment(),work.commit(),candidate);
+                if("AWAITING_REVIEWED_CAPABILITY".equals(result.state())){
+                    if(jdbc.sql("""
+                        select exists(select 1 from episode_factory_worker_capability where source_commit=:sha and railway_deployment_id=:deployment
+                         and reviewed_release_protocol and build_checked and last_heartbeat_at>now()-interval '120 seconds')
+                        """).param("sha",work.commit()).param("deployment",work.deployment()).query(Boolean.class).single())
+                        transition(work,"PENDING","HEALTHY",null);
+                }else if(!"PENDING".equals(result.state()))transition(work,"PENDING",result.state(),result.diagnostics());
+            }catch(RuntimeException failure){
+                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Scene release evidence unavailable id={}",work.id());
+            }
+        }
+    }
+    private int transition(Intent intent,String from,String to,String diagnostic){
+        return jdbc.sql("update director_scene_release set state=:to,diagnostics=:diagnostic,checked_at=now() where id=:id and state=:from")
+            .param("to",to).param("diagnostic",diagnostic,java.sql.Types.VARCHAR).param("id",intent.id()).param("from",from).update();
+    }
+}
+ then composition_id else '-' end
+                    from remotion_render where status in ('QUEUED','RUNNING')
                 ) busy order by kind,id limit 40
-                """).query((r,n)->r.getString(1)+":"+r.getObject(2)+":"+r.getString(3)).list().toString();
+                """).query((r,n)->String.join("|",r.getString(1),r.getString(2),r.getString(3),r.getString(4),
+                    r.getString(5),String.valueOf(r.getObject(6)),r.getString(7))).list().toString();
             if(!evidence.equals(lastBlockerEvidence)){
                 lastBlockerEvidence=evidence;
                 org.slf4j.LoggerFactory.getLogger(getClass()).info("MEDIAOS_PRODUCTION_BLOCKERS {}",evidence);
