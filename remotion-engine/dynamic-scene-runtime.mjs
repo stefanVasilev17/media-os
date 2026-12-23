@@ -118,16 +118,17 @@ async function withCgroup(action){
 }
 async function isolatedRun(group,args,options){
   // The trusted shell enters the resource group before exec. The child cannot see cgroupfs.
-  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$$" > "$1/cgroup.procs"; shift; exec /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
+  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$$" > "$1/cgroup.procs"; shift; exec /bin/setpriv --no-new-privs -- /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
 }
 
 // Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.
 function requireChildIsolation(p){
-  const cap=readFileSync('/proc/self/status','utf8').match(/^CapEff:\s*([0-9a-f]+)$/m);
+  const status=readFileSync('/proc/self/status','utf8');
+  const cap=status.match(/^CapEff:\s*([0-9a-f]+)$/m);
   const own=namespaces();
   if(!Array.isArray(p.hostNamespaces)||p.hostNamespaces.length!==own.length||
     p.hostNamespaces.some(n=>typeof n!=='string'||!n)||own.some((n,i)=>n===p.hostNamespaces[i])||
-    !cap||BigInt('0x'+cap[1])!==0n||typeof p.sentinel!=='string'||existsSync(p.sentinel)||
+    !cap||BigInt('0x'+cap[1])!==0n||!/^NoNewPrivs:\s*1$/m.test(status)||typeof p.sentinel!=='string'||existsSync(p.sentinel)||
     process.env.MEDIAOS_SYNTHETIC_PROBE_SECRET!==undefined||
     Object.values(networkInterfaces()).flat().some(n=>!n.internal))reject('DYNAMIC_CHILD_ISOLATION');
   const mounts=new Map(readFileSync('/proc/self/mountinfo','utf8').trim().split('\n').map(l=>{
@@ -192,8 +193,8 @@ export async function renderDynamicScene(job,runtimeCommit,candidateJson,outputP
     if(Buffer.byteLength(payload)>MAX_INPUT)reject('DYNAMIC_INPUT_LIMIT');
     await withCgroup(group=>isolatedRun(group,isolationArgs(output),{cwd:dir,
       env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:'host-only'},input:payload,timeout:20*60*1000}));
-    const result=await stat(output);
-    if(!result.isFile()||result.size<100||result.size>MAX_OUTPUT)reject('DYNAMIC_OUTPUT_INVALID');
+    const result=lstatSync(output);
+    if(!result.isFile()||result.nlink!==1||result.size<100||result.size>MAX_OUTPUT)reject('DYNAMIC_OUTPUT_INVALID');
     await copyFile(output,outputPath,constants.COPYFILE_EXCL);
   }finally{await rm(dir,{recursive:true,force:true});}
 }

@@ -342,6 +342,7 @@ class ControlAutonomousHttpTest {
             assertEquals(deployment,pending.get("deploymentId"));
             assertEquals("PENDING",pending.get("state"));
             assertEquals(false,pending.get("ready"));
+            assertTrue(realReleaseStatus.productionBlockers(id).get("blockers").toString().contains("SCENE_RELEASE"));
             var other=org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
             other.setAuthentication(session(UUID.randomUUID(),"ROLE_DIRECTOR"));
             org.springframework.security.core.context.SecurityContextHolder.setContext(other);
@@ -374,6 +375,52 @@ class ControlAutonomousHttpTest {
         jdbc.sql("delete from remotion_render where id=:id").param("id",render).update();
         jdbc.sql("delete from episode_factory_worker_capability where worker_id='qa-reviewed'").update();
         jdbc.sql("delete from director_scene_release where id=:id").param("id",release).update();
+        // Dynamic receipts require the exact runtime deployment, digest, current snapshot and authenticated capability.
+        String dynamicDigest="b".repeat(64),runtimeSha="c".repeat(40);
+        UUID dynRelease=UUID.randomUUID(),dynDeployment=UUID.randomUUID(),dynRender=UUID.randomUUID();
+        UUID dynAudit=UUID.randomUUID();
+        jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) select :id,actor_id from ai_engineering_run where id=:run")
+            .param("id",dynAudit).param("run",id).update();
+        jdbc.sql("""
+            insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,state,
+                runtime_commit,runtime_deployment_id,dynamic_candidate_sha,dynamic_candidate_json)
+            select :release,:rev,id,actor_id,:audit,commit_sha,:deployment,:runtime,'HEALTHY',:runtime,:deployment,:digest,'[]'
+            from ai_engineering_run where id=:run
+            """).param("release",dynRelease).param("rev",f.revision()).param("audit",dynAudit).param("deployment",dynDeployment)
+            .param("runtime",runtimeSha).param("digest",dynamicDigest).param("run",id).update();
+        var dynProps=new LinkedHashMap<String,Object>(manifest);
+        dynProps.put("episodeKey","EP0072");dynProps.put("shotKey","SHOT04");dynProps.put("packageId",Shot04RevisionFixture.PACKAGE.toString());
+        dynProps.put("reviewedReleaseId",dynRelease.toString());dynProps.put("expectedSourceCommit",runtimeSha);
+        dynProps.put("dynamicRuntimeCommit",runtimeSha);dynProps.put("dynamicSceneCommit",sha);
+        dynProps.put("dynamicCandidateSha256",dynamicDigest);dynProps.put("preflightAuditId",dynAudit.toString());
+        String dynPayload=mapper.writeValueAsString(dynProps);
+        jdbc.sql("""
+            insert into remotion_render(id,project_id,composition_id,render_key,engine_version,input_props,render_hash,profile,status,width,height,fps,duration_in_frames,progress)
+            values(:id,'11111111-1111-1111-1111-111111111111','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','dynamic-fixture','fixture',cast(:payload as jsonb),:hash,'REVIEW','QUEUED',1920,1080,30,600,0)
+            """).param("id",dynRender).param("payload",dynPayload).param("hash",dynRender.toString()).update();
+        jdbc.sql("""
+            insert into director_scene_render(render_id,release_id,revision_id,actor_id,audit_id,manifest)
+            select :render,id,revision_id,actor_id,audit_id,cast(:payload as jsonb) from director_scene_release where id=:release
+            """).param("render",dynRender).param("payload",dynPayload).param("release",dynRelease).update();
+        assertFalse(reviewedAdmitted(dynRender,dynPayload));
+        jdbc.sql("""
+            insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id,
+                dynamic_runtime_ready,dynamic_runtime_reason)
+            values('qa-dynamic',:sha,'["EP0072-SHOT04"]',true,now(),true,:deployment,true,'DYNAMIC_RUNTIME_PROVEN')
+            """).param("sha",runtimeSha).param("deployment",dynDeployment.toString()).update();
+        assertTrue(reviewedAdmitted(dynRender,dynPayload));
+        assertTrue(jdbc.sql("select ep0072_shot04_render_audited(:id,cast(:props as jsonb))").param("id",dynRender).param("props",dynPayload).query(Boolean.class).single());
+        assertFalse(reviewedAdmitted(dynRender,dynPayload.replace(dynamicDigest,"d".repeat(64))));
+        assertFalse(reviewedAdmitted(dynRender,dynPayload.replace(runtimeSha,base)));
+        assertFalse(jdbc.sql("select ep0072_shot04_render_audited(:id,cast(:props as jsonb))").param("id",dynRender).param("props",dynPayload.replace(dynAudit.toString(),UUID.randomUUID().toString())).query(Boolean.class).single());
+        jdbc.sql("update episode_factory_worker_capability set dynamic_runtime_ready=false,dynamic_runtime_reason='DISABLED' where worker_id='qa-dynamic'").update();
+        assertFalse(reviewedAdmitted(dynRender,dynPayload));
+        assertTrue(jdbc.sql("select ep0072_shot04_render_audited(:id,cast(:props as jsonb))").param("id",dynRender).param("props",dynPayload).query(Boolean.class).single());
+        jdbc.sql("delete from director_scene_render where render_id=:id").param("id",dynRender).update();
+        jdbc.sql("delete from remotion_render where id=:id").param("id",dynRender).update();
+        jdbc.sql("delete from episode_factory_worker_capability where worker_id='qa-dynamic'").update();
+        jdbc.sql("delete from director_scene_release where id=:id").param("id",dynRelease).update();
+        jdbc.sql("delete from ai_control_engineering_audit where id=:id").param("id",dynAudit).update();
         // A second SHOT cannot continue the first SHOT's draft. The same SHOT gets the exact draft as its base.
         UUID secondShot=UUID.randomUUID();
         jdbc.sql("""
