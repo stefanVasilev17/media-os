@@ -29,3 +29,13 @@ and (
       and cap.bundled_scenes @> '["EP0072-SHOT04"]'::jsonb
       and cap.last_heartbeat_at>now()-interval '120 seconds'))
 );
+
+-- Review revision lock is append-only and separate from all existing canonical SHOT locks.
+create table director_scene_review_lock(
+    render_id uuid primary key references director_scene_render(render_id),
+    revision_id uuid not null unique,
+    actor_id text not null,
+    audit_id uuid not null unique references ai_control_engineering_audit(id),
+    artifact_sha256 text not null check(artifact_sha256 ~ '^[0-9a-f]{64}$'),
+    locked_at timestamptz not null default now()
+);

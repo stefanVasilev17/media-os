@@ -6,7 +6,7 @@ type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:stri
 type Feedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[]};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
-type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string};
+type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
@@ -98,7 +98,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  function choose(id:string|null,legacyRender=!!scene?.revisions.find(r=>r.id===id)?.legacyRender){setRevisionId(id);onRevision?.(legacyRender?id:null);onSelection?.(id,legacyRender);setPending(null);setMessage('');setFeedback(undefined);setProduction(undefined);}
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
-  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} DeepSeek can draft multi-file Three.js scene changes and reuse or author Premium Asset code. Voice, cues, and locked media stay unchanged. Each draft needs exact source admission before Render SHOT; a proven dynamic runtime avoids per-revision builds.</p>
+  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} For EP0072 SHOT04, DeepSeek composes existing Premium 3D assets, animated links and labels as a bounded scene plan. Other SHOTs retain their reviewed-source workflow. Voice, cues and locked media stay unchanged.</p>
   {!scene&&!error&&<p role="status">Loading revisions…</p>}
   {error&&<p role="alert">{error}</p>}
   <button type="button" disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh revisions</button>
@@ -170,6 +170,13 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
       {selectedProduction.render.state!=='NOT_QUEUED'&&selectedProduction.render.commitSha===current.commitSha&&<p>Review render: {selectedProduction.render.state} {selectedProduction.render.progress??0}%</p>}
       {selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.videoUrl&&
        <video controls playsInline preload="metadata" style={{width:'100%'}} src={selectedProduction.render.videoUrl}/>}
+      {selectedProduction.render.reviewLocked&&<p role="status">Visual revision LOCKED · original SHOT lock unchanged.</p>}
+      {packageId==='9dac04aa-6177-4a24-8f82-3b76d9242c68'&&shotKey==='SHOT04'&&selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.renderId&&selectedProduction.render.artifactSha256&&!selectedProduction.render.reviewLocked&&
+       <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
+        if(!window.confirm('LOCK this exact reviewed MP4 as a separate immutable visual revision? Existing SHOT locks remain unchanged.'))return;
+        const render=await post<Render>(runs+'/'+current.runId+'/scene-render',{revisionId:current.id,commitSha:current.commitSha,confirmVisualLock:true,lockRenderId:selectedProduction.render.renderId,artifactSha256:selectedProduction.render.artifactSha256});
+        setProduction({run:current.runId!,release:selectedProduction.release,render});
+       })}>LOCK visual revision</button>}
      </>}
      {current.status==='UNCERTAIN'&&<p>Reconcile the existing request before sending another paid correction.</p>}
     </div>

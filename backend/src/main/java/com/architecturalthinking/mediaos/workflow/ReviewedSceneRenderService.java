@@ -41,15 +41,64 @@ public class ReviewedSceneRenderService {
     }
     public Map<String,Object> status(UUID run){
         return jdbc.sql("""
-            select r.id,r.status,r.progress,e.commit_sha,r.video_object_key
+            select r.id,r.status,r.progress,e.commit_sha,r.video_object_key,r.video_sha256,l.render_id is not null
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
+            left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
             where e.run_id=:run and q.actor_id=:actor and e.commit_sha=(select commit_sha from ai_engineering_run where id=:run) order by q.created_at desc limit 1
             """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
                 Map<String,Object> out=new LinkedHashMap<>();
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
-                if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null)out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
+                out.put("reviewLocked",r.getBoolean(7));
+                if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null){
+                    out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
+                    if(r.getString(6)!=null&&r.getString(6).matches("[a-f0-9]{64}"))out.put("artifactSha256",r.getString(6));
+                }
                 return out;
             }).optional().orElse(Map.of("state","NOT_QUEUED"));
+    }
+    private record ReviewArtifact(String key,String sha,long bytes){}
+    private ReviewArtifact lockArtifact(UUID run,UUID revision,UUID render,String commit,String hash,String actor){
+        return jdbc.sql("""
+            select r.video_object_key,r.video_sha256,r.video_object_bytes
+            from director_scene_render q join director_scene_release e on e.id=q.release_id
+            join director_scene_release_input i on i.revision_id=e.revision_id and i.run_id=e.run_id and i.actor_id=e.actor_id
+            join ai_engineering_run a on a.id=e.run_id and a.commit_sha=e.commit_sha and a.actor_id=e.actor_id
+            join remotion_render r on r.id=q.render_id
+            join episode_package_shot sh on sh.id=i.shot_id join episode_package_import p on p.id=sh.package_id
+            where q.render_id=:render and q.revision_id=:revision and q.actor_id=:actor and e.actor_id=:actor
+              and e.revision_id=:revision and e.run_id=:run and e.commit_sha=:commit and e.state='HEALTHY'
+              and a.state='READY' and a.phase='DRAFT_PR' and a.candidate_sha=a.reviewed_sha and not a.cancel_requested
+              and e.runtime_commit is not null and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and sh.shot_key='SHOT04'
+              and p.director_issuer=:issuer and p.director_subject=:subject
+              and r.project_id=:project and r.status='SUCCEEDED' and r.profile='REVIEW' and r.media_type='video/mp4'
+              and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' and r.input_props=q.manifest
+              and q.manifest->>'sourceRevisionId'=q.revision_id::text and q.manifest->>'reviewedReleaseId'=e.id::text
+              and q.manifest->>'expectedSourceCommit'=e.runtime_commit and q.manifest->>'dynamicSceneCommit'=e.commit_sha
+              and q.manifest->>'dynamicCandidateSha256'=e.dynamic_candidate_sha
+              and q.manifest->>'voiceTakeId'=i.snapshot->>'take' and q.manifest->>'audioSha256'=i.snapshot->>'audio'
+              and r.video_object_key is not null and r.video_sha256=:hash and r.video_object_bytes>0
+            """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
+            .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
+            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3)))
+            .optional().orElseThrow(()->denied("Exact current reviewed SHOT04 MP4 required."));
+    }
+    /** Append-only visual revision LOCK; the pre-existing canonical shot LOCK is never replaced. */
+    @Transactional
+    public Map<String,Object> lock(UUID run,UUID revision,UUID render,String commit,String hash,boolean confirmed,UUID audit){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        if(!enabled||!confirmed||revision==null||render==null||commit==null||!commit.matches("[a-f0-9]{40}")||hash==null||!hash.matches("[a-f0-9]{64}")||audit==null||!objects.readable()
+                ||!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)").param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Audited exact visual revision LOCK required.");
+        jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,n)->true).single();
+        var artifact=lockArtifact(run,revision,render,commit,hash,actor);
+        objects.downloadVideoVerified(artifact.key(),artifact.sha(),artifact.bytes());
+        if(!artifact.equals(lockArtifact(run,revision,render,commit,hash,actor)))throw denied("Reviewed artifact or approved inputs changed.");
+        jdbc.sql("""
+            insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256)
+            values(:render,:revision,:actor,:audit,:hash) on conflict do nothing
+            """).param("render",render).param("revision",revision).param("actor",actor).param("audit",audit).param("hash",hash).update();
+        if(!jdbc.sql("select exists(select 1 from director_scene_review_lock where render_id=:render and revision_id=:revision and actor_id=:actor and artifact_sha256=:hash)")
+                .param("render",render).param("revision",revision).param("actor",actor).param("hash",hash).query(Boolean.class).single())throw denied("Another immutable visual review lock exists.");
+        return status(run);
     }
     record Manifest(UUID original,UUID episode,String composition,String engine,String key,int frames,Map<String,Object> props){}
     static boolean compatible(JsonNode snapshot,JsonNode props){

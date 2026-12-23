@@ -35,7 +35,9 @@ public class ControlAutonomousController {
     record ReviewedApproval(String commitSha,boolean confirmReviewedBuild,boolean confirmDynamicScene){
         ReviewedApproval(String commitSha,boolean confirmReviewedBuild){this(commitSha,confirmReviewedBuild,false);}
     }
-    record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){}
+    record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender,boolean confirmVisualLock,UUID lockRenderId,String artifactSha256){
+        SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){this(revisionId,commitSha,confirmCpuRender,false,null,null);}
+    }
     @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,
             @RequestParam(required=false) String preflightCommit,@RequestParam(defaultValue="false") boolean blockers){
         if(blockers)return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sceneReleases.productionBlockers(run));
@@ -49,6 +51,8 @@ public class ControlAutonomousController {
     }
     @GetMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run){return sceneRenders.status(run);}
     @PostMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run,@RequestBody SceneRenderApproval body,HttpServletRequest request){
+        if(body.confirmVisualLock()&&body.confirmCpuRender())throw new ResponseStatusException(HttpStatus.CONFLICT,"Choose exactly one visual operation.");
+        if(body.confirmVisualLock())return sceneRenders.lock(run,body.revisionId(),body.lockRenderId(),body.commitSha(),body.artifactSha256(),true,audit(request));
         return sceneRenders.queue(run,body.revisionId(),body.commitSha(),body.confirmCpuRender(),audit(request));
     }
     private UUID audit(HttpServletRequest request){
