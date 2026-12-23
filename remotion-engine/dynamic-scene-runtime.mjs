@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {constants,existsSync,lstatSync,readFileSync,readlinkSync,realpathSync} from 'node:fs';
-import {chmod,copyFile,cp,mkdtemp,mkdir,readFile,rm,stat,symlink,writeFile} from 'node:fs/promises';
+import {chmod,copyFile,cp,mkdtemp,mkdir,readFile,rm,rmdir,stat,symlink,writeFile} from 'node:fs/promises';
 import {networkInterfaces,tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -8,7 +8,7 @@ import {probeIsolation} from './candidate-isolation-probe.mjs';
 import {requireReviewedScene,runBoundedChild} from './reviewed-scene-render.mjs';
 
 // Pilot: the original EP0072/SHOT04 production envelope remains trusted.
-// This module is NOT a production claim route. The existing release gates remain intact.
+// Only authenticated exact release jobs may reach the isolated candidate execution path.
 const ENGINE=path.dirname(fileURLToPath(import.meta.url));
 const SELF=fileURLToPath(import.meta.url);
 const BASE='remotion-engine/src/episodes/ep0072/';
@@ -55,9 +55,9 @@ export function validateDynamicJob(job,runtimeCommit,candidateJson){
   const p=job?.inputProps;
   if(job?.compositionId!==COMPOSITION||!p||!UUID.test(p.reviewedReleaseId??'')||
     !SHA.test(runtimeCommit??'')||p.dynamicRuntimeCommit!==runtimeCommit||
-    !SHA.test(p.expectedSourceCommit??'')||!DIGEST.test(p.dynamicCandidateSha256??'')||
+    p.expectedSourceCommit!==runtimeCommit||!SHA.test(p.dynamicSceneCommit??'')||!DIGEST.test(p.dynamicCandidateSha256??'')||
     typeof candidateJson!=='string'||sha256(candidateJson)!==p.dynamicCandidateSha256||
-    !requireReviewedScene(job,p.expectedSourceCommit,p.expectedSourceCommit))
+    !requireReviewedScene(job,runtimeCommit,runtimeCommit))
     reject('DYNAMIC_REVIEWED_JOB_REQUIRED');
   // The trusted parent prepares original predecessor/cues, and muxes approved PCM after render.
   // Do not pass audio buffers, storage URLs, tokens or arbitrary job properties into the child.
@@ -86,6 +86,41 @@ export function isolationArgs(output,mode='--isolated-child'){
   return args;
 }
 
+// Require actual delegated cgroup-v2 limits for the whole compiler/browser process tree.
+const LIMITS=Object.freeze({'memory.max':'2147483648','memory.swap.max':'0','pids.max':'128','cpu.max':'200000 100000'});
+function cgroupParent(){
+  const m=readFileSync('/proc/self/cgroup','utf8').trim().match(/^0::(\/[A-Za-z0-9_./-]*)$/);
+  if(!m||m[1].split('/').includes('..'))reject('DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN');
+  const root=realpathSync('/sys/fs/cgroup'),parent=realpathSync(path.join(root,m[1]));
+  if(parent!==root&&!parent.startsWith(root+'/'))reject('DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN');
+  const active=readFileSync(path.join(parent,'cgroup.subtree_control'),'utf8').trim().split(/\s+/);
+  if(!['memory','pids','cpu'].every(c=>active.includes(c)))reject('DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN');
+  return parent;
+}
+async function withCgroup(action){
+  const group=path.join(cgroupParent(),'mediaos-dynamic-'+randomUUID());
+  await mkdir(group);
+  try{
+    for(const [name,value] of Object.entries(LIMITS)){
+      await writeFile(path.join(group,name),value);
+      if((await readFile(path.join(group,name),'utf8')).trim()!==value)reject('DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN');
+    }
+    await writeFile(path.join(group,'memory.oom.group'),'1');
+    // Verify availability of the kill switch before starting any child.
+    await writeFile(path.join(group,'cgroup.kill'),'1');
+    return await action(group);
+  }finally{
+    await writeFile(path.join(group,'cgroup.kill'),'1');
+    for(let i=0;i<20;i++){
+      try{await rmdir(group);break;}catch(e){if(i===19)throw e;await new Promise(r=>setTimeout(r,50));}
+    }
+  }
+}
+async function isolatedRun(group,args,options){
+  // The trusted shell enters the resource group before exec. The child cannot see cgroupfs.
+  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$" > "$1/cgroup.procs"; shift; exec /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
+}
+
 // Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.
 function requireChildIsolation(p){
   const cap=readFileSync('/proc/self/status','utf8').match(/^CapEff:\s*([0-9a-f]+)$/m);
@@ -109,18 +144,19 @@ async function readInput(){
 }
 export async function verifyDynamicIsolation(){
   if(!probeIsolation().supported)return {supported:false,reason:'ISOLATION_PROBE_FAILED'};
+  try{await withCgroup(async()=>{});}catch{return {supported:false,reason:'DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN'};}
   const dir=await mkdtemp(path.join(tmpdir(),'mediaos-dynamic-probe-'));
   try{
     await chmod(dir,0o700);
     const sentinel=path.join(dir,'host-only'),output=path.join(dir,'result.mp4'),nonce=randomUUID();
     await writeFile(sentinel,nonce,{mode:0o600,flag:'wx'});
     await writeFile(output,'',{mode:0o600,flag:'wx'});
-    await runBoundedChild('/usr/bin/bwrap',isolationArgs(output,'--probe-child'),{cwd:dir,
+    await withCgroup(group=>isolatedRun(group,isolationArgs(output,'--probe-child'),{cwd:dir,
       env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:nonce},
-      input:JSON.stringify({hostNamespaces:namespaces(),sentinel,nonce}),timeout:15000});
+      input:JSON.stringify({hostNamespaces:namespaces(),sentinel,nonce}),timeout:180000}));
     if((await readFile(sentinel,'utf8'))!==nonce||(await readFile(output,'utf8'))!==nonce)
       return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};
-    return {supported:true,reason:'DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'};
+    return {supported:true,reason:'DYNAMIC_RUNTIME_PROVEN'};
   }catch{return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
   finally{await rm(dir,{recursive:true,force:true});}
 }
@@ -128,6 +164,15 @@ async function probeChild(){
   const p=await readInput();requireChildIsolation(p);
   if(!UUID.test(p.nonce??''))reject('DYNAMIC_PROBE_NONCE');
   await writeFile('/tmp/isolated-write',p.nonce,{flag:'wx'});
+  // Trusted synthetic composition: compile and select, never render pixels or model source.
+  const work='/tmp/probe';await mkdir(work);await symlink('/engine/node_modules',work+'/node_modules','dir');
+  const entry=work+'/entry.tsx';
+  await writeFile(entry,"import React from 'react';import {Composition,registerRoot} from 'remotion';import {ThreeCanvas} from '@remotion/three';const Scene=()=> <ThreeCanvas width={64} height={64}><mesh><boxGeometry/><meshBasicMaterial/></mesh></ThreeCanvas>;registerRoot(()=> <Composition id='Probe' component={Scene} durationInFrames={1} fps={30} width={64} height={64}/>);");
+  const {bundle}=await import('@remotion/bundler');
+  const {selectComposition}=await import('@remotion/renderer');
+  const serveUrl=await bundle({entryPoint:entry,rootDir:work,publicDir:null,enableCaching:false,outDir:work+'/bundle'});
+  const selected=await selectComposition({serveUrl,id:'Probe',inputProps:{},browserExecutable:'/engine/chromium-reviewed-webgl.sh',logLevel:'warn',timeoutInMilliseconds:60000});
+  if(selected.durationInFrames!==1||selected.width!==64||selected.height!==64)reject('DYNAMIC_COMPILER_NOT_PROVEN');
   await writeFile('/result.mp4',await readFile('/tmp/isolated-write'));
 }
 
@@ -145,8 +190,8 @@ export async function renderDynamicScene(job,runtimeCommit,candidateJson,outputP
     await writeFile(output,'',{mode:0o600,flag:'wx'});
     const payload=JSON.stringify({hostNamespaces:namespaces(),sentinel,files,props,frames:job.durationInFrames});
     if(Buffer.byteLength(payload)>MAX_INPUT)reject('DYNAMIC_INPUT_LIMIT');
-    await runBoundedChild('/usr/bin/bwrap',isolationArgs(output),{cwd:dir,
-      env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:'host-only'},input:payload,timeout:20*60*1000});
+    await withCgroup(group=>isolatedRun(group,isolationArgs(output),{cwd:dir,
+      env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:'host-only'},input:payload,timeout:20*60*1000}));
     const result=await stat(output);
     if(!result.isFile()||result.size<100||result.size>MAX_OUTPUT)reject('DYNAMIC_OUTPUT_INVALID');
     await copyFile(output,outputPath,constants.COPYFILE_EXCL);

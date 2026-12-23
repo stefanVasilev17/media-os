@@ -5,7 +5,7 @@ import '../styles/shotRevisionAgent.css';
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Feedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[]};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null};
-type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean};
+type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
@@ -17,7 +17,7 @@ async function read<T>(r:Response):Promise<T>{
   const reason=r.headers.get('X-MediaOS-Denial-Reason');
   const known=['CSRF_COOKIE_MISSING','CSRF_COOKIE_HEADER_MISMATCH','CSRF_VALIDATION_REJECTED','DIRECTOR_ACCESS_DENIED'];
   const body=await r.json().catch(()=>null);
-  const releaseCodes=['RELEASE_CONSENT_AUDIT','RELEASE_DRAFT_CURRENT','RELEASE_COMMIT_IDENTITY','RELEASE_GITHUB_SOURCE','RELEASE_WORKER_PREFLIGHT','RELEASE_PRODUCTION_BUSY','RELEASE_ALREADY_ATTEMPTED'];
+  const releaseCodes=['RELEASE_CONSENT_AUDIT','RELEASE_DRAFT_CURRENT','RELEASE_COMMIT_IDENTITY','RELEASE_GITHUB_SOURCE','RELEASE_WORKER_PREFLIGHT','RELEASE_PRODUCTION_BUSY','RELEASE_PRODUCTION_EVIDENCE_UNAVAILABLE','RELEASE_ALREADY_ATTEMPTED','RELEASE_DYNAMIC_RUNTIME_NOT_READY','RELEASE_DYNAMIC_CANDIDATE_SCOPE'];
   const detail=reason&&known.includes(reason)?' ['+reason+']':releaseCodes.includes(body?.code)?' ['+body.code+']':'';
   throw Error('Request not confirmed (HTTP '+r.status+')'+detail+'. Refresh before trying again.');
  }
@@ -98,7 +98,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  function choose(id:string|null,legacyRender=!!scene?.revisions.find(r=>r.id===id)?.legacyRender){setRevisionId(id);onRevision?.(legacyRender?id:null);onSelection?.(id,legacyRender);setPending(null);setMessage('');setFeedback(undefined);setProduction(undefined);}
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
-  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} DeepSeek can draft multi-file Three.js scene changes and reuse or author Premium Asset code. Voice, cues, and locked media stay unchanged. Each draft needs exact-commit build approval before Render SHOT.</p>
+  <p>{locked?'The locked video stays unchanged. Create a separate visual revision.':'Create a separate visual revision.'} DeepSeek can draft multi-file Three.js scene changes and reuse or author Premium Asset code. Voice, cues, and locked media stay unchanged. Each draft needs exact source admission before Render SHOT; a proven dynamic runtime avoids per-revision builds.</p>
   {!scene&&!error&&<p role="status">Loading revisions…</p>}
   {error&&<p role="alert">{error}</p>}
   <button type="button" disabled={busy} onClick={()=>{setError('');void refresh();}}>Refresh revisions</button>
@@ -129,7 +129,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    {current.runId?<div className="shot-revision-messages" aria-live="polite">
     <div className="shot-revision-message user"><span>Director</span><p>{current.message}</p></div>
     <div className="shot-revision-message agent"><span>DeepSeek</span><p>{current.status} · {current.phase}</p><p>{current.summary}</p>
-     {current.status==='READY'&&current.commitSha&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Draft PR #{current.prNumber}</a> · <code>{current.commitSha}</code>. Draft only. Review the full exact commit before approving a Worker release. Unreviewed code cannot render.</p>}
+     {current.status==='READY'&&current.commitSha&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Draft PR #{current.prNumber}</a> · <code>{current.commitSha}</code>. Draft only. Review the full exact commit before approving scene admission. Unreviewed code cannot render.</p>}
      {current.status==='READY'&&current.commitSha&&<button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
       const result=await fetch(runs+'/'+current.runId+'/feedback',{cache:'no-store'}).then(read<Feedback>);
       if(result.commitSha!==current.commitSha)throw Error('Build feedback does not match the selected commit.');
@@ -141,11 +141,17 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
       {selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
         const preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);
-        if(!preflight.admissionReady||preflight.commitSha!==current.commitSha||!preflight.requiresBuildConsent)throw Error('Worker admission not confirmed.');
+        if(!preflight.admissionReady||preflight.commitSha!==current.commitSha)throw Error('Scene admission not confirmed.');
+        if(preflight.mode==='DYNAMIC'&&!preflight.requiresBuildConsent){
+         if(!window.confirm('Approve this exact reviewed visual revision for the isolated runtime? No Worker build or render will start.'))return;
+         const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmDynamicScene:true});
+         setProduction({run:current.runId!,release,render:selectedProduction.render});return;
+        }
+        if(!preflight.requiresBuildConsent)throw Error('Unknown release mode.');
         if(!window.confirm('I reviewed the entire exact commit '+current.commitSha+' and approve one paid Railway Worker build. There is no confirmed hard monetary cap.'))return;
         const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmReviewedBuild:true});
         setProduction({run:current.runId!,release,render:selectedProduction.render});
-       })}>Approve exact Worker build</button>}
+       })}>Prepare reviewed scene</button>}
       {selectedProduction.release.diagnostics&&<p role="status">{selectedProduction.release.diagnostics} — Continue from this draft for a bounded correction.</p>}
       {selectedProduction.release.ready&&selectedProduction.release.commitSha===current.commitSha&&selectedProduction.render.state==='NOT_QUEUED'&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{

@@ -10,7 +10,7 @@ test('displays stored conversation once and preserves selected revision',()=>{
   assert.match(source,/parentRevisionId:current\?\.id\?\?null/);
 });
 test('reviewing the draft is not render authorization',()=>{
-  assert.match(source,/Review the full exact commit before approving a Worker release\. Unreviewed code cannot render\./);
+  assert.match(source,/Review the full exact commit before approving scene admission\. Unreviewed code cannot render\./);
   assert.match(source,/confirmReviewedBuild:true/);
   assert.match(source,/selectedProduction\.release\.ready&&selectedProduction\.release\.commitSha===current\.commitSha/);
   assert.match(source,/revisionId:current\.id,commitSha:current\.commitSha,confirmCpuRender:true/);
@@ -30,4 +30,10 @@ test('creative correction automatically forks selected ready draft and keeps pai
   assert.match(source,/pending\.task\.sourceRevisionId!==current\?\.id/);
   assert.match(source,/scene-release\?preflightCommit=/);
   assert.doesNotMatch(source,/release\.state==='HEALTHY'&&!selectedProduction\.release\.ready/);
+});
+
+test('dynamic admission explicitly avoids Worker build and keeps render consent separate',()=>{
+  assert.match(source,/preflight.mode==='DYNAMIC'&&!preflight.requiresBuildConsent/);
+  assert.match(source,/confirmDynamicScene:true/);
+  assert.match(source,/if\(!preflight.requiresBuildConsent\)throw Error/);
 });

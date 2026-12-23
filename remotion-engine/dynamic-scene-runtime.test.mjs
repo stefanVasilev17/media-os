@@ -29,7 +29,7 @@ test('rejects tampering, traversal, other shots, timing, global assets, duplicat
 });
 test('requires a separate exact runtime and reviewed candidate identity, forwards no arbitrary credentials',()=>{
   const id='00000000-0000-4000-8000-000000000001',runtime='a'.repeat(40),json=JSON.stringify(files);
-  const p={sourceRevisionId:id,reviewedReleaseId:id,expectedSourceCommit:'b'.repeat(40),
+  const p={sourceRevisionId:id,reviewedReleaseId:id,expectedSourceCommit:runtime,dynamicSceneCommit:'b'.repeat(40),
     dynamicRuntimeCommit:runtime,dynamicCandidateSha256:sha(json),directorCpuApproved:true,previewOnly:false,credential:'never'};
   const job={renderId:id,compositionId:'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL',profile:'REVIEW',
     durationInFrames:1593,width:1920,height:1080,fps:30,inputProps:p};
@@ -38,14 +38,20 @@ test('requires a separate exact runtime and reviewed candidate identity, forward
   assert.throws(()=>validateDynamicJob(job,'c'.repeat(40),json),/REVIEWED_JOB/);
   assert.throws(()=>validateDynamicJob({...job,inputProps:{...p,reviewedReleaseId:null}},runtime,json),/REVIEWED_JOB/);
   assert.throws(()=>validateDynamicJob(job,runtime,json+' '),/REVIEWED_JOB/);
+  assert.throws(()=>validateDynamicJob({...job,inputProps:{...p,expectedSourceCommit:p.dynamicSceneCommit}},runtime,json),/REVIEWED_JOB/);
+  assert.throws(()=>validateDynamicJob({...job,inputProps:{...p,dynamicSceneCommit:null}},runtime,json),/REVIEWED_JOB/);
 });
-test('no host-side compiler or normal render fallback; dynamic production admission remains off',()=>{
+test('no host-side compiler or normal render fallback; dynamic admission is fail-closed',()=>{
   const s=readFileSync(new URL('./dynamic-scene-runtime.mjs',import.meta.url),'utf8');
   assert.match(s,/if\(!\(await verifyDynamicIsolation\(\)\)\.supported\)reject\('DYNAMIC_ISOLATION_NOT_PROVEN'\)/);
-  assert.match(s,/runBoundedChild\('\/usr\/bin\/bwrap'/);
+  assert.match(s,/withCgroup\(group=>isolatedRun/);
+  assert.match(s,/memory\.max/);assert.match(s,/pids\.max/);assert.match(s,/cpu\.max/);assert.match(s,/cgroup\.kill/);
   assert.match(s,/--unshare-all/);assert.match(s,/--clearenv/);assert.match(s,/--remount-ro/);
   assert.match(s,/muted:true/);assert.match(s,/DYNAMIC_CHILD_ISOLATION/);
-  assert.doesNotMatch(readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8'),/renderDynamicScene/);
+  const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
+  assert.match(worker,/if\(!DYNAMIC_ENABLED\|\|!dynamicProof\.supported\|\|!reviewedScene\)/);
+  assert.match(worker,/if\(dynamicScene\)\{\s*await renderDynamicScene/);
+  assert.match(worker,/dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof\.supported/);
   const entry=readFileSync(new URL('../docker-entrypoint.sh',import.meta.url),'utf8');
   assert.match(entry,/dynamic-scene-runtime\.mjs --probe/);
   assert.match(entry,/MEDIAOS_DYNAMIC_ISOLATION_NOT_PROVEN/);
@@ -54,6 +60,6 @@ test('no host-side compiler or normal render fallback; dynamic production admiss
 
 test('actual synthetic isolation probe reports a bounded result without rendering',async()=>{
   const result=await verifyDynamicIsolation();
-  assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'].includes(result.reason));
-  assert.equal(result.supported,result.reason==='DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN');
+  assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN','DYNAMIC_RUNTIME_PROVEN'].includes(result.reason));
+  assert.equal(result.supported,result.reason==='DYNAMIC_RUNTIME_PROVEN');
 });

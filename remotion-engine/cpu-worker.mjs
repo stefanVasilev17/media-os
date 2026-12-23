@@ -1,6 +1,7 @@
 import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
+import {verifyDynamicIsolation,renderDynamicScene,validateDynamicJob} from './dynamic-scene-runtime.mjs';
 const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
 import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
@@ -132,6 +133,8 @@ async function claim() {
 }
 
 let factoryCapabilityLast = 0;
+const DYNAMIC_ENABLED=process.env.MEDIA_OS_DYNAMIC_SCENE_RUNTIME_ENABLED==='true'&&REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&RENDER_CONCURRENCY===1;
+let dynamicProof={supported:false,reason:'DISABLED'};
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -143,7 +146,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim()}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4923,6 +4926,11 @@ async function render(job) {
   if(TARGET_COMPOSITION==='REVIEWED-SCENE'&&!inputProps.reviewedReleaseId&&(Object.hasOwn(inputProps,'sourceRevisionId')||FACTORY_SOURCE_SHA!==ownerReviewedSource||inputProps.expectedSourceCommit!==FACTORY_SOURCE_SHA))throw Error('REVIEWED_RELEASE_RECEIPT_REQUIRED');
   const releaseSource=REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&inputProps.reviewedReleaseId?FACTORY_SOURCE_SHA:ownerReviewedSource;
   const reviewedScene=requireReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource);
+  const dynamicScene=Object.hasOwn(inputProps,'dynamicRuntimeCommit')||Object.hasOwn(inputProps,'dynamicCandidateSha256')||Object.hasOwn(inputProps,'dynamicSceneCommit')||Object.hasOwn(job,'dynamicCandidateJson');
+  if(dynamicScene){
+    if(!DYNAMIC_ENABLED||!dynamicProof.supported||!reviewedScene)throw Error('DYNAMIC_RUNTIME_NOT_READY');
+    validateDynamicJob(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson);
+  }
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
   if(tierPlusPlusPreflight)
     console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_RENDER_START',
@@ -5284,7 +5292,10 @@ async function render(job) {
         ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
       }
     }
-    if(reviewedScene){
+    if(dynamicScene){
+      await renderDynamicScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
+      heartbeatProgress=90;await progress(job.renderId,90);
+    }else if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
       await renderReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource,outputPath);
       heartbeatProgress=90;
@@ -5586,6 +5597,10 @@ async function main() {
     console.error('Factory source SHA unavailable: capability registration disabled; CPU claims remain independently gated.');
   }
 
+  if(DYNAMIC_ENABLED){
+    try{dynamicProof=await verifyDynamicIsolation();}catch{dynamicProof={supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
+    console.log('MEDIAOS_DYNAMIC_RUNTIME_CAPABILITY '+JSON.stringify(dynamicProof));
+  }
   let lastIdleClaimReceipt=0;
   while (true) {
     let job = null;
