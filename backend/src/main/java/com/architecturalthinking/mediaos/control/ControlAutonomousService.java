@@ -275,6 +275,133 @@ public class ControlAutonomousService {
         return new Recovery(id,run.baseCommit(),run.state(),outstanding==0?"SETTLED":"OUTSTANDING",
                 settled,outstanding,stored[1],stored[1].equals(stored[2]),candidate,run.steps());
     }
+    static final UUID RECOVERY_RUN=UUID.fromString("ec8ea3b6-96a1-4ab3-96e6-daf27dc66c80");
+    static final String RECOVERY_COMMIT="e602699004c47edce04ac51ad5429a90e4048d2d";
+    static final String RECOVERY_PARENT="9e28dcda89d289d1d0bd08910d8089846d648892";
+    static final String RECOVERY_DIGEST="93c90ecd2e6b8fef69e4d88d11677a5003d0ce091368588a36cd0ccc6935253e";
+    static final long RECOVERY_CAP=329492;
+    static final String RECOVERY_OP="CONTROL_SCENE_RECOVERY_REVIEW";
+    static final String RECOVERY_INSTRUCTION="Independently review recovered SHOT04: preserve approved timing, voice and predecessor continuity; assess challenge and signature flow, deterministic ThreeCanvas and premium assets. No edits.";
+    static final Set<String> RECOVERY_PATHS=Set.of("remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx",
+            "remotion-engine/src/episodes/ep0072/Shot04CreativeVisual.tsx");
+    public record RecoveryReviewInput(UUID id,String commitSha){}
+    private record RecoveryPlan(UUID shot,String snapshot,List<Change> candidate){}
+    static void verifyRecoveryDiff(Map<String,String> before,Map<String,String> after){
+        var diff=new HashSet<>(before.keySet());diff.addAll(after.keySet());
+        diff.removeIf(p->Objects.equals(before.get(p),after.get(p)));
+        if(!diff.equals(RECOVERY_PATHS)||RECOVERY_PATHS.stream().anyMatch(p->!normalBlob(after.get(p))))
+            throw denied("Recovery tree scope mismatch.");
+    }
+    private RecoveryPlan recoveryPlan(UUID old,RecoveryReviewInput in,String actor){
+        if(!RECOVERY_RUN.equals(old)||in==null||in.id()==null||old.equals(in.id())||!RECOVERY_COMMIT.equals(in.commitSha())
+                ||!sourceRevisionAvailable(sceneBaseCommit()))throw denied("Recovery review unavailable.");
+        var recovered=recover(old);
+        if(!RECOVERY_DIGEST.equals(recovered.candidateSha())||!"UNCERTAIN".equals(recovered.engineeringState())
+                ||!"SETTLED".equals(recovered.financialState())||recovered.steps().size()!=6
+                ||get(old,actor).usedCalls()!=6||recovered.settledMicros()!=127649||recovered.outstandingBoundMicros()!=0)
+            throw denied("Historical recovery evidence changed.");
+        var snapshot=jdbc.sql("""
+            select s.shot_id,s.input_snapshot::text
+            from director_scene_revision s join ai_engineering_run r on r.id=s.run_id and r.actor_id=s.actor_id
+            join episode_package_shot sh on sh.id=s.shot_id join episode_package_import p on p.id=sh.package_id
+            where r.id=:old and s.actor_id=:actor and r.expires_at<now()-interval '5 minutes'
+              and r.state='UNCERTAIN' and not r.publication_started
+              and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68' and sh.shot_key='SHOT04'
+              and s.input_snapshot=director_scene_current_snapshot(s)
+            """).param("old",old).param("actor",actor).query((r,i)->new RecoveryPlan(r.getObject(1,UUID.class),r.getString(2),List.of()))
+            .optional().orElseThrow(()->denied("Historical scene snapshot no longer current."));
+        github.requireRecoveryParent(RECOVERY_COMMIT,RECOVERY_PARENT);
+        var before=github.immutableTree(RECOVERY_PARENT);var after=github.immutableTree(RECOVERY_COMMIT);
+        verifyRecoveryDiff(before,after);
+        var current=github.immutableTree(sceneBaseCommit());
+        var paths=new HashSet<>(before.keySet());paths.addAll(current.keySet());
+        if(paths.stream().anyMatch(p->p.startsWith("remotion-engine/")&&!Objects.equals(before.get(p),current.get(p))))
+            throw denied("Recovery Remotion base changed.");
+        var candidate=new ArrayList<Change>();
+        for(var f:github.readSceneSources(RECOVERY_COMMIT,RECOVERY_PATHS.stream().sorted().toList())){
+            if(!RECOVERY_PATHS.contains(f.path())||!Objects.equals(blob(after.get(f.path())),f.blobSha())
+                    ||!f.blobSha().equals(ControlGitHubScope.blobSha(f.content())))throw denied("Recovery source digest mismatch.");
+            candidate.add(new Change(SceneCodingPolicy.ROLE,f.path(),f.content(),blob(current.get(f.path()))));
+        }
+        var checked=SceneCodingPolicy.checkedCandidate(candidate,current);
+        if(!checked.stream().map(Change::path).collect(java.util.stream.Collectors.toSet()).equals(RECOVERY_PATHS))
+            throw denied("Incomplete recovery source.");
+        return new RecoveryPlan(snapshot.shot(),snapshot.snapshot(),checked);
+    }
+    private String recoveryBinding(RecoveryReviewInput in,RecoveryPlan p){
+        return RECOVERY_RUN+"|"+in.id()+"|"+RECOVERY_COMMIT+"|"+sceneBaseCommit()+"|"+ControlFixture.sha(p.snapshot())
+                +"|"+ControlFixture.sha(json(p.candidate()))+"|FLASH|1|"+RECOVERY_CAP;
+    }
+    public Preview previewRecovery(UUID old,RecoveryReviewInput in,UUID audit){
+        String actor=actor(audit);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
+        var p=recoveryPlan(old,in,actor);
+        var grant=approvals.issue(RECOVERY_OP,recoveryBinding(in,p));
+        return new Preview(grant.token(),grant.expiresAt(),RUN_MINUTES,1,RECOVERY_CAP,sceneBaseCommit(),
+                "One Flash review of exact recovered candidate; publish draft only if approved. No generation, build or render.");
+    }
+    public Run startRecovery(UUID old,RecoveryReviewInput in,String token,UUID audit){
+        String actor=actor(audit);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");AiGatewayCostConsent.require(RECOVERY_CAP);
+        var p=recoveryPlan(old,in,actor);String base=sceneBaseCommit(),payload=json(p.candidate());
+        tx.executeWithoutResult(t->{
+            approvals.consume(token,RECOVERY_OP,recoveryBinding(in,p));
+            if(jdbc.sql("""
+                update ai_engineering_run r set state='BLOCKED',phase='RECOVERY_RETIRED',updated_at=now()
+                where r.id=:old and r.actor_id=:actor and r.state='UNCERTAIN' and not r.publication_started
+                  and r.expires_at<now()-interval '5 minutes' and r.candidate_sha=:digest and r.used_calls=6
+                  and (select count(*) from ai_engineering_step s join ai_gateway_reservation b on b.id=s.call_id
+                      where s.run_id=r.id and b.principal_id=r.actor_id and b.episode_id='ENGINEERING'
+                        and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek' and b.state='SETTLED'
+                        and b.held_micros between 0 and s.max_micros)=6
+                  and (select sum(b.held_micros) from ai_engineering_step s join ai_gateway_reservation b on b.id=s.call_id
+                      where s.run_id=r.id)=127649
+                """).param("old",old).param("actor",actor).param("digest",RECOVERY_DIGEST).update()!=1)
+                throw denied("Historical run is not safely retired.");
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    expires_at,candidate_json,candidate_sha,recovery_source_run,recovery_source_commit)
+                values(:id,:actor,:audit,:token,:instruction,:base,1,:cap,now()+interval '30 minutes',:payload,:digest,:old,:commit)
+                """).param("id",in.id()).param("actor",actor).param("audit",audit).param("token",UUID.fromString(token.trim()))
+                .param("instruction",RECOVERY_INSTRUCTION).param("base",base).param("cap",RECOVERY_CAP).param("payload",payload)
+                .param("digest",ControlFixture.sha(payload)).param("old",old).param("commit",RECOVERY_COMMIT).update();
+            if(jdbc.sql("""
+                insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,input_snapshot,run_id)
+                select :revision,s.shot_id,s.actor_id,s.audit_id,:base,:base,s.input_snapshot,:run
+                from director_scene_revision s where s.run_id=:old and s.actor_id=:actor and s.shot_id=:shot
+                  and s.input_snapshot=cast(:snapshot as jsonb) and s.input_snapshot=director_scene_current_snapshot(s)
+                """).param("revision",UUID.randomUUID()).param("base",base).param("run",in.id()).param("old",old)
+                .param("actor",actor).param("shot",p.shot()).param("snapshot",p.snapshot()).update()!=1)
+                throw denied("Scene snapshot changed before admission.");
+        });
+        return get(in.id(),actor);
+    }
+    private void reviewRecovered(Job job){
+        ensure(job);requireCurrentScene(job.id());
+        if(job.maxCalls()!=1||job.maxMicros()!=RECOVERY_CAP||!RECOVERY_INSTRUCTION.equals(job.instruction()))
+            throw new Stop("Invalid recovery review grant.");
+        var tree=github.immutableTree(job.base());
+        var candidate=SceneCodingPolicy.readCandidate(job.priorCandidate(),tree);
+        var evidence=new ArrayList<ControlGitHubService.SourceFile>();
+        for(String path:List.of("remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx",
+                "remotion-engine/src/episodes/ep0072/shot04Timing.ts",
+                "remotion-engine/src/components/architectural-thinking/ATPremiumPaymentAssetsV4.tsx",
+                "remotion-engine/src/episodes/ep0072/shot04Architecture.ts",
+                "remotion-engine/src/cinematic-v4/Asset.tsx")){
+            var f=github.readSceneSources(job.base(),List.of(path));
+            if(f.size()!=1||!path.equals(f.getFirst().path())||!Objects.equals(blob(tree.get(path)),f.getFirst().blobSha())
+                    ||!f.getFirst().blobSha().equals(ControlGitHubScope.blobSha(f.getFirst().content())))
+                throw new Stop("Recovery review evidence mismatch.");
+            evidence.addAll(f);
+        }
+        var actual=github.immutableTree(RECOVERY_COMMIT);
+        if(!candidate.stream().map(Change::path).collect(java.util.stream.Collectors.toSet()).equals(RECOVERY_PATHS)
+                ||candidate.stream().anyMatch(ch->ch.content()==null||!Objects.equals(blob(actual.get(ch.path())),ControlGitHubScope.blobSha(ch.content()))))
+            throw new Stop("Recovery candidate changed.");
+        SceneCreativeContract.forScene("EP0072","SHOT04",evidence).validate(candidate);
+        checkpointScene(job,candidate);
+        var verdict=reviewScene(job,candidate,evidence);
+        if(!verdict.approved())throw new Stop("Recovered scene review rejected: "+bound(verdict.summary(),1000));
+        requireCurrentScene(job.id());publish(job,candidate,verdict);
+    }
     private Run get(UUID id,String actor){
         return jdbc.sql("""
                 select id,instruction,state,phase,base_commit,max_calls,max_micros,used_calls,committed_micros,expires_at,
@@ -389,7 +516,7 @@ public class ControlAutonomousService {
         try{
             try{if(isScene(job.id()))github.requireSceneBase(job.base(),sceneBaseCommit(),sceneRevisionId(job.id()));else verifyProductionBase(job.base());}
             catch(ResponseStatusException failure){throw new Stop(failure.getReason());}
-            if(job.round()==0)process(job);else correctBuild(job);
+            if(job.maxCalls()==1)reviewRecovered(job);else if(job.round()==0)process(job);else correctBuild(job);
         }
         catch(Stop stop){finishFailure(job,stop.getMessage(),false);}
         catch(Exception failure){

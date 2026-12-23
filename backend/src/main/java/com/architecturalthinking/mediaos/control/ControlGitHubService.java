@@ -329,6 +329,13 @@ public class ControlGitHubService {
         return treeEntries(sha(n.path("tree").path("sha")));
     }
 
+    void requireRecoveryParent(String commit,String parent){
+        var n=request("GET","/git/commits/"+commit,null);
+        if(!commit.equals(n.path("sha").asText())||n.path("parents").size()!=1
+                ||!parent.equals(n.path("parents").path(0).path("sha").asText()))
+            throw denied("Recovery candidate parent mismatch.");
+    }
+
     String requireAutonomousBase(String commit){
         if(!available()||commit==null||!commit.matches("[0-9a-f]{40}"))throw denied("Pinned GitHub integration unavailable.");
         String branch=baseCommit.equals(commit)?baseRef:jdbc.sql("""

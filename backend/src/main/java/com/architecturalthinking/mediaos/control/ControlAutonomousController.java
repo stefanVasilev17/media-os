@@ -18,6 +18,13 @@ public class ControlAutonomousController {
     @GetMapping public Object list(){return service.view();}
     @GetMapping("/{run}") public Object get(@PathVariable UUID run){return service.get(run);}
     @GetMapping("/{run}/recovery") public ResponseEntity<Object> recovery(@PathVariable UUID run){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.recover(run));}
+    record RecoveryStart(ControlAutonomousService.RecoveryReviewInput task,String token){}
+    @PostMapping("/{run}/recovery/preview") public Object recoveryPreview(@PathVariable UUID run,@RequestBody ControlAutonomousService.RecoveryReviewInput task,HttpServletRequest request){
+        return service.previewRecovery(run,task,audit(request));
+    }
+    @PostMapping("/{run}/recovery/start") public Object recoveryStart(@PathVariable UUID run,@RequestBody RecoveryStart body,HttpServletRequest request){
+        return service.startRecovery(run,body.task(),body.token(),audit(request));
+    }
     @GetMapping("/{run}/feedback") public Object feedback(@PathVariable UUID run){return service.feedback(run);}
     @PostMapping("/preview") public Object preview(@RequestBody ControlAutonomousService.Input task,HttpServletRequest request){return service.preview(task,audit(request));}
     @PostMapping("/start") public Object start(@RequestBody Start body,HttpServletRequest request){return service.start(body.task(),body.token(),audit(request));}
