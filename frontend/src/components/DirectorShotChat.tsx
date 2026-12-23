@@ -140,10 +140,18 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
       <p>Worker release: {selectedProduction.release.state} · {selectedProduction.release.ready?'Exact source ready':'Not ready for rendering'}</p>
       {selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
-        const preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);
+        let preflight:ReleasePreflight;
+        try{preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);}
+        catch(e){
+         if(String(e).includes('RELEASE_PRODUCTION_BUSY')){
+          const detail=await fetch(runs+'/'+current.runId+'/scene-release?blockers=true',{cache:'no-store'}).then(read<{blockers:{kind:string;state:string;count:number}[]}>).catch(()=>null);
+          if(detail)throw Error('Production work remains protected: '+(detail.blockers.map(b=>b.kind+' '+b.state+' ('+b.count+')').join(', ')||'No current blockers; refresh before retrying.'));
+         }
+         throw e;
+        }
         if(!preflight.admissionReady||preflight.commitSha!==current.commitSha)throw Error('Scene admission not confirmed.');
         if(preflight.mode==='DYNAMIC'&&!preflight.requiresBuildConsent){
-         if(!window.confirm('Approve this exact reviewed visual revision for the isolated runtime? No Worker build or render will start.'))return;
+         // This explicit Prepare click approves only the exact reviewed data receipt; no build or render.
          const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmDynamicScene:true});
          setProduction({run:current.runId!,release,render:selectedProduction.render});return;
         }

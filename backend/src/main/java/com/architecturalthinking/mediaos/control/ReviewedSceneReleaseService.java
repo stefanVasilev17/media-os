@@ -13,6 +13,7 @@ import java.util.*;
 
 @Service
 public class ReviewedSceneReleaseService {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(ReviewedSceneReleaseService.class);
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final ControlGitHubService github;
@@ -77,7 +78,9 @@ public class ReviewedSceneReleaseService {
         return new Prepared(d,live);
     }
     private void requireIdle(String commit,ControlRailwayProduction.Live live){
-        admit(AdmissionStage.PRODUCTION_BUSY,!admission(AdmissionStage.PRODUCTION_EVIDENCE_UNAVAILABLE,()->busy(jdbc)));
+        boolean idle=!admission(AdmissionStage.PRODUCTION_EVIDENCE_UNAVAILABLE,()->busy(jdbc));
+        if(!idle)logBlockers();
+        admit(AdmissionStage.PRODUCTION_BUSY,idle);
         admit(AdmissionStage.ALREADY_ATTEMPTED,!admission(AdmissionStage.ALREADY_ATTEMPTED,()->jdbc.sql(
             "select exists(select 1 from director_scene_release where commit_sha=:sha and (state in ('BUILD_FAILED','DEPLOY_FAILED') or deployment_id::text=:live))")
             .param("sha",commit).param("live",live.id()).query(Boolean.class).single()));
@@ -150,6 +153,15 @@ public class ReviewedSceneReleaseService {
     public Map<String,Object> productionBlockers(UUID run){
         String actor=DirectorIdentity.requireDirector().auditName();
         draft(run,actor);
+        return blockerCounts();
+    }
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void reportProductionBlockers(){logBlockers();}
+    private void logBlockers(){
+        try{LOG.info("MEDIAOS_PRODUCTION_BLOCKERS {}",ControlAutonomousPolicy.json(blockerCounts()));}
+        catch(RuntimeException ex){LOG.warn("MEDIAOS_PRODUCTION_BLOCKERS_UNAVAILABLE");}
+    }
+    private Map<String,Object> blockerCounts(){
         return Map.of("blockers",jdbc.sql("""
             select 'SCENE_RELEASE' kind,state,count(*) total from director_scene_release
                 where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN') group by state

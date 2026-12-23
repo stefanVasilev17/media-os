@@ -757,7 +757,7 @@ public class ControlAutonomousService {
             try{
                 var answer=parse(call(job,SceneCodingPolicy.ROLE,"""
                     Implement a Three.js/Remotion visual correction according to the selected creative mode and production contract.
-                    Return exactly one JSON action per turn:
+                    Return exactly one JSON action per turn. If the Production contract below specifies a bounded scene plan, return its {"plan":{...}} action, or read/search; never return source changes for that SHOT. Source-change actions below apply only to other scenes.
                     {"search":"path substring"}, {"read":["exact path",{"path":"exact path","fromLine":1,"toLine":100}]},
                     or {"changes":[{"op":"edit|create|delete","path":"exact scene source path","content":"complete source or null for delete"},
                     {"op":"patch","path":"exact scene source path","before":"unique literal source","after":"replacement"}],"done":true}.

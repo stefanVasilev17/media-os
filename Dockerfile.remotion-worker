@@ -1,6 +1,6 @@
 FROM node:22-alpine AS remotion-build
 WORKDIR /app/remotion-engine
-# The historical RSA audio regression invokes ffmpeg and ffprobe during build.
+# ffmpeg and ffprobe are required by the trusted production rendering toolchain.
 RUN apk add --no-cache ffmpeg && ffmpeg -version && ffprobe -version
 COPY remotion-engine/package*.json ./
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm install --no-audit --no-fund --prefer-offline
@@ -73,7 +73,6 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
 COPY chromium-reviewed-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh
 RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh && ln -s /usr/lib/chromium /app/remotion-engine/chromium-runtime
-COPY Dockerfile.remotion-worker /app/Dockerfile.remotion-worker
 ENV MEDIA_OS_PROCESS_ROLE=render-worker
 ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1
