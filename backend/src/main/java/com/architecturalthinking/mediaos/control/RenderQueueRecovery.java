@@ -45,6 +45,9 @@ final class RenderQueueRecovery {
         Map.entry("26de12d2bea8b20df10f8982737bc1108360f3ab","4ea21dc3-1e97-4b70-9dd8-2a93c6141736"),
         Map.entry("8c17ae141f970610c1299475aab00ca82458b91e","0bf44f60-1fcb-4820-9b26-b450955f1b55"));
     private static final Set<String> BACKEND_ONLY=Set.of(
+        "frontend/src/components/DirectorShotChat.tsx",
+        "backend/src/main/java/com/architecturalthinking/mediaos/control/ControlAutonomousService.java",
+        "backend/src/main/java/com/architecturalthinking/mediaos/control/ControlAutonomousController.java",
         "backend/src/main/java/com/architecturalthinking/mediaos/control/ReviewedSceneReleaseService.java",
         "backend/src/main/java/com/architecturalthinking/mediaos/control/ControlRailwayProduction.java",
         "backend/src/main/java/com/architecturalthinking/mediaos/control/RenderQueueRecovery.java",

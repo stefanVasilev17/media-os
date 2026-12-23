@@ -120,8 +120,9 @@ public class ControlAutonomousService {
             select s.id,(s.input_snapshot->>'lock')::uuid,s.base_commit,r.id,r.instruction,r.state,r.phase,r.summary,r.pr_number,r.commit_sha
             from director_scene_revision s left join ai_engineering_run r on r.id=s.run_id
             where (s.shot_id=:shot or (s.native_episode_id=:episode and s.native_shot_key=:key)) and s.actor_id=:actor
+              and (s.run_id is not null or (s.root_commit=:root and s.input_snapshot=director_scene_current_snapshot(s)))
             order by s.created_at desc,s.id desc limit 100
-            """).param("shot",shot).param("episode",episode).param("key",shotKey).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,i)->
+            """).param("shot",shot).param("episode",episode).param("key",shotKey).param("root",sceneBaseCommit()).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,i)->
             new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
             r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
@@ -205,10 +206,19 @@ public class ControlAutonomousService {
         return in.sourceRevisionId()==null?PERMISSIONS:"Search and read pinned source; edit, create or delete Remotion source and Premium Asset code; review and publish one draft PR. No command execution, merge, deployment or render.";
     }
     public Preview preview(Input in,UUID audit){
-        String actor=actor(audit);validate(in);String base=requireSourceRevision(in,actor,false);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
-        if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit);
-        else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
-        var p=approvals.issue(OP,binding(in,base));return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in));
+        String stage="AUDIT";
+        try{
+            String actor=actor(audit);stage="LIMITS";validate(in);
+            stage="REVISION";String base=requireSourceRevision(in,actor,false);
+            stage="PAID_POLICY";policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
+            stage="SOURCE";if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit);
+            else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
+            stage="AUTHORIZATION";var p=approvals.issue(OP,binding(in,base));
+            return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in));
+        }catch(ResponseStatusException ex){
+            LOG.warn("MEDIAOS_SCENE_PREVIEW_DENIED stage={} status={}",stage,ex.getStatusCode().value());
+            throw new ResponseStatusException(ex.getStatusCode(),"SCENE_PREVIEW_"+stage,ex);
+        }
     }
     public Run start(Input in,String token,UUID audit){
         String actor=actor(audit);validate(in);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");AiGatewayCostConsent.require(in.maxMicros());

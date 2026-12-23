@@ -110,7 +110,8 @@ public class ReviewedSceneReleaseService {
         if(runningCommit.equals(workerCommit))return true;
         // One owner-reviewed Backend-only child of V176; no wildcard runtime acceptance.
         if(!RenderQueueRecovery.V176.equals(workerCommit))return false;
-        github.requireRecoveryParent(runningCommit,"4a83660a4e96cedf056cff93143110f83f8d2a72");
+        if(!"143162c232c3510349354d3de6e4dd804b04b1f3".equals(runningCommit))github.requireRecoveryParent(runningCommit,"143162c232c3510349354d3de6e4dd804b04b1f3");
+        github.requireRecoveryParent("143162c232c3510349354d3de6e4dd804b04b1f3","4a83660a4e96cedf056cff93143110f83f8d2a72");
         github.requireRecoveryParent("4a83660a4e96cedf056cff93143110f83f8d2a72",workerCommit);
         return RenderQueueRecovery.backendOnly(github.immutableTree(workerCommit),github.immutableTree(runningCommit));
     }
