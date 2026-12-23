@@ -1,7 +1,8 @@
 import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
-import {verifyDynamicIsolation,renderDynamicScene,validateDynamicJob} from './dynamic-scene-runtime.mjs';
+import {validateDynamicJob} from './dynamic-scene-runtime.mjs';
+import {verifyDeclarativeRuntime,renderDeclarativeScene} from './declarative-scene-runtime.mjs';
 const REVISION_SHOT='AT-FACTORY-REVISION-SHOT';
 import {COMPOSITION as EP0072_SHOT03_COMPOSITION,prepareShot03,finishShot03} from './ep0072-shot03-worker.mjs';
 import {COMPOSITION as EP0072_SHOT04_COMPOSITION,prepareShot04,finishShot04} from './ep0072-shot04-worker.mjs';
@@ -5293,7 +5294,7 @@ async function render(job) {
       }
     }
     if(dynamicScene){
-      await renderDynamicScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
+      await renderDeclarativeScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
       heartbeatProgress=90;await progress(job.renderId,90);
     }else if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
@@ -5598,7 +5599,7 @@ async function main() {
   }
 
   if(DYNAMIC_ENABLED){
-    try{dynamicProof=await verifyDynamicIsolation();}catch{dynamicProof={supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
+    try{dynamicProof=await verifyDeclarativeRuntime(FACTORY_SOURCE_SHA);}catch{dynamicProof={supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
     console.log('MEDIAOS_DYNAMIC_RUNTIME_CAPABILITY '+JSON.stringify(dynamicProof));
   }
   let lastIdleClaimReceipt=0;

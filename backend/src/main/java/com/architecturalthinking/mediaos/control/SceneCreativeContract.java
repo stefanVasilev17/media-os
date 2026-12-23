@@ -32,6 +32,7 @@ final class SceneCreativeContract {
                 ||path.endsWith("/cinematic-v4/catalog.ts")||path.endsWith("/shot04Architecture.ts")
                 ||path.endsWith("/ATPremiumTypographyGate.tsx");
     }
+    boolean planMode(){return original!=null;}
     String instructions(){
         if(original==null)return "Preserve the registered public component signature, approved timing, input validation and predecessor continuity. Visual similarity is not required.";
         return """
@@ -85,6 +86,11 @@ final class SceneCreativeContract {
         var visual=candidate.stream().filter(c->VISUAL.equals(c.path())).findFirst();
         if(visual.isPresent()){
             String code=visual.get().content();
+            if(ScenePlanPolicy.envelope(code)){
+                ScenePlanPolicy.requireSource(code);
+                if(scene.isEmpty()?!wrapper().equals(original):!wrapper().equals(scene.get().content()))throw new IllegalArgumentException("Plan requires exact generated wrapper");
+                return;
+            }
             if(code==null||!code.contains("export function Shot04CreativeVisual")||!code.contains("@remotion/three")
                     ||!code.contains("<ThreeCanvas")||(scene.isEmpty()?!wrapper().equals(original):!wrapper().equals(scene.get().content())))
                 throw new IllegalArgumentException("Creative replacement requires the generated wrapper and a ThreeCanvas visual export");

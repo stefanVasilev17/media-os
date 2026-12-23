@@ -768,7 +768,7 @@ public class ControlAutonomousService {
                     Preserve approved voice, cues, composition timing, previous locked artifacts and technical meaning.
                     No shell, network, dependencies, protected operational files, release tools or claims that compilation ran.
                     """+"\nScene revision: "+json(scene)+"\nSelected conversation: "+json(history)+"\nBase: "+job.base()+"\nDirector request: "+job.instruction()
-                    +"\nCreative mode: "+mode+"\nProduction contract: "+contract.instructions()+"\nPath matches: "+json(found)+"\nVerified source and draft inventory: "+json(workspace.inventory())
+                    +"\nCreative mode: "+mode+"\nProduction contract: "+(contract.planMode()?ScenePlanPolicy.instructions():contract.instructions())+"\nPath matches: "+json(found)+"\nVerified source and draft inventory: "+json(workspace.inventory())
                     +"\nPrepared pinned source (read-only context where protected): "+json(SceneContextPreparation.remaining(prepared,workspace.inventory()))+"\nRecent source windows: "+json(windows)+"\nPrevious tool result: "+feedback));
                 feedback="";
                 if(answer.size()==1&&answer.path("search").isTextual()){
@@ -782,11 +782,17 @@ public class ControlAutonomousService {
                         workspace.accept(missing,github.readSceneSources(job.base(),missing));
                     }
                     windows=workspace.windows(reads);
-                }else if(answer.size()==2&&answer.path("changes").isArray()&&answer.path("done").isBoolean()){
-                    workspace.stage(contract.integrate(answer.get("changes")));
+                }else if((contract.planMode()&&answer.size()==1&&answer.has("plan"))||(!contract.planMode()&&answer.size()==2&&answer.path("changes").isArray()&&answer.path("done").isBoolean())){
+                    com.fasterxml.jackson.databind.JsonNode changes;
+                    if(contract.planMode()){
+                        var action=JSON.createArrayNode();
+                        action.add((com.fasterxml.jackson.databind.JsonNode)JSON.valueToTree(Map.of("op",tree.containsKey(DynamicSceneOverlay.VISUAL)?"edit":"create","path",DynamicSceneOverlay.VISUAL,"content",ScenePlanPolicy.source(answer.get("plan")))));
+                        changes=action;
+                    }else changes=answer.get("changes");
+                    workspace.stage(contract.integrate(changes));
                     checkpointScene(job,workspace.candidate());
                     windows=List.of();
-                    if(answer.get("done").booleanValue()){
+                    if(contract.planMode()||answer.get("done").booleanValue()){
                         var candidate=workspace.candidate();
                         contract.validate(candidate);
                         var verdict=reviewScene(job,candidate,workspace.originals());
@@ -853,7 +859,7 @@ public class ControlAutonomousService {
             remaining-=excerpt.length();
             evidence.add(Map.of("path",f.path(),"originalBlob",f.blobSha(),"originalExcerpt",excerpt,"truncated",excerpt.length()<f.content().length()));
         }
-        String response=call(job,"review","Review the full staged scene candidate against the Director request and pinned original evidence. Reject unsafe, incomplete, unrelated or non-Three.js visual code. Assess Director intent and technical contract, not visual similarity. Complete visual replacement is permitted. Evidence explicitly marked truncated is incomplete; do not invent absent interfaces. Do not certify builds or execution. Return exactly {\"approved\":true,\"summary\":\"findings and checks still required\"}.\nDirector: "
+        String response=call(job,"review","Review the full staged scene candidate against the Director request and pinned original evidence. Reject unsafe, incomplete, unrelated or non-Three.js visual code. For a bounded SHOT04 scene plan, review the data and trusted wrapper as a Three.js composition rather than requiring arbitrary visual code. Assess Director intent and technical contract, not visual similarity. Complete visual replacement is permitted. Evidence explicitly marked truncated is incomplete; do not invent absent interfaces. Do not certify builds or execution. Return exactly {\"approved\":true,\"summary\":\"findings and checks still required\"}.\nDirector: "
                 +job.instruction()+"\nOriginal evidence: "+json(evidence)+"\nFull staged candidate: "+json(candidate));
         try{return verdict(response);}catch(IllegalArgumentException e){throw new Stop("Review result could not be validated.");}
     }

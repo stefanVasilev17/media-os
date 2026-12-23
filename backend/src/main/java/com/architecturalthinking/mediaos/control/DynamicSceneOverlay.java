@@ -30,6 +30,8 @@ final class DynamicSceneOverlay {
             out.add(new Change(SceneCodingPolicy.ROLE,p,file.content(),blob(root.get(p))));
         }
         var result=SceneCodingPolicy.checkedCandidate(out,root);
+        if(result.size()!=2)throw new IllegalArgumentException("Declarative runtime requires only wrapper and plan");
+        ScenePlanPolicy.requireSource(result.stream().filter(ch->VISUAL.equals(ch.path())).findFirst().orElseThrow().content());
         if(result.stream().noneMatch(c->WRAPPER.equals(c.path()))||result.stream().noneMatch(c->VISUAL.equals(c.path())))
             throw new IllegalArgumentException("Dynamic candidate must retain visual envelope");
         var expected=SceneCreativeContract.forScene("EP0072","SHOT04",List.of(new ControlGitHubService.SourceFile(

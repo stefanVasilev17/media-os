@@ -53,10 +53,12 @@ export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,s
   });
 }
 
-export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange}={}){
+export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange,trustedPlanBundle=false,selectOnly=false}={}){
   if(!requireReviewedScene(job,source,ownerReviewedSource))throw Error('REVIEWED_SCENE_REVISION_REQUIRED');
   if(process.getuid?.()!==0)throw Error('REVIEWED_SCENE_UID_DROP_UNAVAILABLE');
-  const bundle=path.join(ENGINE,['AT-FACTORY-SHOT','AT-FACTORY-REVISION-SHOT'].includes(job.compositionId)?'build-factory':'build');
+  if(trustedPlanBundle&&job.compositionId!=='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL')throw Error('SCENE_PLAN_COMPOSITION');
+  if(selectOnly&&!trustedPlanBundle)throw Error('SCENE_PLAN_PROBE_ONLY');
+  const bundle=path.join(ENGINE,trustedPlanBundle?'build-scene-plan':['AT-FACTORY-SHOT','AT-FACTORY-REVISION-SHOT'].includes(job.compositionId)?'build-factory':'build');
   await access(path.join(bundle,'index.html'),constants.R_OK);
   const dir=await mkdtemp(path.join(tmpdir(),'mediaos-reviewed-scene-'));
   try{
@@ -64,10 +66,11 @@ export async function renderReviewedScene(job,source,ownerReviewedSource,outputP
     const output=path.join(dir,'render.mp4');
     // Only fixed render metadata and already prepared approved visual input cross this boundary.
     const payload=JSON.stringify({compositionId:job.compositionId,durationInFrames:job.durationInFrames,fps:job.fps,width:job.width,height:job.height,
-      inputProps:job.inputProps,bundle,output,...(syntheticFrameRange?{frameRange:syntheticFrameRange}:{})});
+      inputProps:job.inputProps,bundle,output,selectOnly,...(syntheticFrameRange?{frameRange:syntheticFrameRange}:{})});
     if(Buffer.byteLength(payload)>MAX_INPUT_BYTES)throw Error('REVIEWED_SCENE_INPUT_LIMIT');
     await runBoundedChild('/bin/setpriv',['--reuid='+UID,'--regid='+GID,'--clear-groups','--no-new-privs','--',process.execPath,fileURLToPath(import.meta.url),'--render-child'],
-      {cwd:dir,env:reviewedEnvironment(dir,display),input:payload,timeout:syntheticFrameRange?180000:MAX_RUN_MS});
+      {cwd:dir,env:reviewedEnvironment(dir,display),input:payload,timeout:selectOnly||syntheticFrameRange?180000:MAX_RUN_MS});
+    if(selectOnly)return;
     const stat=await lstat(output);
     if(!stat.isFile()||stat.nlink!==1||stat.size<100||stat.size>MAX_OUTPUT_BYTES)throw Error('REVIEWED_SCENE_OUTPUT_INVALID');
     await copyFile(output,outputPath,constants.COPYFILE_EXCL);
@@ -83,6 +86,7 @@ async function childMain(){
   const composition=await selectComposition({...common,id:p.compositionId});
   if(composition.durationInFrames!==p.durationInFrames||composition.fps!==p.fps||composition.width!==p.width||composition.height!==p.height)
     throw Error('REVIEWED_SCENE_COMPOSITION_MISMATCH');
+  if(p.selectOnly===true)return;
   await renderMedia({...common,composition,codec:'h264',outputLocation:p.output,imageFormat:'jpeg',jpegQuality:90,crf:18,x264Preset:'veryfast',hardwareAcceleration:'disable',overwrite:false,concurrency:1,disallowParallelEncoding:true,ffmpegOverride:({args})=>[...args.slice(0,-1),'-threads','2',args.at(-1)],...(p.frameRange?{frameRange:p.frameRange}:{})});
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)&&process.argv[2]==='--render-child')childMain().catch(()=>{process.exitCode=1;});
