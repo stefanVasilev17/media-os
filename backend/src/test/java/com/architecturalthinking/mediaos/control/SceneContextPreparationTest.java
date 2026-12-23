@@ -34,6 +34,13 @@ class SceneContextPreparationTest {
                 .stream().map(SceneSourceWorkspace.Window::path).toList());
         assertEquals(SHA,workspace.candidate().getFirst().originalBlob());
     }
+    @Test void continuationPrioritizesActualCreativeVisualNotSibling(){
+        var tree=tree();
+        String visual="remotion-engine/src/episodes/ep0072/Shot04CreativeVisual.tsx";
+        String sibling="remotion-engine/src/episodes/ep0072/Shot03CreativeVisual.tsx";
+        tree.put(visual,"100644:blob:"+SHA);tree.put(sibling,"100644:blob:"+SHA);
+        assertEquals(List.of(SCENE,visual,TIMING,CATALOG),SceneContextPreparation.select(tree,"EP0072","SHOT04"));
+    }
     @Test void rejectsTamperedPreparedSource(){
         var tree=tree();
         assertThrows(IllegalArgumentException.class,()->SceneContextPreparation.prepare(tree,"EP0072","SHOT04",

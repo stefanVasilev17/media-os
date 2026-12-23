@@ -5,6 +5,7 @@ import '../styles/shotRevisionAgent.css';
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Feedback={commitSha:string;checks:{name:string;status:string;conclusion:string}[]};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null};
+type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean};
 type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
@@ -15,7 +16,9 @@ async function read<T>(r:Response):Promise<T>{
  if(!r.ok){
   const reason=r.headers.get('X-MediaOS-Denial-Reason');
   const known=['CSRF_COOKIE_MISSING','CSRF_COOKIE_HEADER_MISMATCH','CSRF_VALIDATION_REJECTED','DIRECTOR_ACCESS_DENIED'];
-  const detail=reason&&known.includes(reason)?' ['+reason+']':'';
+  const body=await r.json().catch(()=>null);
+  const releaseCodes=['RELEASE_CONSENT_AUDIT','RELEASE_DRAFT_CURRENT','RELEASE_COMMIT_IDENTITY','RELEASE_GITHUB_SOURCE','RELEASE_WORKER_PREFLIGHT','RELEASE_PRODUCTION_BUSY','RELEASE_ALREADY_ATTEMPTED'];
+  const detail=reason&&known.includes(reason)?' ['+reason+']':releaseCodes.includes(body?.code)?' ['+body.code+']':'';
   throw Error('Request not confirmed (HTTP '+r.status+')'+detail+'. Refresh before trying again.');
  }
  return r.json();
@@ -29,7 +32,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
  const [revisionId,setRevisionId]=useState<string|null>(null);
- const [budgetIndex,setBudgetIndex]=useState(1);
+ const [budgetIndex,setBudgetIndex]=useState(0);
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState<Feedback>();
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
@@ -66,7 +69,25 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   return()=>{alive=false;controller?.abort();window.clearInterval(timer);};
  },[selectedRun,refresh]);
  const selectedProduction=production?.run===selectedRun?production:undefined;
- const editable=!!scene?.enabled&&!!current&&!current.runId&&!busy&&!disabled;
+ const editable=!!scene?.enabled&&(!current||!current.runId||current.status==='READY')&&!active&&!busy&&!disabled;
+ async function prepareCorrection(){
+  if(!editable||!message.trim())return;
+  const instruction=message.trim(),budget=correctionBudgets[budgetIndex];
+  // Reuse an unused revision; otherwise fork the selected exact draft automatically.
+  let target=current;
+  if(!target||target.runId){
+   const created=await post<{id:string;legacyRender?:boolean}>(base,{parentRevisionId:current?.id??null});
+   const updated=await fetch(base,{cache:'no-store'}).then(read<Scene>);
+   target=updated.revisions.find(r=>r.id===created.id);
+   if(!target||target.runId)throw Error('Editable revision not confirmed.');
+   setScene(updated);setRevisionId(target.id);onRevision?.(created.legacyRender?target.id:null);onSelection?.(target.id,!!created.legacyRender);
+   setFeedback(undefined);setProduction(undefined);
+  }
+  const task={id:crypto.randomUUID(),instruction,maxCalls:budget.maxCalls,maxMicros:budget.maxMicros,sourceRevisionId:target.id};
+  const preview=await post<Preview>(runs+'/preview',task);
+  if(preview.baseCommit!==target.baseCommit||preview.maxCalls!==task.maxCalls||preview.maxMicros!==task.maxMicros)throw Error('The pinned base or authorized budget changed.');
+  setPending({task,preview});
+ }
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
   const old=reading.current;reading.current=null;old?.abort();
@@ -117,8 +138,10 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      {feedback&&<ul>{feedback.checks.length===0?<li>No GitHub checks reported for this commit.</li>:feedback.checks.map((c,i)=><li key={i}>{c.name}: {c.conclusion||c.status}</li>)}</ul>}
      {current.status==='READY'&&current.runId&&current.commitSha&&selectedProduction&&<>
       <p>Worker release: {selectedProduction.release.state} · {selectedProduction.release.ready?'Exact source ready':'Not ready for rendering'}</p>
-      {(selectedProduction.release.state==='AWAITING_APPROVAL'||(selectedProduction.release.state==='HEALTHY'&&!selectedProduction.release.ready))&&selectedProduction.release.enabled&&
+      {selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
+        const preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);
+        if(!preflight.admissionReady||preflight.commitSha!==current.commitSha||!preflight.requiresBuildConsent)throw Error('Worker admission not confirmed.');
         if(!window.confirm('I reviewed the entire exact commit '+current.commitSha+' and approve one paid Railway Worker build. There is no confirmed hard monetary cap.'))return;
         const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmReviewedBuild:true});
         setProduction({run:current.runId!,release,render:selectedProduction.render});
@@ -136,23 +159,19 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      </>}
      {current.status==='UNCERTAIN'&&<p>Reconcile the existing request before sending another paid correction.</p>}
     </div>
-   </div>:<>
+   </div>:null}
+  </>}
+  {scene&&(!current||!current.runId||current.status==='READY')&&<>
     <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the Three.js scene or Premium Asset changes." disabled={!editable} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
     <label>Correction budget <select aria-label="Correction budget" value={budgetIndex} disabled={!editable} onChange={e=>{setBudgetIndex(Number(e.target.value));setPending(null);}}>
      {correctionBudgets.map((b,i)=><option key={i} value={i}>{b.label} · max ${(b.maxMicros/1000000).toFixed(2)}</option>)}
     </select></label>
-    <button type="button" disabled={!editable||!message.trim()} onClick={()=>void perform(async()=>{
-     const budget=correctionBudgets[budgetIndex];
-     const task={id:crypto.randomUUID(),instruction:message.trim(),maxCalls:budget.maxCalls,maxMicros:budget.maxMicros,sourceRevisionId:current.id};
-     const preview=await post<Preview>(runs+'/preview',task);if(preview.baseCommit!==current.baseCommit||preview.maxCalls!==task.maxCalls||preview.maxMicros!==task.maxMicros)throw Error('The pinned base or authorized budget changed.');
-     setPending({task,preview});
-    })}>Preview DeepSeek correction</button>
+    <button type="button" disabled={!editable||!message.trim()||!!pending} onClick={()=>void perform(prepareCorrection)}>Prepare visual correction</button>
     {pending&&<><p>{pending.preview.permissions} Approval expires at {new Date(pending.preview.expiresAt).toLocaleTimeString()}.</p>
-     <button type="button" disabled={!editable||pending.task.sourceRevisionId!==current.id} onClick={()=>void perform(async()=>{
+     <button type="button" disabled={!editable||pending.task.sourceRevisionId!==current?.id} onClick={()=>void perform(async()=>{
       await post(runs+'/start',{task:pending.task,token:pending.preview.token},pending.preview.maxMicros);
       setPending(null);setMessage('');await refresh();
      })}>Approve DeepSeek and draft commit · max ${(pending.preview.maxMicros/1e6).toFixed(2)}</button></>}
-   </>}
   </>}
  </section>;
 }

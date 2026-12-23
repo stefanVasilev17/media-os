@@ -17,8 +17,17 @@ test('reviewing the draft is not render authorization',()=>{
 });
 
 test('budget preview binds selected revision and approved spend before starting',()=>{
-  assert.match(source,/preview\.baseCommit!==current\.baseCommit\|\|preview\.maxCalls!==task\.maxCalls\|\|preview\.maxMicros!==task\.maxMicros/);
+  assert.match(source,/preview\.baseCommit!==target\.baseCommit\|\|preview\.maxCalls!==task\.maxCalls\|\|preview\.maxMicros!==task\.maxMicros/);
   assert.match(source,/setBudgetIndex\(Number\(e\.target\.value\)\);setPending\(null\)/);
-  assert.match(source,/sourceRevisionId:current\.id/);
+  assert.match(source,/sourceRevisionId:target\.id/);
   assert.match(source,/token:pending\.preview\.token\},pending\.preview\.maxMicros/);
+});
+
+test('creative correction automatically forks selected ready draft and keeps paid approval separate',()=>{
+  assert.match(source,/if\(!target\|\|target\.runId\)/);
+  assert.match(source,/onClick=\{\(\)=>void perform\(prepareCorrection\)\}/);
+  assert.match(source,/const preview=await post<Preview>\(runs\+'\/preview',task\)/);
+  assert.match(source,/pending\.task\.sourceRevisionId!==current\?\.id/);
+  assert.match(source,/scene-release\?preflightCommit=/);
+  assert.doesNotMatch(source,/release\.state==='HEALTHY'&&!selectedProduction\.release\.ready/);
 });

@@ -7,7 +7,7 @@ import static com.architecturalthinking.mediaos.control.ControlAutonomousPolicy.
 /** Deterministic, bounded read-only preparation using the existing immutable blob verifier. */
 final class SceneContextPreparation {
     private static final String SRC="remotion-engine/src/";
-    private static final int MAX_FILES=8;
+    private static final int MAX_FILES=9;
     private static final int MAX_PREPARED_JSON_BYTES=30000;
     private SceneContextPreparation(){}
 
@@ -21,6 +21,9 @@ final class SceneContextPreparation {
         var out=new LinkedHashSet<String>();
         // Prioritize dedicated scene, then its shot-local architecture, layout and timing.
         eligible.stream().filter(p->p.startsWith(directory)&&p.toLowerCase(Locale.ROOT).endsWith("/"+key+"generatedscene.tsx"))
+                .limit(1).forEach(out::add);
+        // A continuation must read the actual creative component before its wrapper's dependencies.
+        eligible.stream().filter(p->p.startsWith(directory)&&p.toLowerCase(Locale.ROOT).endsWith("/"+key+"creativevisual.tsx"))
                 .limit(1).forEach(out::add);
         eligible.stream().filter(p->p.startsWith(directory)&&p.substring(directory.length()).toLowerCase(Locale.ROOT).startsWith(key)
                 &&p.matches("(?i).*(architecture|visuallayout|timing)\\.ts$")).limit(3).forEach(out::add);
