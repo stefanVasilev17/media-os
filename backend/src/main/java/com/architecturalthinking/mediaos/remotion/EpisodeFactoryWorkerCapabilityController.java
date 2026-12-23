@@ -40,7 +40,8 @@ public class EpisodeFactoryWorkerCapabilityController {
                 ||data.sceneKeys().stream().anyMatch(key->
                     key==null || !key.matches("EP[0-9]{3,}-SHOT[0-9]{2}")
                     ||key.startsWith("EP001-") || key.startsWith("EP002-"))
-                ||!data.buildChecked()||(data.dynamicRuntimeReady()&&(!data.reviewedReleaseProtocol()||!"DYNAMIC_RUNTIME_PROVEN".equals(data.dynamicRuntimeReason())))
+                ||!data.buildChecked()||(data.dynamicRuntimeReady()&&(!data.reviewedReleaseProtocol()||!"DYNAMIC_RUNTIME_PROVEN".equals(data.dynamicRuntimeReason())||!data.sceneKeys().contains("EP0072-SHOT04")))
+                ||(!data.dynamicRuntimeReady()&&"DYNAMIC_RUNTIME_PROVEN".equals(data.dynamicRuntimeReason()))
                 ||(data.dynamicRuntimeReason()!=null&&!java.util.Set.of("DISABLED","ISOLATION_PROBE_FAILED","DYNAMIC_MOUNT_PROBE_FAILED","DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN","DYNAMIC_COMPILER_NOT_PROVEN","DYNAMIC_RUNTIME_PROVEN").contains(data.dynamicRuntimeReason()))||(data.reviewedBaseline()&&!data.reviewedReleaseProtocol())||(data.reviewedReleaseProtocol()&&(data.railwayDeploymentId()==null||!data.railwayDeploymentId().matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Worker must provide source SHA, safe scene inventory and successful build attestation.");

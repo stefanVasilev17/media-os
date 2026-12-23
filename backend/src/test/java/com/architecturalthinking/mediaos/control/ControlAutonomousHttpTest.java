@@ -341,6 +341,8 @@ class ControlAutonomousHttpTest {
             assertEquals(sha,pending.get("commitSha"));
             assertEquals(deployment,pending.get("deploymentId"));
             assertEquals("PENDING",pending.get("state"));
+            assertTrue(ReviewedSceneReleaseService.busy(jdbc));
+            assertTrue(ReviewedSceneReleaseService.blockerCounts(jdbc).stream().anyMatch(b->b.get("kind").equals("SCENE_RELEASE")&&b.get("state").equals("PENDING")&&(Long)b.get("count")>=1));
             assertEquals(false,pending.get("ready"));
             var other=org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
             other.setAuthentication(session(UUID.randomUUID(),"ROLE_DIRECTOR"));
@@ -368,6 +370,35 @@ class ControlAutonomousHttpTest {
             """).param("sha",sha).param("deployment",deployment.toString()).update();
         assertTrue(reviewedAdmitted(render,payload));
         assertFalse(reviewedAdmitted(render,payload.replace(sha,base)));
+        var dynamicManifest=new LinkedHashMap<String,Object>(manifest);
+        String runtime="a".repeat(40),dynamicDigest="b".repeat(64),overlay="[]";
+        dynamicManifest.put("expectedSourceCommit",runtime);
+        dynamicManifest.put("dynamicRuntimeCommit",runtime);dynamicManifest.put("dynamicSceneCommit",sha);
+        dynamicManifest.put("dynamicCandidateSha256",dynamicDigest);
+        String dynamicPayload=mapper.writeValueAsString(dynamicManifest);
+        assertFalse(reviewedAdmitted(render,dynamicPayload));
+        jdbc.sql("""
+            update director_scene_release set deployment_id=null,runtime_commit=:runtime,runtime_deployment_id=:deployment,
+                dynamic_candidate_sha=:digest,dynamic_candidate_json=:overlay where id=:id
+            """).param("runtime",runtime).param("deployment",deployment).param("digest",dynamicDigest).param("overlay",overlay).param("id",release).update();
+        jdbc.sql("update director_scene_render set manifest=cast(:payload as jsonb) where render_id=:id").param("payload",dynamicPayload).param("id",render).update();
+        assertFalse(reviewedAdmitted(render,dynamicPayload));
+        jdbc.sql("""
+            update episode_factory_worker_capability set source_commit=:runtime,dynamic_runtime_ready=true,
+                dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN' where worker_id='qa-reviewed'
+            """).param("runtime",runtime).update();
+        assertTrue(reviewedAdmitted(render,dynamicPayload));
+        assertFalse(reviewedAdmitted(render,payload));
+        assertFalse(reviewedAdmitted(render,dynamicPayload.replace(dynamicDigest,"c".repeat(64))));
+        jdbc.sql("update episode_factory_worker_capability set dynamic_runtime_ready=false,dynamic_runtime_reason='DISABLED' where worker_id='qa-reviewed'").update();
+        assertFalse(reviewedAdmitted(render,dynamicPayload));
+        jdbc.sql("""
+            update director_scene_release set deployment_id=:deployment,runtime_commit=null,runtime_deployment_id=null,
+                dynamic_candidate_sha=null,dynamic_candidate_json=null where id=:id
+            """).param("deployment",deployment).param("id",release).update();
+        jdbc.sql("update director_scene_render set manifest=cast(:payload as jsonb) where render_id=:id").param("payload",payload).param("id",render).update();
+        jdbc.sql("update episode_factory_worker_capability set source_commit=:sha where worker_id='qa-reviewed'").param("sha",sha).update();
+        assertTrue(reviewedAdmitted(render,payload));
         jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now()-interval '3 minutes' where worker_id='qa-reviewed'").update();
         assertFalse(reviewedAdmitted(render,payload));
         jdbc.sql("delete from director_scene_render where render_id=:id").param("id",render).update();

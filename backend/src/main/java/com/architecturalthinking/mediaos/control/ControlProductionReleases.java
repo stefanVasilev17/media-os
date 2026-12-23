@@ -77,7 +77,7 @@ class ControlProductionReleases {
             where run_id=:id and round=:round and state=:from
             """).param("id",id).param("round",round).param("from",from).param("to",to).param("diagnostics",diagnostics,java.sql.Types.VARCHAR).update();
     }
-    private record Poll(UUID id,int round,String receipt,String commit){}
+    private record Poll(UUID id,int round,String receipt,String commit,String state){}
     void poll(){
         jdbc.sql("""
             update ai_engineering_release set state='UNCERTAIN',checked_at=now()
@@ -87,14 +87,17 @@ class ControlProductionReleases {
         if(!railway.available())return;
         var p=jdbc.sql("""
             update ai_engineering_release e set checked_at=now() where (e.run_id,e.round)=(
-                select run_id,round from ai_engineering_release where state='PENDING' and target=:target
-                    and checked_at<now()-interval '20 seconds' order by checked_at limit 1 for update skip locked)
-            returning e.run_id,e.round,e.deployment_id,e.commit_sha
-            """).param("target",railway.target()).query((r,i)->new Poll(r.getObject(1,UUID.class),r.getInt(2),r.getString(3),r.getString(4))).optional().orElse(null);
+                select run_id,round from ai_engineering_release where target=:target
+                    and ((state='PENDING' and checked_at<now()-interval '20 seconds') or
+                         (state='UNCERTAIN' and deployment_id is not null and checked_at<now()-interval '60 seconds'))
+                    order by case when state='UNCERTAIN' then 1 else 0 end,checked_at limit 1 for update skip locked)
+            returning e.run_id,e.round,e.deployment_id,e.commit_sha,e.state
+            """).param("target",railway.target()).query((r,i)->new Poll(r.getObject(1,UUID.class),r.getInt(2),r.getString(3),r.getString(4),r.getString(5))).optional().orElse(null);
         if(p==null)return;
         try{
             var result=railway.result(p.receipt(),p.commit());
-            if(!"PENDING".equals(result.state()))transition(p.id(),p.round(),"PENDING",result.state(),result.diagnostics());
+            if(java.util.Set.of("HEALTHY","BUILD_FAILED","DEPLOY_FAILED","UNCERTAIN").contains(result.state())&&!p.state().equals(result.state()))
+                transition(p.id(),p.round(),p.state(),result.state(),result.diagnostics());
         }catch(RuntimeException failure){
             org.slf4j.LoggerFactory.getLogger(getClass()).warn("Production evidence unconfirmed run={} round={}",p.id(),p.round());
         }

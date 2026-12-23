@@ -36,6 +36,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[feedback,setFeedback]=useState<Feedback>();
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
+ const [blockers,setBlockers]=useState<{run:string;items:{kind:string;state:string;count:number}[]}>();
  const mutating=useRef(false),reading=useRef<AbortController|null>(null);
  const refresh=useCallback(async()=>{
   if(reading.current)return;
@@ -140,7 +141,16 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
       <p>Worker release: {selectedProduction.release.state} · {selectedProduction.release.ready?'Exact source ready':'Not ready for rendering'}</p>
       {selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
-        const preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);
+        let preflight:ReleasePreflight;
+        try{preflight=await fetch(runs+'/'+current.runId+'/scene-release?preflightCommit='+encodeURIComponent(current.commitSha!),{cache:'no-store'}).then(read<ReleasePreflight>);}
+        catch(e){
+         if(String(e).includes('RELEASE_PRODUCTION_BUSY')){
+          const detail=await fetch(runs+'/'+current.runId+'/scene-release?blockers=true',{cache:'no-store'}).then(read<{blockers:{kind:string;state:string;count:number}[]}>);
+          setBlockers({run:current.runId!,items:detail.blockers});
+         }
+         throw e;
+        }
+        setBlockers(undefined);
         if(!preflight.admissionReady||preflight.commitSha!==current.commitSha)throw Error('Scene admission not confirmed.');
         if(preflight.mode==='DYNAMIC'&&!preflight.requiresBuildConsent){
          if(!window.confirm('Approve this exact reviewed visual revision for the isolated runtime? No Worker build or render will start.'))return;
@@ -152,6 +162,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
         const release=await post<Release>(runs+'/'+current.runId+'/scene-release',{commitSha:current.commitSha,confirmReviewedBuild:true});
         setProduction({run:current.runId!,release,render:selectedProduction.render});
        })}>Prepare reviewed scene</button>}
+      {blockers?.run===selectedRun&&<p role="status">Production waiting: {blockers.items.map(b=>b.kind+' '+b.state+' ('+b.count+')').join(', ')}</p>}
       {selectedProduction.release.diagnostics&&<p role="status">{selectedProduction.release.diagnostics} — Continue from this draft for a bounded correction.</p>}
       {selectedProduction.release.ready&&selectedProduction.release.commitSha===current.commitSha&&selectedProduction.render.state==='NOT_QUEUED'&&
        <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{

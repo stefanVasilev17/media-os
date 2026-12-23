@@ -45,6 +45,8 @@ test('no host-side compiler or normal render fallback; dynamic admission is fail
   const s=readFileSync(new URL('./dynamic-scene-runtime.mjs',import.meta.url),'utf8');
   assert.match(s,/if\(!\(await verifyDynamicIsolation\(\)\)\.supported\)reject\('DYNAMIC_ISOLATION_NOT_PROVEN'\)/);
   assert.match(s,/withCgroup\(group=>isolatedRun/);
+  assert.ok(s.includes('printf "%s" "$$" > "$1/cgroup.procs"'));
+  assert.match(s,/NoNewPrivs/);
   assert.match(s,/memory\.max/);assert.match(s,/pids\.max/);assert.match(s,/cpu\.max/);assert.match(s,/cgroup\.kill/);
   assert.match(s,/--unshare-all/);assert.match(s,/--clearenv/);assert.match(s,/--remount-ro/);
   assert.match(s,/muted:true/);assert.match(s,/DYNAMIC_CHILD_ISOLATION/);
