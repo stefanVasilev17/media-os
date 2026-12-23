@@ -1,8 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
-import {validateDynamicCandidate,validateDynamicJob,verifyDynamicIsolation} from './dynamic-scene-runtime.mjs';
+import {readFileSync,mkdtempSync,mkdirSync,rmSync,existsSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {validateDynamicCandidate,validateDynamicJob,verifyDynamicIsolation,CGROUP_ENTER_SCRIPT} from './dynamic-scene-runtime.mjs';
 
 const root='remotion-engine/src/episodes/ep0072/';
 const wrapper="import React from 'react';\nimport {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';\nimport {COMPOSITION,HOLD,requireProps,shot04State,type Props} from './shot04Timing';\nimport {Shot04CreativeVisual} from './Shot04CreativeVisual';\nexport {COMPOSITION as EP0072_SHOT04_COMPOSITION};\nexport function Shot04GeneratedScene(props:Props){\n const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot04State(frame,t);\n if(frame<HOLD)return <AbsoluteFill><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>;\n return <AbsoluteFill>\n  <Shot04CreativeVisual frame={frame} s={s}/>\n  {s.predecessorOpacity>0&&<AbsoluteFill style={{opacity:s.predecessorOpacity}}><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>}\n </AbsoluteFill>;\n}\n";
@@ -62,4 +65,20 @@ test('actual synthetic isolation probe reports a bounded result without renderin
   const result=await verifyDynamicIsolation();
   assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_RESOURCE_LIMITS_NOT_PROVEN','DYNAMIC_RUNTIME_PROVEN'].includes(result.reason));
   assert.equal(result.supported,result.reason==='DYNAMIC_RUNTIME_PROVEN');
+});
+
+test('cgroup launcher writes the real process PID before exec and refuses execution on write failure',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'mediaos-cgroup-entry-test-'));
+  try{
+    const childScript='printf "%s" "$$" > "$1/exec-pid"';
+    const invoke=group=>spawnSync('/bin/sh',['-ec',CGROUP_ENTER_SCRIPT,'mediaos-cgroup',group,'/bin/sh','-ec',childScript,'child',dir],{encoding:'utf8'});
+    assert.equal(invoke(dir).status,0);
+    const pid=readFileSync(join(dir,'cgroup.procs'),'utf8');
+    assert.match(pid,/^[1-9][0-9]*$/);
+    assert.equal(pid,readFileSync(join(dir,'exec-pid'),'utf8'));
+    rmSync(join(dir,'exec-pid'));
+    const blocked=join(dir,'blocked');mkdirSync(blocked);mkdirSync(join(blocked,'cgroup.procs'));
+    assert.notEqual(invoke(blocked).status,0);
+    assert.equal(existsSync(join(dir,'exec-pid')),false);
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });

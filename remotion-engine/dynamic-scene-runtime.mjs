@@ -116,9 +116,11 @@ async function withCgroup(action){
     }
   }
 }
+// The shell PID survives exec; a failed cgroup write must prevent any child execution.
+export const CGROUP_ENTER_SCRIPT='printf "%s" "$" > "$1/cgroup.procs"; shift; exec "$@"';
 async function isolatedRun(group,args,options){
   // The trusted shell enters the resource group before exec. The child cannot see cgroupfs.
-  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$" > "$1/cgroup.procs"; shift; exec /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
+  await runBoundedChild('/bin/sh',['-ec',CGROUP_ENTER_SCRIPT,'mediaos-cgroup',group,'/usr/bin/bwrap',...args],options);
 }
 
 // Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.
