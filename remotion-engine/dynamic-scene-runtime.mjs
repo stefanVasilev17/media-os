@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {constants,existsSync,lstatSync,readFileSync,readlinkSync,realpathSync} from 'node:fs';
 import {chmod,copyFile,cp,mkdtemp,mkdir,readFile,rm,stat,symlink,writeFile} from 'node:fs/promises';
 import {networkInterfaces,tmpdir} from 'node:os';
@@ -68,7 +68,8 @@ export function validateDynamicJob(job,runtimeCommit,candidateJson){
   return Object.fromEntries(allowed.map(k=>[k,p[k]]));
 }
 function namespaces(){return ['net','pid','mnt'].map(n=>readlinkSync('/proc/self/ns/'+n));}
-export function isolationArgs(output){
+export function isolationArgs(output,mode='--isolated-child'){
+  if(!['--isolated-child','--probe-child'].includes(mode))reject('DYNAMIC_CHILD_MODE');
   const args=['--unshare-all','--disable-userns','--die-with-parent','--new-session','--clearenv',
     '--cap-drop','ALL','--proc','/proc','--dev','/dev','--size','1073741824','--tmpfs','/tmp'];
   for(const dir of ['/usr','/bin','/lib','/lib64','/etc/fonts'])if(existsSync(dir))args.push('--ro-bind',dir,dir);
@@ -81,8 +82,53 @@ export function isolationArgs(output){
     '--setenv','PATH','/usr/local/bin:/usr/bin:/bin','--setenv','HOME','/tmp','--setenv','TMPDIR','/tmp',
     '--setenv','XDG_CACHE_HOME','/tmp','--setenv','XDG_RUNTIME_DIR','/tmp',
     '--setenv','NODE_ENV','production','--setenv','VK_ICD_FILENAMES','/engine/chromium-runtime/vk_swiftshader_icd.json',
-    '--','/bin/sh','-ec','ulimit -f 524288; ulimit -n 1024; exec node /engine/dynamic-scene-runtime.mjs --isolated-child');
+    '--','/bin/sh','-ec','ulimit -f 524288; ulimit -n 1024; exec node /engine/dynamic-scene-runtime.mjs '+mode);
   return args;
+}
+
+// Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.
+function requireChildIsolation(p){
+  const cap=readFileSync('/proc/self/status','utf8').match(/^CapEff:\s*([0-9a-f]+)$/m);
+  const own=namespaces();
+  if(!Array.isArray(p.hostNamespaces)||p.hostNamespaces.length!==own.length||
+    p.hostNamespaces.some(n=>typeof n!=='string'||!n)||own.some((n,i)=>n===p.hostNamespaces[i])||
+    !cap||BigInt('0x'+cap[1])!==0n||typeof p.sentinel!=='string'||existsSync(p.sentinel)||
+    process.env.MEDIAOS_SYNTHETIC_PROBE_SECRET!==undefined||
+    Object.values(networkInterfaces()).flat().some(n=>!n.internal))reject('DYNAMIC_CHILD_ISOLATION');
+  const mounts=new Map(readFileSync('/proc/self/mountinfo','utf8').trim().split('\n').map(l=>{
+    const f=l.split(' ');return [f[4],f[5].split(',')];
+  }));
+  for(const name of ['/','/engine/src','/engine/node_modules','/engine/dynamic-scene-runtime.mjs'])
+    if(!mounts.get(name)?.includes('ro'))reject('DYNAMIC_CHILD_READ_ONLY_REQUIRED');
+  for(const name of ['/tmp','/result.mp4'])
+    if(!mounts.get(name)?.includes('rw'))reject('DYNAMIC_CHILD_OUTPUT_MOUNT_REQUIRED');
+}
+async function readInput(){
+  let input='';for await(const chunk of process.stdin){input+=chunk;if(Buffer.byteLength(input)>MAX_INPUT)reject('DYNAMIC_INPUT_LIMIT');}
+  return JSON.parse(input);
+}
+export async function verifyDynamicIsolation(){
+  if(!probeIsolation().supported)return {supported:false,reason:'ISOLATION_PROBE_FAILED'};
+  const dir=await mkdtemp(path.join(tmpdir(),'mediaos-dynamic-probe-'));
+  try{
+    await chmod(dir,0o700);
+    const sentinel=path.join(dir,'host-only'),output=path.join(dir,'result.mp4'),nonce=randomUUID();
+    await writeFile(sentinel,nonce,{mode:0o600,flag:'wx'});
+    await writeFile(output,'',{mode:0o600,flag:'wx'});
+    await runBoundedChild('/usr/bin/bwrap',isolationArgs(output,'--probe-child'),{cwd:dir,
+      env:{PATH:'/usr/local/bin:/usr/bin:/bin',MEDIAOS_SYNTHETIC_PROBE_SECRET:nonce},
+      input:JSON.stringify({hostNamespaces:namespaces(),sentinel,nonce}),timeout:15000});
+    if((await readFile(sentinel,'utf8'))!==nonce||(await readFile(output,'utf8'))!==nonce)
+      return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};
+    return {supported:true,reason:'DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'};
+  }catch{return {supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};}
+  finally{await rm(dir,{recursive:true,force:true});}
+}
+async function probeChild(){
+  const p=await readInput();requireChildIsolation(p);
+  if(!UUID.test(p.nonce??''))reject('DYNAMIC_PROBE_NONCE');
+  await writeFile('/tmp/isolated-write',p.nonce,{flag:'wx'});
+  await writeFile('/result.mp4',await readFile('/tmp/isolated-write'));
 }
 
 // A fresh probe and an attestation inside the actual child are required for every execution.
@@ -90,7 +136,7 @@ export function isolationArgs(output){
 export async function renderDynamicScene(job,runtimeCommit,candidateJson,outputPath){
   const props=validateDynamicJob(job,runtimeCommit,candidateJson);
   const files=validateDynamicCandidate(candidateJson,job.inputProps.dynamicCandidateSha256,baseReader);
-  if(!probeIsolation().supported)reject('DYNAMIC_ISOLATION_NOT_PROVEN');
+  if(!(await verifyDynamicIsolation()).supported)reject('DYNAMIC_ISOLATION_NOT_PROVEN');
   const dir=await mkdtemp(path.join(tmpdir(),'mediaos-dynamic-'));
   try{
     await chmod(dir,0o700);
@@ -107,12 +153,7 @@ export async function renderDynamicScene(job,runtimeCommit,candidateJson,outputP
   }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function isolatedChild(){
-  let input='';for await(const chunk of process.stdin){input+=chunk;if(Buffer.byteLength(input)>MAX_INPUT)reject('DYNAMIC_INPUT_LIMIT');}
-  const p=JSON.parse(input);
-  const cap=readFileSync('/proc/self/status','utf8').match(/^CapEff:\s*([0-9a-f]+)$/m);
-  if(!Array.isArray(p.hostNamespaces)||namespaces().some((n,i)=>n===p.hostNamespaces[i])||
-    !cap||BigInt('0x'+cap[1])!==0n||existsSync(p.sentinel)||process.env.MEDIAOS_SYNTHETIC_PROBE_SECRET!==undefined||
-    Object.values(networkInterfaces()).flat().some(n=>!n.internal))reject('DYNAMIC_CHILD_ISOLATION');
+  const p=await readInput();requireChildIsolation(p);
   const work='/tmp/work';await mkdir(work);await cp('/engine/src',work+'/src',{recursive:true});
   await symlink('/engine/node_modules',work+'/node_modules','dir');
   for(const f of p.files){
@@ -139,4 +180,10 @@ async function isolatedChild(){
   if(!result.isFile()||result.size<100||result.size>MAX_OUTPUT)reject('DYNAMIC_OUTPUT_INVALID');
   await copyFile(output,'/result.mp4');
 }
-if(process.argv[1]===SELF&&process.argv[2]==='--isolated-child')isolatedChild().catch(()=>{process.exitCode=1;});
+if(process.argv[1]===SELF){
+  if(process.argv[2]==='--isolated-child')isolatedChild().catch(()=>{process.exitCode=1;});
+  if(process.argv[2]==='--probe-child')probeChild().catch(()=>{process.exitCode=1;});
+  if(process.argv[2]==='--probe')verifyDynamicIsolation().then(r=>{
+    console.log(JSON.stringify(r));if(!r.supported)process.exitCode=1;
+  }).catch(()=>{process.exitCode=1;});
+}

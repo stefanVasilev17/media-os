@@ -52,7 +52,8 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot1
 COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java /app/backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot12DirectorRenderService.java
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check cpu-worker.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test reviewed-scene-render.test.mjs
-RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test dynamic-scene-runtime.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check dynamic-scene-runtime.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test --test-name-pattern='exact local visual overlay|rejects tampering|requires a separate exact runtime|actual synthetic isolation probe' dynamic-scene-runtime.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test ep0072-approved-audio.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-premium-motion.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --experimental-strip-types --test ep0072-shot02-timing.test.mjs
@@ -92,6 +93,7 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
 COPY chromium-reviewed-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh
 RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh /app/remotion-engine/chromium-reviewed-webgl.sh && ln -s /usr/lib/chromium /app/remotion-engine/chromium-runtime
+RUN cd /app/remotion-engine && env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test dynamic-scene-runtime.test.mjs candidate-isolation-probe.test.mjs
 ENV MEDIA_OS_PROCESS_ROLE=render-worker
 ENV CHROMIUM_PATH=/app/chromium-software-webgl.sh
 ENV LIBGL_ALWAYS_SOFTWARE=1

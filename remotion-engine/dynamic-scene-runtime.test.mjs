@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {validateDynamicCandidate,validateDynamicJob} from './dynamic-scene-runtime.mjs';
+import {validateDynamicCandidate,validateDynamicJob,verifyDynamicIsolation} from './dynamic-scene-runtime.mjs';
 
 const root='remotion-engine/src/episodes/ep0072/';
 const wrapper="import React from 'react';\nimport {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';\nimport {COMPOSITION,HOLD,requireProps,shot04State,type Props} from './shot04Timing';\nimport {Shot04CreativeVisual} from './Shot04CreativeVisual';\nexport {COMPOSITION as EP0072_SHOT04_COMPOSITION};\nexport function Shot04GeneratedScene(props:Props){\n const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot04State(frame,t);\n if(frame<HOLD)return <AbsoluteFill><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>;\n return <AbsoluteFill>\n  <Shot04CreativeVisual frame={frame} s={s}/>\n  {s.predecessorOpacity>0&&<AbsoluteFill style={{opacity:s.predecessorOpacity}}><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>}\n </AbsoluteFill>;\n}\n";
@@ -41,9 +41,19 @@ test('requires a separate exact runtime and reviewed candidate identity, forward
 });
 test('no host-side compiler or normal render fallback; dynamic production admission remains off',()=>{
   const s=readFileSync(new URL('./dynamic-scene-runtime.mjs',import.meta.url),'utf8');
-  assert.match(s,/if\(!probeIsolation\(\)\.supported\)reject\('DYNAMIC_ISOLATION_NOT_PROVEN'\)/);
+  assert.match(s,/if\(!\(await verifyDynamicIsolation\(\)\)\.supported\)reject\('DYNAMIC_ISOLATION_NOT_PROVEN'\)/);
   assert.match(s,/runBoundedChild\('\/usr\/bin\/bwrap'/);
   assert.match(s,/--unshare-all/);assert.match(s,/--clearenv/);assert.match(s,/--remount-ro/);
   assert.match(s,/muted:true/);assert.match(s,/DYNAMIC_CHILD_ISOLATION/);
   assert.doesNotMatch(readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8'),/renderDynamicScene/);
+  const entry=readFileSync(new URL('../docker-entrypoint.sh',import.meta.url),'utf8');
+  assert.match(entry,/dynamic-scene-runtime\.mjs --probe/);
+  assert.match(entry,/MEDIAOS_DYNAMIC_ISOLATION_NOT_PROVEN/);
+  assert.match(s,/DYNAMIC_CHILD_READ_ONLY_REQUIRED/);
+});
+
+test('actual synthetic isolation probe reports a bounded result without rendering',async()=>{
+  const result=await verifyDynamicIsolation();
+  assert.ok(['ISOLATION_PROBE_FAILED','DYNAMIC_MOUNT_PROBE_FAILED','DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN'].includes(result.reason));
+  assert.equal(result.supported,result.reason==='DYNAMIC_NAMESPACE_AND_MOUNTS_PROVEN');
 });
