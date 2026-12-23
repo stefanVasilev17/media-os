@@ -863,7 +863,7 @@ public class RemotionCpuWorkerController {
                       and input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                       and input_props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
                       and input_props->>'visualContract'='CHALLENGE-PROOF-V1'
-                      and exists(select 1 from production_preflight_audit a where a.id::text=remotion_render.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                      and ep0072_shot04_render_audited(remotion_render.id,remotion_render.input_props)
                       and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
                          join episode_package_voice_take t on t.shot_id=s.id and t.id::text=remotion_render.input_props->>'voiceTakeId'
                          where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=remotion_render.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'

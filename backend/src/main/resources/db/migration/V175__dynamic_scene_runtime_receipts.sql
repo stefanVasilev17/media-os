@@ -51,3 +51,19 @@ create or replace function director_scene_render_admitted(render uuid,props json
           and props->>'dynamicRuntimeCommit'=e.runtime_commit and props->>'dynamicSceneCommit'=e.commit_sha
           and props->>'dynamicCandidateSha256'=e.dynamic_candidate_sha)))
 $$;
+
+-- Reviewed renders have their own owner-bound engineering audit. Legacy originals retain their original production audit.
+-- Audit identity is independent of transient Worker health so an authenticated failure can be recorded.
+create function ep0072_shot04_render_audited(render uuid,props jsonb) returns boolean language sql stable as $$
+ select case when props ? 'sourceRevisionId' then exists(
+    select 1 from director_scene_render q join director_scene_release e on e.id=q.release_id
+    join ai_control_engineering_audit a on a.id=q.audit_id and a.actor_id=q.actor_id
+    where q.render_id=render and q.manifest=props and q.actor_id=e.actor_id and q.revision_id=e.revision_id
+      and props->>'sourceRevisionId'=q.revision_id::text and props->>'reviewedReleaseId'=e.id::text
+      and props->>'preflightAuditId'=q.audit_id::text and props->>'expectedSourceCommit'=coalesce(e.runtime_commit,e.commit_sha)
+      and props->>'episodeKey'='EP0072' and props->>'shotKey'='SHOT04'
+      and props->>'packageId'='9dac04aa-6177-4a24-8f82-3b76d9242c68'
+      and props->>'directorCpuApproved'='true' and props->>'previewOnly'='false')
+ else exists(select 1 from production_preflight_audit a where a.id::text=props->>'preflightAuditId'
+      and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER') end
+$$;

@@ -23,6 +23,7 @@ public class ReviewedSceneRenderService {
     private final StorageHealthService storage;
     private final MediaObjectStore objects;
     private final boolean enabled;
+    @org.springframework.beans.factory.annotation.Autowired private Ep0072Shot04DirectorRenderService shot04;
     public ReviewedSceneRenderService(JdbcClient jdbc,ObjectMapper mapper,EpisodeRevisionVideoController nativeIntake,
             StorageHealthService storage,MediaObjectStore objects,@Value("${mediaos.ai.control-autonomous.scene-release-enabled:false}") boolean enabled){
         this.jdbc=jdbc;this.mapper=mapper;this.nativeIntake=nativeIntake;this.storage=storage;this.objects=objects;this.enabled=enabled;
@@ -58,7 +59,11 @@ public class ReviewedSceneRenderService {
             &&snapshot.path("take").asText().equals(props.path("voiceTakeId").asText())
             &&snapshot.path("audio").asText().equals(props.path("audioSha256").asText());
     }
-    private Manifest inputs(Release release){
+    private Manifest inputs(Release release,UUID audit){
+        if(release.runtime()!=null){
+            if(release.shot()==null||shot04==null)throw denied("Dynamic SHOT04 contract unavailable.");
+            return shot04.reviewedInputs(release.shot(),release.revision(),release.workerSha(),audit,release.snapshot());
+        }
         if(release.episode()!=null){
             EpisodeWorkspaceService.requireRevisionDirector(jdbc,release.episode());
             String key=nativeIntake.lockDraftEpisode(release.episode());
@@ -112,7 +117,7 @@ public class ReviewedSceneRenderService {
         if(existing.isPresent())return status(run);
         if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING')) or exists(select 1 from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))")
                 .query(Boolean.class).single())throw denied("Another production job is active.");
-        var input=inputs(release);
+        var input=inputs(release,audit);
         var props=new LinkedHashMap<>(input.props());
         if(!compatible(release.snapshot(),mapper.valueToTree(props)))throw denied("Approved voice changed.");
         props.remove("retryOf");props.put("sourceRevisionId",revision.toString());props.put("reviewedReleaseId",release.id().toString());

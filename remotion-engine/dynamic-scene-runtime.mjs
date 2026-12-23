@@ -82,7 +82,7 @@ export function isolationArgs(output,mode='--isolated-child'){
     '--setenv','PATH','/usr/local/bin:/usr/bin:/bin','--setenv','HOME','/tmp','--setenv','TMPDIR','/tmp',
     '--setenv','XDG_CACHE_HOME','/tmp','--setenv','XDG_RUNTIME_DIR','/tmp',
     '--setenv','NODE_ENV','production','--setenv','VK_ICD_FILENAMES','/engine/chromium-runtime/vk_swiftshader_icd.json',
-    '--','/bin/sh','-ec','ulimit -f 524288; ulimit -n 1024; exec node /engine/dynamic-scene-runtime.mjs '+mode);
+    '--','/bin/sh','-ec','ulimit -c 0; ulimit -f 524288; ulimit -n 1024; exec node /engine/dynamic-scene-runtime.mjs '+mode);
   return args;
 }
 
@@ -118,7 +118,7 @@ async function withCgroup(action){
 }
 async function isolatedRun(group,args,options){
   // The trusted shell enters the resource group before exec. The child cannot see cgroupfs.
-  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$" > "$1/cgroup.procs"; shift; exec /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
+  await runBoundedChild('/bin/sh',['-ec','printf "%s" "$$" > "$1/cgroup.procs"; shift; exec /usr/bin/bwrap "$@"','mediaos-cgroup',group,...args],options);
 }
 
 // Trusted synthetic probe uses the same mounts, namespaces and child entrypoint as execution.

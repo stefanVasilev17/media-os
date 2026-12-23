@@ -70,8 +70,7 @@ public final class Ep0072Shot04WorkerPredecessorController {
                   and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
                   and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
                   and r.input_props->>'narrationSha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId'
-                      and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                  and ep0072_shot04_render_audited(r.id,r.input_props)
                   and r.input_props->>'previousSourceCommit'=:previousCommit
                   and r.input_props->>'previousFrameCount'='846'
                   and r.input_props->>'previousLastEncodedFrame'='845'

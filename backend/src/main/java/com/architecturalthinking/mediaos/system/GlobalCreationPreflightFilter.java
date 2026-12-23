@@ -1113,7 +1113,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                            and prior.video_sha256=r.input_props->>'previousVideoSha256'
                            and prior.video_object_key='mediaos/media/video/v1/78328b4d-6d3f-48e9-8ea9-5dc4beb86500.mp4'
                            and prior.video_object_bytes=2044877)))
-                     and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                     and ep0072_shot04_render_audited(r.id,r.input_props)
                      and (:failureCallback=true or exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
                          join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
                          where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'

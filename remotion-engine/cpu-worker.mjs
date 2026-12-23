@@ -5293,7 +5293,8 @@ async function render(job) {
       }
     }
     if(dynamicScene){
-      await renderDynamicScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
+      try{await renderDynamicScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);}
+      catch(error){if(String(error.message).includes('DYNAMIC_ISOLATION_NOT_PROVEN')){dynamicProof={supported:false,reason:'DYNAMIC_MOUNT_PROBE_FAILED'};factoryCapabilityLast=0;}throw error;}
       heartbeatProgress=90;await progress(job.renderId,90);
     }else if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
