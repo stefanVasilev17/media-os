@@ -183,11 +183,13 @@ public class Ep0072Shot04DirectorRenderService {
     }
 
     private Readiness evaluate(UUID packageId, Selected take,UUID revision) {
-        String sourceCommit=revisionCommit(packageId,revision,take);
+        return evaluate(packageId,take,revision,revisionCommit(packageId,revision,take),false);
+    }
+    private Readiness evaluate(UUID packageId, Selected take,UUID revision,String sourceCommit,boolean reviewedReceipt) {
         var blockers=new ArrayList<String>();
-        if(revision!=null)blockers.add("ISOLATED_CANDIDATE_EXECUTION_NOT_VERIFIED");
+        if(revision!=null&&!reviewedReceipt)blockers.add("ISOLATED_CANDIDATE_EXECUTION_NOT_VERIFIED");
         if(previous(packageId)==null)blockers.add("DIRECTOR_LOCKED_SHOT03_V5_PREDECESSOR_NOT_VERIFIED");
-        if(revision==null&&Boolean.TRUE.equals(jdbc.sql("select exists(select 1 from episode_director_shot_lock where package_id=:package and shot_key='SHOT04')").param("package",packageId).query(Boolean.class).single()))blockers.add("SHOT04_ALREADY_LOCKED");
+        if(!reviewedReceipt&&revision==null&&Boolean.TRUE.equals(jdbc.sql("select exists(select 1 from episode_director_shot_lock where package_id=:package and shot_key='SHOT04')").param("package",packageId).query(Boolean.class).single()))blockers.add("SHOT04_ALREADY_LOCKED");
         if(take==null) {
             blockers.add("DIRECTOR_APPROVED_CURRENT_TAKE_MISSING");
             return new Readiness(false,"EP0072","SHOT04",packageId.toString(),null,null,SOURCE_SHA,0,Map.of(),sourceCommit,List.copyOf(blockers),"Resolve admission blockers and approve a current revision Take.");
@@ -256,6 +258,47 @@ public class Ep0072Shot04DirectorRenderService {
         return receipt;
     }
 
+    // Prepare the same exact approved SHOT04 inputs even before its first successful render.
+    ReviewedSceneRenderService.Manifest reviewedInputs(UUID releaseId,String source,ProductionMemoryService memory){
+        UUID packageId=UUID.fromString(PACKAGE),shot=ownedShot(packageId,true);
+        String actor=DirectorIdentity.requireDirector().auditName();
+        var receipt=jdbc.sql("""
+            select revision_id,snapshot->>'take',snapshot->>'audio',snapshot->>'scriptRevision',snapshot->>'lock'
+            from director_scene_ready_release where id=:id and actor_id=:actor and shot_id=:shot
+              and coalesce(runtime_commit,commit_sha)=:source
+            """).param("id",releaseId).param("actor",actor).param("shot",shot).param("source",source)
+            .query((r,n)->new ReviewedInput(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5)))
+            .optional().orElseThrow(()->blocked("Current exact reviewed scene receipt required."));
+        Selected take=selected(shot,packageId);
+        if(take==null||!take.takeId().toString().equals(receipt.take())||!take.audioSha().equals(receipt.audio())
+                ||!Integer.toString(take.revision()).equals(receipt.scriptRevision()))throw blocked("Approved current Take changed.");
+        Readiness ready=evaluate(packageId,take,receipt.revision(),source,true);
+        if(!ready.ready())throw blocked("Reviewed SHOT04 admission: "+String.join(";",ready.blockers()));
+        Previous previous=previous(packageId);
+        if(previous==null)throw blocked("Locked predecessor not verified.");
+        // Same project-scoped creation and visual-memory policies as the original audited SHOT04 route.
+        String action=("POST_"+("/api/v1/episode-packages/"+packageId+"/shots/SHOT04/ep0072-render").replaceAll("[^A-Za-z0-9]+","_")).toUpperCase(java.util.Locale.ROOT);
+        var audit=memory.preflight("ALL",action,ProductionOverviewService.EPISODE_ID);
+        if(!(audit.get("auditId") instanceof UUID auditId)||!Boolean.TRUE.equals(audit.get("passed")))throw blocked("Creation preflight required.");
+        requireAudit(packageId,"/ep0072-render",auditId);
+        memory.preflight("VISUAL","REMOTION_RENDER_"+COMPOSITION.replaceAll("[^A-Za-z0-9]+","_").toUpperCase(java.util.Locale.ROOT),ProductionOverviewService.EPISODE_ID);
+        Map<String,Object> props=manifest(packageId,take,ready,previous,UUID.randomUUID(),auditId,receipt.revision());
+        UUID locked=receipt.lock()==null?null:UUID.fromString(receipt.lock());
+        return new ReviewedSceneRenderService.Manifest(locked,null,COMPOSITION,"EP0072_SHOT04_LOCAL_TRUST_V1_REVIEW",
+            "EP0072-SHOT04",ready.durationInFrames(),props);
+    }
+    private record ReviewedInput(UUID revision,String take,String audio,String scriptRevision,String lock){}
+    private Map<String,Object> manifest(UUID packageId,Selected take,Readiness ready,Previous previous,UUID requestId,UUID auditId,UUID revision){
+        Map<String,Object> props=new LinkedHashMap<>();
+        props.put("durationInFrames",ready.durationInFrames());props.put("sourceSha256",SOURCE_SHA);props.put("visualContract",VISUAL_CONTRACT);props.put("worldStartFrame",0);props.put("previewOnly",false);props.put("renderPurpose","DIRECTOR_REVIEW");
+        props.put("audioOffsetFrames",LEAD);props.put("previousRenderId",PREVIOUS_RENDER);props.put("previousSourceCommit",PREVIOUS_COMMIT);
+        props.put("previousFrameCount",PREVIOUS_FRAMES);props.put("previousLastEncodedFrame",PREVIOUS_FRAMES-1);props.put("previousVideoSha256",previous.sha());props.put("previousPngSha256",PREVIOUS_PNG_SHA);
+        props.put("voiceTakeId",ready.selectedTakeId());props.put("scriptRevision",take.revision());props.put("narrationSha256",NARRATION_SHA);props.put("cueFrames",ready.cueFrames());props.put("audioSha256",take.audioSha());
+        props.put("episodeKey","EP0072");props.put("shotKey","SHOT04");props.put("expectedSourceCommit",ready.expectedSourceCommit());props.put("packageId",packageId.toString());props.put("directorCpuApproved",true);props.put("renderRequestId",requestId.toString());props.put("preflightAuditId",auditId.toString());
+        if(revision!=null)props.put("sourceRevisionId",revision.toString());
+        return props;
+    }
+
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Map<String,Object> queue(UUID packageId,CpuRequest request,UUID auditId) {
         UUID shotId=ownedShot(packageId,true); // Same lock as Voice Studio save/approve; all following reads are current.
@@ -274,13 +317,7 @@ public class Ep0072Shot04DirectorRenderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing render/request found; inspect status instead of repeating CPU work.");
         Previous previous=previous(packageId);
         if(previous==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Locked SHOT03 V5 predecessor not verified.");
-        Map<String,Object> props=new LinkedHashMap<>();
-        props.put("durationInFrames",ready.durationInFrames());props.put("sourceSha256",SOURCE_SHA);props.put("visualContract",VISUAL_CONTRACT);props.put("worldStartFrame",0);props.put("previewOnly",false);props.put("renderPurpose","DIRECTOR_REVIEW");
-        props.put("audioOffsetFrames",LEAD);props.put("previousRenderId",PREVIOUS_RENDER);props.put("previousSourceCommit",PREVIOUS_COMMIT);
-        props.put("previousFrameCount",PREVIOUS_FRAMES);props.put("previousLastEncodedFrame",PREVIOUS_FRAMES-1);props.put("previousVideoSha256",previous.sha());props.put("previousPngSha256",PREVIOUS_PNG_SHA);
-        props.put("voiceTakeId",ready.selectedTakeId());props.put("scriptRevision",take.revision());props.put("narrationSha256",NARRATION_SHA);props.put("cueFrames",ready.cueFrames());props.put("audioSha256",take.audioSha());
-        props.put("episodeKey","EP0072");props.put("shotKey","SHOT04");props.put("expectedSourceCommit",ready.expectedSourceCommit());props.put("packageId",packageId.toString());props.put("directorCpuApproved",true);props.put("renderRequestId",request.requestId().toString());props.put("preflightAuditId",auditId.toString());
-        if(request.sourceRevisionId()!=null)props.put("sourceRevisionId",request.sourceRevisionId().toString());
+        Map<String,Object> props=manifest(packageId,take,ready,previous,request.requestId(),auditId,request.sourceRevisionId());
         var receipt=new LinkedHashMap<>(renders.ensureVerifiedEp0072Shot04Preview(props));
         receipt.put("currentSourceCommit",true);
         return receipt;

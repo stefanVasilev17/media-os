@@ -23,9 +23,12 @@ public class ReviewedSceneRenderService {
     private final StorageHealthService storage;
     private final MediaObjectStore objects;
     private final boolean enabled;
+    private final Ep0072Shot04DirectorRenderService shot04;
+    private final ProductionMemoryService memory;
     public ReviewedSceneRenderService(JdbcClient jdbc,ObjectMapper mapper,EpisodeRevisionVideoController nativeIntake,
-            StorageHealthService storage,MediaObjectStore objects,@Value("${mediaos.ai.control-autonomous.scene-release-enabled:false}") boolean enabled){
-        this.jdbc=jdbc;this.mapper=mapper;this.nativeIntake=nativeIntake;this.storage=storage;this.objects=objects;this.enabled=enabled;
+            StorageHealthService storage,MediaObjectStore objects,Ep0072Shot04DirectorRenderService shot04,ProductionMemoryService memory,
+            @Value("${mediaos.ai.control-autonomous.scene-release-enabled:false}") boolean enabled){
+        this.jdbc=jdbc;this.mapper=mapper;this.nativeIntake=nativeIntake;this.storage=storage;this.objects=objects;this.enabled=enabled;this.shot04=shot04;this.memory=memory;
     }
     private static ResponseStatusException denied(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
     private record Release(UUID id,UUID revision,UUID shot,UUID episode,String shotKey,String sha,JsonNode snapshot,String runtime,String digest){String workerSha(){return runtime==null?sha:runtime;}}
@@ -59,6 +62,12 @@ public class ReviewedSceneRenderService {
             &&snapshot.path("audio").asText().equals(props.path("audioSha256").asText());
     }
     private Manifest inputs(Release release){
+        if(release.episode()==null&&release.shot()!=null&&jdbc.sql("""
+            select exists(select 1 from episode_package_shot s join episode_package_import p on p.id=s.package_id
+              where s.id=:shot and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT04')
+            """).param("shot",release.shot()).query(Boolean.class).single()){
+            return shot04.reviewedInputs(release.id(),release.workerSha(),memory);
+        }
         if(release.episode()!=null){
             EpisodeWorkspaceService.requireRevisionDirector(jdbc,release.episode());
             String key=nativeIntake.lockDraftEpisode(release.episode());
