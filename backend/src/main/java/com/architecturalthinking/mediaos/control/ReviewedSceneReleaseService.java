@@ -105,8 +105,16 @@ public class ReviewedSceneReleaseService {
                 and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and sh.shot_key='SHOT04')
             """).param("revision",d.revision()).param("run",d.run()).param("actor",d.actor()).query(Boolean.class).single();
     }
+    private boolean compatibleRuntime(String workerCommit){
+        if(!ReviewedSceneSourcePin.sha(runningCommit)||!ReviewedSceneSourcePin.sha(workerCommit))return false;
+        if(runningCommit.equals(workerCommit))return true;
+        // One owner-reviewed Backend-only child of V176; no wildcard runtime acceptance.
+        if(!RenderQueueRecovery.V176.equals(workerCommit))return false;
+        github.requireRecoveryParent(runningCommit,workerCommit);
+        return RenderQueueRecovery.backendOnly(github.immutableTree(workerCommit),github.immutableTree(runningCommit));
+    }
     private boolean runtimeReady(ControlRailwayProduction.Live live){
-        return ReviewedSceneSourcePin.sha(runningCommit)&&runningCommit.equals(live.commit())&&jdbc.sql("""
+        return compatibleRuntime(live.commit())&&jdbc.sql("""
             select exists(select 1 from episode_factory_worker_capability cap where cap.source_commit=:sha
               and cap.railway_deployment_id=:deployment and cap.build_checked and cap.reviewed_release_protocol
               and cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DECLARATIVE_RUNTIME_PROVEN'
@@ -148,6 +156,27 @@ public class ReviewedSceneReleaseService {
                 .param("digest",digest).param("overlay",overlay).update();
         });
         return status(run);
+    }
+    // Recovery is separate from GET/preflight. It never dispatches, retries or creates a job.
+    @Scheduled(initialDelayString="30000",fixedDelayString="60000")
+    public void recoverObsoleteRenderQueue(){
+        if(!enabled||!dynamicEnabled||!railway.available())return;
+        try{
+            if(!jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))").query(Boolean.class).single())return;
+            var live=railway.workerPreflight();
+            if(!runtimeReady(live))return;
+            for(String old:RenderQueueRecovery.pendingPins(jdbc)){
+                String removed=RenderQueueRecovery.RETIRED.get(old);
+                if(removed==null||old.equals(live.commit())||!railway.removedWorker(removed,old))continue;
+                // Recheck the sole live deployment immediately before the short transaction.
+                if(!live.equals(railway.workerPreflight()))return;
+                var recovered=tx.execute(t->{fence(jdbc);return RenderQueueRecovery.retire(jdbc,old,live.commit(),live.id());});
+                if(recovered!=null)for(var row:recovered)
+                    LOG.info("MEDIAOS_RENDER_RECOVERED id={} previousStatus={} retiredSource={} deployment={}",row.id(),row.status(),old,removed);
+            }
+            RenderQueueRecovery.logRemaining(jdbc);
+            logBlockers();
+        }catch(RuntimeException ex){LOG.warn("MEDIAOS_RENDER_RECOVERY_EVIDENCE_UNAVAILABLE");}
     }
     // Read-only operational evidence; no retirement or cancellation of unidentified jobs.
     public Map<String,Object> productionBlockers(UUID run){

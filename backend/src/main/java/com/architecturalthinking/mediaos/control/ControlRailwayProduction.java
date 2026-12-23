@@ -97,6 +97,16 @@ class ControlRailwayProduction {
         require(uuid(id)&&sha(sha)&&matches(d,id,WORKER)&&"SUCCESS".equals(d.path("status").asText()));
         return new Live(id,sha);
     }
+    boolean removedWorker(String id,String commit){
+        require(available()&&uuid(id)&&sha(commit));
+        var d=api.request("""
+            query RetiredWorkerEvidence($id:String!){
+              deployment(id:$id){id projectId environmentId serviceId status meta}
+            }
+            """,Map.of("id",id)).path("deployment");
+        return matches(d,id,WORKER)&&"REMOVED".equals(d.path("status").asText())
+            &&commit.equals(d.path("meta").path("commitHash").asText());
+    }
     String dispatchWorker(String commit){return dispatchFor(commit,WORKER);}
     String dispatch(String commit){return dispatchFor(commit,BACKEND);}
     private String dispatchFor(String commit,String service){

@@ -1,0 +1,6 @@
+# V176 Backend-only queue recovery
+
+Parent 1dc13d32f0f29395f27d1a401942749f3ef1badc; retain existing V176 Worker and exact runtime deployment heartbeat.
+Read-only Railway history identified 34 removed Worker deployment source pins. A recovery pass verifies the exact removed deployment and sole live Worker anew, then retires only stale (10 minutes), exact old-source, artifact-free, unlocked records of the private project. RUNNING records additionally require a fresh current capability for the same worker identity; queued records must never have been claimed. Job-specific active credentials, active/UNCERTAIN releases, known video locks and original review-render references prevent retirement. Worker row locks are honored. No deletion, automatic retry, new job, financial mutation or changes to protected artifacts.
+Unknown/unpinned/current-source records remain blocked and are logged by ID, status and timestamps for further evidence. The actual six record identities were unavailable from the connector, so full recovery is not guaranteed. The original global busy check remains unchanged.
+Backend/Worker split acceptance is narrowly limited to the exact V176 worker plus a verified direct Git child with only these five backend recovery files changed. No runtime source changes or migrations. A new Backend build requires explicit approval; no Worker build needed.
