@@ -297,12 +297,35 @@ class ControlAutonomousHttpTest {
         assertFalse(matchesDraft(props));assertFalse(admitted(props));
         jdbc.sql("update episode_package_voice_take set generated_alignment='{\"fixture\":true}' where id=:id").param("id",f.take()).update();
         assertTrue(matchesDraft(props));assertFalse(admitted(props));
+        // FIX03: exercise the real joined status query on PostgreSQL, not the mocked controller service.
+        var realReleaseStatus=new ReviewedSceneReleaseService(jdbc,new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds),github,railway,true);
+        org.springframework.security.core.context.SecurityContextHolder.setContext(actorContext);
+        try{
+            var waiting=realReleaseStatus.status(id);
+            assertEquals("AWAITING_APPROVAL",waiting.get("state"));
+            assertEquals(false,waiting.get("ready"));
+        }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
         UUID release=UUID.randomUUID(),deployment=UUID.randomUUID(),render=UUID.randomUUID();
         jdbc.sql("""
             insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,deployment_id,state)
             select :release,:revision,id,actor_id,audit_id,commit_sha,gen_random_uuid(),base_commit,:deployment,'PENDING'
             from ai_engineering_run where id=:run
             """).param("release",release).param("revision",f.revision()).param("deployment",deployment).param("run",id).update();
+        org.springframework.security.core.context.SecurityContextHolder.setContext(actorContext);
+        try{
+            var pending=realReleaseStatus.status(id);
+            assertEquals(release,pending.get("id"));
+            assertEquals(sha,pending.get("commitSha"));
+            assertEquals(deployment,pending.get("deploymentId"));
+            assertEquals("PENDING",pending.get("state"));
+            assertEquals(false,pending.get("ready"));
+            var other=org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+            other.setAuthentication(session(UUID.randomUUID(),"ROLE_DIRECTOR"));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(other);
+            var hidden=realReleaseStatus.status(id);
+            assertEquals("AWAITING_APPROVAL",hidden.get("state"));
+            assertFalse(hidden.containsKey("id"));
+        }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
         var manifest=new LinkedHashMap<String,Object>(props);
         manifest.put("reviewedReleaseId",release.toString());manifest.put("directorCpuApproved",true);manifest.put("previewOnly",false);
         String payload=mapper.writeValueAsString(manifest);

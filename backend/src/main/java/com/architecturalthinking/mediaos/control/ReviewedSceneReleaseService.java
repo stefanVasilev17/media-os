@@ -42,8 +42,8 @@ public class ReviewedSceneReleaseService {
         return jdbc.sql("""
             select e.id,e.commit_sha,e.state,e.deployment_id,e.diagnostics,
                 exists(select 1 from director_scene_ready_release v where v.id=e.id) ready
-            from director_scene_release e join ai_engineering_run r on r.id=e.run_id and r.commit_sha=e.commit_sha where e.run_id=:run and e.actor_id=:actor
-            order by created_at desc limit 1
+            from director_scene_release e join ai_engineering_run r on r.id=e.run_id and r.commit_sha=e.commit_sha where e.run_id=:run and e.actor_id=:actor and r.actor_id=e.actor_id
+            order by e.created_at desc,e.id desc limit 1
             """).param("run",run).param("actor",actor).query((r,n)->{
                 Map<String,Object> result=new LinkedHashMap<>();
                 result.put("id",r.getObject(1));result.put("commitSha",r.getString(2));result.put("state",r.getString(3));
