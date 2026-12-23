@@ -29,4 +29,18 @@ class SceneCreativeContractTest {
         assertTrue(candidate.get(1).content().contains("s.predecessorOpacity"));
         assertThrows(IllegalArgumentException.class,()->contract.validate(List.of(new Change(SceneCodingPolicy.ROLE,path,"export function Scene(){}",sha))));
     }
+    @Test void followupUsesExistingWrapperWithoutAnUnchangedWrite(){
+        String path=DynamicSceneOverlay.WRAPPER,visual=DynamicSceneOverlay.VISUAL,wrapper=SceneCreativeContract.wrapper();
+        String original="import {ThreeCanvas} from '@remotion/three'; export function Shot04CreativeVisual(){return <ThreeCanvas width={1920}/>;}";
+        String w=ControlGitHubScope.blobSha(wrapper),v=ControlGitHubScope.blobSha(original);
+        var contract=SceneCreativeContract.forScene("EP0072","SHOT04",List.of(new ControlGitHubService.SourceFile(path,w,wrapper)));
+        var workspace=new SceneSourceWorkspace(Map.of(path,"100644:blob:"+w,visual,"100644:blob:"+v));
+        workspace.accept(List.of(visual),List.of(new ControlGitHubService.SourceFile(visual,v,original)));
+        var action=JSON.valueToTree(List.of(Map.of("op","patch","path",visual,"before","width={1920}","after","width={1080}")));
+        workspace.stage(contract.integrate(action));
+        assertEquals(1,workspace.candidate().size());
+        assertEquals(visual,workspace.candidate().getFirst().path());
+        assertDoesNotThrow(()->contract.validate(workspace.candidate()));
+    }
+
 }

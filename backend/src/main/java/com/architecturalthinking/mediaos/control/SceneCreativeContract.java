@@ -58,7 +58,7 @@ final class SceneCreativeContract {
         if(!wrapper().equals(original))out.add(JSON.valueToTree(Map.of("op","edit","path",SCENE,"content",wrapper())));
         return out;
     }
-    String wrapper(){
+    static String wrapper(){
         return """
             import React from 'react';
             import {AbsoluteFill,Img,useCurrentFrame,useVideoConfig} from 'remotion';

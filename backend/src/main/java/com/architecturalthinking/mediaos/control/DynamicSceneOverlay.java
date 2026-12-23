@@ -32,9 +32,12 @@ final class DynamicSceneOverlay {
         var result=SceneCodingPolicy.checkedCandidate(out,root);
         if(result.stream().noneMatch(c->WRAPPER.equals(c.path()))||result.stream().noneMatch(c->VISUAL.equals(c.path())))
             throw new IllegalArgumentException("Dynamic candidate must retain visual envelope");
-        var expected=SceneCreativeContract.forScene("EP0072","SHOT04",List.of(new ControlGitHubService.SourceFile(
-            WRAPPER,blob(root.get(WRAPPER)),"export function Shot04GeneratedScene(props:Props){return requireProps(props,1,2,3,4);}")));
-        expected.validateRecovery(result);
+        var wrapper=result.stream().filter(c->WRAPPER.equals(c.path())).findFirst().orElseThrow();
+        var visual=result.stream().filter(c->VISUAL.equals(c.path())).findFirst().orElseThrow();
+        if(!normalBlob(root.get(WRAPPER))||!SceneCreativeContract.wrapper().equals(wrapper.content())
+                ||!visual.content().contains("export function Shot04CreativeVisual")
+                ||!visual.content().contains("@remotion/three")||!visual.content().contains("<ThreeCanvas"))
+            throw new IllegalArgumentException("Dynamic production envelope changed");
         return result;
     }
 }

@@ -31,3 +31,15 @@ test('creative correction automatically forks selected ready draft and keeps pai
   assert.match(source,/scene-release\?preflightCommit=/);
   assert.doesNotMatch(source,/release\.state==='HEALTHY'&&!selectedProduction\.release\.ready/);
 });
+
+test('dynamic path needs exact live preflight and explicit CPU consent, never a build consent',()=>{
+  const start=source.indexOf("if(preflight.mode==='DYNAMIC'&&!preflight.requiresBuildConsent)");
+  const end=source.indexOf("if(!preflight.requiresBuildConsent)",start);
+  assert.ok(start>=0&&end>start);
+  const dynamic=source.slice(start,end);
+  assert.match(dynamic,/window\.confirm\('Approve one CPU review render/);
+  assert.match(dynamic,/confirmDynamicScene:true/);
+  assert.match(dynamic,/if\(!release\.ready\|\|release\.commitSha!==current\.commitSha\)/);
+  assert.match(dynamic,/confirmCpuRender:true/);
+  assert.doesNotMatch(dynamic,/confirmReviewedBuild:true/);
+});

@@ -196,9 +196,9 @@ public class ReviewedSceneReleaseService {
         try{
             var evidence=jdbc.sql("""
                 select kind,id,state from (
-                  select 'SCENE_RELEASE' kind,id,state from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
-                  union all select 'ENGINEERING_RELEASE',id,state from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
-                  union all select 'RENDER',id,status from remotion_render where status in ('QUEUED','RUNNING')
+                  select 'SCENE_RELEASE' kind,id::text id,state from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'ENGINEERING_RELEASE',run_id::text||':'||round::text,state from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')
+                  union all select 'RENDER',id::text,status from remotion_render where status in ('QUEUED','RUNNING')
                 ) busy order by kind,id limit 40
                 """).query((r,n)->r.getString(1)+":"+r.getObject(2)+":"+r.getString(3)).list().toString();
             if(!evidence.equals(lastBlockerEvidence)){

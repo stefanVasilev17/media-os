@@ -370,6 +370,29 @@ class ControlAutonomousHttpTest {
         assertFalse(reviewedAdmitted(render,payload.replace(sha,base)));
         jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now()-interval '3 minutes' where worker_id='qa-reviewed'").update();
         assertFalse(reviewedAdmitted(render,payload));
+        // V175: same audited fixture, exact separate runtime identity. No execution or provider call.
+        String overlay=jdbc.sql("select candidate_json from ai_engineering_run where id=:run").param("run",id).query(String.class).single();
+        String overlayDigest=ControlFixture.sha(overlay);
+        jdbc.sql("""
+            update director_scene_release set deployment_id=null,runtime_commit=:runtime,runtime_deployment_id=:deployment,
+                dynamic_candidate_sha=:digest,dynamic_candidate_json=:overlay where id=:release
+            """).param("runtime",base).param("deployment",deployment).param("digest",overlayDigest)
+            .param("overlay",overlay).param("release",release).update();
+        manifest.put("expectedSourceCommit",base);manifest.put("dynamicRuntimeCommit",base);
+        manifest.put("dynamicSceneCommit",sha);manifest.put("dynamicCandidateSha256",overlayDigest);
+        String dynamicPayload=mapper.writeValueAsString(manifest);
+        jdbc.sql("update director_scene_render set manifest=cast(:props as jsonb) where render_id=:id")
+            .param("props",dynamicPayload).param("id",render).update();
+        jdbc.sql("update remotion_render set input_props=cast(:props as jsonb) where id=:id")
+            .param("props",dynamicPayload).param("id",render).update();
+        jdbc.sql("update episode_factory_worker_capability set source_commit=:sha,last_heartbeat_at=now() where worker_id='qa-reviewed'")
+            .param("sha",base).update();
+        assertFalse(reviewedAdmitted(render,dynamicPayload));
+        jdbc.sql("update episode_factory_worker_capability set dynamic_runtime_ready=true,dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN' where worker_id='qa-reviewed'").update();
+        assertTrue(reviewedAdmitted(render,dynamicPayload));
+        assertFalse(reviewedAdmitted(render,dynamicPayload.replace(overlayDigest,"0".repeat(64))));
+        jdbc.sql("update episode_factory_worker_capability set last_heartbeat_at=now()-interval '3 minutes' where worker_id='qa-reviewed'").update();
+        assertFalse(reviewedAdmitted(render,dynamicPayload));
         jdbc.sql("delete from director_scene_render where render_id=:id").param("id",render).update();
         jdbc.sql("delete from remotion_render where id=:id").param("id",render).update();
         jdbc.sql("delete from episode_factory_worker_capability where worker_id='qa-reviewed'").update();
