@@ -361,6 +361,38 @@ class ControlAutonomousHttpTest {
         // produced by the synthetic end-to-end run. No provider or publication replay.
         jdbc.sql("update ai_engineering_run set state='UNCERTAIN',phase='AI_REVIEW',publication_started=false,reviewed_sha=null,pr_number=null,commit_sha=null,branch=null where id=:id")
                 .param("id",id).update();
+        // FIX02: the old SHOT04 first-fork used legacy storage, not a generic scene row.
+        // Restore only the synthetic fixture's lock to exercise its original snapshot.
+        jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:p,'SHOT04',:l)")
+            .param("p",Shot04RevisionFixture.PACKAGE).param("l",f.locked()).update();
+        jdbc.sql("update ai_engineering_run set expires_at=now()-interval '10 minutes' where id=:id").param("id",id).update();
+        org.springframework.security.core.context.SecurityContextHolder.setContext(actorContext);
+        try{
+            var identity=DirectorIdentity.requireDirector();
+            var legacy=RecoverySceneSnapshot.requireCurrent(jdbc,id,identity.auditName(),identity.issuer(),identity.subject());
+            assertEquals("LEGACY",legacy.lineage());
+            assertEquals(f.revision(),legacy.revision());
+            assertEquals(f.shot(),legacy.shot());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->RecoverySceneSnapshot.requireCurrent(jdbc,id,identity.auditName(),"wrong","wrong"));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->RecoverySceneSnapshot.requireCurrent(jdbc,id,"wrong",identity.issuer(),identity.subject()));
+            jdbc.sql("update episode_package_voice_take set generated_alignment='{}' where id=:id").param("id",f.take()).update();
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->RecoverySceneSnapshot.requireCurrent(jdbc,id,identity.auditName(),identity.issuer(),identity.subject()));
+            jdbc.sql("update episode_package_voice_take set generated_alignment='{\"fixture\":true}' where id=:id").param("id",f.take()).update();
+            assertEquals(legacy,RecoverySceneSnapshot.requireCurrent(jdbc,id,identity.auditName(),identity.issuer(),identity.subject()));
+            // The identical historical run cannot be admitted through two competing lineages.
+            UUID generic=UUID.randomUUID();
+            jdbc.sql("""
+                insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,input_snapshot,run_id)
+                values(:rev,:shot,:actor,:audit,:base,:base,cast(:snapshot as jsonb),:run)
+                """).param("rev",generic).param("shot",f.shot()).param("actor",identity.auditName())
+                .param("audit",legacy.audit()).param("base",base).param("snapshot",legacy.snapshot()).param("run",id).update();
+            jdbc.sql("delete from ep0072_shot04_source_correction where run_id=:run").param("run",id).update();
+            assertEquals("DIRECTOR",RecoverySceneSnapshot.requireCurrent(jdbc,id,identity.auditName(),identity.issuer(),identity.subject()).lineage());
+            jdbc.sql("delete from director_scene_revision where id=:rev").param("rev",generic).update();
+            jdbc.sql("insert into ep0072_shot04_source_correction(run_id,revision_id,scene_coding_approved) values(:run,:rev,true)")
+                .param("run",id).param("rev",f.revision()).update();
+        }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
+        jdbc.sql("delete from episode_director_shot_lock where package_id=:p and shot_key='SHOT04'").param("p",Shot04RevisionFixture.PACKAGE).update();
         String recovery=BASE+"/"+id+"/recovery";
         mvc.perform(get(recovery).with(authentication(session(actor,"ROLE_VIEWER")))).andExpect(status().isForbidden());
         mvc.perform(get(recovery).with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());

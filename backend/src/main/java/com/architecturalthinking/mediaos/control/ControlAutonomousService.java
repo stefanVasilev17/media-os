@@ -286,7 +286,7 @@ public class ControlAutonomousService {
     static final Set<String> RECOVERY_PATHS=Set.of("remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx",
             "remotion-engine/src/episodes/ep0072/Shot04CreativeVisual.tsx");
     public record RecoveryReviewInput(UUID id,String commitSha){}
-    private record RecoveryPlan(UUID shot,String snapshot,List<Change> candidate){}
+    private record RecoveryPlan(RecoverySceneSnapshot snapshot,List<Change> candidate){}
     static void verifyRecoveryDiff(Map<String,String> before,Map<String,String> after){
         var diff=new HashSet<>(before.keySet());diff.addAll(after.keySet());
         diff.removeIf(p->Objects.equals(before.get(p),after.get(p)));
@@ -308,16 +308,8 @@ public class ControlAutonomousService {
         require(Stage.SOURCE_AVAILABILITY,sourceRevisionAvailable(sceneBaseCommit()));
         var recovered=check(Stage.HISTORICAL_RECOVERY,()->recover(old));
         requireHistoricalRecovery(recovered,check(Stage.HISTORICAL_RECOVERY,()->get(old,actor)).usedCalls());
-        var snapshot=check(Stage.SCENE_SNAPSHOT,()->jdbc.sql("""
-            select s.shot_id,s.input_snapshot::text
-            from director_scene_revision s join ai_engineering_run r on r.id=s.run_id and r.actor_id=s.actor_id
-            join episode_package_shot sh on sh.id=s.shot_id join episode_package_import p on p.id=sh.package_id
-            where r.id=:old and s.actor_id=:actor and r.expires_at<now()-interval '5 minutes'
-              and r.state='UNCERTAIN' and not r.publication_started
-              and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68' and sh.shot_key='SHOT04'
-              and s.input_snapshot=director_scene_current_snapshot(s)
-            """).param("old",old).param("actor",actor).query((r,i)->new RecoveryPlan(r.getObject(1,UUID.class),r.getString(2),List.of()))
-            .optional().orElseThrow(()->denied("Historical scene snapshot no longer current.")));
+        var identity=DirectorIdentity.requireDirector();
+        var snapshot=check(Stage.SCENE_SNAPSHOT,()->RecoverySceneSnapshot.requireCurrent(jdbc,old,actor,identity.issuer(),identity.subject()));
         check(Stage.PINNED_ROOT,()->github.requireSceneBase(sceneBaseCommit(),sceneBaseCommit(),null));
         check(Stage.CANDIDATE_ANCESTRY,()->{github.requireRecoveryParent(RECOVERY_COMMIT,RECOVERY_PARENT);return true;});
         var before=check(Stage.CANDIDATE_ANCESTRY,()->github.immutableTree(RECOVERY_PARENT));
@@ -342,10 +334,10 @@ public class ControlAutonomousService {
             recoveryEvidence(sceneBaseCommit(),current,checked);
             return true;
         });
-        return new RecoveryPlan(snapshot.shot(),snapshot.snapshot(),checked);
+        return new RecoveryPlan(snapshot,checked);
     }
     private String recoveryBinding(RecoveryReviewInput in,RecoveryPlan p){
-        return RECOVERY_RUN+"|"+in.id()+"|"+RECOVERY_COMMIT+"|"+sceneBaseCommit()+"|"+ControlFixture.sha(p.snapshot())
+        return RECOVERY_RUN+"|"+in.id()+"|"+RECOVERY_COMMIT+"|"+sceneBaseCommit()+"|"+ControlFixture.sha(json(p.snapshot()))
                 +"|"+ControlFixture.sha(json(p.candidate()))+"|FLASH|1|"+RECOVERY_CAP;
     }
     public Preview previewRecovery(UUID old,RecoveryReviewInput in,UUID audit){
@@ -362,6 +354,10 @@ public class ControlAutonomousService {
         check(Stage.START_AUTHORIZATION,()->{AiGatewayCostConsent.require(RECOVERY_CAP);return true;});
         var p=recoveryPlan(old,in,actor);String base=sceneBaseCommit(),payload=json(p.candidate());
         tx.executeWithoutResult(t->{
+            var identity=DirectorIdentity.requireDirector();
+            // Revalidate the exact historical lineage before changing the old run, in this transaction.
+            var fresh=check(Stage.SCENE_SNAPSHOT,()->RecoverySceneSnapshot.requireCurrent(jdbc,old,actor,identity.issuer(),identity.subject()));
+            require(Stage.SCENE_SNAPSHOT,p.snapshot().equals(fresh));
             check(Stage.START_AUTHORIZATION,()->{approvals.consume(token,RECOVERY_OP,recoveryBinding(in,p));return true;});
             if(jdbc.sql("""
                 update ai_engineering_run r set state='BLOCKED',phase='RECOVERY_RETIRED',updated_at=now()
@@ -386,11 +382,13 @@ public class ControlAutonomousService {
                 .param("digest",ControlFixture.sha(payload)).param("old",old).param("commit",RECOVERY_COMMIT).update();
             if(jdbc.sql("""
                 insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,input_snapshot,run_id)
-                select :revision,s.shot_id,s.actor_id,s.audit_id,:base,:base,s.input_snapshot,:run
-                from director_scene_revision s where s.run_id=:old and s.actor_id=:actor and s.shot_id=:shot
-                  and s.input_snapshot=cast(:snapshot as jsonb) and s.input_snapshot=director_scene_current_snapshot(s)
-                """).param("revision",UUID.randomUUID()).param("base",base).param("run",in.id()).param("old",old)
-                .param("actor",actor).param("shot",p.shot()).param("snapshot",p.snapshot()).update()!=1)
+                select :revision,sh.id,:actor,:audit,:base,:base,cast(:snapshot as jsonb),:run
+                from episode_package_shot sh join episode_package_import p on p.id=sh.package_id
+                where sh.id=:shot and p.director_issuer=:issuer and p.director_subject=:subject
+                  and director_scene_snapshot(sh.id)=cast(:snapshot as jsonb)
+                """).param("revision",UUID.randomUUID()).param("base",base).param("run",in.id())
+                .param("actor",actor).param("shot",fresh.shot()).param("audit",fresh.audit())
+                .param("issuer",identity.issuer()).param("subject",identity.subject()).param("snapshot",fresh.snapshot()).update()!=1)
                 throw new RecoveryReviewAdmission.Rejected(Stage.SCENE_SNAPSHOT,HttpStatus.CONFLICT);
         });
         return get(in.id(),actor);
