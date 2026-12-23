@@ -50,18 +50,57 @@ public class ReviewedSceneReleaseService {
                 result.put("deploymentId",r.getObject(4));result.put("diagnostics",r.getString(5));result.put("ready",r.getBoolean(6));result.put("enabled",enabled&&railway.available());return result;
             }).optional().orElse(Map.of("state","AWAITING_APPROVAL","ready",false,"enabled",enabled&&railway.available()));
     }
+    enum AdmissionStage { CONSENT_AUDIT, DRAFT_CURRENT, COMMIT_IDENTITY, GITHUB_SOURCE, WORKER_PREFLIGHT, PRODUCTION_BUSY, ALREADY_ATTEMPTED }
+    static final class AdmissionRejected extends ResponseStatusException {
+        private final AdmissionStage stage;
+        AdmissionRejected(AdmissionStage stage){super(HttpStatus.CONFLICT,"Reviewed scene release admission rejected.");this.stage=stage;}
+        String code(){return "RELEASE_"+stage.name();}
+    }
+    static <T> T admission(AdmissionStage stage,java.util.function.Supplier<T> action){
+        try{return action.get();}
+        catch(AdmissionRejected ex){throw ex;}
+        catch(RuntimeException ex){throw new AdmissionRejected(stage);}
+    }
+    static void admit(AdmissionStage stage,boolean condition){
+        if(!condition)throw new AdmissionRejected(stage);
+    }
+    private record Prepared(Draft draft,ControlRailwayProduction.Live live){}
+    private Prepared prepare(UUID run,String commit,String actor){
+        var d=admission(AdmissionStage.DRAFT_CURRENT,()->draft(run,actor));
+        admit(AdmissionStage.COMMIT_IDENTITY,commit.equals(d.commit()));
+        admission(AdmissionStage.GITHUB_SOURCE,()->{verify(d);return true;});
+        var live=admission(AdmissionStage.WORKER_PREFLIGHT,railway::workerPreflight);
+        requireIdle(commit,live);
+        return new Prepared(d,live);
+    }
+    private void requireIdle(String commit,ControlRailwayProduction.Live live){
+        admit(AdmissionStage.PRODUCTION_BUSY,!admission(AdmissionStage.PRODUCTION_BUSY,()->busy(jdbc)));
+        admit(AdmissionStage.ALREADY_ATTEMPTED,!admission(AdmissionStage.ALREADY_ATTEMPTED,()->jdbc.sql(
+            "select exists(select 1 from director_scene_release where commit_sha=:sha and (state in ('BUILD_FAILED','DEPLOY_FAILED') or deployment_id::text=:live))")
+            .param("sha",commit).param("live",live.id()).query(Boolean.class).single()));
+    }
+    /** Explicit read-only preflight. Does not issue consent, create a release or dispatch a build. */
+    public Map<String,Object> preflight(UUID run,String commit){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        admit(AdmissionStage.CONSENT_AUDIT,enabled&&railway.available());
+        admit(AdmissionStage.COMMIT_IDENTITY,ReviewedSceneSourcePin.sha(commit));
+        prepare(run,commit,actor);
+        return Map.of("admissionReady",true,"commitSha",commit,"requiresBuildConsent",true);
+    }
     public Map<String,Object> approve(UUID run,String commit,UUID audit,boolean confirmed){
         String actor=DirectorIdentity.requireDirector().auditName();
-        if(!enabled||!railway.available()||!confirmed||!ReviewedSceneSourcePin.sha(commit)
-                ||!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)")
-                .param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Exact reviewed commit and paid build consent required.");
-        var d=draft(run,actor);if(!commit.equals(d.commit()))throw denied("Selected commit changed.");
-        verify(d);var live=railway.workerPreflight();
+
+        admit(AdmissionStage.CONSENT_AUDIT,enabled&&railway.available()&&confirmed&&audit!=null);
+        admit(AdmissionStage.CONSENT_AUDIT,admission(AdmissionStage.CONSENT_AUDIT,()->jdbc.sql(
+                "select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)")
+                .param("audit",audit).param("actor",actor).query(Boolean.class).single()));
+        admit(AdmissionStage.COMMIT_IDENTITY,ReviewedSceneSourcePin.sha(commit));
+        var prepared=prepare(run,commit,actor);
+        var d=prepared.draft();var live=prepared.live();
         tx.executeWithoutResult(t->{
             fence(jdbc);
-            if(!d.equals(draft(run,actor))||busy(jdbc))throw denied("Source or production work changed.");
-            if(jdbc.sql("select exists(select 1 from director_scene_release where commit_sha=:sha and (state in ('BUILD_FAILED','DEPLOY_FAILED') or deployment_id::text=:live))")
-                    .param("sha",commit).param("live",live.id()).query(Boolean.class).single())throw denied("Commit already active or failed; no unchanged build retry.");
+            admit(AdmissionStage.DRAFT_CURRENT,d.equals(admission(AdmissionStage.DRAFT_CURRENT,()->draft(run,actor))));
+            requireIdle(commit,live);
             jdbc.sql("""
                 insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,state)
                 values(:id,:rev,:run,:actor,:audit,:commit,cast(:previous as uuid),:sha,'APPROVED')

@@ -34,7 +34,11 @@ public class ControlAutonomousController {
     }
     record ReviewedApproval(String commitSha,boolean confirmReviewedBuild){}
     record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){}
-    @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run){return sceneReleases.status(run);}
+    @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,
+            @RequestParam(required=false) String preflightCommit){
+        return preflightCommit==null?sceneReleases.status(run):
+            ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sceneReleases.preflight(run,preflightCommit));
+    }
     @PostMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,@RequestBody ReviewedApproval body,HttpServletRequest request){
         return sceneReleases.approve(run,body.commitSha(),audit(request),body.confirmReviewedBuild());
     }
@@ -48,6 +52,9 @@ public class ControlAutonomousController {
     }
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String,String>> failure(ResponseStatusException e){
+        if(e instanceof ReviewedSceneReleaseService.AdmissionRejected release)
+            return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(Map.of("message","Reviewed scene release admission rejected.","code",release.code()));
         if(e instanceof RecoveryReviewAdmission.Rejected recovery)
             return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore())
                 .body(Map.of("message","Recovery review admission rejected.","code",recovery.code()));

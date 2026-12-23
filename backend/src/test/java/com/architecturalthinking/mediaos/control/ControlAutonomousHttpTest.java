@@ -303,6 +303,29 @@ class ControlAutonomousHttpTest {
         try{
             var waiting=realReleaseStatus.status(id);
             assertEquals("AWAITING_APPROVAL",waiting.get("state"));
+            // The read-only gate verifies the exact current draft before attempting the Railway API.
+            org.mockito.Mockito.when(railway.available()).thenReturn(true);
+            var wrongCommit=assertThrows(ReviewedSceneReleaseService.AdmissionRejected.class,
+                ()->realReleaseStatus.preflight(id,"f".repeat(40)));
+            assertEquals("RELEASE_COMMIT_IDENTITY",wrongCommit.code());
+            var unknown=assertThrows(ReviewedSceneReleaseService.AdmissionRejected.class,
+                ()->realReleaseStatus.preflight(UUID.randomUUID(),sha));
+            assertEquals("RELEASE_DRAFT_CURRENT",unknown.code());
+            org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT,"private upstream reason"))
+                .when(github).confirmSceneCandidate(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString());
+            var sourceDenied=assertThrows(ReviewedSceneReleaseService.AdmissionRejected.class,()->realReleaseStatus.preflight(id,sha));
+            assertEquals("RELEASE_GITHUB_SOURCE",sourceDenied.code());
+            assertFalse(sourceDenied.getMessage().contains("private upstream reason"));
+            org.mockito.Mockito.doNothing().when(github).confirmSceneCandidate(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyString());
+            org.mockito.Mockito.when(railway.workerPreflight()).thenThrow(new IllegalStateException("private upstream reason"));
+            var workerDenied=assertThrows(ReviewedSceneReleaseService.AdmissionRejected.class,()->realReleaseStatus.preflight(id,sha));
+            assertEquals("RELEASE_WORKER_PREFLIGHT",workerDenied.code());
+            org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatchWorker(org.mockito.ArgumentMatchers.anyString());
             assertEquals(false,waiting.get("ready"));
         }finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
         UUID release=UUID.randomUUID(),deployment=UUID.randomUUID(),render=UUID.randomUUID();
