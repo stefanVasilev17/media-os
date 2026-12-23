@@ -29,7 +29,8 @@ final class SceneCreativeContract {
     static boolean contractEvidence(String path){
         return path.equals(SCENE)||path.equals(VISUAL)||path.endsWith("/shot04Timing.ts")
                 ||path.endsWith("/ATPremiumPaymentAssetsV4.tsx")||path.endsWith("/cinematic-v4/Asset.tsx")
-                ||path.endsWith("/cinematic-v4/catalog.ts");
+                ||path.endsWith("/cinematic-v4/catalog.ts")||path.endsWith("/shot04Architecture.ts")
+                ||path.endsWith("/ATPremiumTypographyGate.tsx");
     }
     String instructions(){
         if(original==null)return "Preserve the registered public component signature, approved timing, input validation and predecessor continuity. Visual similarity is not required.";
@@ -73,6 +74,10 @@ final class SceneCreativeContract {
              </AbsoluteFill>;
             }
             """;
+    }
+    void validateRecovery(List<Change> candidate){
+        if(original==null)throw new IllegalArgumentException("Recovery requires the registered SHOT04 production envelope");
+        validate(candidate);
     }
     void validate(List<Change> candidate){
         if(original==null)return;

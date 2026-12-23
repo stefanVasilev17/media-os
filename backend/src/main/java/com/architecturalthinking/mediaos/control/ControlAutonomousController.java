@@ -48,6 +48,9 @@ public class ControlAutonomousController {
     }
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String,String>> failure(ResponseStatusException e){
+        if(e instanceof RecoveryReviewAdmission.Rejected recovery)
+            return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(Map.of("message","Recovery review admission rejected.","code",recovery.code()));
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("message","Engineering request rejected; refresh task state."));
     }
 }
