@@ -305,9 +305,10 @@ public class RemotionCpuWorkerController {
                        :targetComposition='REVIEWED-SCENE' and input_props->>'expectedSourceCommit'=:sourceSha
                        and director_scene_render_admitted(id,input_props)
                        and exists(select 1 from episode_factory_worker_capability cap join director_scene_release rel
-                           on cap.railway_deployment_id=rel.deployment_id::text and cap.source_commit=rel.commit_sha
+                           on cap.railway_deployment_id=coalesce(rel.runtime_deployment_id,rel.deployment_id)::text and cap.source_commit=coalesce(rel.runtime_commit,rel.commit_sha)
                            where rel.id::text=input_props->>'reviewedReleaseId' and cap.worker_id=:workerId
-                             and cap.reviewed_release_protocol and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds')
+                             and cap.reviewed_release_protocol and cap.build_checked and cap.last_heartbeat_at>now()-interval '120 seconds'
+                             and (rel.runtime_commit is null or (cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DYNAMIC_RUNTIME_PROVEN')))
                        else (:targetComposition<>'REVIEWED-SCENE' or (input_props->>'expectedSourceCommit'=:sourceSha
                            and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
                              and cap.source_commit=:sourceSha and cap.reviewed_release_protocol and cap.reviewed_baseline
@@ -1652,6 +1653,18 @@ public class RemotionCpuWorkerController {
                 .param("projectId", PROJECT_ID)
                 .update();
 
+        // Transfer the exact reviewed overlay only to its authenticated, claimed Worker.
+        if(work.get("inputProps") instanceof Map<?,?> props&&props.containsKey("dynamicRuntimeCommit")){
+            String overlay=jdbc.sql("""
+                select e.dynamic_candidate_json from director_scene_render q join director_scene_ready_release e on e.id=q.release_id
+                join remotion_render r on r.id=q.render_id
+                where r.id=:id and r.status='RUNNING' and r.worker_id=:worker
+                  and e.runtime_commit=:source and e.dynamic_candidate_sha=r.input_props->>'dynamicCandidateSha256'
+                  and director_scene_render_admitted(r.id,r.input_props)
+                """).param("id",renderId).param("worker",workerId.trim()).param("source",sourceSha.trim())
+                .query(String.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Dynamic receipt no longer current."));
+            work.put("dynamicCandidateJson",overlay);
+        }
         return ResponseEntity.ok(work);
     }
 

@@ -32,15 +32,20 @@ public class ControlAutonomousController {
     @PostMapping("/{run}/deploy") public Object deploy(@PathVariable UUID run,@RequestBody DeploymentApproval body,HttpServletRequest request){
         return service.approveDeployment(run,body.commitSha(),audit(request));
     }
-    record ReviewedApproval(String commitSha,boolean confirmReviewedBuild){}
+    record ReviewedApproval(String commitSha,boolean confirmReviewedBuild,boolean confirmDynamicScene){
+        ReviewedApproval(String commitSha,boolean confirmReviewedBuild){this(commitSha,confirmReviewedBuild,false);}
+    }
     record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){}
     @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,
-            @RequestParam(required=false) String preflightCommit){
+            @RequestParam(required=false) String preflightCommit,@RequestParam(defaultValue="false") boolean blockers){
+        if(blockers)return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sceneReleases.productionBlockers(run));
         return preflightCommit==null?sceneReleases.status(run):
             ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sceneReleases.preflight(run,preflightCommit));
     }
     @PostMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,@RequestBody ReviewedApproval body,HttpServletRequest request){
-        return sceneReleases.approve(run,body.commitSha(),audit(request),body.confirmReviewedBuild());
+        if(body.confirmDynamicScene()&&body.confirmReviewedBuild())throw new ResponseStatusException(HttpStatus.CONFLICT,"Choose exactly one release mode.");
+        return body.confirmDynamicScene()?sceneReleases.approveDynamic(run,body.commitSha(),audit(request),true):
+            sceneReleases.approve(run,body.commitSha(),audit(request),body.confirmReviewedBuild());
     }
     @GetMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run){return sceneRenders.status(run);}
     @PostMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run,@RequestBody SceneRenderApproval body,HttpServletRequest request){

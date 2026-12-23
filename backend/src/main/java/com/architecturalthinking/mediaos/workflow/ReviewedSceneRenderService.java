@@ -28,20 +28,20 @@ public class ReviewedSceneRenderService {
         this.jdbc=jdbc;this.mapper=mapper;this.nativeIntake=nativeIntake;this.storage=storage;this.objects=objects;this.enabled=enabled;
     }
     private static ResponseStatusException denied(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
-    private record Release(UUID id,UUID revision,UUID shot,UUID episode,String shotKey,String sha,JsonNode snapshot){}
+    private record Release(UUID id,UUID revision,UUID shot,UUID episode,String shotKey,String sha,JsonNode snapshot,String runtime,String digest){String workerSha(){return runtime==null?sha:runtime;}}
     private JsonNode json(String text){try{return mapper.readTree(text);}catch(Exception e){throw denied("Invalid approved manifest.");}}
     private String serialize(Object value){try{return mapper.writeValueAsString(value);}catch(Exception e){throw denied("Invalid approved manifest.");}}
     private Release ready(UUID run,String actor){
         return jdbc.sql("""
-            select id,revision_id,shot_id,native_episode_id,native_shot_key,commit_sha,snapshot::text
+            select id,revision_id,shot_id,native_episode_id,native_shot_key,commit_sha,snapshot::text,runtime_commit,dynamic_candidate_sha
             from director_scene_ready_release where run_id=:run and actor_id=:actor order by created_at desc limit 1
             """).param("run",run).param("actor",actor).query((r,n)->new Release(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
-                r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getString(5),r.getString(6),json(r.getString(7))))
+                r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getString(5),r.getString(6),json(r.getString(7)),r.getString(8),r.getString(9)))
             .optional().orElseThrow(()->denied("Selected revision has no fresh, exact reviewed Worker release."));
     }
     public Map<String,Object> status(UUID run){
         return jdbc.sql("""
-            select r.id,r.status,r.progress,r.input_props->>'expectedSourceCommit',r.video_object_key
+            select r.id,r.status,r.progress,e.commit_sha,r.video_object_key
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
             where e.run_id=:run and q.actor_id=:actor and e.commit_sha=(select commit_sha from ai_engineering_run where id=:run) order by q.created_at desc limit 1
             """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
@@ -93,7 +93,7 @@ public class ReviewedSceneRenderService {
             """).param("shot",release.shot()).param("issuer",DirectorIdentity.requireDirector().issuer())
             .param("subject",DirectorIdentity.requireDirector().subject()).param("project",PROJECT_ID)
             .param("take",release.snapshot().path("take").asText()).param("audio",release.snapshot().path("audio").asText())
-            .param("scriptRevision",release.snapshot().path("scriptRevision").asText()).param("commit",release.sha())
+            .param("scriptRevision",release.snapshot().path("scriptRevision").asText()).param("commit",release.workerSha())
             .param("locked",release.snapshot().path("lock").asText(null))
             .query((r,n)->new Manifest(r.getObject(1,UUID.class),null,r.getString(2),r.getString(3),r.getString(4),r.getInt(5),
                 mapper.convertValue(json(r.getString(6)),new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String,Object>>(){})))
@@ -116,7 +116,14 @@ public class ReviewedSceneRenderService {
         var props=new LinkedHashMap<>(input.props());
         if(!compatible(release.snapshot(),mapper.valueToTree(props)))throw denied("Approved voice changed.");
         props.remove("retryOf");props.put("sourceRevisionId",revision.toString());props.put("reviewedReleaseId",release.id().toString());
-        props.put("expectedSourceCommit",commit);props.put("directorCpuApproved",true);props.put("previewOnly",false);
+        props.put("expectedSourceCommit",release.workerSha());
+        if(release.runtime()!=null){
+            if(!"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(input.composition())||release.digest()==null)
+                throw denied("Dynamic scene scope changed.");
+            props.put("dynamicRuntimeCommit",release.runtime());props.put("dynamicSceneCommit",commit);
+            props.put("dynamicCandidateSha256",release.digest());
+        }
+        props.put("directorCpuApproved",true);props.put("previewOnly",false);
         if(input.frames()<1||input.frames()>9054)throw denied("Review frame limit exceeded.");
         if(!release.equals(ready(run,actor)))throw denied("Approved inputs changed.");
         storage.requireRenderHeadroom();

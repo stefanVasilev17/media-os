@@ -35,7 +35,7 @@ final class SceneCreativeContract {
     String instructions(){
         if(original==null)return "Preserve the registered public component signature, approved timing, input validation and predecessor continuity. Visual similarity is not required.";
         return """
-            For a complete visual replacement, create Shot04CreativeVisual.tsx in the same episode directory.
+            For a visual correction, create or edit Shot04CreativeVisual.tsx in the same episode directory.\n            For additional authored Three.js components use shot04-creative/ within that directory; reuse shared assets read-only.
             Export function Shot04CreativeVisual({frame,s}:{frame:number;s:ReturnType<typeof shot04State>}).
             Import shot04State as a type dependency from ./shot04Timing. Use @remotion/three ThreeCanvas for 3D, not an independent Canvas.
             The creative component owns the entire diagram, camera, lighting, typography and visual animation.
@@ -55,7 +55,7 @@ final class SceneCreativeContract {
             if(SCENE.equals(n.path("path").asText()))throw new IllegalArgumentException("Java owns the registered wrapper for creative replacement");
             out.add(n);
         }
-        out.add(JSON.valueToTree(Map.of("op","edit","path",SCENE,"content",wrapper())));
+        if(!wrapper().equals(original))out.add(JSON.valueToTree(Map.of("op","edit","path",SCENE,"content",wrapper())));
         return out;
     }
     String wrapper(){
@@ -86,7 +86,7 @@ final class SceneCreativeContract {
         if(visual.isPresent()){
             String code=visual.get().content();
             if(code==null||!code.contains("export function Shot04CreativeVisual")||!code.contains("@remotion/three")
-                    ||!code.contains("<ThreeCanvas")||scene.isEmpty()||!wrapper().equals(scene.get().content()))
+                    ||!code.contains("<ThreeCanvas")||(scene.isEmpty()?!wrapper().equals(original):!wrapper().equals(scene.get().content())))
                 throw new IllegalArgumentException("Creative replacement requires the generated wrapper and a ThreeCanvas visual export");
         }else if(scene.isPresent()){
             String code=scene.get().content();
