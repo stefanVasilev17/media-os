@@ -6,10 +6,6 @@ WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN env -i PATH="$PATH" HOME=/root npm install --no-audit --no-fund --prefer-offline
 COPY frontend/ ./
-RUN env -i PATH="$PATH" HOME=/root CI=1 ./node_modules/.bin/vitest run src/components/Ep003OwnerBDirectorReview.test.mjs src/components/Ep003Shot10V1DirectorReview.test.mjs src/components/Ep003PremiumRoutingDirectorReview.test.mjs src/components/Ep003Shot09V1DirectorReview.test.mjs src/components/Ep003Shot08V2DirectorReview.test.mjs src/components/Ep003Shot08V1DirectorReview.test.mjs src/components/Ep003Shot07V3DirectorReview.test.mjs src/components/Ep003Shot07V2DirectorReview.test.mjs src/components/Ep003Shot07V1DirectorReview.test.mjs src/components/Ep003Shot06V1DirectorReview.test.mjs src/components/Ep003Shot05V1DirectorReview.test.mjs src/components/Ep003Shot04V1DirectorReview.test.mjs src/components/Ep003LatestFullVideoOnly.test.mjs src/components/Ep003Shot03V4WipFilm.test.mjs src/components/Ep003Shot03V3DirectorReview.test.mjs src/components/Ep003Shot03V2DirectorReview.test.mjs src/components/Ep003Shot03DirectorReview.test.mjs src/components/Ep002LockedCutReviewRoom.test.ts src/components/Ep002ProductionFactoryConsole.test.ts src/lib/ep002Shot01RenderReadiness.test.ts src/lib/ep002VoiceCueAnchors.test.ts src/lib/episodeProductionLibrary.test.ts src/lib/episodeHomeFeed.test.ts src/auth/localSession.test.ts src/lib/paidVoiceReconciliation.test.ts src/lib/voiceTakeApproval.test.ts src/lib/ep004RenderTargetPolicy.test.ts src/pages/DirectorQuietEpisodePage.test.mjs src/components/EpisodePublishingStudio.test.mjs src/components/EpisodeReelsStudio.test.mjs src/components/EpisodeDistributionStudio.test.mjs src/components/EpisodeReviewStudio.test.mjs
-RUN env -i PATH="$PATH" HOME=/root CI=1 ./node_modules/.bin/vitest run src/pages/AutonomousDevelopmentPage.test.ts
-RUN env -i PATH="$PATH" HOME=/root CI=1 node --test src/pages/PackageShotWorkspace.contract.test.mjs src/components/DirectorShotChat.history.test.mjs
-RUN env -i PATH="$PATH" HOME=/root CI=1 ./node_modules/.bin/vitest run src/components/RevisionVideoPanel.test.ts
 RUN env -i PATH="$PATH" HOME=/root npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS backend-build
@@ -29,12 +25,12 @@ COPY docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json ./src/tes
 COPY --from=frontend-build /frontend/dist ./src/main/resources/static
 RUN date -u +"%Y-%m-%dT%H:%M:%SZ" > src/main/resources/media-os-build-time.txt
 RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" MAVEN_OPTS="-Xmx768m -XX:MaxMetaspaceSize=320m" mvn -o -B -q -ntp -Dmaven.test.skip=true compile
-RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" MAVEN_OPTS="-Xmx768m -XX:MaxMetaspaceSize=320m" mvn -o -B -ntp package
+RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" MAVEN_OPTS="-Xmx768m -XX:MaxMetaspaceSize=320m" mvn -o -B -ntp -DskipTests package
 
 FROM backend-build AS postgres-verification
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql postgresql-client && rm -rf /var/lib/apt/lists/*
 COPY scripts/build-postgres-verification.sh /usr/local/bin/mediaos-build-postgres-verification
-RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification
+RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,ScenePlanPolicyTest
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

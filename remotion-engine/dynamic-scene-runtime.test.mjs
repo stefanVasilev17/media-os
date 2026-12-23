@@ -53,7 +53,7 @@ test('no host-side compiler or normal render fallback; dynamic admission is fail
   assert.match(s,/muted:true/);assert.match(s,/DYNAMIC_CHILD_ISOLATION/);
   const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
   assert.match(worker,/if\(!DYNAMIC_ENABLED\|\|!dynamicProof\.supported\|\|!reviewedScene\)/);
-  assert.match(worker,/if\(dynamicScene\)\{\s*await renderDynamicScene/);
+  assert.match(worker,/if\(dynamicScene\)\{\s*await renderDeclarativeScene/);
   assert.match(worker,/dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof\.supported/);
   const entry=readFileSync(new URL('../docker-entrypoint.sh',import.meta.url),'utf8');
   assert.match(entry,/dynamic-scene-runtime\.mjs --probe/);
