@@ -110,7 +110,8 @@ public class ReviewedSceneReleaseService {
         if(runningCommit.equals(workerCommit))return true;
         // One owner-reviewed Backend-only child of V176; no wildcard runtime acceptance.
         if(!RenderQueueRecovery.V176.equals(workerCommit))return false;
-        github.requireRecoveryParent(runningCommit,workerCommit);
+        github.requireRecoveryParent(runningCommit,"4a83660a4e96cedf056cff93143110f83f8d2a72");
+        github.requireRecoveryParent("4a83660a4e96cedf056cff93143110f83f8d2a72",workerCommit);
         return RenderQueueRecovery.backendOnly(github.immutableTree(workerCommit),github.immutableTree(runningCommit));
     }
     private boolean runtimeReady(ControlRailwayProduction.Live live){
@@ -174,6 +175,10 @@ public class ReviewedSceneReleaseService {
                 if(recovered!=null)for(var row:recovered)
                     LOG.info("MEDIAOS_RENDER_RECOVERED id={} previousStatus={} retiredSource={} deployment={}",row.id(),row.status(),old,removed);
             }
+            if(!live.equals(railway.workerPreflight()))return;
+            var legacy=tx.execute(t->{fence(jdbc);return RenderQueueRecovery.retireApprovedLegacy(jdbc,live.commit(),live.id());});
+            if(legacy!=null)for(var row:legacy)
+                LOG.info("MEDIAOS_RENDER_RECOVERED id={} previousStatus={} reason=DIRECTOR_CANCELLED_LEGACY",row.id(),row.status());
             RenderQueueRecovery.logRemaining(jdbc);
             logBlockers();
         }catch(RuntimeException ex){LOG.warn("MEDIAOS_RENDER_RECOVERY_EVIDENCE_UNAVAILABLE");}

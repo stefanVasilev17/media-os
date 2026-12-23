@@ -112,6 +112,62 @@ final class RenderQueueRecovery {
             """).param("project",PROJECT).param("retired",retired).param("current",current).param("deployment",deployment)
             .query((rs,n)->new Recovered(rs.getObject(1,UUID.class),rs.getString(2))).list();
     }
+    // Explicit Director instruction: cancel only these six observed legacy attempts.
+    // No episode, video, audio, financial, or LOCK rows are removed.
+    static List<Recovered> retireApprovedLegacy(JdbcClient jdbc,String current,String deployment){
+        if(!V176.equals(current))return List.of();
+        return jdbc.sql("""
+            with approved(id,expected_status,composition) as (values
+              ('3576b66b-8238-4f86-b49c-d39dc89a578b'::uuid,'QUEUED','EP002-SHOT02-CANDIDATE'),
+              ('1c922dd5-5968-49a9-ab20-c3fbd2c2a1ea'::uuid,'QUEUED','EP002-DIRECTOR-MASTER'),
+              ('40e4d6fe-69e0-4693-b6f5-9dbbd5fd7af3'::uuid,'RUNNING','EP003-SHOT09-FAILOVER-V1-DIRECTOR-CANDIDATE'),
+              ('f1dd1e91-6719-43c4-aef0-e7729cf1be45'::uuid,'RUNNING','EP003-SHOT09-FAILOVER-V1-DIRECTOR-CANDIDATE'),
+              ('2cee52f4-cfd1-4d5c-bc34-d2488d29ce00'::uuid,'QUEUED','EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL'),
+              ('83d0a41f-e5f5-47d5-a059-15f4a39adf73'::uuid,'QUEUED','EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL')
+            ), candidates as (
+              select r.id,r.status as previous_status
+              from remotion_render r join approved a on a.id=r.id
+              where r.project_id=cast(:project as uuid)
+                and r.status=a.expected_status and r.composition_id=a.composition
+                and r.progress=0 and r.created_at=r.updated_at
+                and r.updated_at<timestamptz '2026-11-25 00:00:00+00'
+                and r.finished_at is null and r.video_data is null and r.video_object_key is null
+                and r.object_url is null and r.video_sha256 is null
+                and not (r.input_props ?? 'sourceRevisionId')
+                and coalesce(r.input_props->>'expectedSourceCommit','')<>:current
+                and (r.status='RUNNING' or (r.worker_id is null and r.claimed_at is null and r.started_at is null))
+                and exists(select 1 from episode_factory_worker_capability cap
+                    where cap.source_commit=:current and cap.railway_deployment_id=:deployment
+                      and cap.last_heartbeat_at>now()-interval '120 seconds'
+                      and cap.build_checked and cap.reviewed_release_protocol
+                      and cap.dynamic_runtime_ready and cap.dynamic_runtime_reason='DECLARATIVE_RUNTIME_PROVEN')
+                and not exists(select 1 from episode_factory_worker_capability cap
+                    where cap.worker_id=r.worker_id and cap.last_heartbeat_at>now()-interval '120 seconds')
+                and not exists(select 1 from mediaos_worker_credential c
+                    where c.active and c.expires_at>now() and (c.job_id=r.id or
+                        (r.worker_id=c.worker_id and c.scope in ('REMOTION_CPU','REMOTION_GPU'))))
+                and not exists(select 1 from visual_shot_lock l where l.render_id=r.id)
+                and not exists(select 1 from episode_director_shot_lock l where l.render_id=r.id)
+                and not exists(select 1 from episode_revision_video_lock l where l.render_id=r.id)
+                and not exists(select 1 from director_scene_review_lock l where l.render_id=r.id)
+                and not exists(select 1 from director_scene_render q where q.original_render_id=r.id or q.render_id=r.id)
+                and not exists(select 1 from voice_shot_workflow v where v.remotion_render_id=r.id)
+                and not exists(select 1 from episode_shot05_voice_revision_archive v where v.remotion_render_id=r.id)
+                and not exists(select 1 from episode_director_film f where f.render_ids like '%'||r.id::text||'%')
+                and not exists(select 1 from remotion_render d where d.id<>r.id and d.status in ('QUEUED','RUNNING')
+                    and d.input_props::text like '%'||r.id::text||'%')
+                and not exists(select 1 from director_scene_release e where e.state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
+                and not exists(select 1 from ai_engineering_release e where e.state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
+              order by r.id for update of r skip locked
+            )
+            update remotion_render r set status='FAILED',
+                error='Director cancelled historical zero-progress render; no automatic retry.',
+                finished_at=now(),updated_at=now()
+            from candidates c where r.id=c.id
+            returning r.id,c.previous_status
+            """).param("project",PROJECT).param("current",current).param("deployment",deployment)
+            .query((rs,n)->new Recovered(rs.getObject(1,UUID.class),rs.getString(2))).list();
+    }
     static void logRemaining(JdbcClient jdbc){
         var log=LoggerFactory.getLogger(RenderQueueRecovery.class);
         // No input JSON, tokens, credentials, audio or object URLs.
