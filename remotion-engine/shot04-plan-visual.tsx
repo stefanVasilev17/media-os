@@ -63,7 +63,7 @@ function ArchitecturePlan({p,frame,s}:{p:ArchitectureScenePlan;frame:number;s:Re
   phase===6?['SIGNED','PUBLIC KEY','VERIFIED']:['STANDBY','PUBLIC KEY','PENDING'];
  const moving=phase===2||phase===3||phase===4&&clock>=.45||phase===5;
  const pathTick=phase===4?Math.max(0,Math.min(100,Math.round((clock-.45)/.55*100))):tick;
- const segment=Math.min(2,Math.floor(pathTick/34)),localTick=Math.min(100,Math.round((pathTick-segment*34)/34*100));
+ const routeProgress=pathTick*3/100,segment=Math.min(2,Math.floor(routeProgress)),localTick=Math.round((routeProgress-segment)*100);
  const routeColor=phase===5?palette.failure:p.accent;
  const challengeActive=phase===4&&clock<.45;
  const titleY=74,top=centerY-height/2;
@@ -95,11 +95,11 @@ function ArchitecturePlan({p,frame,s}:{p:ArchitectureScenePlan;frame:number;s:Re
   <div style={{position:'absolute',left:570,right:570,top:142,height:2,background:'linear-gradient(90deg,transparent,'+p.accent+',transparent)',opacity:.65}}/>
   {challengeActive&&<div style={{position:'absolute',top:205,left:535,width:410,textAlign:'center',fontSize:24,fontWeight:700,color:p.accent}}>Fresh challenge</div>}
   <div style={{position:'absolute',left:80,width:500,top:168,textAlign:'center',fontSize:27,fontWeight:750,color:'#F5FCFF'}}>SECURE PAYMENT CARD</div>
-  <div style={{position:'absolute',left:80,width:500,top:608,textAlign:'center',fontSize:25,fontWeight:700,color:phase===1?palette.waiting:'#A8C6D9'}}>Private key stays inside</div>
+  <div style={{position:'absolute',left:80,width:500,top:625,textAlign:'center',fontSize:25,fontWeight:700,color:phase===1?palette.waiting:'#A8C6D9'}}>Private key stays inside</div>
   {centers.map((x,i)=><div key={i} style={{position:'absolute',left:x-widths[i]/2+18,top:top+28,width:widths[i]-36,height:height-48,color:'#F5FCFF'}}>
    <div style={{fontSize:27,fontWeight:800,lineHeight:1.08,minHeight:63,overflowWrap:'anywhere'}}>{p.modules[i].title}</div>
    <div style={{fontSize:20,fontWeight:750,color:palette[states[i]],paddingLeft:20,whiteSpace:'nowrap'}}>{statuses[i]}</div>
-   <div style={{marginTop:37,fontSize:21,fontWeight:620,lineHeight:1.1,textAlign:'center',color:'#C4DAE8',overflowWrap:'anywhere'}}>{p.modules[i].detail}</div>
+   <div style={{position:'absolute',top:149,left:0,right:0,fontSize:21,fontWeight:620,lineHeight:1.1,textAlign:'center',color:'#C4DAE8',overflowWrap:'anywhere'}}>{p.modules[i].detail}</div>
   </div>)}
   <div style={{position:'absolute',left:160,right:160,bottom:56,textAlign:'center',color:'#F2F6FA',opacity:phase===0?1:Math.min(1,s.blend*2)}}>
    <div style={{fontWeight:750,fontSize:42,color:detail.warm?'#E4BB79':p.accent}}>{detail.title}</div>

@@ -30,7 +30,7 @@ final class ScenePlanPolicy {
     private static void array(JsonNode n,int min,int max){require(n.isArray()&&n.size()>=min&&n.size()<=max);}
     private static void range(JsonNode n){integer(n.path("start"),0,6);integer(n.path("end"),n.path("start").intValue(),6);}
     static void validate(JsonNode p){
-        if(p.path("version").isIntegralNumber()&&p.path("version").intValue()==2){
+        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==2){
             keys(p,"version","background","accent","layout","heading","flowStyle","modules");
             color(p.path("background"));color(p.path("accent"));
             require(p.path("layout").isTextual()&&Set.of("hero","balanced").contains(p.path("layout").asText()));
