@@ -32,8 +32,10 @@ function Housing({size,position,color,metalness=.2,roughness=.45,radius=.18,emis
   shader.fragmentShader='varying vec3 atLocal; uniform vec3 atHigh; uniform vec3 atLow; uniform vec2 atHalf; uniform float atSheen;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec2 uvp=atLocal.xy/atHalf;
     float diagonal=clamp(0.52+0.29*uvp.y-0.31*uvp.x,0.0,1.0);
-    float broad=exp(-3.3*pow(uvp.x+0.55+0.34*uvp.y,2.0))*smoothstep(-1.0,0.8,uvp.y);
-    float lower=exp(-7.0*pow(uvp.y+0.86,2.0))*0.10;
+    float stripe=uvp.x+0.55+0.34*uvp.y;
+    float lowerBand=uvp.y+0.86;
+    float broad=exp(-3.3*stripe*stripe)*smoothstep(-1.0,0.8,uvp.y);
+    float lower=exp(-7.0*lowerBand*lowerBand)*0.10;
     float tone=clamp(diagonal*0.68+broad*atSheen+lower,0.0,1.0);
     diffuseColor.rgb=mix(atLow,atHigh,tone);
   `);

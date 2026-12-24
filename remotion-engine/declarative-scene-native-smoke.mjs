@@ -21,13 +21,23 @@ try{
   durationInFrames:1800,audioOffsetFrames:LEAD,cueFrames:Object.fromEntries(IDS.map((x,i)=>[x,[165,320,650,1020,1280,1620][i]])),
   previousRenderId:PREVIOUS_RENDER,previousSourceCommit:PREVIOUS_COMMIT,previousVideoSha256:PREVIOUS_VIDEO_SHA,previousPngSha256:createHash('sha256').update(previous).digest('hex'),
   previousFrameCount:PREVIOUS_FRAMES,previousLastEncodedFrame:PREVIOUS_FRAMES-1,previousLastFrameDataUri:'data:image/png;base64,'+previous.toString('base64')};
- for(const frame of [345,735,1080,1365]){
+ for(const frame of [416,705,1045,1376]){
  let lastProgress=5;
  await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
   sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[frame,frame],onProgress:n=>{lastProgress=n;}});
  assert.equal(lastProgress,89,'trusted native frame progress must reach parent');
  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_read_frames','-of','json',output],{encoding:'utf8',timeout:20000})).streams[0];
  assert.equal(probe.codec_name,'h264');assert.equal(probe.width,1920);assert.equal(probe.height,1080);assert.equal(Number(probe.nb_read_frames),1);
+ // A valid encoded frame alone is insufficient: verify the rendered card and
+ // panel occupy their expected image regions, and the card has non-flat shading.
+ const rgb=ff(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1']);
+ assert.equal(rgb.length,1920*1080*3);
+ const luma=(x,y)=>{let sum=0;for(let j=y-5;j<y+5;j++)for(let i=x-5;i<x+5;i++){const k=(j*1920+i)*3;sum+=.2126*rgb[k]+.7152*rgb[k+1]+.0722*rgb[k+2];}return sum/100;};
+ const left=luma(110,390),right=luma(520,390),background=luma(50,390),panel=luma(655,635);
+ assert.ok(Math.max(left,right)>background+8,'native card must be visible against background');
+ assert.ok(Math.abs(left-right)>3,'card must show non-flat procedural finish');
+ assert.ok(panel>background+3,'native service panel must be visible');
+ console.log('V180_NATIVE_SURFACE_CHECK '+JSON.stringify({frame,left,right,background,panel}));
  await rm(output);console.log('DECLARATIVE_SCENE_NATIVE_FRAME_PASS frames=1 codec=h264 phaseFrame='+frame+' planVersion=4');
  }
 }finally{await rm(dir,{recursive:true,force:true});}
