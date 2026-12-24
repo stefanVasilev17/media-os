@@ -8,11 +8,13 @@ import {lesson} from './src/episodes/ep0072/shot04Architecture';
 import {validatePlan,type ArchitectureScenePlan} from './scene-plan-schema.mjs';
 import {ATPremiumHousingV1,ATTrafficPathV3} from './src/components/architectural-thinking/ATPremiumVisualsV1';
 import {PremiumArchitectureSceneV3} from './premium-architecture-v2/Shot04ArchitectureV3';
+import {PremiumArchitectureSceneV4} from './premium-architecture-v3/Shot04ArchitectureV4';
 const zoom=100;
 const position=(x:number,y:number,z=0):[number,number,number]=>[(x-960)/zoom,(540-y)/zoom,z];
 const visible=(o:{start:number;end:number},phase:number)=>o.start<=phase&&phase<=o.end;
 export function Shot04PlanVisual({plan,frame,s}:{plan:unknown;frame:number;s:ReturnType<typeof shot04State>}){
  const p=validatePlan(plan);
+ if(p.version===4)return <PremiumArchitectureSceneV4 p={p} frame={frame} s={s}/>;
  if(p.version===3)return <PremiumArchitectureSceneV3 p={p} frame={frame} s={s}/>;
  if(p.version===2)return <ArchitecturePlan p={p} frame={frame} s={s}/>;
  const detail=lesson(s.phase);

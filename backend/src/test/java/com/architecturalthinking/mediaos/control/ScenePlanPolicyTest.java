@@ -12,6 +12,7 @@ class ScenePlanPolicyTest {
             """;
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan))));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan.replace("\"version\":2","\"version\":3")))));
+        assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan.replace("\"version\":2","\"version\":4")))));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("hero","freeform"))));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("Signed Proof","A title that exceeds the accepted maximum width"))));
     }

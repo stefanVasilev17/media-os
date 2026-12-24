@@ -53,7 +53,7 @@ COPY backend/src/main/java/com/architecturalthinking/mediaos/workflow/Ep005Shot1
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check cpu-worker.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check dynamic-scene-runtime.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check declarative-scene-runtime.mjs
-RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test scene-plan-schema.test.mjs reviewed-scene-render.test.mjs
+RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --test scene-plan-schema.test.mjs reviewed-scene-render.test.mjs premium-architecture-v3/choreography.test.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node acquire-ep005-logo.mjs
 COPY docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json /app/docs/episodes/ep006/EP006_Director_Locked_Episode_Package_v1.json
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node --check ep002-locked-master-assembly.mjs

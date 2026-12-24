@@ -11,7 +11,7 @@ export function validatePlan(p){
  const label=v=>{if(typeof v!=="string"||v.length<1||v.length>100||/[\u0000-\u001f\u007f]/.test(v)||!v.trim())fail()};
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
- if(p?.version===2||p?.version===3){
+ if(p?.version===2||p?.version===3||p?.version===4){
   keys(p,"version,background,accent,layout,heading,flowStyle,modules");
   color(p.background);color(p.accent);
   if(!["hero","balanced"].includes(p.layout)||!["packets","pulse"].includes(p.flowStyle))fail();
@@ -33,3 +33,5 @@ export const syntheticPlan=()=>({"version":1,"background":"#0A1722","accent":"#8
 export const syntheticArchitecturePlan=()=>({"version":2,"background":"#0A1722","accent":"#68E5FF","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"packets","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Public key"},{"title":"Trust Decision","detail":"Signature validity"}]});
 
 export const syntheticPremiumArchitecturePlan=()=>({...syntheticArchitecturePlan(),version:3});
+
+export const syntheticHighFidelityArchitecturePlan=()=>({...syntheticArchitecturePlan(),version:4,modules:[{title:'Signed Proof',detail:'RSA signature'},{title:'Verification',detail:'Check signature'},{title:'Trust Decision',detail:'Fresh proof only'}]});
