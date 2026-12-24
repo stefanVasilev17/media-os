@@ -31,7 +31,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[pollError,setPollError]=useState(false);
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
  const mutating=useRef(false),reading=useRef<AbortController|null>(null);
  const refresh=useCallback(async()=>{
@@ -48,6 +48,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const uncertain=revisions.find(r=>r.status==='UNCERTAIN');
  const current=revisions.find(r=>r.status==='READY'&&r.phase==='DRAFT_PR'&&r.commitSha&&r.prNumber);
  const unused=revisions.find(r=>!r.runId&&(!current||r.baseCommit===current.commitSha));
+ const latestAttempt=revisions.find(r=>!!r.runId);
+ const previousVideo=!!latestAttempt&&latestAttempt.id!==current?.id;
  const selectedRun=current?.runId??null;
  const selectedProduction=production?.run===selectedRun?production:undefined;
  const isPlanShot=packageId==='9dac04aa-6177-4a24-8f82-3b76d9242c68'&&shotKey==='SHOT04';
@@ -61,8 +63,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    try{const [release,render]=await Promise.all([
     fetch(runs+'/'+selectedRun+'/scene-release',{cache:'no-store',signal:controller.signal}).then(read<Release>),
     fetch(runs+'/'+selectedRun+'/scene-render',{cache:'no-store',signal:controller.signal}).then(read<Render>)]);
-    if(alive)setProduction({run:selectedRun,release,render});
-   }catch(e){if(alive)setError(String(e));}finally{window.clearTimeout(timeout);controller=undefined;}
+    if(alive){setProduction({run:selectedRun,release,render});setPollError(false);}
+   }catch(e){if(alive)setPollError(true);}finally{window.clearTimeout(timeout);controller=undefined;}
   };
   void poll();const timer=window.setInterval(()=>void poll(),5000);return()=>{alive=false;controller?.abort();window.clearInterval(timer);};
  },[selectedRun]);
@@ -124,12 +126,13 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
     <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
-    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?'Scene draft ready.':r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{r.status==='READY'&&r.summary&&<p>{r.summary}</p>}</div>
+    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?'Scene draft ready.':r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{(r.status==='BLOCKED'||r.status==='CANCELLED')&&r.summary&&<p>{r.summary.slice(0,320)}</p>}</div>
    </div>)}
    {!scene&&!error&&<p>Loading conversation…</p>}
    {scene&&!scene.enabled&&<p>Creative corrections are currently unavailable.</p>}
    {uncertain&&<p role="status">An earlier AI operation is unresolved. No additional paid request will be sent.</p>}
    {error&&<p role="alert">{error}</p>}
+   {pollError&&<p role="status">Status connection interrupted. Checking again; no new render is submitted.</p>}
    {current&&selectedProduction&&!active&&<>
     {!isPlanShot&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Review exact scene source</a></p>}
     {isPlanShot&&!selectedProduction.release.ready&&selectedProduction.release.state==='AWAITING_APPROVAL'&&!selectedProduction.release.planCandidate&&<p>Earlier scene is reference only. Send a new correction to create a renderable scene.</p>}
@@ -137,9 +140,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      <button type="button" disabled={busy||disabled} onClick={()=>void perform(approveAndRender)}>{isPlanShot||selectedProduction.release.ready?'Render SHOT':'Prepare reviewed scene'}</button>}
     {rendering&&<p role="status">Rendering your video… {selectedProduction.render.progress??0}%</p>}
     {selectedProduction.render.state==='FAILED'&&<p>Render failed. Your previous video is unchanged.</p>}
-    {selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.videoUrl&&<video controls playsInline preload="metadata" style={{width:'100%'}} src={selectedProduction.render.videoUrl}/>}
+    {selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.videoUrl&&<><p>{previousVideo?'Previous successful render — not the latest correction.':'Latest successful render'}</p><video controls playsInline preload="metadata" style={{width:'100%'}} src={selectedProduction.render.videoUrl}/></>}
     {selectedProduction.render.reviewLocked&&<p>Visual revision locked.</p>}
-    {isPlanShot&&selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.renderId&&selectedProduction.render.artifactSha256&&!selectedProduction.render.reviewLocked&&
+    {isPlanShot&&!previousVideo&&selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.renderId&&selectedProduction.render.artifactSha256&&!selectedProduction.render.reviewLocked&&
      <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
       if(!window.confirm('Lock this exact MP4? Existing SHOT locks remain unchanged.'))return;
       const render=await post<Render>(runs+'/'+current.runId+'/scene-render',{revisionId:current.id,commitSha:current.commitSha,confirmVisualLock:true,lockRenderId:selectedProduction.render.renderId,artifactSha256:selectedProduction.render.artifactSha256});

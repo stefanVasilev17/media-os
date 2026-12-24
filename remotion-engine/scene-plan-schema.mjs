@@ -11,6 +11,15 @@ export function validatePlan(p){
  const label=v=>{if(typeof v!=="string"||v.length<1||v.length>100||/[\u0000-\u001f\u007f]/.test(v)||!v.trim())fail()};
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
+ if(p?.version===2){
+  keys(p,"version,background,accent,layout,heading,flowStyle,modules");
+  color(p.background);color(p.accent);
+  if(!["hero","balanced"].includes(p.layout)||!["packets","pulse"].includes(p.flowStyle))fail();
+  const short=(v,n)=>{label(v);if(v.length>n)fail()};
+  short(p.heading,48);array(p.modules,3,3);
+  for(const m of p.modules){keys(m,"title,detail");short(m.title,21);short(m.detail,27);}
+  return p;
+ }
  keys(p,"version,background,accent,assets,links,labels");if(p.version!==1)fail();color(p.background);color(p.accent);
  array(p.assets,1,12);array(p.links,0,18);array(p.labels,1,24);
  for(const a of p.assets){keys(a,"id,x,y,scale,rotation,start,end,state");if(!ids.includes(a.id)||!["quiet","active","success","waiting","failure"].includes(a.state))fail();int(a.x,120,1800);int(a.y,160,770);num(a.scale,0.3,2.4);array(a.rotation,3,3);for(const n of a.rotation)num(n,-3.15,3.15);range(a)}
@@ -20,3 +29,5 @@ export function validatePlan(p){
 }
 export function parsePlanSource(source){if(typeof source!=='string'||source.length>56000||!source.startsWith(PLAN_PREFIX)||!source.endsWith(PLAN_SUFFIX))throw Error('SCENE_PLAN_ENVELOPE');return validatePlan(JSON.parse(source.slice(PLAN_PREFIX.length,-PLAN_SUFFIX.length)));}
 export const syntheticPlan=()=>({"version":1,"background":"#0A1722","accent":"#86EAF2","assets":[{"id":"payment-card@1","x":380,"y":440,"scale":1.6,"rotation":[0.25,-0.34,0.06],"start":0,"end":6,"state":"quiet"},{"id":"payment-terminal@1","x":1540,"y":440,"scale":1.4,"rotation":[0.28,-0.29,-0.04],"start":0,"end":6,"state":"active"}],"links":[{"from":0,"to":1,"color":"#86EAF2","start":1,"end":6,"label":"Challenge / proof"}],"labels":[{"text":"Signing without sharing the secret","x":160,"y":80,"width":1600,"size":60,"color":"#F2F6FA","start":0,"end":6}]});
+
+export const syntheticArchitecturePlan=()=>({"version":2,"background":"#0A1722","accent":"#68E5FF","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"packets","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Public key"},{"title":"Trust Decision","detail":"Signature validity"}]});

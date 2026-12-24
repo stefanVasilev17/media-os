@@ -6,6 +6,14 @@ class ScenePlanPolicyTest {
     private static final String VALID="""
         {"version":1,"background":"#0A1722","accent":"#86EAF2","assets":[{"id":"payment-card@1","x":380,"y":440,"scale":1.5,"rotation":[0.25,-0.34,0.06],"start":0,"end":6,"state":"quiet"}],"links":[],"labels":[{"text":"Signing without sharing the secret","x":160,"y":80,"width":1600,"size":60,"color":"#F2F6FA","start":0,"end":6}]}
         """;
+    @Test void nativeArchitecturePlan(){
+        String plan="""
+            {"version":2,"background":"#0A1722","accent":"#68E5FF","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"packets","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Public key"},{"title":"Trust Decision","detail":"Signature validity"}]}
+            """;
+        assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan))));
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("hero","freeform"))));
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("Signed Proof","A title that exceeds the accepted maximum width"))));
+    }
     @Test void boundedPlanAndExactEnvelope(){
         String source=ScenePlanPolicy.source(parse(VALID));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(source));

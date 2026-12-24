@@ -575,6 +575,10 @@ public class ControlAutonomousService {
     }
     private void finishFailure(Job job,String message,boolean uncertain){
         // No release of reservations or replay of potentially accepted calls.
+        LOG.info("MEDIAOS_ENGINEERING_STOP run={} uncertain={} reason={}",job.id(),uncertain,
+            message!=null&&message.startsWith("No complete scene candidate")?"SCENE_CANDIDATE_INCOMPLETE":
+            message!=null&&message.startsWith("Scene review rejected")?"SCENE_REVIEW_REJECTED":
+            message!=null&&message.contains("JSON_VALIDATION")?"JSON_VALIDATION":"SAFE_STOP");
         jdbc.sql("""
                 update ai_engineering_run set state=case when publication_started or :uncertain then 'UNCERTAIN'
                   when cancel_requested then 'CANCELLED' else 'BLOCKED' end,summary=:summary,updated_at=now()
@@ -850,7 +854,7 @@ public class ControlAutonomousService {
                     String prior=workspace.originals().stream().filter(f->DynamicSceneOverlay.VISUAL.equals(f.path()))
                         .map(f->safeContext(f.content(),ScenePlanPolicy.envelope(f.content())?20000:6000)).findFirst().orElse("");
                     prompt="Create the complete bounded SHOT04 scene data. Output only one valid JSON object with the key plan; no markdown, commentary, search, read, source edits or executable code. Use double quoted JSON keys and strings, finite decimal numbers and no trailing commas. "
-                        +ScenePlanPolicy.instructions()+"\nScene context: "+json(scene)+"\nPrevious creative direction: "+json(history)
+                        +ScenePlanPolicy.architectureInstructions()+"\nScene context: "+json(scene)+"\nPrevious creative direction: "+json(history)
                         +"\nDirector request: "+job.instruction()+"\nPinned prior visual (reference data only): "+prior
                         +"\nPrevious validation feedback: "+feedback;
                 }
@@ -894,7 +898,7 @@ public class ControlAutonomousService {
                 }else throw new IllegalArgumentException("Unknown scene tool action");
             }catch(IllegalArgumentException invalid){feedback=bound(invalid.getMessage(),240);}
         }
-        throw new Stop("No complete scene candidate within the approved tool-call budget.");
+        throw new Stop("No complete scene candidate within the approved tool-call budget. "+bound(feedback,240));
     }
 
     // Persist only validated but UNREVIEWED drafts. Publication still requires reviewed_sha
