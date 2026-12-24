@@ -6,9 +6,9 @@ export function architectureState(phase,clock){
  const flow=phase===2||phase===3||challengePhase&&c>=.38;
  const progress=challengePhase?clamp((c-.38)/.62):c;
  // During replay, reject after the verifier has checked the old response.
- const outcome=flow&&progress>=.82;
+ const outcome=flow&&progress>=.98;
  const failed=phase===5&&outcome,verified=outcome&&!failed;
- const checked=flow&&progress>=.66;
+ const checked=flow&&progress>=.67;
  const segment=Math.min(2,Math.floor(progress*3)),local=clamp(progress*3-segment);
  const tones=[phase===1?'waiting':flow?'active':'quiet',challenge?'active':failed?'failure':checked?'success':flow&&segment>=1?'active':'quiet',failed?'failure':verified?'success':'quiet'];
  const statuses=[phase===1?'SIGNING':challenge?'AWAITING':flow?(phase===5?'OLD RESPONSE':'SIGNED'):'STANDBY',challenge?'CHALLENGE':failed?'MISMATCH':checked?(phase===5?'STALE PROOF':'SIGNATURE VALID'):flow&&segment>=1?'CHECKING':'PUBLIC KEY',failed?'REJECTED':verified?'VERIFIED':'PENDING'];

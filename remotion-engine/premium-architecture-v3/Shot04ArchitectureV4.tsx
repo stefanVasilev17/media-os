@@ -27,7 +27,7 @@ export function PremiumArchitectureSceneV4({p,frame,s}:{p:HighFidelityArchitectu
  const edge=(i:number,side:number)=>xs[i]+side*(widths[i]/2+2);
  const links:Point[][]=[[from(cardRight,y),from(edge(0,-1),y)],[from(edge(0,1),y),from(edge(1,-1),y)],[from(edge(1,1),y),from(edge(2,-1),y)]];
  const challenge:Point[]=[from(xs[1],y-height/2-2),from(xs[1],270),from(cardRight+35,270),from(cardRight+35,cardY-138),from(cardRight,cardY-138)];
- const mini=[790,990],miniScale=.18,miniY=833,miniTop=miniY-CARD_SIZE_V3[1]*miniScale*50-2,junctionY=746,verifierBottom=y+height/2+2;
+ const mini=[790,990],miniScale=.18,miniY=833,miniTop=miniY-CARD_SIZE_V3[1]*miniScale*50-2,junctionX=1090,junctionY=746,verifierBottom=y+height/2+2;
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 29% 24%, '+p.background+' 0%, #080F1D 65%, #050911 100%)',overflow:'hidden',fontFamily:'Manrope Variable, sans-serif'}}>
   {fontReady&&<ThreeCanvas width={1920} height={1080} orthographic camera={{position:[0,0,20],zoom:100,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
    <ambientLight intensity={.82}/><hemisphereLight args={['#DCEEFF','#243750',1.0]}/>
@@ -40,9 +40,9 @@ export function PremiumArchitectureSceneV4({p,frame,s}:{p:HighFidelityArchitectu
    {phase===3&&<>
     {mini.map((x,i)=><React.Fragment key={x}>
      <PremiumPaymentCardV3 position={pos(x,miniY)} scale={miniScale} compact frame={frame}/>
-     <PremiumDataConnectorV3 points={[from(x,miniTop),from(x,junctionY),from(xs[1],junctionY)]} active={c>=i*.16&&c<.84} completed={c>=.84} progress={clamp((c-i*.16)/.68)} color={p.accent} style={p.flowStyle}/>
+     <PremiumDataConnectorV3 points={i===0?[from(x,miniTop),from(x,junctionY),from(junctionX,junctionY)]:[from(x,miniTop),from(x,764),from(junctionX,764),from(junctionX,junctionY)]} active={c>=i*.12&&c<.52} completed={c>=.52} progress={clamp((c-i*.12)/(.52-i*.12))} color={p.accent} style={p.flowStyle}/>
     </React.Fragment>)}
-    <PremiumDataConnectorV3 points={[from(xs[1],junctionY),from(xs[1],verifierBottom)]} active={c>=.55&&c<.99} completed={c>=.99} progress={clamp((c-.55)/.44)} color={p.accent} style={p.flowStyle} arrow/>
+    <PremiumDataConnectorV3 points={[from(junctionX,junctionY),from(xs[1],junctionY),from(xs[1],verifierBottom)]} active={c>=.52&&c<.66} completed={c>=.66} progress={clamp((c-.52)/.14)} color={p.accent} style={p.flowStyle} arrow/>
    </>}
   </ThreeCanvas>}
   <div style={{position:'absolute',top:59,left:100,right:100,textAlign:'center',fontSize:47,fontWeight:800,color:'#F5FCFF',letterSpacing:'.014em'}}>{p.heading}</div>
