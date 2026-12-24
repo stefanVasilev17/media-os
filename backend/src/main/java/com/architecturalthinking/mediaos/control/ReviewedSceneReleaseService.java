@@ -52,7 +52,17 @@ public class ReviewedSceneReleaseService {
                 Map<String,Object> result=new LinkedHashMap<>();
                 result.put("id",r.getObject(1));result.put("commitSha",r.getString(2));result.put("state",r.getString(3));
                 result.put("deploymentId",r.getObject(4));result.put("diagnostics",r.getString(5));result.put("ready",r.getBoolean(6));result.put("enabled",enabled&&railway.available());return result;
-            }).optional().orElse(Map.of("state","AWAITING_APPROVAL","ready",false,"enabled",enabled&&railway.available()));
+            }).optional().orElseGet(()->Map.of("state","AWAITING_APPROVAL","ready",false,"enabled",enabled&&railway.available(),"planCandidate",declarativeCandidate(run,actor)));
+    }
+    private boolean declarativeCandidate(UUID run,String actor){
+        try{
+            var d=draft(run,actor);
+            if(!dynamicPilot(d)||d.candidate()==null||!ControlFixture.sha(d.candidate()).equals(d.digest()))return false;
+            var changes=ControlAutonomousPolicy.JSON.readValue(d.candidate(),ControlAutonomousPolicy.Change[].class);
+            var visual=Arrays.stream(changes).filter(c->DynamicSceneOverlay.VISUAL.equals(c.path())).findFirst().orElseThrow();
+            ScenePlanPolicy.requireSource(visual.content());
+            return true;
+        }catch(Exception invalid){return false;}
     }
     enum AdmissionStage { CONSENT_AUDIT, DRAFT_CURRENT, COMMIT_IDENTITY, GITHUB_SOURCE, WORKER_PREFLIGHT, PRODUCTION_BUSY, PRODUCTION_EVIDENCE_UNAVAILABLE, ALREADY_ATTEMPTED, DYNAMIC_RUNTIME_NOT_READY, DYNAMIC_CANDIDATE_SCOPE }
     static final class AdmissionRejected extends ResponseStatusException {
@@ -111,7 +121,10 @@ public class ReviewedSceneReleaseService {
         // One owner-reviewed Backend-only child of V176; no wildcard runtime acceptance.
         if(!RenderQueueRecovery.V176.equals(workerCommit))return false;
         if(!"143162c232c3510349354d3de6e4dd804b04b1f3".equals(runningCommit)){
-            if(!"84f8b5930c3761764b2c521552a881f153975633".equals(runningCommit))github.requireRecoveryParent(runningCommit,"84f8b5930c3761764b2c521552a881f153975633");
+            if(!"84f8b5930c3761764b2c521552a881f153975633".equals(runningCommit)){
+                if(!"a6116cee9cb7851d787da23b7173249007a4b874".equals(runningCommit))github.requireRecoveryParent(runningCommit,"a6116cee9cb7851d787da23b7173249007a4b874");
+                github.requireRecoveryParent("a6116cee9cb7851d787da23b7173249007a4b874","84f8b5930c3761764b2c521552a881f153975633");
+            }
             github.requireRecoveryParent("84f8b5930c3761764b2c521552a881f153975633","143162c232c3510349354d3de6e4dd804b04b1f3");
         }
         github.requireRecoveryParent("143162c232c3510349354d3de6e4dd804b04b1f3","4a83660a4e96cedf056cff93143110f83f8d2a72");

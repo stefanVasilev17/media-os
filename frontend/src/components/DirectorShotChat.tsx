@@ -3,7 +3,7 @@ import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
-type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null};
+type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
 type Scene={enabled:boolean;revisions:Revision[]};
@@ -124,7 +124,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
     <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
-    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?'Scene draft ready.':r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':'Correction not completed.'}</p>{r.status==='READY'&&r.summary&&<p>{r.summary}</p>}</div>
+    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?'Scene draft ready.':r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{r.status==='READY'&&r.summary&&<p>{r.summary}</p>}</div>
    </div>)}
    {!scene&&!error&&<p>Loading conversation…</p>}
    {scene&&!scene.enabled&&<p>Creative corrections are currently unavailable.</p>}
@@ -132,7 +132,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    {error&&<p role="alert">{error}</p>}
    {current&&selectedProduction&&!active&&<>
     {!isPlanShot&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Review exact scene source</a></p>}
-    {selectedProduction.render.state==='NOT_QUEUED'&&(selectedProduction.release.ready||(selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled))&&
+    {isPlanShot&&!selectedProduction.release.ready&&selectedProduction.release.state==='AWAITING_APPROVAL'&&!selectedProduction.release.planCandidate&&<p>Earlier scene is reference only. Send a new correction to create a renderable scene.</p>}
+    {selectedProduction.render.state==='NOT_QUEUED'&&(selectedProduction.release.ready||(selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&(!isPlanShot||selectedProduction.release.planCandidate)))&&
      <button type="button" disabled={busy||disabled} onClick={()=>void perform(approveAndRender)}>{isPlanShot||selectedProduction.release.ready?'Render SHOT':'Prepare reviewed scene'}</button>}
     {rendering&&<p role="status">Rendering your video… {selectedProduction.render.progress??0}%</p>}
     {selectedProduction.render.state==='FAILED'&&<p>Render failed. Your previous video is unchanged.</p>}

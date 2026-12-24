@@ -638,7 +638,14 @@ public class ControlAutonomousService {
             diagnostic=EngineeringResultDiagnostics.failure(r);
             if(diagnostic!=null)throw new IllegalArgumentException("Unconfirmed engineering response");
             diagnostic="JSON_VALIDATION";
-            String result=JSON.writeValueAsString(parse(r.text()));
+            String modelJson=r.text().strip();
+            // Accept only a single JSON code fence; the strict parser and all downstream schema checks remain unchanged.
+            if(isScene(job.id())&&modelJson.startsWith("```")&&modelJson.endsWith("```")){
+                int newline=modelJson.indexOf('\n');
+                if(newline>0&&newline<modelJson.length()-3&&Set.of("```","```json").contains(modelJson.substring(0,newline).strip().toLowerCase(Locale.ROOT)))
+                    modelJson=modelJson.substring(newline+1,modelJson.length()-3).strip();
+            }
+            String result=JSON.writeValueAsString(parse(modelJson));
             if(result.length()>48000)throw new IllegalArgumentException("Response too long");
             diagnostic="RESULT_PERSISTENCE";
             tx.executeWithoutResult(status->{
@@ -654,8 +661,67 @@ public class ControlAutonomousService {
                 if(jdbc.sql("update ai_engineering_step set state='UNCERTAIN',updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
                     .param("run",job.id()).param("seq",lease.seq()).update()==1)policy.completeFailure(lease.call(),"AUTONOMOUS_RESULT_NOT_CONFIRMED");
             });
+            // A confirmed charge and a rejected JSON body are not an unresolved financial operation.
+            // Retain the failed call and step, never replay the grant or release a reservation.
+            if("JSON_VALIDATION".equals(failureCode)&&isScene(job.id())&&settledRejectedStep(job.id(),job.actor(),lease.seq()))
+                throw new Stop("AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.");
             throw new IllegalStateException("AI result not confirmed: "+failureCode);
         }finally{ACTIVE.remove();}
+    }
+
+    private boolean settledRejectedStep(UUID run,String actor,int seq){
+        return jdbc.sql("""
+            select exists(select 1 from ai_engineering_step s
+              join ai_engineering_run r on r.id=s.run_id
+              join ai_gateway_reservation b on b.id=s.call_id
+              join ai_call_ledger l on l.id=s.call_id
+              where s.run_id=:run and s.seq=:seq and r.actor_id=:actor
+                and s.state='UNCERTAIN' and s.result_json is null and s.result_sha is null
+                and b.principal_id=r.actor_id and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING'
+                and b.provider='deepseek' and b.state='SETTLED' and b.held_micros between 0 and s.max_micros
+                and l.status='FAILED' and l.failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED'
+                and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+                and l.completed_at is not null and l.input_tokens>0 and l.output_tokens>0
+                and l.total_tokens=l.input_tokens+l.output_tokens)
+            """).param("run",run).param("actor",actor).param("seq",seq).query(Boolean.class).single();
+    }
+
+    // One exact production incident, verified on the server. No ledger, charge, step or reservation mutation.
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void recoverRejectedSceneJsonIncident(){
+        if(!enabled||!ongoing||!runningCommit.equals(bootstrapBase))return;
+        try{
+            int recovered=jdbc.sql("""
+                update ai_engineering_run r
+                   set state='BLOCKED',phase='SCENE_RESPONSE_REJECTED',
+                       summary='AI result not confirmed: JSON_VALIDATION. Provider charge settled; no draft published. Fresh correction requires new approval.',
+                       updated_at=now()
+                 where r.id='59787d60-59dd-4fe6-99d2-5cdf7860ce6a'::uuid
+                   and r.state='UNCERTAIN' and r.phase='SCENE_CODING_1'
+                   and r.summary='AI result not confirmed: JSON_VALIDATION. Inspect step history; no automatic retry.'
+                   and r.used_calls=1 and not r.publication_started and not r.cancel_requested
+                   and r.candidate_json is null and r.candidate_sha is null and r.reviewed_sha is null
+                   and r.pr_number is null and r.commit_sha is null and r.branch is null
+                   and exists(select 1 from director_scene_revision d join episode_package_shot sh on sh.id=d.shot_id
+                       join episode_package_import p on p.id=sh.package_id
+                       where d.run_id=r.id and d.actor_id=r.actor_id
+                         and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid
+                         and p.episode_key='EP0072' and sh.shot_key='SHOT04')
+                   and (select count(*) from ai_engineering_step s where s.run_id=r.id)=1
+                   and exists(select 1 from ai_engineering_step s
+                       join ai_gateway_reservation b on b.id=s.call_id join ai_call_ledger l on l.id=s.call_id
+                       where s.run_id=r.id and s.seq=1 and s.state='UNCERTAIN'
+                         and s.result_json is null and s.result_sha is null and r.committed_micros=s.max_micros
+                         and b.principal_id=r.actor_id and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING'
+                         and b.provider='deepseek' and b.state='SETTLED' and b.held_micros between 0 and s.max_micros
+                         and l.status='FAILED' and l.failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED'
+                         and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+                         and l.completed_at is not null and l.input_tokens>0 and l.output_tokens>0
+                         and l.total_tokens=l.input_tokens+l.output_tokens)
+                   and not exists(select 1 from director_scene_release e where e.run_id=r.id)
+                """).update();
+            LOG.info("MEDIAOS_SCENE_JSON_INCIDENT_RECONCILED count={}",recovered);
+        }catch(RuntimeException ex){LOG.warn("MEDIAOS_SCENE_JSON_INCIDENT_EVIDENCE_UNAVAILABLE type={}",ex.getClass().getSimpleName());}
     }
 
     private record Material(List<ControlGitHubService.SourceFile> files,Map<String,String> verified){}
@@ -765,7 +831,7 @@ public class ControlAutonomousService {
             requireCurrentScene(job.id());
             phase(job,"SCENE_CODING_"+(get(job.id(),job.actor()).usedCalls()+1));
             try{
-                var answer=parse(call(job,SceneCodingPolicy.ROLE,"""
+                String prompt="""
                     Implement a Three.js/Remotion visual correction according to the selected creative mode and production contract.
                     Return exactly one JSON action per turn. If the Production contract below specifies a bounded scene plan, return its {"plan":{...}} action, or read/search; never return source changes for that SHOT. Source-change actions below apply only to other scenes.
                     {"search":"path substring"}, {"read":["exact path",{"path":"exact path","fromLine":1,"toLine":100}]},
@@ -779,7 +845,16 @@ public class ControlAutonomousService {
                     No shell, network, dependencies, protected operational files, release tools or claims that compilation ran.
                     """+"\nScene revision: "+json(scene)+"\nSelected conversation: "+json(history)+"\nBase: "+job.base()+"\nDirector request: "+job.instruction()
                     +"\nCreative mode: "+mode+"\nProduction contract: "+(contract.planMode()?ScenePlanPolicy.instructions():contract.instructions())+"\nPath matches: "+json(found)+"\nVerified source and draft inventory: "+json(workspace.inventory())
-                    +"\nPrepared pinned source (read-only context where protected): "+json(SceneContextPreparation.remaining(prepared,workspace.inventory()))+"\nRecent source windows: "+json(windows)+"\nPrevious tool result: "+feedback));
+                    +"\nPrepared pinned source (read-only context where protected): "+json(SceneContextPreparation.remaining(prepared,workspace.inventory()))+"\nRecent source windows: "+json(windows)+"\nPrevious tool result: "+feedback;
+                if(contract.planMode()){
+                    String prior=workspace.originals().stream().filter(f->DynamicSceneOverlay.VISUAL.equals(f.path()))
+                        .map(f->safeContext(f.content(),ScenePlanPolicy.envelope(f.content())?20000:6000)).findFirst().orElse("");
+                    prompt="Create the complete bounded SHOT04 scene data. Output only one valid JSON object with the key plan; no markdown, commentary, search, read, source edits or executable code. Use double quoted JSON keys and strings, finite decimal numbers and no trailing commas. "
+                        +ScenePlanPolicy.instructions()+"\nScene context: "+json(scene)+"\nPrevious creative direction: "+json(history)
+                        +"\nDirector request: "+job.instruction()+"\nPinned prior visual (reference data only): "+prior
+                        +"\nPrevious validation feedback: "+feedback;
+                }
+                var answer=parse(call(job,SceneCodingPolicy.ROLE,prompt));
                 feedback="";
                 if(answer.size()==1&&answer.path("search").isTextual()){
                     found.clear();found.addAll(SceneCodingPolicy.search(tree,answer.get("search").textValue()));
