@@ -11,6 +11,7 @@ class ScenePlanPolicyTest {
             {"version":2,"background":"#0A1722","accent":"#68E5FF","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"packets","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Public key"},{"title":"Trust Decision","detail":"Signature validity"}]}
             """;
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan))));
+        assertDoesNotThrow(()->ScenePlanPolicy.requireSource(ScenePlanPolicy.source(parse(plan.replace("\"version\":2","\"version\":3")))));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("hero","freeform"))));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("Signed Proof","A title that exceeds the accepted maximum width"))));
     }

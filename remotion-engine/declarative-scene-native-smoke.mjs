@@ -1,7 +1,7 @@
 // Build-only exercise of the standard reviewed-scene render process.
 // Synthetic props, no production queue, credentials, voice or video storage.
 import {renderReviewedScene} from './reviewed-scene-render.mjs';
-import {syntheticArchitecturePlan} from './scene-plan-schema.mjs';
+import {syntheticPremiumArchitecturePlan} from './scene-plan-schema.mjs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -17,7 +17,7 @@ try{
  ff(['-f','lavfi','-i','color=c=0x203040:s=1920x1080','-frames:v','1','-c:v','png','-threads','1',predecessor]);
  const previous=await readFile(predecessor);
  const props={episodeKey:'EP0072',shotKey:'SHOT04',packageId:PACKAGE,sourceSha256:SOURCE,narrationSha256:NARRATION,visualContract:VISUAL_CONTRACT,
-  renderPurpose:'DIRECTOR_REVIEW',directorCpuApproved:true,previewOnly:false,voiceTakeId:id,sourceRevisionId:id,reviewedReleaseId:id,scenePlan:syntheticArchitecturePlan(),expectedSourceCommit:sha,audioSha256:'b'.repeat(64),
+  renderPurpose:'DIRECTOR_REVIEW',directorCpuApproved:true,previewOnly:false,voiceTakeId:id,sourceRevisionId:id,reviewedReleaseId:id,scenePlan:syntheticPremiumArchitecturePlan(),expectedSourceCommit:sha,audioSha256:'b'.repeat(64),
   durationInFrames:1800,audioOffsetFrames:LEAD,cueFrames:Object.fromEntries(IDS.map((x,i)=>[x,[165,320,650,1020,1280,1620][i]])),
   previousRenderId:PREVIOUS_RENDER,previousSourceCommit:PREVIOUS_COMMIT,previousVideoSha256:PREVIOUS_VIDEO_SHA,previousPngSha256:createHash('sha256').update(previous).digest('hex'),
   previousFrameCount:PREVIOUS_FRAMES,previousLastEncodedFrame:PREVIOUS_FRAMES-1,previousLastFrameDataUri:'data:image/png;base64,'+previous.toString('base64')};

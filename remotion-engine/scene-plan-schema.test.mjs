@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
+import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,syntheticPremiumArchitecturePlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
 test('exact scene data round trips and arbitrary source is not executable',()=>{
  const p=syntheticPlan(),s=PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX;
  assert.deepEqual(parsePlanSource(s),p);
@@ -18,3 +18,5 @@ test('native architectural plan round trips and rejects invalid geometry or extr
  const p=syntheticArchitecturePlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);
  for(const mutate of [p=>p.layout='freeform',p=>p.modules.pop(),p=>p.modules[0].title='x'.repeat(22),p=>p.flowStyle='script',p=>p.modules[0].geometry='svg']){const q=syntheticArchitecturePlan();mutate(q);assert.throws(()=>validatePlan(q));}
 });
+
+test('v3 native premium plan and v2 history remain valid',()=>{const p=syntheticPremiumArchitecturePlan();assert.equal(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX).version,3);assert.equal(validatePlan(syntheticArchitecturePlan()).version,2);assert.throws(()=>validatePlan({...p,assetUrl:'https://invalid'}));});
