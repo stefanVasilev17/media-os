@@ -67,7 +67,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   void poll();const timer=window.setInterval(()=>void poll(),5000);return()=>{alive=false;controller?.abort();window.clearInterval(timer);};
  },[selectedRun]);
  const selected=active??current;
- useEffect(()=>{onRevision?.(selected?.legacyRender?selected.id:null);onSelection?.(selected?.id??null,!!selected?.legacyRender);},[selected?.id,selected?.legacyRender,onRevision,onSelection]);
+ const callbacks=useRef({onRevision,onSelection});
+ useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
+ useEffect(()=>{callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender);},[selected?.id,selected?.legacyRender]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
  const editable=!!scene?.enabled&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
  async function perform(action:()=>Promise<void>){
@@ -150,8 +152,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     setPending(null);setMessage('');await refresh();
    })}>Approve DeepSeek</button>
    <button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>}
-  <form onSubmit={e=>{e.preventDefault();void perform(send);}}>
-   <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the visual correction…" disabled={!editable||!!pending} value={message} onChange={e=>setMessage(e.target.value)}/>
+  <form onSubmit={e=>{e.preventDefault();if(editable&&!pending)void perform(send);}}>
+   {!editable&&<p role="status">You can write or paste your correction now. Sending is paused until {uncertain?'the unresolved AI operation is reconciled':active?'the current correction finishes':rendering?'the current render finishes':busy||disabled?'the current operation finishes':'scene availability is confirmed'}.</p>}
+   <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the visual correction…" style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
    <button type="submit" disabled={!editable||!message.trim()||!!pending}>Send</button>
   </form>
  </section>;
