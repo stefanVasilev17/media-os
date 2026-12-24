@@ -1,6 +1,5 @@
 import React,{useEffect,useMemo} from 'react';
-import {CanvasTexture,SRGBColorSpace,Vector3,CurvePath,LineCurve3,QuadraticBezierCurve3,TubeGeometry} from 'three';
-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {CanvasTexture,SRGBColorSpace,Vector3,CurvePath,LineCurve3,QuadraticBezierCurve3,TubeGeometry,Shape,ExtrudeGeometry} from 'three';
 export type Point=[number,number,number];
 export type Tone='quiet'|'active'|'success'|'failure'|'waiting';
 const tones={quiet:'#63849B',active:'#68E5FF',success:'#6FECD4',failure:'#F08083',waiting:'#F5BE78'};
@@ -11,7 +10,13 @@ export const PREMIUM_ARCHITECTURE_ASSETS_V2=Object.freeze({
 export const CARD_SIZE:[number,number]=[3.84,6.08];
 function Housing({size,position,color,metalness=.2,roughness=.45,radius=.13,emissive,level=0}:{size:Point;position:Point;color:string;metalness?:number;roughness?:number;radius?:number;emissive?:string;level?:number}){
  const [w,h,d]=size;
- const g=useMemo(()=>new RoundedBoxGeometry(w,h,d,4,Math.min(radius,w/3,h/3,d/2)),[w,h,d,radius]);
+ const g=useMemo(()=>{
+  // The face radius is independent of thickness: a true rounded card silhouette.
+  const bevel=Math.min(.025,d*.16),a=w/2-bevel,b=h/2-bevel,r=Math.min(radius,a*.8,b*.8);
+  const shape=new Shape();shape.moveTo(-a+r,-b);shape.lineTo(a-r,-b);shape.quadraticCurveTo(a,-b,a,-b+r);shape.lineTo(a,b-r);shape.quadraticCurveTo(a,b,a-r,b);shape.lineTo(-a+r,b);shape.quadraticCurveTo(-a,b,-a,b-r);shape.lineTo(-a,-b+r);shape.quadraticCurveTo(-a,-b,-a+r,-b);shape.closePath();
+  const depth=d-2*bevel,geometry=new ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,bevelSize:bevel,bevelThickness:bevel,steps:1,curveSegments:12});
+  geometry.translate(0,0,-depth/2);return geometry;
+ },[w,h,d,radius]);
  useEffect(()=>()=>g.dispose(),[g]);
  return <mesh geometry={g} position={position}><meshPhysicalMaterial color={color} metalness={metalness} roughness={roughness} clearcoat={.36} clearcoatRoughness={.34} emissive={emissive??'#000000'} emissiveIntensity={level}/></mesh>;
 }
@@ -69,9 +74,9 @@ function Stroke({a,b,color,width=.02}:{a:Point;b:Point;color:string;width?:numbe
 export function PremiumPaymentCardV2({position=[0,0,0],scale=1,signing=false,frame=0,compact=false}:{position?:Point;scale?:number;signing?:boolean;frame?:number;compact?:boolean}){
  const [w,h]=CARD_SIZE;const pulse=signing?.35+.25*Math.sin(frame*.10)**2:0;
  return <group position={position} scale={scale}>
-  <Housing size={[w,h,.22]} position={[0,0,0]} color="#647F95" metalness={.78} roughness={.28} radius={.2}/>
-  <Housing size={[w-.075,h-.075,.15]} position={[0,0,.115]} color="#07182C" metalness={.46} roughness={.35}/>
-  <Housing size={[w-.18,h-.18,.055]} position={[0,0,.21]} color="#102C48" metalness={.27} roughness={.39} radius={.13} emissive="#0C2440" level={.24}/>
+  <Housing size={[w,h,.22]} position={[0,0,0]} color="#647F95" metalness={.78} roughness={.28} radius={.25}/>
+  <Housing size={[w-.075,h-.075,.15]} position={[0,0,.115]} color="#07182C" metalness={.46} roughness={.35} radius={.22}/>
+  <Housing size={[w-.18,h-.18,.055]} position={[0,0,.21]} color="#102C48" metalness={.27} roughness={.39} radius={.18} emissive="#0C2440" level={.24}/>
   <Rim width={w-.13} height={h-.13} z={.247} color="#7796AF"/>
   <Rim width={w-.25} height={h-.25} z={.253} color="#284D6B"/>
   <group position={[-.92,.98,.28]}>
