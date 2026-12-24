@@ -41,7 +41,7 @@ public class ReviewedSceneRenderService {
     }
     public Map<String,Object> status(UUID run){
         return jdbc.sql("""
-            select r.id,r.status,r.progress,e.commit_sha,r.video_object_key,r.video_sha256,l.render_id is not null
+            select r.id,r.status,r.progress,e.commit_sha,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
             left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
             where e.run_id=:run and q.actor_id=:actor and e.commit_sha=(select commit_sha from ai_engineering_run where id=:run) order by q.created_at desc limit 1
@@ -49,6 +49,8 @@ public class ReviewedSceneRenderService {
                 Map<String,Object> out=new LinkedHashMap<>();
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
                 out.put("reviewLocked",r.getBoolean(7));
+                out.put("compositionId",r.getString(8));out.put("shotKey",r.getString(9));
+                out.put("updatedAt",r.getTimestamp(10).toInstant().toString());
                 if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null){
                     out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
                     if(r.getString(6)!=null&&r.getString(6).matches("[a-f0-9]{64}"))out.put("artifactSha256",r.getString(6));

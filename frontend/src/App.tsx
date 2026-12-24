@@ -165,9 +165,11 @@ export function App() {
   } else if (hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003') {
     page = <ThreeFinishedEpisodes episode={hash.endsWith('EP001') ? 'EP001' : hash.endsWith('EP002') ? 'EP002' : 'EP003'} />;
   } else if (hash === '#/episode-packages/import' || hash.startsWith('#/episode-packages/import?')) {
-    const packageId=new URLSearchParams(hash.split('?',2)[1]||'').get('packageId');
+    const packageParams=new URLSearchParams(hash.split('?',2)[1]||'');
+    const packageId=packageParams.get('packageId');
+    const requestedShot=packageParams.get('shot');
     page=packageId&&/^[0-9a-fA-F-]{36}$/.test(packageId)
-      ?<DirectorQuietEpisodePage key={packageId} packageId={packageId}/>
+      ?<DirectorQuietEpisodePage key={packageId+':'+(requestedShot??'default')} packageId={packageId} requestedShot={requestedShot}/>
       :<EpisodePackageImportPage />;
   } else if (hash === '#/episodes/new' || hash.startsWith('#/episodes/new?')) {
     page = <EpisodeNewPage />;

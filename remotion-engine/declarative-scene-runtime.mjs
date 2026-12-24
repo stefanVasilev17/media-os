@@ -21,9 +21,9 @@ export function candidatePlan(job,source,overlay,reader=baseReader){
  const plan=parsePlanSource(files.find(f=>f.path===VISUAL)?.content);
  return {...props,sourceRevisionId:job.inputProps.sourceRevisionId,reviewedReleaseId:job.inputProps.reviewedReleaseId,scenePlan:plan};
 }
-export async function renderDeclarativeScene(job,source,overlay,output){
+export async function renderDeclarativeScene(job,source,overlay,output,onProgress){
  const inputProps=candidatePlan(job,source,overlay);
- await renderReviewedScene({...job,inputProps},source,source,output,{trustedPlanBundle:true});
+ await renderReviewedScene({...job,inputProps},source,source,output,{trustedPlanBundle:true,onProgress});
 }
 export async function verifyDeclarativeRuntime(source){
  if(!SHA.test(source??''))return {supported:false,reason:'DYNAMIC_COMPILER_NOT_PROVEN'};

@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {constants} from 'node:fs';
+import {constants,writeSync} from 'node:fs';
 import {access,chmod,chown,copyFile,lstat,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -39,9 +39,30 @@ export function reviewedEnvironment(jobDir,display){
     NODE_ENV:'production',VK_ICD_FILENAMES:path.join(ENGINE,'chromium-runtime','vk_swiftshader_icd.json')};
 }
 
-export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,spawnProcess=spawn}={}){
+// Dedicated numeric-only progress channel. No child logs or credentials cross it.
+function readProgress(stream,report){
+  let line='',discard=false,last=5;
+  stream.setEncoding('utf8');
+  stream.on('data',chunk=>{
+    for(const ch of chunk){
+      if(ch==='\n'){
+        if(!discard&&/^P:(?:[5-9]|[1-7][0-9]|8[0-9])$/.test(line)){
+          const value=Number(line.slice(2));
+          if(value>last){last=value;try{report(value);}catch{}}
+        }
+        line='';discard=false;
+      }else if(!discard){
+        if(line.length<8)line+=ch;else{line='';discard=true;}
+      }
+    }
+  });
+  stream.on('error',()=>{});
+}
+export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,spawnProcess=spawn,onProgress}={}){
   return new Promise((resolve,reject)=>{
-    const child=spawnProcess(command,args,{cwd,env,detached:true,stdio:['pipe','ignore','ignore']});
+    const report=typeof onProgress==='function';
+    const child=spawnProcess(command,args,{cwd,env,detached:true,stdio:report?['pipe','ignore','ignore','pipe']:['pipe','ignore','ignore']});
+    if(report&&child.stdio[3])readProgress(child.stdio[3],onProgress);
     let timedOut=false,settled=false;
     const kill=()=>{try{process.kill(-child.pid,'SIGKILL');}catch{}};
     const done=err=>{if(settled)return;settled=true;clearTimeout(timer);kill();err?reject(err):resolve();};
@@ -53,7 +74,7 @@ export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,s
   });
 }
 
-export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange,trustedPlanBundle=false,selectOnly=false}={}){
+export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange,trustedPlanBundle=false,selectOnly=false,onProgress}={}){
   if(!requireReviewedScene(job,source,ownerReviewedSource))throw Error('REVIEWED_SCENE_REVISION_REQUIRED');
   if(process.getuid?.()!==0)throw Error('REVIEWED_SCENE_UID_DROP_UNAVAILABLE');
   if(trustedPlanBundle&&job.compositionId!=='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL')throw Error('SCENE_PLAN_COMPOSITION');
@@ -66,10 +87,10 @@ export async function renderReviewedScene(job,source,ownerReviewedSource,outputP
     const output=path.join(dir,'render.mp4');
     // Only fixed render metadata and already prepared approved visual input cross this boundary.
     const payload=JSON.stringify({compositionId:job.compositionId,durationInFrames:job.durationInFrames,fps:job.fps,width:job.width,height:job.height,
-      inputProps:job.inputProps,bundle,output,selectOnly,...(syntheticFrameRange?{frameRange:syntheticFrameRange}:{})});
+      inputProps:job.inputProps,bundle,output,selectOnly,reportProgress:typeof onProgress==='function'&&!selectOnly,...(syntheticFrameRange?{frameRange:syntheticFrameRange}:{})});
     if(Buffer.byteLength(payload)>MAX_INPUT_BYTES)throw Error('REVIEWED_SCENE_INPUT_LIMIT');
     await runBoundedChild('/bin/setpriv',['--reuid='+UID,'--regid='+GID,'--clear-groups','--no-new-privs','--',process.execPath,fileURLToPath(import.meta.url),'--render-child'],
-      {cwd:dir,env:reviewedEnvironment(dir,display),input:payload,timeout:selectOnly||syntheticFrameRange?180000:MAX_RUN_MS});
+      {cwd:dir,env:reviewedEnvironment(dir,display),input:payload,timeout:selectOnly||syntheticFrameRange?180000:MAX_RUN_MS,onProgress:selectOnly?undefined:onProgress});
     if(selectOnly)return;
     const stat=await lstat(output);
     if(!stat.isFile()||stat.nlink!==1||stat.size<100||stat.size>MAX_OUTPUT_BYTES)throw Error('REVIEWED_SCENE_OUTPUT_INVALID');
@@ -87,6 +108,12 @@ async function childMain(){
   if(composition.durationInFrames!==p.durationInFrames||composition.fps!==p.fps||composition.width!==p.width||composition.height!==p.height)
     throw Error('REVIEWED_SCENE_COMPOSITION_MISMATCH');
   if(p.selectOnly===true)return;
-  await renderMedia({...common,composition,codec:'h264',outputLocation:p.output,imageFormat:'jpeg',jpegQuality:90,crf:18,x264Preset:'veryfast',hardwareAcceleration:'disable',overwrite:false,concurrency:1,disallowParallelEncoding:true,ffmpegOverride:({args})=>[...args.slice(0,-1),'-threads','2',args.at(-1)],...(p.frameRange?{frameRange:p.frameRange}:{})});
+  let last=5;
+  const onProgress=({progress})=>{
+    if(p.reportProgress!==true||!Number.isFinite(progress))return;
+    const value=5+Math.floor(Math.max(0,Math.min(1,progress))*84);
+    if(value>last){last=value;try{writeSync(3,'P:'+value+'\n');}catch{}}
+  };
+  await renderMedia({...common,onProgress,composition,codec:'h264',outputLocation:p.output,imageFormat:'jpeg',jpegQuality:90,crf:18,x264Preset:'veryfast',hardwareAcceleration:'disable',overwrite:false,concurrency:1,disallowParallelEncoding:true,ffmpegOverride:({args})=>[...args.slice(0,-1),'-threads','2',args.at(-1)],...(p.frameRange?{frameRange:p.frameRange}:{})});
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)&&process.argv[2]==='--render-child')childMain().catch(()=>{process.exitCode=1;});

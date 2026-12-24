@@ -5,11 +5,18 @@ import '../styles/shotRevisionAgent.css';
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
-type Render={renderId?:string;state:string;commitSha?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
+type Render={renderId?:string;state:string;commitSha?:string;compositionId?:string;shotKey?:string;updatedAt?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
 const budget={maxCalls:5,maxMicros:5000000};
+function checkedRender(r:Render,commit:string|undefined,planShot:boolean){
+ if(r.state==='NOT_QUEUED'&&!r.videoUrl)return r;
+ if(!commit||r.commitSha!==commit||!r.renderId||
+    planShot&&(r.shotKey!=='SHOT04'||r.compositionId!=='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL')||
+    r.videoUrl&&r.videoUrl!=='/api/v1/remotion/renders/'+r.renderId+'/video')throw Error('Render identity mismatch for the selected SHOT.');
+ return r;
+}
 const runs='/api/v1/control/development/runs';
 async function read<T>(r:Response):Promise<T>{
  if(!r.ok){
@@ -33,7 +40,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[pollError,setPollError]=useState(false);
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
- const mutating=useRef(false),reading=useRef<AbortController|null>(null);
+ const mutating=useRef(false),mutationEpoch=useRef(0),reading=useRef<AbortController|null>(null);
  const refresh=useCallback(async()=>{
   if(reading.current)return;
   const controller=new AbortController();reading.current=controller;
@@ -56,18 +63,30 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  useEffect(()=>{if(!active&&!pending)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active?.id,pending,refresh]);
  useEffect(()=>{
   if(!selectedRun)return;
-  let alive=true;let controller:AbortController|undefined;
-  const poll=async()=>{
-   if(controller||mutating.current)return;
-   controller=new AbortController();const timeout=window.setTimeout(()=>controller?.abort(),15000);
-   try{const [release,render]=await Promise.all([
-    fetch(runs+'/'+selectedRun+'/scene-release',{cache:'no-store',signal:controller.signal}).then(read<Release>),
-    fetch(runs+'/'+selectedRun+'/scene-render',{cache:'no-store',signal:controller.signal}).then(read<Render>)]);
-    if(alive){setProduction({run:selectedRun,release,render});setPollError(false);}
-   }catch(e){if(alive)setPollError(true);}finally{window.clearTimeout(timeout);controller=undefined;}
+  let alive=true;
+  const controllers=new Set<AbortController>();
+  let renderBusy=false,releaseBusy=false;
+  const polling=async(kind:'render'|'release')=>{
+   if(mutating.current||(kind==='render'?renderBusy:releaseBusy))return;
+   if(kind==='render')renderBusy=true;else releaseBusy=true;
+   const epoch=mutationEpoch.current,controller=new AbortController();controllers.add(controller);
+   const timeout=window.setTimeout(()=>controller.abort(),15000);
+   const currentPoll=()=>alive&&!mutating.current&&epoch===mutationEpoch.current;
+   try{
+    if(kind==='render'){
+     const render=checkedRender(await fetch(runs+'/'+selectedRun+'/scene-render',{cache:'no-store',signal:controller.signal}).then(read<Render>),current?.commitSha??undefined,isPlanShot);
+     if(currentPoll()){setProduction(prev=>({run:selectedRun,release:prev?.run===selectedRun?prev.release:{state:'CHECKING',ready:false},render}));setPollError(false);}
+    }else{
+     const release=await fetch(runs+'/'+selectedRun+'/scene-release',{cache:'no-store',signal:controller.signal}).then(read<Release>);
+     if(currentPoll())setProduction(prev=>({run:selectedRun,release,render:prev?.run===selectedRun?prev.render:{state:'CHECKING'}}));
+    }
+   }catch(e){if(currentPoll()&&kind==='render')setPollError(true);}
+   finally{window.clearTimeout(timeout);controllers.delete(controller);if(kind==='render')renderBusy=false;else releaseBusy=false;}
   };
-  void poll();const timer=window.setInterval(()=>void poll(),5000);return()=>{alive=false;controller?.abort();window.clearInterval(timer);};
- },[selectedRun]);
+  void polling('render');void polling('release');
+  const rt=window.setInterval(()=>void polling('render'),5000),lt=window.setInterval(()=>void polling('release'),15000);
+  return()=>{alive=false;controllers.forEach(c=>c.abort());window.clearInterval(rt);window.clearInterval(lt);};
+ },[selectedRun,current?.commitSha,isPlanShot]);
  const selected=active??current;
  const callbacks=useRef({onRevision,onSelection});
  useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
@@ -77,9 +96,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
   const old=reading.current;reading.current=null;old?.abort();
-  mutating.current=true;setBusy(true);setError('');
+  mutating.current=true;mutationEpoch.current++;setBusy(true);setError('');
   try{await action();}catch(e){setPending(null);setError(String(e));await refresh();}
-  finally{mutating.current=false;setBusy(false);}
+  finally{mutationEpoch.current++;mutating.current=false;setBusy(false);}
  }
  async function send(){
   if(!editable||!message.trim()||pending)return;
@@ -117,7 +136,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    if(release.commitSha!==commit)throw Error('Release does not match the reviewed scene.');
    if(!window.confirm('Approve one paid CPU review render of '+shotKey+'? Original voice and locked video remain unchanged.'))return;
   }
-  const render=await post<Render>(runs+'/'+run+'/scene-render',{revisionId:current.id,commitSha:commit,confirmCpuRender:true});
+  const render=checkedRender(await post<Render>(runs+'/'+run+'/scene-render',{revisionId:current.id,commitSha:commit,confirmCpuRender:true}),commit,isPlanShot);
   setProduction({run,release,render});
  }
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
@@ -138,14 +157,14 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     {isPlanShot&&!selectedProduction.release.ready&&selectedProduction.release.state==='AWAITING_APPROVAL'&&!selectedProduction.release.planCandidate&&<p>Earlier scene is reference only. Send a new correction to create a renderable scene.</p>}
     {selectedProduction.render.state==='NOT_QUEUED'&&(selectedProduction.release.ready||(selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&(!isPlanShot||selectedProduction.release.planCandidate)))&&
      <button type="button" disabled={busy||disabled} onClick={()=>void perform(approveAndRender)}>{isPlanShot||selectedProduction.release.ready?'Render SHOT':'Prepare reviewed scene'}</button>}
-    {rendering&&<p role="status">Rendering your video… {selectedProduction.render.progress??0}%</p>}
+    {rendering&&<div role="status"><p>{selectedProduction.render.state==='QUEUED'?'Render queued…':(selectedProduction.render.progress??0)<=5?'Rendering frames… frame progress not yet reported.':'Rendering your video… '+selectedProduction.render.progress+'%'}</p><progress max={100} value={(selectedProduction.render.progress??0)>5?selectedProduction.render.progress:undefined} aria-label="Render progress"/></div>}
     {selectedProduction.render.state==='FAILED'&&<p>Render failed. Your previous video is unchanged.</p>}
     {selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.videoUrl&&<><p>{previousVideo?'Previous successful render — not the latest correction.':'Latest successful render'}</p><video controls playsInline preload="metadata" style={{width:'100%'}} src={selectedProduction.render.videoUrl}/></>}
     {selectedProduction.render.reviewLocked&&<p>Visual revision locked.</p>}
     {isPlanShot&&!previousVideo&&selectedProduction.render.state==='SUCCEEDED'&&selectedProduction.render.commitSha===current.commitSha&&selectedProduction.render.renderId&&selectedProduction.render.artifactSha256&&!selectedProduction.render.reviewLocked&&
      <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
       if(!window.confirm('Lock this exact MP4? Existing SHOT locks remain unchanged.'))return;
-      const render=await post<Render>(runs+'/'+current.runId+'/scene-render',{revisionId:current.id,commitSha:current.commitSha,confirmVisualLock:true,lockRenderId:selectedProduction.render.renderId,artifactSha256:selectedProduction.render.artifactSha256});
+      const render=checkedRender(await post<Render>(runs+'/'+current.runId+'/scene-render',{revisionId:current.id,commitSha:current.commitSha,confirmVisualLock:true,lockRenderId:selectedProduction.render.renderId,artifactSha256:selectedProduction.render.artifactSha256}),current.commitSha??undefined,isPlanShot);
       setProduction({...selectedProduction,render});
      })}>LOCK visual revision</button>}
    </>}

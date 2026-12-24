@@ -5293,12 +5293,19 @@ async function render(job) {
         ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
       }
     }
+    const reportReviewedProgress=value=>{
+      if(!Number.isInteger(value)||value<5||value>89||value<=heartbeatProgress)return;
+      const previousBucket=Math.floor(heartbeatProgress/10);
+      heartbeatProgress=value;
+      if(Math.floor(value/10)>previousBucket)console.log(`Render ${job.renderId} progress=${value}%`);
+      // Existing authenticated heartbeat publishes the latest observed value every 15s.
+    };
     if(dynamicScene){
-      await renderDeclarativeScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath);
+      await renderDeclarativeScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath,reportReviewedProgress);
       heartbeatProgress=90;await progress(job.renderId,90);
     }else if(reviewedScene){
       // No runtime bundling and no credential-bearing process environment for reviewed scene JS.
-      await renderReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource,outputPath);
+      await renderReviewedScene(job,FACTORY_SOURCE_SHA,releaseSource,outputPath,{onProgress:reportReviewedProgress});
       heartbeatProgress=90;
       await progress(job.renderId,90);
     }else{

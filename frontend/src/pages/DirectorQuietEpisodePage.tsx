@@ -70,9 +70,9 @@ const errorText=(cause:unknown)=>cause instanceof Error?cause.message:String(cau
 const lockedVideoUrl=(renderId:string)=>
   '/api/v1/remotion/renders/'+encodeURIComponent(renderId)+'/video';
 
-export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
+export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:string;requestedShot?:string|null}){
   const [episode,setEpisode]=useState<Episode|null>(null);
-  const [activeShot,setActiveShot]=useState('SHOT01');
+  const [activeShot,setActiveShot]=useState(requestedShot??'SHOT01');
   const [tab,setTab]=useState<'SHOT'|'FULL'|'PUBLISHING'|'REELS'|'DISTRIBUTION'|'REVIEW'>('SHOT');
   const [voice,setVoice]=useState<Voice|null>(null);
   const [script,setScript]=useState('');
@@ -158,8 +158,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
 
   useEffect(()=>{
     let active=true;
-    const params=new URLSearchParams(window.location.hash.split('?',2)[1]||'');
-    const requested=params.get('shot');
+    const requested=requestedShot;
     setLoading(true);setError('');
     void fetch(root,{cache:'no-store'}).then(result<Episode>).then(data=>{
       if(!active)return;
@@ -169,15 +168,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
     }).catch(e=>{if(active)setError(errorText(e));})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[root]);
-  useEffect(()=>{
-    const sync=()=>{
-      const requested=new URLSearchParams(window.location.hash.split('?',2)[1]||'').get('shot');
-      if(requested&&episode?.shots.some(s=>s.shotKey===requested)){setActiveShot(requested);setTab('SHOT');}
-    };
-    window.addEventListener('hashchange',sync);
-    return()=>window.removeEventListener('hashchange',sync);
-  },[episode]);
+  },[root,requestedShot]);
 
   const refreshVoice=useCallback(async()=>{
     const shot=activeShot;
@@ -422,9 +413,10 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
   useEffect(()=>{
     setFallbackIndex(film?.preferOriginalPlayback&&canPlayOriginals?0:null);setFullPlaybackError('');
   },[fullUrl,film?.preferOriginalPlayback,canPlayOriginals]);
+  const scopedVideos=savedRenders.filter(item=>item.shotKey===activeShot);
   const selectedVideo=locked
-    ?savedRenders.find(item=>item.renderId===locked.renderId)
-    :(savedRenders.find(item=>item.canLock)??savedRenders[0]);
+    ?scopedVideos.find(item=>item.renderId===locked.renderId)
+    :(scopedVideos.find(item=>item.canLock)??scopedVideos[0]);
   const shotVideoUrl=locked?lockedVideoUrl(locked.renderId):selectedVideo?.videoUrl??null;
   return <main className="director-minimal">
     <header className="director-minimal-top">
@@ -462,7 +454,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
               className={'director-minimal-shot'+(activeShot===shot.shotKey&&tab==='SHOT'?' selected':'')}
               onClick={()=>{
                 if(editing&&!window.confirm('Discard unsaved script edits?'))return;
-                setActiveShot(shot.shotKey);setTab('SHOT');window.location.hash=importedEpisodeRoute(packageId,shot.shotKey);
+                setTab('SHOT');window.location.hash=importedEpisodeRoute(packageId,shot.shotKey);
               }}>
               <span className="director-minimal-shot-number">{String(index+1).padStart(2,'0')}</span>
               <span className="director-minimal-shot-name"><strong>{shot.shotKey}</strong>
@@ -657,7 +649,7 @@ export function DirectorQuietEpisodePage({packageId}:{packageId:string}){
               <DirectorShotChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
                 locked={!!locked} onSelection={(id,legacy)=>setCodingSelection({scope:codingScope,id,legacy})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>
               {!selectedUnadmitted&&ep007Shot06&&<PackageShotSceneHistory key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} disabled={editing||!!busy}/>}
-              {selectedUnadmitted?<p role="status">Selected coding revision: use the exact-release Render SHOT controls in Director Chat. Select Original SHOT to render the original.</p>:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
+              {selectedUnadmitted||ep0072Shot04&&codingSelection?.scope!==codingScope?null:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
                 directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot+':'+(sourceRevisionId??'original')} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} lockedVideoUrl={locked?lockedVideoUrl(locked.renderId):undefined} sourceRevisionId={sourceRevisionId} disabled={editing||!!busy} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
                 ready yet. Script and voice editing remain available.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">

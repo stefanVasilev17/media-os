@@ -1927,7 +1927,7 @@ public class RemotionCpuWorkerController {
         int progress = Math.max(5, Math.min(99, request.progress()));
         int updated = jdbc.sql("""
                 update remotion_render
-                set progress=:progress, updated_at=now()
+                set progress=greatest(progress,:progress), updated_at=now()
                 where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
                 """)
                 .param("progress", progress)

@@ -33,3 +33,10 @@ test('a different registered imported composition needs an exact reviewed releas
   assert.throws(()=>requireReviewedScene({...selected,inputProps:{...selected.inputProps,reviewedReleaseId:undefined}},sha,sha));
   assert.throws(()=>requireReviewedScene(selected,sha,'b'.repeat(40)));
 });
+
+test('isolated numeric progress is bounded and monotonic; arbitrary text is ignored',async()=>{
+ const values=[];
+ const script="const fs=require('node:fs');fs.writeSync(3,'P:12\\nP:8\\nP:999\\nP:44');fs.writeSync(3,'\\nP:42\\n'+('x'.repeat(100))+'P:70\\nP:89\\n');";
+ await runBoundedChild(process.execPath,['-e',script],{env:{},input:'',timeout:3000,onProgress:n=>values.push(n)});
+ assert.deepEqual(values,[12,44,89]);
+});
