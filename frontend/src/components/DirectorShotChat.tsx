@@ -9,6 +9,7 @@ type Render={renderId?:string;state:string;commitSha?:string;compositionId?:stri
 type Scene={enabled:boolean;revisions:Revision[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
+type RecoveryTask={id:string;commitSha:string;candidateSha:string};
 const budget={maxCalls:5,maxMicros:5000000};
 function checkedRender(r:Render,commit:string|undefined,planShot:boolean){
  if(r.state==='NOT_QUEUED'&&!r.videoUrl)return r;
@@ -38,6 +39,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
  const [scene,setScene]=useState<Scene>(),[message,setMessage]=useState(''),[pending,setPending]=useState<{task:Task;preview:Preview}|null>(null);
+ const [recovery,setRecovery]=useState<{run:string;task:RecoveryTask;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[pollError,setPollError]=useState(false);
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
  const mutating=useRef(false),mutationEpoch=useRef(0),reading=useRef<AbortController|null>(null);
@@ -49,7 +51,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   catch(e){if(reading.current===controller)setError(String(e));}
   finally{window.clearTimeout(timer);if(reading.current===controller)reading.current=null;}
  },[base]);
- useEffect(()=>{setScene(undefined);setProduction(undefined);setPending(null);setMessage('');setError('');void refresh();return()=>{const r=reading.current;reading.current=null;r?.abort();};},[refresh]);
+ useEffect(()=>{setScene(undefined);setProduction(undefined);setPending(null);setRecovery(null);setMessage('');setError('');void refresh();return()=>{const r=reading.current;reading.current=null;r?.abort();};},[refresh]);
  const revisions=scene?.revisions??[];
  const active=revisions.find(r=>r.status==='QUEUED'||r.status==='RUNNING');
  const uncertain=revisions.find(r=>r.status==='UNCERTAIN');
@@ -101,7 +103,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   finally{mutationEpoch.current++;mutating.current=false;setBusy(false);}
  }
  async function send(){
-  if(!editable||!message.trim()||pending)return;
+  if(!editable||!message.trim()||pending||recovery)return;
   let target=unused;
   if(!target){
    const created=await post<{id:string}>(base,{parentRevisionId:current?.id??null});
@@ -113,6 +115,16 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   const preview=await post<Preview>(runs+'/preview',task);
   if(preview.baseCommit!==target.baseCommit||preview.maxCalls!==task.maxCalls||preview.maxMicros!==task.maxMicros)throw Error('The source or budget changed.');
   setPending({task,preview});
+ }
+ async function prepareRecovery(){
+  const run=latestAttempt?.runId;
+  if(!editable||!isPlanShot||!run||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW'||pending||recovery)return;
+  const saved=await fetch(runs+'/'+run+'/recovery',{cache:'no-store'}).then(read<{baseCommit:string;candidateSha:string;financialState:string;independentlyReviewed:boolean}>);
+  if(saved.financialState!=='SETTLED'||saved.independentlyReviewed||!saved.candidateSha)throw Error('Saved scene is not eligible for review-only recovery.');
+  const task={id:crypto.randomUUID(),commitSha:saved.baseCommit,candidateSha:saved.candidateSha};
+  const preview=await post<Preview>(runs+'/'+run+'/recovery/preview',task);
+  if(preview.maxCalls!==1||preview.maxMicros!==329492)throw Error('Unexpected review-only authorization.');
+  setRecovery({run,task,preview});
  }
  async function approveAndRender(){
   if(!current?.commitSha||!current.runId||!selectedProduction)return;
@@ -175,10 +187,16 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     setPending(null);setMessage('');await refresh();
    })}>Approve DeepSeek</button>
    <button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>}
-  <form onSubmit={e=>{e.preventDefault();if(editable&&!pending)void perform(send);}}>
+  {isPlanShot&&editable&&!pending&&!recovery&&latestAttempt?.status==='BLOCKED'&&latestAttempt.phase==='AI_REVIEW'&&<button type="button" onClick={()=>void perform(prepareRecovery)}>Review saved scene only</button>}
+  {recovery&&<div className="shot-revision-message agent"><p>Approve one independent DeepSeek review of the saved scene, maximum $0.329492. No generation or render.</p>
+   <button type="button" disabled={!editable||Date.now()>=Date.parse(recovery.preview.expiresAt)} onClick={()=>void perform(async()=>{
+    const request=recovery;setRecovery(null);await post(runs+'/'+request.run+'/recovery/start',{task:request.task,token:request.preview.token},request.preview.maxMicros);await refresh();
+   })}>Approve review only</button>
+   <button type="button" disabled={busy} onClick={()=>setRecovery(null)}>Cancel</button></div>}
+  <form onSubmit={e=>{e.preventDefault();if(editable&&!pending&&!recovery)void perform(send);}}>
    {!editable&&<p role="status">You can write or paste your correction now. Sending is paused until {uncertain?'the unresolved AI operation is reconciled':active?'the current correction finishes':rendering?'the current render finishes':busy||disabled?'the current operation finishes':'scene availability is confirmed'}.</p>}
    <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the visual correction…" style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
-   <button type="submit" disabled={!editable||!message.trim()||!!pending}>Send</button>
+   <button type="submit" disabled={!editable||!message.trim()||!!pending||!!recovery}>Send</button>
   </form>
  </section>;
 }

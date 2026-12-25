@@ -30,7 +30,8 @@ RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" MAVEN_OPTS="-Xmx768m -
 FROM backend-build AS postgres-verification
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql postgresql-client && rm -rf /var/lib/apt/lists/*
 COPY scripts/build-postgres-verification.sh /usr/local/bin/mediaos-build-postgres-verification
-RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,ScenePlanPolicyTest
+RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,ScenePlanPolicyTest,StrictReviewResponseTest,SceneRuntimeReviewEvidenceTest,EngineeringResultDiagnosticsTest,V6RecoveryPolicyTest
+RUN echo MEDIAOS_V182_3_OFFLINE_REVIEW_REGRESSION_PASS
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

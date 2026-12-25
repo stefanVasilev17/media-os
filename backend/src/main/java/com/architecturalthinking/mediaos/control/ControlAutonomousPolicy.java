@@ -114,13 +114,7 @@ final class ControlAutonomousPolicy {
         }
         return combine(List.copyOf(candidate.values()));
     }
-    static Verdict verdict(String text){
-        var n=parse(text);
-        if(n.size()!=2||!n.path("approved").isBoolean()||!n.path("summary").isTextual()
-                ||n.path("summary").asText().isBlank()||n.path("summary").asText().length()>8000)
-            throw new IllegalArgumentException("Invalid review result");
-        return new Verdict(n.path("approved").asBoolean(),n.path("summary").asText());
-    }
+    static Verdict verdict(String text){return StrictReviewResponse.parseVerdict(text);}
     static List<Change> combine(List<Change> files){
         if(files.isEmpty()||files.size()>4||files.stream().map(Change::path).distinct().count()!=files.size())
             throw new IllegalArgumentException("Overlapping, empty or excessive candidate files");
