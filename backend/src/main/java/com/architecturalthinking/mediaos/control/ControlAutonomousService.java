@@ -874,8 +874,8 @@ public class ControlAutonomousService {
                 }else if((contract.planMode()&&answer.size()==1&&answer.has("plan"))||(!contract.planMode()&&answer.size()==2&&answer.path("changes").isArray()&&answer.path("done").isBoolean())){
                     com.fasterxml.jackson.databind.JsonNode changes;
                     if(contract.planMode()){
-                        if(!answer.path("plan").path("version").isIntegralNumber()||!answer.path("plan").path("version").canConvertToInt()||answer.path("plan").path("version").intValue()!=5)
-                            throw new IllegalArgumentException("Use the supported version 5 cinematic architectural scene plan.");
+                        if(!answer.path("plan").path("version").isIntegralNumber()||!answer.path("plan").path("version").canConvertToInt()||answer.path("plan").path("version").intValue()!=6)
+                            throw new IllegalArgumentException("Use the supported version 6 luxury dark architectural scene plan.");
                         var action=JSON.createArrayNode();
                         action.add((com.fasterxml.jackson.databind.JsonNode)JSON.valueToTree(Map.of("op",tree.containsKey(DynamicSceneOverlay.VISUAL)?"edit":"create","path",DynamicSceneOverlay.VISUAL,"content",ScenePlanPolicy.source(answer.get("plan")))));
                         changes=action;
@@ -950,7 +950,7 @@ public class ControlAutonomousService {
             remaining-=excerpt.length();
             evidence.add(Map.of("path",f.path(),"originalBlob",f.blobSha(),"originalExcerpt",excerpt,"truncated",excerpt.length()<f.content().length()));
         }
-        String architectureContract=candidate.stream().anyMatch(c->DynamicSceneOverlay.VISUAL.equals(c.path())&&ScenePlanPolicy.envelope(c.content())&&(c.content().contains("\"version\":3")||c.content().contains("\"version\":4")||c.content().contains("\"version\":5")))?ScenePlanPolicy.architectureInstructions():"";
+        String architectureContract=candidate.stream().anyMatch(c->DynamicSceneOverlay.VISUAL.equals(c.path())&&ScenePlanPolicy.envelope(c.content())&&(c.content().contains("\"version\":3")||c.content().contains("\"version\":4")||c.content().contains("\"version\":5")||c.content().contains("\"version\":6")))?ScenePlanPolicy.architectureInstructions():"";
         String response=call(job,"review",architectureContract+"\nReview the full staged scene candidate against the Director request and pinned original evidence. Reject unsafe, incomplete, unrelated or non-Three.js visual code. For a bounded SHOT04 scene plan, review the data and trusted wrapper as a Three.js composition rather than requiring arbitrary visual code. Assess Director intent and technical contract, not visual similarity. Complete visual replacement is permitted. Evidence explicitly marked truncated is incomplete; do not invent absent interfaces. Do not certify builds or execution. Return exactly {\"approved\":true,\"summary\":\"findings and checks still required\"}.\nDirector: "
                 +job.instruction()+"\nOriginal evidence: "+json(evidence)+"\nFull staged candidate: "+json(candidate));
         try{return verdict(response);}catch(IllegalArgumentException e){throw new Stop("Review result could not be validated.");}

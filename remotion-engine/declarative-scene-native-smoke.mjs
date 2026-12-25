@@ -1,7 +1,7 @@
 // Build-only exercise of the standard reviewed-scene render process.
 // Synthetic props, no production queue, credentials, voice or video storage.
 import {renderReviewedScene} from './reviewed-scene-render.mjs';
-import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan} from './scene-plan-schema.mjs';
+import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan} from './scene-plan-schema.mjs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -57,6 +57,25 @@ try{
   assert.ok(near>bg+1,'HDR rail has visible off-core halo');
   assert.ok(Math.abs(left-right)>2,'native card must show procedural finish');
   console.log('V181_NATIVE_HDR_FRAME_PASS '+JSON.stringify({frame,bg,rail,near,left,right}));
+  await rm(output);
+ }
+ // Essential V6 compatibility through the existing build-only reviewed renderer.
+ props.scenePlan=syntheticLuxuryArchitecturePlan();
+ for(const frame of [416,1376]){
+  let lastProgress=5;
+  await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
+   sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[frame,frame],onProgress:n=>{lastProgress=n;}});
+  assert.equal(lastProgress,89);
+  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_read_frames','-of','json',output],{encoding:'utf8',timeout:20000})).streams[0];
+  assert.equal(probe.codec_name,'h264');assert.equal(probe.width,1920);assert.equal(probe.height,1080);assert.equal(Number(probe.nb_read_frames),1);
+  const rgb=ff(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1']);
+  assert.equal(rgb.length,1920*1080*3);
+  const luma=(x,y,r=3)=>{let sum=0;for(let j=y-r;j<y+r;j++)for(let i=x-r;i<x+r;i++){const k=(j*1920+i)*3;sum+=.2126*rgb[k]+.7152*rgb[k+1]+.0722*rgb[k+2];}return sum/(4*r*r);};
+  const bg=luma(585,580),rail=luma(585,548,2),left=luma(110,390),right=luma(520,390);
+  assert.ok(bg<65,'luxury background remains dark');
+  assert.ok(rail>bg+10,'soft proof rail remains legible');
+  assert.ok(Math.max(left,right)>bg,'native card surface is visible');
+  console.log('V182_NATIVE_DARK_FRAME_PASS '+JSON.stringify({frame,bg,rail,left,right}));
   await rm(output);
  }
 }finally{await rm(dir,{recursive:true,force:true});}

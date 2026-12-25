@@ -11,7 +11,7 @@ export function validatePlan(p){
  const label=v=>{if(typeof v!=="string"||v.length<1||v.length>100||/[\u0000-\u001f\u007f]/.test(v)||!v.trim())fail()};
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
- if(p?.version===2||p?.version===3||p?.version===4||p?.version===5){
+ if(p?.version===2||p?.version===3||p?.version===4||p?.version===5||p?.version===6){
   keys(p,"version,background,accent,layout,heading,flowStyle,modules");
   color(p.background);color(p.accent);
   if(!["hero","balanced"].includes(p.layout)||!["packets","pulse"].includes(p.flowStyle))fail();
@@ -37,3 +37,5 @@ export const syntheticPremiumArchitecturePlan=()=>({...syntheticArchitecturePlan
 export const syntheticHighFidelityArchitecturePlan=()=>({...syntheticArchitecturePlan(),version:4,modules:[{title:'Signed Proof',detail:'RSA signature'},{title:'Verification',detail:'Check signature'},{title:'Trust Decision',detail:'Fresh proof only'}]});
 
 export const syntheticCinematicArchitecturePlan=()=>({...syntheticHighFidelityArchitecturePlan(),version:5,background:'#142B4D',accent:'#00DFFF'});
+
+export const syntheticLuxuryArchitecturePlan=()=>({...syntheticCinematicArchitecturePlan(),version:6,background:'#0B1423',accent:'#76CBDD'});
