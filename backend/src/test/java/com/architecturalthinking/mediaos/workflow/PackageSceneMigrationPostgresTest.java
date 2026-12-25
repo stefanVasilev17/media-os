@@ -23,7 +23,11 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("176",flyway.info().current().getVersion().toString());
+        assertEquals("177",flyway.info().current().getVersion().toString());
+        String grantConstraint=jdbc.sql("select pg_get_constraintdef(oid) from pg_constraint where conrelid='ai_engineering_run'::regclass and conname='ai_engineering_run_max_calls_check'").query(String.class).single();
+        assertTrue(grantConstraint.contains("329492"));
+        assertTrue(grantConstraint.contains("ec8ea3b6-96a1-4ab3-96e6-daf27dc66c80"));
+        assertTrue(grantConstraint.contains("recovery_source_commit"));
         var worker=new com.architecturalthinking.mediaos.remotion.RemotionCpuWorkerController(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),
             org.mockito.Mockito.mock(com.architecturalthinking.mediaos.remotion.StorageHealthService.class),"qa-reviewed-key");
         var claim=new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(tx->worker.claim("qa-reviewed-key","no-reviewed-capability","a".repeat(40),"REVIEWED-SCENE"));

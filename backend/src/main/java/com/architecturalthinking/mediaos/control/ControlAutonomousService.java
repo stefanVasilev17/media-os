@@ -418,7 +418,7 @@ public class ControlAutonomousService {
             select d.shot_id,r.base_commit,r.instruction,d.input_snapshot::text,r.candidate_json,r.candidate_sha
             from ai_engineering_run r join director_scene_revision d on d.run_id=r.id and d.actor_id=r.actor_id
             join episode_package_shot sh on sh.id=d.shot_id join episode_package_import p on p.id=sh.package_id
-            where r.id=:old and r.actor_id=:actor and r.state='BLOCKED' and r.phase='AI_REVIEW'
+            where r.id=:old and r.actor_id=:actor and r.state='BLOCKED' and r.phase='AI_REVIEW' and r.recovery_source_run is null
               and not r.publication_started and not r.cancel_requested and r.production_target is null
               and r.reviewed_sha is null and r.candidate_json is not null and r.candidate_sha is not null
               and r.pr_number is null and r.commit_sha is null and r.branch is null
