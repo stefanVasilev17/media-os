@@ -4,7 +4,9 @@ export type LegacyScenePlan={version:1;background:string;accent:string;assets:(R
 export type ArchitectureScenePlan={version:2;background:string;accent:string;layout:'hero'|'balanced';heading:string;flowStyle:'packets'|'pulse';modules:{title:string;detail:string}[]};
 export type PremiumArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:3};
 export type HighFidelityArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:4};
-export type ScenePlan=LegacyScenePlan|ArchitectureScenePlan|PremiumArchitectureScenePlan|HighFidelityArchitectureScenePlan;
+export type CinematicArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:5};
+export type ScenePlan=LegacyScenePlan|ArchitectureScenePlan|PremiumArchitectureScenePlan|HighFidelityArchitectureScenePlan|CinematicArchitectureScenePlan;
+export function syntheticCinematicArchitecturePlan():CinematicArchitectureScenePlan;
 export function syntheticHighFidelityArchitecturePlan():HighFidelityArchitectureScenePlan;
 export function syntheticPremiumArchitecturePlan():PremiumArchitectureScenePlan;
 export function syntheticArchitecturePlan():ArchitectureScenePlan;
