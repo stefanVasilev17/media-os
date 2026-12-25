@@ -18,6 +18,23 @@ class ScenePlanPolicyTest {
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("hero","freeform"))));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(plan.replace("Signed Proof","A title that exceeds the accepted maximum width"))));
     }
+    @Test void architectureReviewDoesNotAskForAGeneratedPlan(){
+        String review=ScenePlanPolicy.architectureReviewContext();
+        assertTrue(review.contains("Review-only context"));
+        assertTrue(review.contains("Version 6"));
+        assertTrue(review.contains("Do not author or revise a plan"));
+        assertFalse(review.contains("{\"plan\":"));
+        assertFalse(review.contains("Return version 6 only"));
+        assertTrue(verdict("{\"approved\":true,\"summary\":\"Reviewed bounded data\"}").approved());
+        assertFalse(verdict("{\"approved\":false,\"summary\":\"Required evidence missing\"}").approved());
+        for(String invalid:new String[]{
+            "{\"plan\":{}}",
+            "{\"approved\":\"true\",\"summary\":\"bad\"}",
+            "{\"approved\":true,\"summary\":\"ok\",\"extra\":1}",
+            "{\"approved\":true,\"summary\":\"ok\"} {}",
+            "{\"approved\":true,\"approved\":false,\"summary\":\"bad\"}"})
+            assertThrows(IllegalArgumentException.class,()->verdict(invalid));
+    }
     @Test void boundedPlanAndExactEnvelope(){
         String source=ScenePlanPolicy.source(parse(VALID));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(source));

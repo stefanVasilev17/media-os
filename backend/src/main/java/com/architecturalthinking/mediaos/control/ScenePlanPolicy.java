@@ -21,6 +21,18 @@ final class ScenePlanPolicy {
         {"plan":{"version":6,"background":"#0B1423","accent":"#76CBDD","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"packets","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Check signature"},{"title":"Trust Decision","detail":"Fresh proof only"}]}}
         All seven narration phases are handled by trusted native rendering, including challenge toward the card, protected signing, signed proof, public-key checking, multiple cards, replay rejection and final distinction. The renderer uses native premium housings, illuminated rails and moving Three.js packets. The three modules are logical stages, not network services. No floating unrelated infrastructure. Do not generate any other keys, new geometry, coordinates, SVG, source code, markdown or commentary. layout is hero (large card) or balanced (more space between card and modules); flowStyle is packets or pulse. Use six-digit hex colors. Heading is 1..48 characters; exactly three modules in order signed proof, verification, trust decision. Each title is 1..21 characters and detail 1..27. Keep labels technically accurate, concise and distinct from trusted captions. Choose a new composition/wording based on the Director instruction; prior plan is reference only. Return version 6 only for new corrections. Version 6 uses PremiumPaymentCardV5 (illustrative VISA typography and segmented native EMV contacts), SpatialGlassContainerV2 (four native layers), SoftNeonConnectorV1 and CinematicBackgroundV2 with restrained HDR, reduced Bloom and satin studio reflections. Use dark navy #0B1423 and soft cyan #76CBDD. The trusted renderer controls all materials and effects. No additional artwork or effects are authored by the model. Trusted choreography synchronizes signature verification and decision and connects independent cards to one verifier. Use precise concise labels: RSA signature, Check signature, Fresh proof only. Never say that the terminal creates the card proof. Versions 1, 2, 3, 4 and 5 remain readable; new corrections use version 6. Original voice and cues are immutable.
         """;}
+    // Review context is descriptive, not the generation prompt. The reviewer
+    // must return a verdict, never a competing scene-plan envelope.
+    static String architectureReviewContext(){return """
+        Review-only context: the bounded SHOT04 wrapper contains data for the trusted native Three.js renderer.
+        Version 6 uses PremiumPaymentCardV5 with illustrative VISA typography, SpatialGlassContainerV2,
+        CinematicBackgroundV2 and SoftNeonConnectorV1. The native engine controls geometry, satin layers,
+        procedural gradients, restrained HDR and Bloom, and the seven locked narration phases.
+        Earlier scene-plan versions remain readable. Assess the exact staged plan against the Director's request,
+        technical meaning, permitted layout and label bounds, original voice/cue continuity and source scope.
+        Do not author or revise a plan, invent missing evidence, infer actual frame quality or certify execution.
+        If any required evidence is absent or the candidate is unsafe or incorrect, reject with a concise reason.
+        """;}
     private static void require(boolean valid){if(!valid)throw new IllegalArgumentException("Invalid bounded SHOT04 scene plan");}
     private static void keys(JsonNode n,String... names){require(n.isObject()&&n.size()==names.length&&Arrays.stream(names).allMatch(n::has));}
     private static void integer(JsonNode n,int lo,int hi){require(n.isIntegralNumber()&&n.canConvertToInt()&&n.intValue()>=lo&&n.intValue()<=hi);}
