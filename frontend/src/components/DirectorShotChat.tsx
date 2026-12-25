@@ -25,7 +25,7 @@ async function read<T>(r:Response):Promise<T>{
   const known=['CSRF_COOKIE_MISSING','CSRF_COOKIE_HEADER_MISMATCH','CSRF_VALIDATION_REJECTED','DIRECTOR_ACCESS_DENIED'];
   const body=await r.json().catch(()=>null);
   const releaseCodes=['RELEASE_CONSENT_AUDIT','RELEASE_DRAFT_CURRENT','RELEASE_COMMIT_IDENTITY','RELEASE_GITHUB_SOURCE','RELEASE_WORKER_PREFLIGHT','RELEASE_PRODUCTION_BUSY','RELEASE_PRODUCTION_EVIDENCE_UNAVAILABLE','RELEASE_ALREADY_ATTEMPTED','RELEASE_DYNAMIC_RUNTIME_NOT_READY','RELEASE_DYNAMIC_CANDIDATE_SCOPE'];
-  const detail=reason&&known.includes(reason)?' ['+reason+']':releaseCodes.includes(body?.code)||/^SCENE_PREVIEW_[A-Z_]+$/.test(body?.code??'')?' ['+body.code+']':'';
+  const detail=reason&&known.includes(reason)?' ['+reason+']':releaseCodes.includes(body?.code)||/^(SCENE_PREVIEW|RECOVERY)_[A-Z_]+$/.test(body?.code??'')?' ['+body.code+']':'';
   throw Error('Request not confirmed (HTTP '+r.status+')'+detail+'. No automatic retry.');
  }
  return r.json();
@@ -119,8 +119,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  async function prepareRecovery(){
   const run=latestAttempt?.runId;
   if(!editable||!isPlanShot||!run||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW'||pending||recovery)return;
-  const saved=await fetch(runs+'/'+run+'/recovery',{cache:'no-store'}).then(read<{baseCommit:string;candidateSha:string;financialState:string;independentlyReviewed:boolean}>);
-  if(saved.financialState!=='SETTLED'||saved.independentlyReviewed||!saved.candidateSha)throw Error('Saved scene is not eligible for review-only recovery.');
+  const saved=await fetch(runs+'/'+run+'/recovery/status',{cache:'no-store'}).then(read<{eligible:boolean;code:string;reviewCode:string;baseCommit:string;candidateSha:string|null}>);
+  if(!saved.eligible||!saved.candidateSha)throw Error('Saved scene recovery blocked ['+saved.code+']; previous review ['+saved.reviewCode+']. No AI call submitted.');
   const task={id:crypto.randomUUID(),commitSha:saved.baseCommit,candidateSha:saved.candidateSha};
   const preview=await post<Preview>(runs+'/'+run+'/recovery/preview',task);
   if(preview.maxCalls!==1||preview.maxMicros!==329492)throw Error('Unexpected review-only authorization.');

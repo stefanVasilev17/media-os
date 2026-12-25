@@ -410,19 +410,25 @@ public class ControlAutonomousService {
     // V6 recovery: one new explicitly authorized review of the exact unpublished
     // checkpoint. Never rewrites a historical run, ledger, or reservation.
     private static final String V6_RECOVERY_OP="CONTROL_SCENE_V6_RECOVERY_REVIEW";
-    private record V6Stored(UUID shot,String base,String instruction,String snapshot,String payload,String digest){}
+    private record V6Stored(UUID shot,String root,String base,String instruction,String snapshot,String payload,String digest){}
     private record V6RecoveryPlan(V6Stored stored,List<Change> candidate){}
     private V6Stored v6Stored(UUID old,String actor,UUID newId){
         if(old==null||newId==null||old.equals(newId)||RECOVERY_RUN.equals(old))throw denied("Invalid V6 recovery identity.");
         return jdbc.sql("""
-            select d.shot_id,r.base_commit,r.instruction,d.input_snapshot::text,r.candidate_json,r.candidate_sha
+            select d.shot_id,d.root_commit,r.base_commit,r.instruction,d.input_snapshot::text,r.candidate_json,r.candidate_sha
             from ai_engineering_run r join director_scene_revision d on d.run_id=r.id and d.actor_id=r.actor_id
             join episode_package_shot sh on sh.id=d.shot_id join episode_package_import p on p.id=sh.package_id
             where r.id=:old and r.actor_id=:actor and r.state='BLOCKED' and r.phase='AI_REVIEW' and r.recovery_source_run is null
               and not r.publication_started and not r.cancel_requested and r.production_target is null
               and r.reviewed_sha is null and r.candidate_json is not null and r.candidate_sha is not null
               and r.pr_number is null and r.commit_sha is null and r.branch is null
-              and d.base_commit=r.base_commit and d.root_commit=r.base_commit and d.input_snapshot=director_scene_current_snapshot(d)
+              and d.base_commit=r.base_commit and d.input_snapshot=director_scene_current_snapshot(d)
+              and (d.root_commit=r.base_commit or exists(
+                  select 1 from ai_engineering_run parent join director_scene_revision pd on pd.run_id=parent.id
+                  where parent.id=d.parent_run_id and parent.actor_id=r.actor_id and pd.actor_id=r.actor_id
+                    and parent.state='READY' and parent.phase='DRAFT_PR' and parent.publication_started
+                    and parent.pr_number>0 and parent.commit_sha=d.base_commit and pd.root_commit=d.root_commit
+                    and pd.shot_id=d.shot_id))
               and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and sh.shot_key='SHOT04'
               and r.used_calls>0 and (select count(*) from ai_engineering_step s where s.run_id=r.id)=r.used_calls
               and exists(select 1 from ai_engineering_step s where s.run_id=r.id and s.seq=r.used_calls and s.role='review' and s.state='COMPLETE')
@@ -433,47 +439,80 @@ public class ControlAutonomousService {
               and not exists(select 1 from director_scene_release e where e.run_id=r.id)
               and not exists(select 1 from ai_engineering_run n where n.recovery_source_run=r.id and n.id<>:newId)
             """).param("old",old).param("actor",actor).param("newId",newId)
-            .query((r,i)->new V6Stored(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6)))
+            .query((r,i)->new V6Stored(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7)))
             .optional().orElseThrow(()->denied("No eligible settled V6 checkpoint."));
     }
     private V6RecoveryPlan v6RecoveryPlan(UUID old,RecoveryReviewInput in,String actor){
-        if(in==null||in.id()==null||in.candidateSha()==null||!in.candidateSha().matches("[a-f0-9]{64}")||!sourceRevisionAvailable(sceneBaseCommit()))
-            throw denied("Invalid V6 recovery request.");
-        var stored=v6Stored(old,actor,in.id());
-        if(!stored.base().equals(in.commitSha())||!stored.digest().equals(in.candidateSha())||!stored.digest().equals(ControlFixture.sha(stored.payload()))
-            ||stored.instruction().lines().anyMatch("MODEL: PRO"::equals))
-            throw denied("Recovery digest or model scope mismatch.");
-        github.requireSceneBase(sceneBaseCommit(),sceneBaseCommit(),null);
-        var before=github.immutableTree(stored.base());
-        var current=github.immutableTree(sceneBaseCommit());
-        V6RecoveryPolicy.requireSameRuntime(before,current);
-        var candidate=V6RecoveryPolicy.candidate(stored.payload(),current);
-        recoveryEvidence(sceneBaseCommit(),current,candidate);
-        github.readV6RuntimeReviewEvidence(runningCommit);
+        require(Stage.REQUEST_IDENTITY,in!=null&&in.id()!=null&&in.candidateSha()!=null&&in.candidateSha().matches("[a-f0-9]{64}"));
+        require(Stage.SOURCE_AVAILABILITY,sourceRevisionAvailable(sceneBaseCommit()));
+        var stored=check(Stage.HISTORICAL_RECOVERY,()->v6Stored(old,actor,in.id()));
+        require(Stage.CANDIDATE_SCOPE,stored.base().equals(in.commitSha())&&stored.digest().equals(in.candidateSha())
+            &&stored.digest().equals(ControlFixture.sha(stored.payload()))&&!stored.instruction().lines().anyMatch("MODEL: PRO"::equals));
+        check(Stage.PINNED_ROOT,()->github.requireSceneBase(sceneBaseCommit(),sceneBaseCommit(),null));
+        var originalRoot=check(Stage.CANDIDATE_ANCESTRY,()->github.immutableTree(stored.root()));
+        var before=check(Stage.CANDIDATE_ANCESTRY,()->github.immutableTree(stored.base()));
+        var current=check(Stage.PINNED_ROOT,()->github.immutableTree(sceneBaseCommit()));
+        check(Stage.REMOTION_BASE,()->{V6RecoveryPolicy.requireSameRuntime(originalRoot,current);return true;});
+        var candidate=check(Stage.CANDIDATE_SCOPE,()->V6RecoveryPolicy.rebase(stored.payload(),originalRoot,before,current,path->{
+            var found=check(Stage.SOURCE_READ,()->github.readSceneSources(stored.base(),List.of(path)));
+            require(Stage.SOURCE_READ,found.size()==1);
+            return found.getFirst();
+        }));
+        check(Stage.PRODUCTION_CONTRACT,()->recoveryEvidence(sceneBaseCommit(),current,candidate));
+        check(Stage.SOURCE_READ,()->github.readV6RuntimeReviewEvidence(runningCommit));
         return new V6RecoveryPlan(stored,candidate);
     }
+    // Read-only, authenticated eligibility check. No grant, call, or raw provider output.
+    public record RecoveryStatus(boolean eligible,String code,String reviewCode,String baseCommit,String candidateSha){}
+    public RecoveryStatus recoveryStatus(UUID old){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        var run=get(old,actor); // owner check before reading any stored result
+        String reviewCode="REVIEW_NOT_CONFIRMED";
+        var prior=jdbc.sql("""
+            select s.result_json,s.result_sha from ai_engineering_step s join ai_engineering_run r on r.id=s.run_id
+            where s.run_id=:run and r.actor_id=:actor and s.role='review' and s.state='COMPLETE'
+            order by s.seq desc limit 1
+            """).param("run",old).param("actor",actor).query((r,i)->new String[]{r.getString(1),r.getString(2)}).optional();
+        if(prior.isPresent()){
+            var pair=prior.get();
+            if(pair[0]!=null&&pair[1]!=null&&pair[1].equals(ControlFixture.sha(pair[0]))){
+                try{reviewCode=verdict(pair[0]).approved()?"REVIEW_APPROVED":"REVIEW_REJECTED";}
+                catch(StrictReviewResponse.Invalid ex){reviewCode=ex.getMessage();}
+            }else reviewCode="REVIEW_RESULT_DIGEST_MISMATCH";
+        }
+        try{
+            var saved=check(Stage.HISTORICAL_RECOVERY,()->recover(old));
+            require(Stage.HISTORICAL_SETTLEMENT,"SETTLED".equals(saved.financialState())&&!saved.independentlyReviewed());
+            v6RecoveryPlan(old,new RecoveryReviewInput(UUID.randomUUID(),saved.baseCommit(),saved.candidateSha()),actor);
+            return new RecoveryStatus(true,"RECOVERY_ELIGIBLE",reviewCode,saved.baseCommit(),saved.candidateSha());
+        }catch(RecoveryReviewAdmission.Rejected ex){
+            LOG.info("MEDIAOS_V6_RECOVERY_DENIED run={} code={} review={}",old,ex.code(),reviewCode);
+            return new RecoveryStatus(false,ex.code(),reviewCode,run.baseCommit(),null);
+        }
+    }
     private String v6RecoveryBinding(UUID old,RecoveryReviewInput in,V6RecoveryPlan p){
-        return V6_RECOVERY_OP+"|"+old+"|"+in.id()+"|"+p.stored().base()+"|"+sceneBaseCommit()+"|"+p.stored().digest()
+        return V6_RECOVERY_OP+"|"+old+"|"+in.id()+"|"+p.stored().root()+"|"+p.stored().base()+"|"+sceneBaseCommit()+"|"+p.stored().digest()
             +"|"+ControlFixture.sha(p.stored().snapshot())+"|"+ControlFixture.sha(p.stored().instruction())
             +"|"+ControlFixture.sha(json(p.candidate()))+"|FLASH|1|"+RECOVERY_CAP;
     }
     private Preview previewV6Recovery(UUID old,RecoveryReviewInput in,UUID audit){
-        String actor=actor(audit);
-        policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
+        String actor=check(Stage.AUDIT,()->actor(audit));
+        check(Stage.PAID_AI_POLICY,()->{policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");return true;});
         var p=v6RecoveryPlan(old,in,actor);
-        var grant=approvals.issue(V6_RECOVERY_OP,v6RecoveryBinding(old,in,p));
+        var grant=check(Stage.PREVIEW_AUTHORIZATION,()->approvals.issue(V6_RECOVERY_OP,v6RecoveryBinding(old,in,p)));
         return new Preview(grant.token(),grant.expiresAt(),RUN_MINUTES,1,RECOVERY_CAP,sceneBaseCommit(),
             "One Flash review of the exact saved V6 scene only. No generation, build or render.");
     }
     private Run startV6Recovery(UUID old,RecoveryReviewInput in,String token,UUID audit){
-        String actor=actor(audit);
-        policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");AiGatewayCostConsent.require(RECOVERY_CAP);
+        String actor=check(Stage.AUDIT,()->actor(audit));
+        check(Stage.PAID_AI_POLICY,()->{policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");return true;});
+        check(Stage.START_AUTHORIZATION,()->{AiGatewayCostConsent.require(RECOVERY_CAP);return true;});
         var p=v6RecoveryPlan(old,in,actor);String base=sceneBaseCommit(),payload=json(p.candidate());
         tx.executeWithoutResult(t->{
             // Serialize recovery of the original; unique recovery_source_run fences duplicate grants.
             jdbc.sql("select id from ai_engineering_run where id=:old and actor_id=:actor for update").param("old",old).param("actor",actor).query(UUID.class).single();
-            if(!p.stored().equals(v6Stored(old,actor,in.id())))throw denied("Recovery checkpoint changed.");
-            approvals.consume(token,V6_RECOVERY_OP,v6RecoveryBinding(old,in,p));
+            require(Stage.HISTORICAL_RECOVERY,p.stored().equals(check(Stage.HISTORICAL_RECOVERY,()->v6Stored(old,actor,in.id()))));
+            check(Stage.START_AUTHORIZATION,()->{approvals.consume(token,V6_RECOVERY_OP,v6RecoveryBinding(old,in,p));return true;});
             jdbc.sql("""
                 insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
                     expires_at,candidate_json,candidate_sha,recovery_source_run,recovery_source_commit)
@@ -490,7 +529,7 @@ public class ControlAutonomousService {
                   and director_scene_snapshot(sh.id)=cast(:snapshot as jsonb)
                 """).param("revision",UUID.randomUUID()).param("base",base).param("run",in.id()).param("actor",actor)
                 .param("audit",audit).param("shot",p.stored().shot()).param("issuer",identity.issuer()).param("subject",identity.subject())
-                .param("snapshot",p.stored().snapshot()).update()!=1)throw denied("Recovery scene snapshot changed.");
+                .param("snapshot",p.stored().snapshot()).update()!=1)throw new RecoveryReviewAdmission.Rejected(Stage.SCENE_SNAPSHOT,HttpStatus.CONFLICT);
         });
         return get(in.id(),actor);
     }
