@@ -410,14 +410,15 @@ public class ControlAutonomousService {
     // V6 recovery: one new explicitly authorized review of the exact unpublished
     // checkpoint. Never rewrites a historical run, ledger, or reservation.
     private static final String V6_RECOVERY_OP="CONTROL_SCENE_V6_RECOVERY_REVIEW";
-    private record V6Stored(UUID shot,String root,String base,String instruction,String snapshot,String payload,String digest){}
+    private record V6Stored(UUID shot,UUID sceneAudit,String root,String base,String instruction,String snapshot,String payload,String digest){}
     private record V6RecoveryPlan(V6Stored stored,List<Change> candidate){}
     private V6Stored v6Stored(UUID old,String actor,UUID newId){
         if(old==null||newId==null||old.equals(newId)||RECOVERY_RUN.equals(old))throw denied("Invalid V6 recovery identity.");
         return jdbc.sql("""
-            select d.shot_id,d.root_commit,r.base_commit,r.instruction,d.input_snapshot::text,r.candidate_json,r.candidate_sha
+            select d.shot_id,d.audit_id,d.root_commit,r.base_commit,r.instruction,d.input_snapshot::text,r.candidate_json,r.candidate_sha
             from ai_engineering_run r join director_scene_revision d on d.run_id=r.id and d.actor_id=r.actor_id
             join episode_package_shot sh on sh.id=d.shot_id join episode_package_import p on p.id=sh.package_id
+            join production_preflight_audit au on au.id=d.audit_id and au.passed
             where r.id=:old and r.actor_id=:actor and r.state='BLOCKED' and r.phase='AI_REVIEW' and r.recovery_source_run is null
               and not r.publication_started and not r.cancel_requested and r.production_target is null
               and r.reviewed_sha is null and r.candidate_json is not null and r.candidate_sha is not null
@@ -439,7 +440,7 @@ public class ControlAutonomousService {
               and not exists(select 1 from director_scene_release e where e.run_id=r.id)
               and not exists(select 1 from ai_engineering_run n where n.recovery_source_run=r.id and n.id<>:newId)
             """).param("old",old).param("actor",actor).param("newId",newId)
-            .query((r,i)->new V6Stored(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7)))
+            .query((r,i)->new V6Stored(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8)))
             .optional().orElseThrow(()->denied("No eligible settled V6 checkpoint."));
     }
     private V6RecoveryPlan v6RecoveryPlan(UUID old,RecoveryReviewInput in,String actor){
@@ -492,7 +493,7 @@ public class ControlAutonomousService {
     }
     private String v6RecoveryBinding(UUID old,RecoveryReviewInput in,V6RecoveryPlan p){
         return V6_RECOVERY_OP+"|"+old+"|"+in.id()+"|"+p.stored().root()+"|"+p.stored().base()+"|"+sceneBaseCommit()+"|"+p.stored().digest()
-            +"|"+ControlFixture.sha(p.stored().snapshot())+"|"+ControlFixture.sha(p.stored().instruction())
+            +"|"+p.stored().sceneAudit()+"|"+ControlFixture.sha(p.stored().snapshot())+"|"+ControlFixture.sha(p.stored().instruction())
             +"|"+ControlFixture.sha(json(p.candidate()))+"|FLASH|1|"+RECOVERY_CAP;
     }
     private Preview previewV6Recovery(UUID old,RecoveryReviewInput in,UUID audit){
@@ -508,7 +509,7 @@ public class ControlAutonomousService {
         check(Stage.PAID_AI_POLICY,()->{policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");return true;});
         check(Stage.START_AUTHORIZATION,()->{AiGatewayCostConsent.require(RECOVERY_CAP);return true;});
         var p=v6RecoveryPlan(old,in,actor);String base=sceneBaseCommit(),payload=json(p.candidate());
-        tx.executeWithoutResult(t->{
+        try{tx.executeWithoutResult(t->{
             // Serialize recovery of the original; unique recovery_source_run fences duplicate grants.
             jdbc.sql("select id from ai_engineering_run where id=:old and actor_id=:actor for update").param("old",old).param("actor",actor).query(UUID.class).single();
             require(Stage.HISTORICAL_RECOVERY,p.stored().equals(check(Stage.HISTORICAL_RECOVERY,()->v6Stored(old,actor,in.id()))));
@@ -521,16 +522,14 @@ public class ControlAutonomousService {
                 .param("instruction",p.stored().instruction()).param("base",base).param("cap",RECOVERY_CAP)
                 .param("payload",payload).param("digest",ControlFixture.sha(payload)).param("old",old).param("source",p.stored().base()).update();
             var identity=DirectorIdentity.requireDirector();
-            if(jdbc.sql("""
-                insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,input_snapshot,run_id)
-                select :revision,sh.id,:actor,:audit,:base,:base,cast(:snapshot as jsonb),:run
-                from episode_package_shot sh join episode_package_import p on p.id=sh.package_id
-                where sh.id=:shot and p.director_issuer=:issuer and p.director_subject=:subject
-                  and director_scene_snapshot(sh.id)=cast(:snapshot as jsonb)
-                """).param("revision",UUID.randomUUID()).param("base",base).param("run",in.id()).param("actor",actor)
-                .param("audit",audit).param("shot",p.stored().shot()).param("issuer",identity.issuer()).param("subject",identity.subject())
-                .param("snapshot",p.stored().snapshot()).update()!=1)throw new RecoveryReviewAdmission.Rejected(Stage.SCENE_SNAPSHOT,HttpStatus.CONFLICT);
-        });
+            // The new engineering audit belongs to the new run. The scene must retain
+            // the passed, owner-scoped production preflight audit of the exact old revision.
+            V6RecoverySceneAdmission.insert(jdbc,old,in.id(),UUID.randomUUID(),p.stored().shot(),
+                p.stored().sceneAudit(),audit,actor,identity.issuer(),identity.subject(),base,p.stored().snapshot());
+        });}catch(DataIntegrityViolationException ex){
+            LOG.warn("MEDIAOS_V6_RECOVERY_START_CONSTRAINT_REJECTED");
+            throw new RecoveryReviewAdmission.Rejected(Stage.START_AUTHORIZATION,HttpStatus.CONFLICT);
+        }
         return get(in.id(),actor);
     }
     private void reviewRecoveredV6(Job job,UUID source){
