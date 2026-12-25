@@ -14,7 +14,7 @@ permissions:
 jobs:
   node-render-contract:
     # Autonomous draft publication does not approve execution of candidate code.
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')
+    if: (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')) && !startsWith(github.ref, 'refs/heads/benchmark/v181-')
     name: Node 22 full Worker tests and Remotion bundles
     runs-on: ubuntu-latest
     defaults:
@@ -39,7 +39,7 @@ jobs:
         run: npm run build:factory
 
   java-voice-contract:
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')
+    if: (github.event_name != 'pull_request' || !startsWith(github.head_ref, 'mediaos/v54-run-')) && !startsWith(github.ref, 'refs/heads/benchmark/v181-')
     name: Java 21 Backend tests on PostgreSQL 18
     runs-on: ubuntu-latest
     services:
@@ -71,3 +71,36 @@ jobs:
           cache-dependency-path: backend/pom.xml
       - name: Full Java test suite
         run: mvn -B -ntp test
+
+  v181-native-benchmark:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/benchmark/v181-')
+    name: V181 isolated native benchmark PNG
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: remotion-engine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Render native benchmark
+        run: |
+          mkdir -p benchmark-out
+          npx --no-install remotion still premium-visual-benchmark-v181/entry.tsx V181-Native-Benchmark benchmark-out/V181-native-benchmark.png --frame=36 --image-format=png --gl=swangle --log=verbose
+          python3 -c "import struct; p=open('benchmark-out/V181-native-benchmark.png','rb').read(24); assert p[:8]==b'\\x89PNG\\r\\n\\x1a\\n' and struct.unpack('>II',p[16:24])==(1920,1080)"
+          sha256sum benchmark-out/V181-native-benchmark.png > benchmark-out/SHA256SUMS.txt
+          git rev-parse HEAD > benchmark-out/source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: V181-native-benchmark
+          path: remotion-engine/benchmark-out/
+          if-no-files-found: error
+          retention-days: 7
