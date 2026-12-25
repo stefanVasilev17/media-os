@@ -80,9 +80,12 @@ final class ScenePlanPolicy {
     }
     static String source(JsonNode plan){validate(plan);return PREFIX+json(plan)+SUFFIX;}
     static boolean envelope(String source){return source!=null&&source.startsWith(PREFIX)&&source.endsWith(SUFFIX);}
-    static void requireSource(String source){
+    static void requireSource(String source){sourceVersion(source);}
+    static int sourceVersion(String source){
         require(envelope(source)&&source.length()<=56000);
-        try{validate(JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(source.substring(PREFIX.length(),source.length()-SUFFIX.length())));}
-        catch(Exception ex){throw new IllegalArgumentException("Invalid bounded SHOT04 scene plan");}
+        try{
+            JsonNode plan=JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(source.substring(PREFIX.length(),source.length()-SUFFIX.length()));
+            validate(plan);return plan.path("version").intValue();
+        }catch(Exception ex){throw new IllegalArgumentException("Invalid bounded SHOT04 scene plan");}
     }
 }
