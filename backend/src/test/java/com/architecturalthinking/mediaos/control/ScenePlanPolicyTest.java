@@ -36,8 +36,7 @@ class ScenePlanPolicyTest {
             assertThrows(IllegalArgumentException.class,()->verdict(invalid));
     }
     @Test void fixedReferencePlanDoesNotAcceptCreativeDriftOrArbitrarySvg(){
-        var answer=parse(ScenePlanPolicy.referenceInstructions().split("data, no additional keys or changes: ",2)[1].split("\\. The trusted native",2)[0]);
-        var plan=answer.path("plan");
+        var plan=ScenePlanPolicy.referencePlan();
         assertEquals(7,ScenePlanPolicy.sourceVersion(ScenePlanPolicy.source(plan)));
         for(String bad:new String[]{"#FFFFFF","Changed heading"}){
             String source=json(plan);
