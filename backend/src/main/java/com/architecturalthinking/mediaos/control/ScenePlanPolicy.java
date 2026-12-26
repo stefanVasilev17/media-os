@@ -24,6 +24,7 @@ final class ScenePlanPolicy {
     private static final String REFERENCE_PLAN="""
         {"version":7,"background":"#00102A","accent":"#70F2F6","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"pulse","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Check signature"},{"title":"Trust Decision","detail":"Fresh proof only"}]}
         """;
+    static JsonNode referencePlan(){return parse(REFERENCE_PLAN);}
     static String referenceInstructions(){return "Return exactly this Director-approved fixed scene data, no additional keys or changes: {\"plan\":"+REFERENCE_PLAN.strip()+"}. The trusted native SVG renderer controls geometry, animation and all seven narration phases. No model-authored SVG or executable code.";}
     static String referenceReviewContext(){return """
         Review-only context: version 7 is the fixed Director-selected reference layout, with native SVG geometry and no screenshot or external artwork. The trusted renderer controls the exact card, three modules, status flow, challenge, replay rejection, independent cards and seven locked narration phases. Verify the pinned renderer, exact plan, unchanged voice/cue and predecessor contracts and technical meaning. Do not infer frame quality or certify execution. Do not generate any plan or source. Reject missing or inconsistent evidence.
@@ -49,7 +50,7 @@ final class ScenePlanPolicy {
     private static void array(JsonNode n,int min,int max){require(n.isArray()&&n.size()>=min&&n.size()<=max);}
     private static void range(JsonNode n){integer(n.path("start"),0,6);integer(n.path("end"),n.path("start").intValue(),6);}
     static void validate(JsonNode p){
-        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==7){require(p.equals(parse(REFERENCE_PLAN)));return;}
+        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==7){require(p.equals(referencePlan()));return;}
         if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&Set.of(2,3,4,5,6).contains(p.path("version").intValue())){
             keys(p,"version","background","accent","layout","heading","flowStyle","modules");
             color(p.path("background"));color(p.path("accent"));
