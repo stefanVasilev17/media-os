@@ -76,7 +76,7 @@ export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:
  const highlight=failed?R:verified?G:C;
  const active=(i:number)=>many||i===1;
  const title=many?p.heading:"HOW YOUR CARD PROVES IT'S REAL";
- const result=failed?'Rejected':verified?'Card verified':phase===6?'Authenticity':'Waiting';
+ const result=failed?'Rejected':verified?p.modules[2].title:phase===6?'Authenticity':'Waiting';
  return <AbsoluteFill style={{background:'#00132F',overflow:'hidden',fontFamily:'Manrope Variable, sans-serif'}}>
  <ATPremiumTypographyGate/>
  <svg width="1920" height="1080" viewBox="0 0 1536 864" style={{display:'block',fontFamily:'Manrope Variable, sans-serif'}}>
@@ -115,7 +115,7 @@ export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:
  {positions.map((x,i)=><Card key={i} x={x} index={i} active={active(i)}/>)}
  {request&&<Packet points={[...paths[1]].reverse()} t={c/.38} label="Request"/>}
  {movingProof&&(many?[0,1,2]:[1]).map(i=>{const t=clamp((a.progress/.67-(many?i*.12:0))/(many?.76:1));return t>0&&t<1?<Packet key={i} points={paths[i]} t={t} label={phase===5?'Old proof':'Proof'} color={phase===5?Y:C}/>:null;})}
- <path d="M373 681V697Q373 710 388 710H514M1163 681V697Q1163 710 1148 710H1023" fill="none" stroke={C} strokeWidth="3.7" strokeLinecap="round" opacity={many?1:.22}/>
+ {many&&<path d="M373 681V697Q373 710 388 710H514M1163 681V697Q1163 710 1148 710H1023" fill="none" stroke={C} strokeWidth="3.7" strokeLinecap="round"/>}
  <Text x={768} y={718} size={many?32:27} center>{captions[phase][1]}</Text>
  <Box x={49} y={753} w={1439} h={85} r={24} sw={2.2}/>
  {many?<Text x={768} y={804} size={34} center><tspan fill={C}>Many cards can be checked by one system, </tspan>but each card keeps its own secret.</Text>:<Text x={768} y={804} size={32} color={failed?R:C} center>{captions[phase][2]}</Text>}
