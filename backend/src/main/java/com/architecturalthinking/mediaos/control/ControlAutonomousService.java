@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.control;
 
 import com.architecturalthinking.mediaos.ai.*;
 import com.architecturalthinking.mediaos.system.*;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
