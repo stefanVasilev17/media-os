@@ -6,7 +6,9 @@ export type PremiumArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{
 export type HighFidelityArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:4};
 export type CinematicArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:5};
 export type LuxuryArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:6};
-export type ScenePlan=LegacyScenePlan|ArchitectureScenePlan|PremiumArchitectureScenePlan|HighFidelityArchitectureScenePlan|CinematicArchitectureScenePlan|LuxuryArchitectureScenePlan;
+export type ReferenceArchitectureScenePlan=Omit<ArchitectureScenePlan,'version'>&{version:7};
+export function syntheticReferenceArchitecturePlan():ReferenceArchitectureScenePlan;
+export type ScenePlan=LegacyScenePlan|ArchitectureScenePlan|PremiumArchitectureScenePlan|HighFidelityArchitectureScenePlan|CinematicArchitectureScenePlan|LuxuryArchitectureScenePlan|ReferenceArchitectureScenePlan;
 export function syntheticLuxuryArchitecturePlan():LuxuryArchitectureScenePlan;
 export function syntheticCinematicArchitecturePlan():CinematicArchitectureScenePlan;
 export function syntheticHighFidelityArchitecturePlan():HighFidelityArchitectureScenePlan;
