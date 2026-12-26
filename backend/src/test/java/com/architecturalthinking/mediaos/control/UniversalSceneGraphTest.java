@@ -12,6 +12,9 @@ class UniversalSceneGraphTest {
     @Test void strictModelResponseAndNegativeCases() {
         assertEquals(22, UniversalSceneGraphWireChecks.run());
     }
+    @Test void rendererCapabilityAndTimingPolicy() {
+        assertEquals(13, UniversalSceneEditPolicyChecks.run());
+    }
     @Test void rawTransportRejectsAmbiguousAndOversizedJson() {
         var scene=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),
             List.of(new Node("card","container",null,null,Map.of("width",300))));

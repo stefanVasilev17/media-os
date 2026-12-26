@@ -59,6 +59,18 @@ create trigger universal_scene_version_immutable before update or delete on univ
 create trigger universal_scene_identity_immutable before update or delete on universal_scene_object_identity
     for each row execute function universal_scene_immutable();
 
+-- Explicit graph-mode grant, bound to the exact selected immutable version
+-- in the same transaction as the existing engineering authorization.
+create table universal_scene_edit_grant (
+    run_id uuid primary key references ai_engineering_run(id) on delete restrict,
+    source_revision_id uuid not null unique references director_scene_revision(id) on delete restrict,
+    stream_id uuid not null references universal_scene_stream(id) on delete restrict,
+    selected_version uuid not null,
+    foreign key(stream_id,selected_version) references universal_scene_version(stream_id,id) on delete restrict
+);
+create trigger universal_scene_edit_grant_immutable before update or delete on universal_scene_edit_grant
+    for each row execute function universal_scene_immutable();
+
 -- The head is a forward-only pointer. A source-coding review cannot authorize a graph.
 create function universal_scene_head_forward() returns trigger language plpgsql as $$
 declare v universal_scene_version%rowtype;
@@ -105,7 +117,16 @@ begin
         and r.state='RUNNING' and r.phase='UNIVERSAL_SCENE_REVIEWED'
         and r.candidate_sha=v.graph_sha256 and r.reviewed_sha=v.graph_sha256
         and not r.cancel_requested and r.expires_at>now()
-        and exists(select 1 from ai_engineering_step a where a.run_id=r.id and a.role='review' and a.state='COMPLETE')
+        and r.used_calls=2 and not r.publication_started
+        and exists(select 1 from universal_scene_edit_grant g where g.run_id=r.id
+            and g.source_revision_id=v.source_revision_id and g.stream_id=v.stream_id and g.selected_version=v.parent_version)
+        and exists(select 1 from ai_engineering_step a where a.run_id=r.id and a.seq=1
+            and a.role='universal_scene_edit' and a.state='COMPLETE'
+            and a.result_sha=encode(sha256(convert_to(a.result_json,'UTF8')),'hex'))
+        and exists(select 1 from ai_engineering_step a where a.run_id=r.id and a.seq=2
+            and a.role='review' and a.state='COMPLETE'
+            and a.result_sha=encode(sha256(convert_to(a.result_json,'UTF8')),'hex')
+            and a.result_json::jsonb->'approved'='true'::jsonb)
     ) then
         raise exception 'Exact independent graph review required' using errcode='23514';
     end if;

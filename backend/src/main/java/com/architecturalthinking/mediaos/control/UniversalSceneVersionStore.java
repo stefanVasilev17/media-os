@@ -24,6 +24,7 @@ final class UniversalSceneVersionStore {
     private record Stream(UUID id,UUID head){}
     record Version(UUID id,UUID stream,UUID parent,String graph,String digest,String snapshot,String root,UUID run){}
     private static IllegalArgumentException blocked(){return new IllegalArgumentException("Universal scene identity, snapshot, grant or review is stale or unavailable");}
+    void lockForGrant(){lock();}
     private void lock(){
         // Shares the existing reviewed scene LOCK serialization boundary.
         jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
@@ -110,6 +111,139 @@ final class UniversalSceneVersionStore {
               and base_commit=:base and state='RUNNING' and not cancel_requested and expires_at>now()
               and production_target is null and not publication_started)
             """).param("run",run).param("actor",actor).param("base",s.base()).query(Boolean.class).single())throw blocked();
+    }
+    /** Existing authenticated source and current head, never client-supplied graph/context. */
+    record EditContext(UUID version,String graph,String snapshotDigest,String narration,String visualPlan,
+                       String visualDirection,List<Map<String,Object>> history){}
+    EditContext editContext(UUID revision,String actor,UUID selected){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
+            if(selected==null||!selected.equals(stream.head())||s.episode()==null)throw blocked();
+            Version v=version(stream.id(),selected);
+            Scene graph=read(v,s,a->false);UniversalSceneEditPolicy.requireSupported(graph);
+            var context=jdbc.sql("""
+                select n.narration,scene.artifact::text,n.visual_direction
+                from director_scene_revision d join episode e on e.id=d.native_episode_id
+                join production_stage script on script.episode_id=e.id and script.stage_key='SCRIPT' and script.status='LOCKED'
+                join production_stage scene on scene.episode_id=e.id and scene.stage_key='SCENE' and scene.status='LOCKED'
+                join production_stage research on research.episode_id=e.id and research.stage_key='RESEARCH' and research.status='LOCKED'
+                join episode_shot_revision n on n.episode_id=e.id and n.shot_key=d.native_shot_key
+                  and n.revision=(d.input_snapshot->>'shotRevision')::int and n.status='LOCKED' and n.is_current
+                  and n.based_on_script_revision=script.current_revision
+                where d.id=:revision and d.actor_id=:actor and e.status='DRAFT'
+                  and e.episode_number ~ '^EP[0-9]{3}
+    Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
+            if(selected==null||!selected.equals(stream.head()))throw blocked();
+            requireBound(s,stream,run,selected);
+            if(!modelResponse.equals(completedStep(run,1,"universal_scene_edit")))throw blocked();
+            Scene current=read(version(stream.id(),selected),s,assets);
+            UniversalSceneEditPolicy.requireSupported(current);
+            Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),modelResponse,assets);
+            Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
+            UniversalSceneEditPolicy.requireSupported(candidate);
+            Version v=insert(s,stream,candidate,run,prior,assets);
+            if(jdbc.sql("""
+                update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEW_PENDING',candidate_sha=:digest,reviewed_sha=null,updated_at=now()
+                where id=:run and state='RUNNING' and used_calls=1 and not cancel_requested and expires_at>now()
+                  and candidate_sha is null and not publication_started
+                """).param("digest",v.digest()).param("run",run).update()!=1)throw blocked();
+            return v;
+        });
+    }
+    /** Accept only the separate completed review call for the exact staged digest. */
+    void recordReview(UUID revision,UUID run,String actor,UUID selected,UUID candidate,String response,Predicate<Asset> assets){
+        tx.executeWithoutResult(status->{
+            lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
+            requireBound(s,stream,run,selected);
+            if(!selected.equals(stream.head()))throw blocked();
+            Version v=version(stream.id(),candidate);UniversalSceneEditPolicy.requireSupported(read(v,s,assets));
+            if(!run.equals(v.run())||!selected.equals(v.parent())||!response.equals(completedStep(run,2,"review")))throw blocked();
+            var verdict=StrictReviewResponse.parseVerdict(response);
+            if(!verdict.approved())throw blocked();
+            if(jdbc.sql("""
+                update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEWED',reviewed_sha=:digest,summary=:summary,updated_at=now()
+                where id=:run and actor_id=:actor and state='RUNNING' and phase='UNIVERSAL_SCENE_REVIEW_PENDING'
+                  and candidate_sha=:digest and reviewed_sha is null and used_calls=2 and not cancel_requested
+                  and expires_at>now() and not publication_started
+                """).param("digest",v.digest()).param("summary",verdict.summary()).param("run",run).param("actor",actor).update()!=1)throw blocked();
+        });
+    }
+    /** Caller uses the existing independently reviewed and financially accounted run, not a user-supplied verdict. */
+    Version promote(UUID revision,UUID run,String actor,UUID selected,UUID candidate,Predicate<Asset> assets){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
+            if(selected==null||!selected.equals(stream.head()))throw blocked();
+            requireBound(s,stream,run,selected);
+            Version v=version(stream.id(),candidate);UniversalSceneEditPolicy.requireSupported(read(v,s,assets));
+            if(!run.equals(v.run())||!selected.equals(v.parent()))throw blocked();
+            // The database trigger independently requires exact graph digest and completed review.
+            advance(stream,v.id());
+            if(jdbc.sql("""
+                update ai_engineering_run set state='READY',phase='UNIVERSAL_SCENE_READY',updated_at=now()
+                where id=:run and actor_id=:actor and state='RUNNING' and phase='UNIVERSAL_SCENE_REVIEWED'
+                  and candidate_sha=:digest and reviewed_sha=:digest and not cancel_requested and expires_at>now()
+                """).param("run",run).param("actor",actor).param("digest",v.digest()).update()!=1)throw blocked();
+            return v;
+        });
+    }
+    Scene current(UUID revision,String actor,Predicate<Asset> assets){
+        return tx.execute(status->{lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
+            if(stream.head()==null)throw blocked();return read(version(stream.id(),stream.head()),s,assets);});
+    }
+}
+ and e.episode_number not in ('EP000','EP001','EP002','EP003','EP004','EP005','EP006','EP007','EP008')
+                  and scene.current_revision=(d.input_snapshot->>'sceneRevision')::int
+                """).param("revision",revision).param("actor",actor)
+                .query((row,i)->List.of(row.getString(1),row.getString(2),row.getString(3))).optional().orElseThrow(UniversalSceneVersionStore::blocked);
+            var history=jdbc.sql("""
+                with recursive lineage(id,parent_version,run_id,depth) as (
+                    select id,parent_version,run_id,0 from universal_scene_version where id=:selected and stream_id=:stream
+                    union all
+                    select p.id,p.parent_version,p.run_id,l.depth+1 from lineage l
+                    join universal_scene_version p on p.id=l.parent_version and p.stream_id=:stream where l.depth<8
+                )
+                select l.id,r.instruction,r.summary from lineage l join ai_engineering_run r on r.id=l.run_id
+                where r.actor_id=:actor and r.state='READY' and r.phase='UNIVERSAL_SCENE_READY'
+                order by l.depth desc
+                """).param("selected",selected).param("stream",stream.id()).param("actor",actor)
+                .query((row,i)->Map.<String,Object>of("version",row.getObject(1,UUID.class).toString(),
+                    "request",row.getString(2),"review",row.getString(3))).list();
+            return new EditContext(selected,v.graph(),UniversalSceneGraphJson.digest(s.snapshot()),
+                context.get(0),context.get(1),context.get(2),history);
+        });
+    }
+    void bindGrant(UUID revision,UUID run,String actor,UUID selected){
+        tx.executeWithoutResult(status->{
+            lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
+            if(!selected.equals(stream.head())||!run.equals(s.run()))throw blocked();
+            if(jdbc.sql("""
+                insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+                select r.id,:revision,:stream,:selected from ai_engineering_run r
+                where r.id=:run and r.actor_id=:actor and r.base_commit=:base and r.state='QUEUED'
+                  and r.production_target is null and not r.cancel_requested and r.expires_at>now()
+                """).param("revision",revision).param("stream",stream.id()).param("selected",selected)
+                .param("run",run).param("actor",actor).param("base",s.base()).update()!=1)throw blocked();
+        });
+    }
+    UUID selectedForRun(UUID run){
+        return jdbc.sql("select selected_version from universal_scene_edit_grant where run_id=:run")
+            .param("run",run).query(UUID.class).optional().orElse(null);
+    }
+    private void requireBound(Source s,Stream stream,UUID run,UUID selected){
+        if(!jdbc.sql("""
+            select exists(select 1 from universal_scene_edit_grant where run_id=:run and source_revision_id=:revision
+              and stream_id=:stream and selected_version=:selected)
+            """).param("run",run).param("revision",s.revision()).param("stream",stream.id())
+            .param("selected",selected).query(Boolean.class).single())throw blocked();
+    }
+    private String completedStep(UUID run,int seq,String role){
+        String raw=jdbc.sql("""
+            select result_json from ai_engineering_step where run_id=:run and seq=:seq and role=:role and state='COMPLETE'
+              and result_sha=encode(sha256(convert_to(result_json,'UTF8')),'hex')
+            """).param("run",run).param("seq",seq).param("role",role).query(String.class).optional().orElseThrow(UniversalSceneVersionStore::blocked);
+        if(raw==null)throw blocked();return raw;
     }
     /** Persist the exact candidate, without advancing the head or granting render admission. */
     Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
