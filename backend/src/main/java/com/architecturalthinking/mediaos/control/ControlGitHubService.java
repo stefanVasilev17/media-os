@@ -304,6 +304,15 @@ public class ControlGitHubService {
         files.addAll(readSources(runtimeCommit,paths.subList(3,4),SceneCodingPolicy.MAX_SOURCE_BYTES,true));
         return SceneRuntimeReviewEvidence.verified(runtimeCommit,tree,files);
     }
+    List<Map<String,Object>> readReferenceRuntimeReviewEvidence(String runtimeCommit) {
+        requireAutonomousBase(runtimeCommit);
+        var tree=immutableTree(runtimeCommit);
+        var paths=SceneRuntimeReviewEvidence.REFERENCE_PATHS;
+        var files=new ArrayList<SourceFile>();
+        for(int i=0;i<paths.size();i+=3)
+            files.addAll(readSources(runtimeCommit,paths.subList(i,Math.min(i+3,paths.size())),SceneCodingPolicy.MAX_SOURCE_BYTES,true));
+        return SceneRuntimeReviewEvidence.verifiedReference(runtimeCommit,tree,files);
+    }
     private List<SourceFile> readSources(String commit,List<String> paths,int maxBytes) {
         return readSources(commit,paths,maxBytes,false);
     }
@@ -312,7 +321,7 @@ public class ControlGitHubService {
             throw denied("Pinned source reading is not available.");
         var files=new ArrayList<SourceFile>();
         for(String path:paths) {
-            if(!(trustedRuntimeReview?SceneRuntimeReviewEvidence.PATHS.contains(path):ControlGitHubScope.readablePath(path)))throw denied("Source path not allowed.");
+            if(!(trustedRuntimeReview?SceneRuntimeReviewEvidence.allowed(path):ControlGitHubScope.readablePath(path)))throw denied("Source path not allowed.");
             var n=request("GET","/contents/"+path+"?ref="+commit,null);
             if(!"file".equals(n.path("type").asText()) || !path.equals(n.path("path").asText())
                     || !"base64".equals(n.path("encoding").asText()) || n.path("size").asInt(-1)<0 || n.path("size").asInt()>maxBytes)
