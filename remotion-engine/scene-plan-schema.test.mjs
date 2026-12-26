@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,syntheticPremiumArchitecturePlan,syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
+import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,syntheticPremiumArchitecturePlan,syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
 test('exact scene data round trips and arbitrary source is not executable',()=>{
  const p=syntheticPlan(),s=PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX;
  assert.deepEqual(parsePlanSource(s),p);
@@ -26,3 +26,9 @@ test('v4 high-fidelity plan keeps historical versions and rejects arbitrary prop
 test('v5 cinematic plan round trips, v1-v4 history retained, effects are trusted code only',()=>{const p=syntheticCinematicArchitecturePlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);for(const q of [syntheticPlan(),syntheticArchitecturePlan(),syntheticPremiumArchitecturePlan(),syntheticHighFidelityArchitecturePlan()])assert.equal(validatePlan(q).version,q.version);for(const q of [{...p,shader:'untrusted'},{...p,bloom:999},{...p,version:7},{...p,background:'url(https://invalid)'}])assert.throws(()=>validatePlan(q));});
 
 test('v6 luxury plan remains data-only and v1-v5 remain readable',()=>{const p=syntheticLuxuryArchitecturePlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);for(const q of [syntheticPlan(),syntheticArchitecturePlan(),syntheticPremiumArchitecturePlan(),syntheticHighFidelityArchitecturePlan(),syntheticCinematicArchitecturePlan()])assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(q)+PLAN_SUFFIX),q);for(const q of [{...p,shader:'untrusted'},{...p,bloom:5},{...p,logoUrl:'https://invalid'},{...p,version:7}])assert.throws(()=>validatePlan(q));});
+
+test('V7 is exactly the Director reference, preserves V6, and does not permit arbitrary SVG or geometry',()=>{
+ const p=syntheticReferenceArchitecturePlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);
+ assert.equal(validatePlan(syntheticLuxuryArchitecturePlan()).version,6);
+ for(const q of [{...p,accent:'#FFFFFF'},{...p,heading:'Different heading'},{...p,svg:'<svg/>'},{...p,layout:'balanced'},{...p,modules:[{...p.modules[0],detail:'Changed'},...p.modules.slice(1)]}])assert.throws(()=>validatePlan(q));
+});
