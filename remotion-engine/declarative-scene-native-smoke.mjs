@@ -181,4 +181,32 @@ try{
    console.log('V8_NATIVE_PACKET_MOTION_PASS '+JSON.stringify({name:test.name,index,frames:[test.first,test.second],direction:packet.direction,from:packet.from,to:packet.to,before,after}));
   }
  }
+ // Native layout correction QA: keep the original V8 frame tests above,
+ // and exercise the full allowed width range and the recommended correction.
+ // The verified state uses the longest affected label, at unchanged font size.
+ for(const resultWidth of [340,360,400]){
+  props.scenePlan={...syntheticSimpleProofPlan(),resultWidth};
+  let lastProgress=5;
+  await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
+   sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[416,416],onProgress:n=>{lastProgress=n;}});
+  assert.equal(lastProgress,89);
+  const rgb=ff(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1']);
+  assert.equal(rgb.length,1920*1080*3);
+  const edge=1078+resultWidth;
+  let lastX=-1,labelPixels=0,borderPixels=0,borderTotal=0;
+  for(let y=Math.round(145*1.25);y<Math.round(182*1.25);y++){
+   for(let x=Math.round(1198*1.25);x<Math.round((edge-4)*1.25);x++){
+    const k=(y*1920+x)*3,r=rgb[k],g=rgb[k+1],b=rgb[k+2];
+    if(r>160&&g>160&&b>160&&Math.max(r,g,b)-Math.min(r,g,b)<65){lastX=Math.max(lastX,x);labelPixels++;}
+   }
+   for(let x=Math.round((edge-2.5)*1.25);x<Math.round((edge+2.5)*1.25);x++){
+    const k=(y*1920+x)*3,r=rgb[k],g=rgb[k+1],b=rgb[k+2];
+    if(g>140&&g>r+45&&b>100)borderPixels++;borderTotal++;
+   }
+  }
+  assert.ok(labelPixels>80&&lastX/1.25<=edge-24,'V8 result label must have at least 24 design pixels right padding');
+  assert.ok(borderPixels/borderTotal>.15,'V8 widened container must have the visible verified border');
+  console.log('V8_RESULT_WIDTH_NATIVE_PASS '+JSON.stringify({resultWidth,labelPixels,rightPadding:edge-lastX/1.25,borderRatio:borderPixels/borderTotal}));
+  await rm(output);
+ }
 }finally{await rm(dir,{recursive:true,force:true});}

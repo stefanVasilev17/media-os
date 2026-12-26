@@ -38,3 +38,16 @@ test('V8 fixed many-card reference preserves V6 and V7 and rejects drift',()=>{
  for(const q of [syntheticLuxuryArchitecturePlan(),syntheticReferenceArchitecturePlan()])assert.deepEqual(validatePlan(q),q);
  for(const q of [{...p,accent:'#FFFFFF'},{...p,heading:'Different heading'},{...p,svg:'<svg/>'},{...p,modules:[{...p.modules[0],detail:'Changed'},...p.modules.slice(1)]}])assert.throws(()=>validatePlan(q));
 });
+
+test('V8 targeted result width is bounded, all other reference fields remain fixed',()=>{
+ const p=syntheticSimpleProofPlan();
+ for(const resultWidth of [340,360,400]){
+  const q={...p,resultWidth};assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(q)+PLAN_SUFFIX),q);
+  const {resultWidth:ignored,...rest}=q;assert.deepEqual(rest,p);
+ }
+ for(const resultWidth of [339,401,360.5,"360",null,undefined])assert.throws(()=>validatePlan({...p,resultWidth}));
+ assert.throws(()=>validatePlan({...p,resultWidth:360,accent:'#FFFFFF'}));
+ assert.throws(()=>validatePlan({...p,resultWidth:360,svg:'<svg/>'}));
+ assert.throws(()=>validatePlan({...syntheticReferenceArchitecturePlan(),resultWidth:360}));
+ assert.deepEqual(validatePlan(p),p);
+});

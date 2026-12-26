@@ -28,9 +28,27 @@ final class ScenePlanPolicy {
         {"version":8,"background":"#00132F","accent":"#4FEFF2","layout":"balanced","heading":"ONE CHECKER, MANY CARDS","flowStyle":"packets","modules":[{"title":"Card sends proof","detail":"Secret stays in chip"},{"title":"System checks","detail":"Check the signature"},{"title":"Card verified","detail":"Fresh proof only"}]}
         """;
     static JsonNode simpleProofPlan(){return parse(SIMPLE_PROOF_PLAN);}
+    // Historical plans retain their exact geometry. The only writable V8 layout
+    // property is a bounded width of the existing top-right result container.
+    static final int V8_RESULT_WIDTH_MIN=340,V8_RESULT_WIDTH_MAX=400;
+    static JsonNode patchSimpleProofWidth(JsonNode prior,JsonNode width){
+        validate(prior);require(prior.path("version").asInt()==8);
+        integer(width,V8_RESULT_WIDTH_MIN,V8_RESULT_WIDTH_MAX);
+        require(width.intValue()!=prior.path("resultWidth").asInt(291));
+        var result=(com.fasterxml.jackson.databind.node.ObjectNode)prior.deepCopy();
+        result.set("resultWidth",width);validate(result);return result;
+    }
+    static String simpleProofPatchInstructions(){return """
+        The selected pinned prior scene is V8. Preserve its complete data and native renderer.
+        The only supported targeted edit is the width of the existing top-right Card verified container.
+        Return exactly {"resultWidth":360} (integer 340..400, design-space units) when the request is a width or padding correction to that container. Choose a safe width in that range; do not reduce the font size or change any other property.
+        For any other request, or an already satisfied correction, return exactly {"unsupported":true}.
+        No source code, geometry outside the bounded property, new scene plan, or commentary.
+        """;}
+
     static String simpleProofInstructions(){return "Return exactly the fixed Director scene plan: {\"plan\":"+SIMPLE_PROOF_PLAN.strip()+"}. No generated geometry or source." ;}
     static String simpleProofReviewContext(){return """
-        Review-only context: version 8 is the fixed Director-selected many-cards diagram. Native SVG provides the exact palette, readable moving Request and Proof messages, independent card secrets, fresh challenge, stale proof rejection and the distinction between signing and encryption. Card verification is not payment approval. Confirm the pinned renderer, exact data, unchanged voice/cue and predecessor contracts and technical meaning. Do not generate any plan or source or certify execution. Reject missing or inconsistent evidence.
+        Review-only context: version 8 is the Director-selected many-cards diagram. The only permitted optional layout field is resultWidth (integer 340..400); when absent, the historical width is 291. A targeted width correction must retain every other field and the renderer identity. Native SVG provides the exact palette, readable moving Request and Proof messages, independent card secrets, fresh challenge, stale proof rejection and the distinction between signing and encryption. Card verification is not payment approval. Confirm the pinned renderer, exact data, unchanged voice/cue and predecessor contracts and technical meaning. Do not generate any plan or source or certify execution. Reject missing or inconsistent evidence.
         """;}
     static JsonNode referencePlan(){return parse(REFERENCE_PLAN);}
     static String referenceInstructions(){return "Return exactly this Director-approved fixed scene data, no additional keys or changes: {\"plan\":"+REFERENCE_PLAN.strip()+"}. The trusted native SVG renderer controls geometry, animation and all seven narration phases. No model-authored SVG or executable code.";}
@@ -58,7 +76,12 @@ final class ScenePlanPolicy {
     private static void array(JsonNode n,int min,int max){require(n.isArray()&&n.size()>=min&&n.size()<=max);}
     private static void range(JsonNode n){integer(n.path("start"),0,6);integer(n.path("end"),n.path("start").intValue(),6);}
     static void validate(JsonNode p){
-        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==8){require(p.equals(simpleProofPlan()));return;}
+        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==8){
+            if(!p.has("resultWidth")){require(p.equals(simpleProofPlan()));return;}
+            integer(p.path("resultWidth"),V8_RESULT_WIDTH_MIN,V8_RESULT_WIDTH_MAX);
+            var fixed=(com.fasterxml.jackson.databind.node.ObjectNode)p.deepCopy();fixed.remove("resultWidth");
+            require(fixed.equals(simpleProofPlan()));return;
+        }
         if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==7){require(p.equals(referencePlan()));return;}
         if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&Set.of(2,3,4,5,6).contains(p.path("version").intValue())){
             keys(p,"version","background","accent","layout","heading","flowStyle","modules");
@@ -99,11 +122,12 @@ final class ScenePlanPolicy {
     static String source(JsonNode plan){validate(plan);return PREFIX+json(plan)+SUFFIX;}
     static boolean envelope(String source){return source!=null&&source.startsWith(PREFIX)&&source.endsWith(SUFFIX);}
     static void requireSource(String source){sourceVersion(source);}
-    static int sourceVersion(String source){
+    static int sourceVersion(String source){return sourcePlan(source).path("version").intValue();}
+    static JsonNode sourcePlan(String source){
         require(envelope(source)&&source.length()<=56000);
         try{
             JsonNode plan=JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(source.substring(PREFIX.length(),source.length()-SUFFIX.length()));
-            validate(plan);return plan.path("version").intValue();
+            validate(plan);return plan;
         }catch(Exception ex){throw new IllegalArgumentException("Invalid bounded SHOT04 scene plan");}
     }
 }

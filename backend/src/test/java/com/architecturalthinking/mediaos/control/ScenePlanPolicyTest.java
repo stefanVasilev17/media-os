@@ -54,6 +54,23 @@ class ScenePlanPolicyTest {
         var injected=((com.fasterxml.jackson.databind.node.ObjectNode)plan.deepCopy()).put("svg","<svg/>");
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(injected));
     }
+    @Test void v8TargetedWidthPreservesAllOtherFieldsAndRejectsDrift(){
+        var original=ScenePlanPolicy.simpleProofPlan();
+        for(int width:new int[]{340,360,400}){
+            var patched=ScenePlanPolicy.patchSimpleProofWidth(original,JSON.valueToTree(width));
+            assertEquals(8,ScenePlanPolicy.sourceVersion(ScenePlanPolicy.source(patched)));
+            assertEquals(patched,ScenePlanPolicy.sourcePlan(ScenePlanPolicy.source(patched)));
+            var restored=(com.fasterxml.jackson.databind.node.ObjectNode)patched.deepCopy();restored.remove("resultWidth");
+            assertEquals(original,restored);assertFalse(original.has("resultWidth"));
+            assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(patched,JSON.valueToTree(width)));
+        }
+        for(var bad:java.util.List.of(parse("339"),parse("401"),parse("360.5"),parse("\"360\""),parse("null")))
+            assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(original,bad));
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(ScenePlanPolicy.referencePlan(),JSON.valueToTree(360)));
+        var drift=(com.fasterxml.jackson.databind.node.ObjectNode)ScenePlanPolicy.patchSimpleProofWidth(original,JSON.valueToTree(360));
+        drift.put("accent","#FFFFFF");assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(drift));
+        drift.put("accent","#4FEFF2");drift.put("svg","<svg/>");assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(drift));
+    }
     @Test void boundedPlanAndExactEnvelope(){
         String source=ScenePlanPolicy.source(parse(VALID));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(source));

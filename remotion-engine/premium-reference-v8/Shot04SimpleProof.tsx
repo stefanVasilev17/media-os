@@ -97,7 +97,7 @@ export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:
  <Arrow x={570} y={162}/>
  <Box x={627} y={124} w={362} h={77}/><Icon kind="shield" x={673} y={138} size={47}/><Text x={744} y={172} size={29}>{p.modules[1].title}</Text>
  <Arrow x={1015} y={162} color={highlight}/>
- <Box x={1078} y={124} w={291} h={77} color={highlight}/><Icon kind={failed?'cross':'check'} x={1124} y={139} size={46} color={highlight}/><Text x={1200} y={172} size={27} color={failed?R:W}>{result}</Text>
+ <Box x={1078} y={124} w={p.resultWidth??291} h={77} color={highlight}/><Icon kind={failed?'cross':'check'} x={1124} y={139} size={46} color={highlight}/><Text x={1200} y={172} size={27} color={failed?R:W}>{result}</Text>
  <Text x={768} y={254} center size={34} color="#91EFF5">{captions[phase][0]}</Text>
  <Box x={446} y={284} w={645} h={117} color={checked?highlight:B} r={25} sw={2.8}/>
  <Icon kind={failed?'cross':'shield'} x={510} y={304} size={71} color={highlight}/>

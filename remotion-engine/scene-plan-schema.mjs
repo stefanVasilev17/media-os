@@ -12,7 +12,9 @@ export function validatePlan(p){
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
  if(p?.version===7||p?.version===8){
-  keys(p,"version,background,accent,layout,heading,flowStyle,modules");
+  const width=p.version===8&&Object.prototype.hasOwnProperty.call(p,"resultWidth");
+  keys(p,"version,background,accent,layout,heading,flowStyle,modules"+(width?",resultWidth":""));
+  if(width)int(p.resultWidth,340,400);
   const expected=p.version===8?syntheticSimpleProofPlan():syntheticReferenceArchitecturePlan();
   for(const key of ["background","accent","layout","heading","flowStyle"])if(p[key]!==expected[key])fail();
   array(p.modules,3,3);
