@@ -21,6 +21,9 @@
     "remotion.config.ts",
     "shot04-plan-entry.tsx",
     "shot04-plan-visual.tsx",
-    "scene-plan-schema.d.mts"
+    "scene-plan-schema.d.mts",
+    "universal-scene-entry.tsx",
+    "universal-scene-graph.d.mts",
+    "universal-scene-projection.d.mts"
   ]
 }

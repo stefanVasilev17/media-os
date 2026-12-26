@@ -1,0 +1,54 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {validateUniversalGraph} from './universal-scene-graph.mjs';
+import {projectUniversalFrame} from './universal-scene-projection.mjs';
+const pins={
+  "src/episodes/ep002/Shot07CleanArchitectureWorld.tsx": "a599dccc2a46a155db2bd839d86b1dac9444fdb4",
+  "src/episodes/ep002/Shot02PremiumLayout.ts": "54c22dbbab193845cb18737954bdfef71d362166",
+  "src/episodes/ep002/Shot04VisualContract.ts": "0efea8a0ac8fde3292f9b78a55b63ce363a5dfdc",
+  "src/episodes/ep002/Shot07VisualContract.ts": "39b69b9272d1abb094385e78cebd38d3c3fda9e6",
+  "src/components/architectural-thinking/ATVisualPrimitives.tsx": "f815c849d1b77c7cbe609f74a15b8104e88a2ffe",
+  "src/episodes/ep003/Shot04ReadWriteSplittingV1.tsx": "b42bf34cf194f144437986be3f09ff080e70ff74"
+};
+const id='ep003-user-database@source-v1',sha='a599dccc2a46a155db2bd839d86b1dac9444fdb4';
+const source=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+test('native adapter retains exact pinned database JSX; source approval remains separate',()=>{
+ for(const [path,pin] of Object.entries(pins)){
+  const raw=Buffer.from(source(path),'utf8');
+  assert.equal(createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex'),pin);
+ }
+ const original=source('src/episodes/ep002/Shot07CleanArchitectureWorld.tsx');
+ const from=original.indexOf("    <div style={{...node('database'),...box(RED,");
+ const to=original.indexOf("    <AbsoluteFill style={{zIndex:10,",from);
+ assert.ok(from>=0&&to>from);
+ const copy=source('src/universal/Ep003DatabaseSourceAdapter.tsx').split('{/* SOURCE_BLOCK_BEGIN */}\n')[1].split('\n{/* SOURCE_BLOCK_END */}')[0];
+ assert.equal(copy,original.slice(from,to).trimEnd());
+});
+const graph=()=>({version:'11111111-1111-4111-8111-111111111111',shot:'22222222-2222-4222-8222-222222222222',voiceSha256:'a'.repeat(64),frames:120,cueIds:['requestCue'],nodes:[
+ {id:'group',kind:'group',properties:{x:100,y:50,scale:2}},
+ {id:'card',kind:'container',parent:'group',properties:{x:20,y:10,width:350,height:180,text:'Request'}},
+ {id:'db',kind:'asset',asset:{id,blobSha:sha},properties:{x:900,y:540}},
+ {id:'request',kind:'connector',properties:{from:'card',to:'db',packet:'request',speed:1}},
+ {id:'motion',kind:'animation',properties:{target:'card',property:'x',cue:'requestCue',keyframes:[{frame:10,value:20},{frame:30,value:60}]}},
+ {id:'camera',kind:'camera',properties:{zoom:1.2}}
+]});
+const cues=[{id:'requestCue',startFrame:10,endFrame:30}];
+const project=(g,f,c=cues)=>projectUniversalFrame(validateUniversalGraph(g,a=>a.id===id&&a.blobSha===sha),f,c,id,sha);
+test('hierarchy, cue-linked keyframes, packet endpoints and camera are evaluated per frame',()=>{
+ const g=graph(),a=project(g,20);
+ assert.equal(a.visual[0].matrix[4],180);
+ assert.equal(a.visual[0].matrix[5],70);
+ assert.deepEqual(a.connections[0].start,[180,70]);
+ assert.deepEqual(a.connections[0].end,[900,540]);
+ assert.equal(a.cameraMatrix[0],1.2);
+ assert.equal(project(g,0).visual[0].matrix[4],140);
+ assert.equal(g.nodes[1].properties.x,20);
+});
+test('reject unsupported rendering properties, duplicate tracks and forged cue ranges',()=>{
+ let g=graph();g.nodes[1].properties.roughness=.5;assert.throws(()=>project(g,20));
+ g=graph();g.nodes.push({...g.nodes[4],id:'motion2'});assert.throws(()=>project(g,20));
+ assert.throws(()=>project(graph(),20,[{id:'requestCue',startFrame:21,endFrame:30}]));
+ g=graph();g.nodes[2].asset.blobSha='b'.repeat(40);assert.throws(()=>project(g,20));
+});
