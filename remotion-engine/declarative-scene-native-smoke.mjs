@@ -118,7 +118,7 @@ try{
   const dark=(r,g,b)=>r<35&&g<65&&b<90;
   assert.ok(region(20,300,75,75,dark)>.95,'V8 navy background');
   assert.ok(region(690,579,41,30,gold)>.35,'V8 central card gold chip visible');
-  assert.ok(region(444,290,5,100,cyan)>.15,'V8 verifier border visible');
+  assert.ok(region(444,310,5,65,frame===1376?(r,g,b)=>r>170&&r>g+35:cyan)>.15,'V8 verifier border visible with the correct state color');
   if(frame===749){
    assert.ok(region(400,579,39,30,gold)>.35,'V8 independent first card chip');
    assert.ok(region(984,579,39,30,gold)>.35,'V8 independent third card chip');
