@@ -304,14 +304,15 @@ public class ControlGitHubService {
         files.addAll(readSources(runtimeCommit,paths.subList(3,4),SceneCodingPolicy.MAX_SOURCE_BYTES,true));
         return SceneRuntimeReviewEvidence.verified(runtimeCommit,tree,files);
     }
-    List<Map<String,Object>> readReferenceRuntimeReviewEvidence(String runtimeCommit) {
+    List<Map<String,Object>> readReferenceRuntimeReviewEvidence(String runtimeCommit) {return readReferenceRuntimeReviewEvidence(runtimeCommit,false);}
+    List<Map<String,Object>> readReferenceRuntimeReviewEvidence(String runtimeCommit,boolean simpleProof) {
         requireAutonomousBase(runtimeCommit);
         var tree=immutableTree(runtimeCommit);
-        var paths=SceneRuntimeReviewEvidence.REFERENCE_PATHS;
+        var paths=simpleProof?SceneRuntimeReviewEvidence.SIMPLE_PROOF_PATHS:SceneRuntimeReviewEvidence.REFERENCE_PATHS;
         var files=new ArrayList<SourceFile>();
         for(int i=0;i<paths.size();i+=3)
             files.addAll(readSources(runtimeCommit,paths.subList(i,Math.min(i+3,paths.size())),SceneCodingPolicy.MAX_SOURCE_BYTES,true));
-        return SceneRuntimeReviewEvidence.verifiedReference(runtimeCommit,tree,files);
+        return simpleProof?SceneRuntimeReviewEvidence.verifiedSimpleProof(runtimeCommit,tree,files):SceneRuntimeReviewEvidence.verifiedReference(runtimeCommit,tree,files);
     }
     private List<SourceFile> readSources(String commit,List<String> paths,int maxBytes) {
         return readSources(commit,paths,maxBytes,false);
