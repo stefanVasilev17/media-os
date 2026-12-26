@@ -46,6 +46,14 @@ class ScenePlanPolicyTest {
         var injected=((com.fasterxml.jackson.databind.node.ObjectNode)plan.deepCopy()).put("svg","<svg/>");
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(injected));
     }
+    @Test void simpleProofReferenceIsFixedAndPreservesEarlierPlans(){
+        var plan=ScenePlanPolicy.simpleProofPlan();
+        assertEquals(8,ScenePlanPolicy.sourceVersion(ScenePlanPolicy.source(plan)));
+        assertEquals(7,ScenePlanPolicy.sourceVersion(ScenePlanPolicy.source(ScenePlanPolicy.referencePlan())));
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(json(plan).replace("#4FEFF2","#FFFFFF"))));
+        var injected=((com.fasterxml.jackson.databind.node.ObjectNode)plan.deepCopy()).put("svg","<svg/>");
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(injected));
+    }
     @Test void boundedPlanAndExactEnvelope(){
         String source=ScenePlanPolicy.source(parse(VALID));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(source));
