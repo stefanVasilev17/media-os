@@ -64,7 +64,13 @@ class ScenePlanPolicyTest {
             assertEquals(original,restored);assertFalse(original.has("resultWidth"));
             assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(patched,JSON.valueToTree(width)));
         }
-        for(var bad:java.util.List.of(parse("339"),parse("401"),parse("360.5"),parse("\"360\""),parse("null")))
+        // The production model-response parser intentionally accepts only JSON objects.
+        // Construct scalar fixtures directly so each assertion reaches the width validator.
+        var nodes=com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+        var invalidWidths=java.util.List.<com.fasterxml.jackson.databind.JsonNode>of(
+                nodes.numberNode(339),nodes.numberNode(401),nodes.numberNode(360.5),
+                nodes.textNode("360"),nodes.nullNode());
+        for(var bad:invalidWidths)
             assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(original,bad));
         assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.patchSimpleProofWidth(ScenePlanPolicy.referencePlan(),JSON.valueToTree(360)));
         var drift=(com.fasterxml.jackson.databind.node.ObjectNode)ScenePlanPolicy.patchSimpleProofWidth(original,JSON.valueToTree(360));
