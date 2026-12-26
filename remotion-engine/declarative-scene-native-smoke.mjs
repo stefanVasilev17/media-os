@@ -1,7 +1,7 @@
 // Build-only exercise of the standard reviewed-scene render process.
 // Synthetic props, no production queue, credentials, voice or video storage.
 import {renderReviewedScene} from './reviewed-scene-render.mjs';
-import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan} from './scene-plan-schema.mjs';
+import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan} from './scene-plan-schema.mjs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -76,6 +76,29 @@ try{
   assert.ok(rail>bg+10,'soft proof rail remains legible');
   assert.ok(Math.max(left,right)>bg,'native card surface is visible');
   console.log('V182_NATIVE_DARK_FRAME_PASS '+JSON.stringify({frame,bg,rail,left,right}));
+  await rm(output);
+ }
+ // V7 approved reference: actual native output at each of the seven locked phases.
+ // Test the same admitted composition, not a separately drawn reference bitmap.
+ props.scenePlan=syntheticReferenceArchitecturePlan();
+ for(const frame of [100,220,375,705,1040,1376,1700]){
+  let lastProgress=5;
+  await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
+   sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[frame,frame],onProgress:n=>{lastProgress=n;}});
+  assert.equal(lastProgress,89);
+  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_read_frames','-of','json',output],{encoding:'utf8',timeout:20000})).streams[0];
+  assert.equal(probe.codec_name,'h264');assert.equal(probe.width,1920);assert.equal(probe.height,1080);assert.equal(Number(probe.nb_read_frames),1);
+  const rgb=ff(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1']);
+  assert.equal(rgb.length,1920*1080*3);
+  const luma=(x,y,r=2)=>{let sum=0;for(let j=y-r;j<y+r;j++)for(let i=x-r;i<x+r;i++){const k=(j*1920+i)*3;sum+=.2126*rgb[k]+.7152*rgb[k+1]+.0722*rgb[k+2];}return sum/(4*r*r);};
+  const bg=luma(30,500),cardBorder=luma(80,438),moduleBorder=luma(592,500),footerBorder=luma(960,879),branchRail=luma(875,694);
+  assert.ok(bg<65,'reference navy background');
+  assert.ok(cardBorder>bg+12,'reference card panel stroke');
+  assert.ok(moduleBorder>bg+12,'reference process module stroke');
+  assert.ok(footerBorder>bg+12,'reference footer stroke');
+  assert.ok(luma(188,460)>bg+35,'gold chip is visible');
+  if(frame===705)assert.ok(branchRail>bg+30,'many cards share verifier in phase 3');
+  console.log('V7_REFERENCE_NATIVE_FRAME_PASS '+JSON.stringify({frame,bg,cardBorder,moduleBorder,footerBorder,branchRail}));
   await rm(output);
  }
 }finally{await rm(dir,{recursive:true,force:true});}
