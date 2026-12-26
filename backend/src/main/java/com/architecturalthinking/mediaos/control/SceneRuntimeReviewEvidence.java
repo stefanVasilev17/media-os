@@ -17,7 +17,9 @@ final class SceneRuntimeReviewEvidence {
         "remotion-engine/src/episodes/ep0072/shot04Timing.ts",
         "remotion-engine/src/episodes/ep0072/shot04Architecture.ts",
         "remotion-engine/shot04-plan-entry.tsx");
-    static boolean allowed(String path){return PATHS.contains(path)||REFERENCE_PATHS.contains(path);}
+    static final List<String> SIMPLE_PROOF_PATHS=REFERENCE_PATHS.stream().map(p->p.equals("remotion-engine/premium-reference-v7/Shot04ReferenceArchitecture.tsx")?"remotion-engine/premium-reference-v8/Shot04SimpleProof.tsx":p).toList();
+    static boolean allowed(String path){return PATHS.contains(path)||REFERENCE_PATHS.contains(path)||SIMPLE_PROOF_PATHS.contains(path);}
+    static List<Map<String,Object>> verifiedSimpleProof(String runtimeCommit,Map<String,String> tree,List<ControlGitHubService.SourceFile> files){return verifiedPaths(runtimeCommit,tree,files,SIMPLE_PROOF_PATHS);}
     private SceneRuntimeReviewEvidence(){}
     static List<Map<String,Object>> verified(String runtimeCommit,Map<String,String> tree,List<ControlGitHubService.SourceFile> files){
         return verifiedPaths(runtimeCommit,tree,files,PATHS);
