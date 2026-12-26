@@ -12,11 +12,13 @@ import {PremiumArchitectureSceneV4} from './premium-architecture-v3/Shot04Archit
 import {PremiumArchitectureSceneV5} from './premium-architecture-v4/Shot04ArchitectureV5';
 import {PremiumArchitectureSceneV6} from './premium-architecture-v5/Shot04ArchitectureV6';
 import {ReferenceArchitectureSceneV7} from './premium-reference-v7/Shot04ReferenceArchitecture';
+import {SimpleProofSceneV8} from './premium-reference-v8/Shot04SimpleProof';
 const zoom=100;
 const position=(x:number,y:number,z=0):[number,number,number]=>[(x-960)/zoom,(540-y)/zoom,z];
 const visible=(o:{start:number;end:number},phase:number)=>o.start<=phase&&phase<=o.end;
 export function Shot04PlanVisual({plan,frame,s}:{plan:unknown;frame:number;s:ReturnType<typeof shot04State>}){
  const p=validatePlan(plan);
+ if(p.version===8)return <SimpleProofSceneV8 p={p} frame={frame} s={s}/>;
  if(p.version===7)return <ReferenceArchitectureSceneV7 p={p} frame={frame} s={s}/>;
  if(p.version===6)return <PremiumArchitectureSceneV6 p={p} frame={frame} s={s}/>;
  if(p.version===5)return <PremiumArchitectureSceneV5 p={p} frame={frame} s={s}/>;
