@@ -11,6 +11,14 @@ export function validatePlan(p){
  const label=v=>{if(typeof v!=="string"||v.length<1||v.length>100||/[\u0000-\u001f\u007f]/.test(v)||!v.trim())fail()};
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
+ if(p?.version===7){
+  keys(p,"version,background,accent,layout,heading,flowStyle,modules");
+  const expected=syntheticReferenceArchitecturePlan();
+  for(const key of ["background","accent","layout","heading","flowStyle"])if(p[key]!==expected[key])fail();
+  array(p.modules,3,3);
+  for(let i=0;i<3;i++){keys(p.modules[i],"title,detail");if(p.modules[i].title!==expected.modules[i].title||p.modules[i].detail!==expected.modules[i].detail)fail();}
+  return p;
+ }
  if(p?.version===2||p?.version===3||p?.version===4||p?.version===5||p?.version===6){
   keys(p,"version,background,accent,layout,heading,flowStyle,modules");
   color(p.background);color(p.accent);
@@ -39,3 +47,6 @@ export const syntheticHighFidelityArchitecturePlan=()=>({...syntheticArchitectur
 export const syntheticCinematicArchitecturePlan=()=>({...syntheticHighFidelityArchitecturePlan(),version:5,background:'#142B4D',accent:'#00DFFF'});
 
 export const syntheticLuxuryArchitecturePlan=()=>({...syntheticCinematicArchitecturePlan(),version:6,background:'#0B1423',accent:'#76CBDD'});
+
+// Fixed Director reference; only its trusted native renderer owns the geometry.
+export const syntheticReferenceArchitecturePlan=()=>({...syntheticHighFidelityArchitecturePlan(),version:7,background:'#00102A',accent:'#70F2F6',flowStyle:'pulse'});
