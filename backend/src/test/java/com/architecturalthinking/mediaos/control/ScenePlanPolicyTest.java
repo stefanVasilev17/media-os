@@ -35,6 +35,18 @@ class ScenePlanPolicyTest {
             "{\"approved\":true,\"approved\":false,\"summary\":\"bad\"}"})
             assertThrows(IllegalArgumentException.class,()->verdict(invalid));
     }
+    @Test void fixedReferencePlanDoesNotAcceptCreativeDriftOrArbitrarySvg(){
+        var answer=parse(ScenePlanPolicy.referenceInstructions().split("data, no additional keys or changes: ",2)[1].split("\\. The trusted native",2)[0]);
+        var plan=answer.path("plan");
+        assertEquals(7,ScenePlanPolicy.sourceVersion(ScenePlanPolicy.source(plan)));
+        for(String bad:new String[]{"#FFFFFF","Changed heading"}){
+            String source=json(plan);
+            String altered=bad.startsWith("#")?source.replace("#70F2F6",bad):source.replace("HOW A CARD PROVES ITS IDENTITY",bad);
+            assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(parse(altered)));
+        }
+        var injected=((com.fasterxml.jackson.databind.node.ObjectNode)plan.deepCopy()).put("svg","<svg/>");
+        assertThrows(IllegalArgumentException.class,()->ScenePlanPolicy.source(injected));
+    }
     @Test void boundedPlanAndExactEnvelope(){
         String source=ScenePlanPolicy.source(parse(VALID));
         assertDoesNotThrow(()->ScenePlanPolicy.requireSource(source));
