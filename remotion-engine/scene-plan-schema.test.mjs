@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,syntheticPremiumArchitecturePlan,syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
+import {validatePlan,parsePlanSource,syntheticPlan,syntheticArchitecturePlan,syntheticPremiumArchitecturePlan,syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan,syntheticSimpleProofPlan,PLAN_PREFIX,PLAN_SUFFIX} from './scene-plan-schema.mjs';
 test('exact scene data round trips and arbitrary source is not executable',()=>{
  const p=syntheticPlan(),s=PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX;
  assert.deepEqual(parsePlanSource(s),p);
@@ -31,4 +31,10 @@ test('V7 is exactly the Director reference, preserves V6, and does not permit ar
  const p=syntheticReferenceArchitecturePlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);
  assert.equal(validatePlan(syntheticLuxuryArchitecturePlan()).version,6);
  for(const q of [{...p,accent:'#FFFFFF'},{...p,heading:'Different heading'},{...p,svg:'<svg/>'},{...p,layout:'balanced'},{...p,modules:[{...p.modules[0],detail:'Changed'},...p.modules.slice(1)]}])assert.throws(()=>validatePlan(q));
+});
+
+test('V8 fixed many-card reference preserves V6 and V7 and rejects drift',()=>{
+ const p=syntheticSimpleProofPlan();assert.deepEqual(parsePlanSource(PLAN_PREFIX+JSON.stringify(p)+PLAN_SUFFIX),p);
+ for(const q of [syntheticLuxuryArchitecturePlan(),syntheticReferenceArchitecturePlan()])assert.deepEqual(validatePlan(q),q);
+ for(const q of [{...p,accent:'#FFFFFF'},{...p,heading:'Different heading'},{...p,svg:'<svg/>'},{...p,modules:[{...p.modules[0],detail:'Changed'},...p.modules.slice(1)]}])assert.throws(()=>validatePlan(q));
 });
