@@ -32,7 +32,7 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha){
    const k=p.keyframes,first=k[0],last=k[k.length-1];
    require(first.frame>=(p.startFrame??0)&&last.frame<=(p.endFrame??graph.frames-1));
    if(p.cue){const cue=cueMap.get(p.cue);require(cue&&first.frame>=cue.startFrame&&last.frame<=cue.endFrame);}
-   if(!active(p,frame)||frame<first.frame||frame>last.frame)continue;
+   if(!active(p,frame)||frame<first.frame)continue;
    let value=last.value;
    for(let i=1;i<k.length;i++){if(frame<=k[i].frame){const a=k[i-1],b=k[i];value=a.value+(b.value-a.value)*ease((frame-a.frame)/(b.frame-a.frame),p.easing);break;}}
    props.get(p.target)[p.property]=value;
@@ -46,6 +46,7 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha){
   const p=props.get(n.id),parent=n.parent?resolve(nodes.get(n.parent)):null;
   const local=transform(p.x??0,p.y??0,p.scale??1,p.rotationZ??0);
   const result={matrix:parent?mul(parent.matrix,local):local,opacity:(p.opacity??1)*(parent?.opacity??1),visible:active(p,frame)&&(parent?.visible??true)};
+  require(result.matrix.every(Number.isFinite)&&Math.hypot(result.matrix[0],result.matrix[1])<=100&&Math.max(Math.abs(result.matrix[4]),Math.abs(result.matrix[5]))<=32768);
   world.set(n.id,result);return result;
  }
  const visual=[];
@@ -53,11 +54,21 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha){
   const w=resolve(n),p=props.get(n.id);
   if(n.kind!=="group"&&w.visible)visual.push({id:n.id,kind:n.kind,properties:p,matrix:w.matrix,opacity:w.opacity,width:p.width??(n.kind==="asset"?252:300),height:p.height??(n.kind==="asset"?280:120)});
  }
+ const visibleById=new Map(visual.map(v=>[v.id,v]));
+ const edge=(v,target)=>{
+  const [a,b,c,d,x,y]=v.matrix,dx=target[0]-x,dy=target[1]-y,det=a*d-b*c;
+  require(Number.isFinite(det)&&det>0);
+  const lx=(d*dx-c*dy)/det,ly=(-b*dx+a*dy)/det;
+  const factor=Math.min(1,lx===0?Infinity:v.width/(2*Math.abs(lx)),ly===0?Infinity:v.height/(2*Math.abs(ly)));
+  return [x+dx*factor,y+dy*factor];
+ };
  const connections=[];
  for(const n of graph.nodes)if(n.kind==="connector"){
   const p=props.get(n.id),a=resolve(nodes.get(p.from)),b=resolve(nodes.get(p.to));
   if(!active(p,frame)||!a.visible||!b.visible)continue;
-  const start=[a.matrix[4],a.matrix[5]],end=[b.matrix[4],b.matrix[5]];
+  const av=visibleById.get(p.from),bv=visibleById.get(p.to);require(av&&bv);
+  const start=edge(av,[b.matrix[4],b.matrix[5]]),end=edge(bv,[a.matrix[4],a.matrix[5]]);
+  if(Math.hypot(end[0]-start[0],end[1]-start[1])<.01)continue;
   const phase=ease(((frame-(p.startFrame??0))*(p.speed??1)/60)%1,p.easing);
   connections.push({id:n.id,properties:p,start,end,point:[start[0]+(end[0]-start[0])*phase,start[1]+(end[1]-start[1])*phase],opacity:(p.opacity??1)*Math.min(a.opacity,b.opacity)});
  }

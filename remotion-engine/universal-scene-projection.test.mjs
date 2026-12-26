@@ -40,8 +40,9 @@ test('hierarchy, cue-linked keyframes, packet endpoints and camera are evaluated
  const g=graph(),a=project(g,20);
  assert.equal(a.visual[0].matrix[4],180);
  assert.equal(a.visual[0].matrix[5],70);
- assert.deepEqual(a.connections[0].start,[180,70]);
- assert.deepEqual(a.connections[0].end,[900,540]);
+ assert.ok(a.connections[0].start[0]>180&&a.connections[0].start[1]>70);
+ assert.ok(a.connections[0].end[0]<900&&a.connections[0].end[1]<540);
+ assert.equal(project(g,31).visual[0].matrix[4],220);
  assert.equal(a.cameraMatrix[0],1.2);
  assert.equal(project(g,0).visual[0].matrix[4],140);
  assert.equal(g.nodes[1].properties.x,20);
@@ -51,4 +52,17 @@ test('reject unsupported rendering properties, duplicate tracks and forged cue r
  g=graph();g.nodes.push({...g.nodes[4],id:'motion2'});assert.throws(()=>project(g,20));
  assert.throws(()=>project(graph(),20,[{id:'requestCue',startFrame:21,endFrame:30}]));
  g=graph();g.nodes[2].asset.blobSha='b'.repeat(40);assert.throws(()=>project(g,20));
+});
+
+test('frame hold, transformed boundary connections and bounded composed transforms',()=>{
+ const g=graph();g.nodes[0].properties={x:100,y:50,scale:2,rotationZ:Math.PI/2};
+ const a=project(g,20),again=project(g,20);
+ assert.deepEqual(a,again);
+ assert.notDeepEqual(a.connections[0].start,a.visual[0].matrix.slice(4));
+ const original=project(g,30).visual[0].matrix;
+ assert.deepEqual(project(g,31).visual[0].matrix,original);
+ g.nodes[4].properties.endFrame=30;
+ assert.notDeepEqual(project(g,31).visual[0].matrix,original);
+ const b=graph();b.nodes[0].properties.scale=20;b.nodes[1].properties.scale=20;
+ assert.throws(()=>project(b,20));
 });
