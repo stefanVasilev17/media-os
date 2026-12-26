@@ -10,13 +10,27 @@ final class SceneRuntimeReviewEvidence {
         "remotion-engine/premium-architecture-v5/Shot04ArchitectureV6.tsx",
         "remotion-engine/premium-architecture-v5/Components.tsx",
         "remotion-engine/premium-architecture-v5/Lighting.tsx");
+    static final List<String> REFERENCE_PATHS=List.of(
+        "remotion-engine/shot04-plan-visual.tsx",
+        "remotion-engine/premium-reference-v7/Shot04ReferenceArchitecture.tsx",
+        "remotion-engine/premium-architecture-v3/choreography.mjs",
+        "remotion-engine/src/episodes/ep0072/shot04Timing.ts",
+        "remotion-engine/src/episodes/ep0072/shot04Architecture.ts",
+        "remotion-engine/shot04-plan-entry.tsx");
+    static boolean allowed(String path){return PATHS.contains(path)||REFERENCE_PATHS.contains(path);}
     private SceneRuntimeReviewEvidence(){}
     static List<Map<String,Object>> verified(String runtimeCommit,Map<String,String> tree,List<ControlGitHubService.SourceFile> files){
-        if(!ReviewedSceneSourcePin.sha(runtimeCommit)||files.size()!=PATHS.size())
+        return verifiedPaths(runtimeCommit,tree,files,PATHS);
+    }
+    static List<Map<String,Object>> verifiedReference(String runtimeCommit,Map<String,String> tree,List<ControlGitHubService.SourceFile> files){
+        return verifiedPaths(runtimeCommit,tree,files,REFERENCE_PATHS);
+    }
+    private static List<Map<String,Object>> verifiedPaths(String runtimeCommit,Map<String,String> tree,List<ControlGitHubService.SourceFile> files,List<String> paths){
+        if(!ReviewedSceneSourcePin.sha(runtimeCommit)||files.size()!=paths.size())
             throw new IllegalArgumentException("Incomplete trusted runtime review evidence");
         var byPath=new LinkedHashMap<String,ControlGitHubService.SourceFile>();
         for(var f:files){
-            if(!PATHS.contains(f.path())||!normalBlob(tree.get(f.path()))
+            if(!paths.contains(f.path())||!normalBlob(tree.get(f.path()))
                 ||!Objects.equals(blob(tree.get(f.path())),f.blobSha())
                 ||!f.blobSha().equals(ControlGitHubScope.blobSha(f.content()))
                 ||ControlAutonomousService.containsCredential(f.content())
@@ -24,7 +38,7 @@ final class SceneRuntimeReviewEvidence {
                 throw new IllegalArgumentException("Trusted runtime source digest or scope mismatch");
         }
         var result=new ArrayList<Map<String,Object>>();
-        for(String path:PATHS){
+        for(String path:paths){
             var f=byPath.get(path);
             if(f==null)throw new IllegalArgumentException("Missing trusted runtime source");
             result.add(Map.of("runtimeCommit",runtimeCommit,"path",path,"blob",f.blobSha(),"source",f.content(),"truncated",false));
