@@ -24,6 +24,14 @@ final class ScenePlanPolicy {
     private static final String REFERENCE_PLAN="""
         {"version":7,"background":"#00102A","accent":"#70F2F6","layout":"hero","heading":"HOW A CARD PROVES ITS IDENTITY","flowStyle":"pulse","modules":[{"title":"Signed Proof","detail":"RSA signature"},{"title":"Verification","detail":"Check signature"},{"title":"Trust Decision","detail":"Fresh proof only"}]}
         """;
+    private static final String SIMPLE_PROOF_PLAN="""
+        {"version":8,"background":"#00132F","accent":"#4FEFF2","layout":"balanced","heading":"ONE CHECKER, MANY CARDS","flowStyle":"packets","modules":[{"title":"Card sends proof","detail":"Secret stays in chip"},{"title":"System checks","detail":"Check the signature"},{"title":"Card verified","detail":"Fresh proof only"}]}
+        """;
+    static JsonNode simpleProofPlan(){return parse(SIMPLE_PROOF_PLAN);}
+    static String simpleProofInstructions(){return "Return exactly the fixed Director scene plan: {\"plan\":"+SIMPLE_PROOF_PLAN.strip()+"}. No generated geometry or source." ;}
+    static String simpleProofReviewContext(){return """
+        Review-only context: version 8 is the fixed Director-selected many-cards diagram. Native SVG provides the exact palette, readable moving Request and Proof messages, independent card secrets, fresh challenge, stale proof rejection and the distinction between signing and encryption. Card verification is not payment approval. Confirm the pinned renderer, exact data, unchanged voice/cue and predecessor contracts and technical meaning. Do not generate any plan or source or certify execution. Reject missing or inconsistent evidence.
+        """;}
     static JsonNode referencePlan(){return parse(REFERENCE_PLAN);}
     static String referenceInstructions(){return "Return exactly this Director-approved fixed scene data, no additional keys or changes: {\"plan\":"+REFERENCE_PLAN.strip()+"}. The trusted native SVG renderer controls geometry, animation and all seven narration phases. No model-authored SVG or executable code.";}
     static String referenceReviewContext(){return """
@@ -50,6 +58,7 @@ final class ScenePlanPolicy {
     private static void array(JsonNode n,int min,int max){require(n.isArray()&&n.size()>=min&&n.size()<=max);}
     private static void range(JsonNode n){integer(n.path("start"),0,6);integer(n.path("end"),n.path("start").intValue(),6);}
     static void validate(JsonNode p){
+        if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==8){require(p.equals(simpleProofPlan()));return;}
         if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&p.path("version").intValue()==7){require(p.equals(referencePlan()));return;}
         if(p.path("version").isIntegralNumber()&&p.path("version").canConvertToInt()&&Set.of(2,3,4,5,6).contains(p.path("version").intValue())){
             keys(p,"version","background","accent","layout","heading","flowStyle","modules");
