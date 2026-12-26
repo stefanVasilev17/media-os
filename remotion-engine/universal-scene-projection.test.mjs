@@ -12,10 +12,17 @@ const pins={
   "src/components/architectural-thinking/ATVisualPrimitives.tsx": "f815c849d1b77c7cbe609f74a15b8104e88a2ffe",
   "src/episodes/ep003/Shot04ReadWriteSplittingV1.tsx": "b42bf34cf194f144437986be3f09ff080e70ff74"
 };
+const nativePins={
+  "src/cinematic-v4/catalog.ts": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
+  "src/cinematic-v4/geometry.ts": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
+  "src/cinematic-v4/Asset.tsx": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
+  "src/cinematic-v3/StudioLighting.tsx": "828e490ffededfe84b354cbc95ea0326b617974f",
+  "src/components/architectural-thinking/ATPremiumPaymentAssetsV4.tsx": "51d33fbbf5dcda46d10ea19a2f9be6c06d9a0d53"
+};
 const id='ep003-user-database@source-v1',sha='a599dccc2a46a155db2bd839d86b1dac9444fdb4';
 const source=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('native adapter retains exact pinned database JSX; source approval remains separate',()=>{
- for(const [path,pin] of Object.entries(pins)){
+ for(const [path,pin] of Object.entries({...pins,...nativePins})){
   const raw=Buffer.from(source(path),'utf8');
   assert.equal(createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex'),pin);
  }
@@ -40,8 +47,8 @@ test('hierarchy, cue-linked keyframes, packet endpoints and camera are evaluated
  const g=graph(),a=project(g,20);
  assert.equal(a.visual[0].matrix[4],180);
  assert.equal(a.visual[0].matrix[5],70);
- assert.ok(a.connections[0].start[0]>180&&a.connections[0].start[1]>70);
- assert.ok(a.connections[0].end[0]<900&&a.connections[0].end[1]<540);
+ assert.ok(a.connections[0].start[0]>180*1.2-192&&a.connections[0].start[1]>70*1.2-108);
+ assert.ok(a.connections[0].end[0]<900*1.2-192&&a.connections[0].end[1]<540);
  assert.equal(project(g,31).visual[0].matrix[4],220);
  assert.equal(a.cameraMatrix[0],1.2);
  assert.equal(project(g,0).visual[0].matrix[4],140);
@@ -65,4 +72,23 @@ test('frame hold, transformed boundary connections and bounded composed transfor
  assert.notDeepEqual(project(g,31).visual[0].matrix,original);
  const b=graph();b.nodes[0].properties.scale=20;b.nodes[1].properties.scale=20;
  assert.throws(()=>project(b,20));
+});
+
+test('native 3D candidate uses exact source identity, camera orbit, ports and rejects unsupported materials',()=>{
+ const nativeSha='9ecc88a98954d9442e7cba3fcac25bb71624ec92';
+ const profiles={'enterprise-server@4':{blobSha:nativeSha,ports:[[-.84,0,0],[.84,0,0]]},'database@1':{blobSha:nativeSha,ports:[[-.94,0,0],[.94,0,0]]}};
+ const g=graph();
+ g.nodes[2]={id:'db',kind:'asset',asset:{id:'database@1',blobSha:nativeSha},properties:{x:900,y:540,z:40,rotationX:.2,scale:1.2}};
+ g.nodes.push({id:'server',kind:'asset',asset:{id:'enterprise-server@4',blobSha:nativeSha},properties:{x:500,y:300,rotationY:.3}});
+ g.nodes.push({id:'response',kind:'connector',properties:{from:'db',to:'server',packet:'response'}});
+ g.nodes[5].properties={rotationX:.2,rotationY:.3,zoom:1.2};
+ const run=()=>projectUniversalFrame(validateUniversalGraph(g,a=>a.id===id&&a.blobSha===sha||profiles[a.id]?.blobSha===a.blobSha),20,cues,id,sha,profiles);
+ const model=run();
+ assert.equal(model.native3d.length,2);
+ assert.deepEqual(model.native3d[0].position,[-.6,0,.4]);
+ assert.equal(model.native3d[0].scale,1.2);
+ assert.ok(Math.abs(model.camera.right[2])>.1);
+ assert.ok(model.connections[1].start.every(Number.isFinite));
+ g.nodes[2].properties.metalness=.5;assert.throws(run);
+ delete g.nodes[2].properties.metalness;g.nodes[2].asset.blobSha='c'.repeat(40);assert.throws(run);
 });

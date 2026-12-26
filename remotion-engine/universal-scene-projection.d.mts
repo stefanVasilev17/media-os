@@ -1,1 +1,1 @@
-export function projectUniversalFrame(graph:unknown,frame:number,cues:unknown,assetId:string,assetSha:string):unknown;
+export function projectUniversalFrame(graph:unknown,frame:number,cues:unknown,assetId:string,assetSha:string,nativeProfiles?:Record<string,{blobSha:string;ports:readonly (readonly number[])[]}>):unknown;
