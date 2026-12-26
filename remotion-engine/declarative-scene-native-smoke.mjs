@@ -101,9 +101,23 @@ try{
   console.log('V7_REFERENCE_NATIVE_FRAME_PASS '+JSON.stringify({frame,bg,cardBorder,moduleBorder,footerBorder,branchRail}));
   await rm(output);
  }
- // V8: same admitted native renderer. Seven phases and two distinct challenge packet positions.
+ // V8: native H264 output, all seven phases, plus paired movement and
+ // no-packet controls. Positions below are independent golden expectations
+ // in the fixed 1536x864 design space for the synthetic cues above.
+ const motionCases=[
+  {name:'single-proof',first:337,second:361,control:416,packets:[{from:[768,529.1],to:[768,452.9],direction:'up'}]},
+  {name:'three-card-proof',first:670,second:680,control:749,packets:[
+   {from:[521.2,437],to:[645.9,437],direction:'right'},
+   {from:[768,531.3],to:[768,491.5],direction:'up'},
+   {from:[1060,543.9],to:[1060,466],direction:'up'}]},
+  {name:'fresh-request',first:1030,second:1045,control:1116,packets:[{from:[768,436.6],to:[768,520.9],direction:'down'}]},
+ ];
+ const samples=new Map();
+ const motionFrames=new Set(motionCases.flatMap(c=>[c.first,c.second,c.control]));
+ // Retain every original frame check. These six extra frames prove the
+ // actual visible movement of both message types and all three card paths.
  props.scenePlan=syntheticSimpleProofPlan();
- for(const frame of [100,220,375,749,1030,1045,1376,1700]){
+ for(const frame of [100,220,337,361,375,416,670,680,749,1030,1045,1116,1376,1700]){
   let lastProgress=5;
   await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
    sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[frame,frame],onProgress:n=>{lastProgress=n;}});
@@ -124,16 +138,47 @@ try{
    assert.ok(region(984,579,39,30,gold)>.35,'V8 independent third card chip');
    assert.ok(region(980,610,140,20,(r,g,b)=>b>r+25&&b>g+18&&r>12)>.3,'V8 purple card surface');
   }
-  if(frame===1030||frame===1045){
-   const t=((frame-1020)/96)/.38, eased=t*t*(3-2*t);
-   const edge=410+144*eased+22;
-   assert.ok(region(725,edge-2,28,4,cyan)>.18,'V8 visible moving Request packet lower border at expected position');
-   const other=(frame===1030?1045:1030)-1020, u=(other/96)/.38;
-   const otherEdge=410+144*u*u*(3-2*u)+22;
-   assert.ok(region(725,otherEdge-2,28,4,cyan)<.18,'V8 packet moves rather than remaining fixed');
-  }
+  if(motionFrames.has(frame))samples.set(frame,rgb);
   if(frame===1376)assert.ok(region(1076,145,5,35,(r,g,b)=>r>170&&r>g+35)>.14,'V8 stale proof rejection visible');
   console.log('V8_SIMPLE_PROOF_NATIVE_FRAME_PASS '+JSON.stringify({frame}));
   await rm(output);
+ }
+ // Measure new bright pixels on the packet's horizontal outline and its
+ // white label, not a dot on the rail or the pre-existing static Proof badge.
+ // Comparing both the other time sample and the no-packet control rejects
+ // static geometry, invisible movement, and identical/frozen output.
+ function motionInk(image,other,control,x,y,w,h,kind){
+  let n=0,total=0;
+  for(let j=Math.round(y*1.25);j<Math.round((y+h)*1.25);j++)
+   for(let i=Math.round(x*1.25);i<Math.round((x+w)*1.25);i++){
+    const k=(j*1920+i)*3,r=image[k],g=image[k+1],b=image[k+2];
+    const visible=kind==='outline'?g>115&&b>115&&g>r+35:
+      r>115&&g>130&&b>140&&Math.max(r,g,b)-Math.min(r,g,b)<70;
+    const brighter=ref=>r+g+b-ref[k]-ref[k+1]-ref[k+2]>45;
+    if(visible&&brighter(control)&&(!other||brighter(other)))n++;
+    total++;
+   }
+  return n/total;
+ }
+ function packetEvidence(image,other,control,[x,y]){
+  // Avoid the fixed vertical rail; either straight horizontal edge can
+  // prove the outline if the other happens to cross a stationary badge.
+  const outline=Math.max(...[-22,22].map(d=>motionInk(image,other,control,x-40,y+d-2.5,65,5,'outline')));
+  const label=motionInk(image,null,control,x-26,y-12,94,23,'label');
+  return {outline,label};
+ }
+ for(const test of motionCases){
+  const first=samples.get(test.first),second=samples.get(test.second),control=samples.get(test.control);
+  assert.ok(first&&second&&control,'missing native motion sample '+test.name);
+  for(const [index,packet] of test.packets.entries()){
+   const [x0,y0]=packet.from,[x1,y1]=packet.to;
+   assert.ok(packet.direction==='up'?y0-y1>25:packet.direction==='down'?y1-y0>25:x1-x0>25,'golden route must move in expected direction');
+   const before=packetEvidence(first,second,control,packet.from),after=packetEvidence(second,first,control,packet.to);
+   assert.ok(before.outline>.13&&after.outline>.13,test.name+' packet '+index+' visible translated outline '+JSON.stringify({before,after}));
+   assert.ok(before.label>.018&&after.label>.018,test.name+' packet '+index+' visible label ink '+JSON.stringify({before,after}));
+   assert.equal(packetEvidence(first,first,control,packet.from).outline,0,'frozen output must not count as motion');
+   assert.equal(packetEvidence(control,second,control,packet.from).outline,0,'static baseline must not count as packet');
+   console.log('V8_NATIVE_PACKET_MOTION_PASS '+JSON.stringify({name:test.name,index,frames:[test.first,test.second],direction:packet.direction,from:packet.from,to:packet.to,before,after}));
+  }
  }
 }finally{await rm(dir,{recursive:true,force:true});}
