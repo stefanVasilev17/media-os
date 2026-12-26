@@ -7,4 +7,7 @@ class UniversalSceneGraphTest {
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(26, UniversalSceneGraphChecks.run());
     }
+    @Test void strictModelResponseAndNegativeCases() {
+        assertEquals(16, UniversalSceneGraphWireChecks.run());
+    }
 }
