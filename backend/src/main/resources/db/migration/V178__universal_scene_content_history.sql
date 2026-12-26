@@ -62,6 +62,7 @@ create trigger universal_scene_identity_immutable before update or delete on uni
 -- The head is a forward-only pointer. A source-coding review cannot authorize a graph.
 create function universal_scene_head_forward() returns trigger language plpgsql as $$
 declare v universal_scene_version%rowtype;
+    parent_graph jsonb;
 begin
     if row(new.id,new.actor_id,new.shot_id,new.native_episode_id,new.native_shot_key,new.created_at)
         is distinct from row(old.id,old.actor_id,old.shot_id,old.native_episode_id,old.native_shot_key,old.created_at)
@@ -71,6 +72,33 @@ begin
     select * into v from universal_scene_version where stream_id=new.id and id=new.head_version;
     if not found or v.parent_version is distinct from old.head_version then
         raise exception 'Stale universal scene head' using errcode='23514';
+    end if;
+    -- Recheck the actual source and immutable timing at the promotion boundary.
+    if not exists(
+        select 1 from director_scene_revision d join production_preflight_audit a on a.id=d.audit_id and a.passed
+        where d.id=v.source_revision_id and d.actor_id=new.actor_id
+          and d.shot_id is not distinct from new.shot_id
+          and d.native_episode_id is not distinct from new.native_episode_id
+          and d.native_shot_key is not distinct from new.native_shot_key
+          and d.root_commit::text=v.root_commit and d.input_snapshot=v.input_snapshot
+          and d.input_snapshot=director_scene_current_snapshot(d)
+          and d.input_snapshot->>'lock' is null and d.input_snapshot->>'take' is not null
+          and not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id)
+          and not exists(select 1 from director_scene_review_lock l join director_scene_revision sr on sr.id=l.revision_id
+              where sr.shot_id=d.shot_id or (sr.native_episode_id=d.native_episode_id and sr.native_shot_key=d.native_shot_key))
+          and not exists(select 1 from director_scene_review_lock l join ep0072_shot04_source_revision er on er.id=l.revision_id
+              where er.shot_id=d.shot_id)
+    ) then
+        raise exception 'Current unlocked source snapshot required' using errcode='23514';
+    end if;
+    if old.head_version is not null then
+        select graph_json::jsonb into strict parent_graph from universal_scene_version
+            where stream_id=new.id and id=old.head_version;
+        if v.graph_json::jsonb->'frames' is distinct from parent_graph->'frames'
+            or v.graph_json::jsonb->'cueIds' is distinct from parent_graph->'cueIds'
+            or v.graph_json::jsonb->>'voiceSha256' is distinct from parent_graph->>'voiceSha256' then
+            raise exception 'Protected scene timing changed' using errcode='23514';
+        end if;
     end if;
     if v.run_id is not null and not exists(
         select 1 from ai_engineering_run r where r.id=v.run_id and r.actor_id=new.actor_id

@@ -76,6 +76,37 @@ class PackageSceneMigrationPostgresTest {
                 select input_snapshot=director_scene_current_snapshot(r) and input_snapshot->>'shotRevision'='4'
                 from director_scene_revision r where id=:id
                 """).param("id",revision).query(Boolean.class).single());
+            // A separate native SHOT fixture has an approved voice and no historical LOCK.
+            String newShot="SHOT 02";
+            UUID newTake=UUID.randomUUID(),anchor=UUID.randomUUID(),stream=UUID.randomUUID(),root=UUID.randomUUID();
+            jdbc.sql("""
+                insert into episode_shot_revision(id,episode_id,shot_key,revision,based_on_script_revision,status,narration,voice_direction,is_current)
+                values(gen_random_uuid(),:ep,:shot,1,1,'LOCKED','same','same',true)
+                """).param("ep",ep).param("shot",newShot).update();
+            RevisionVoiceFixture.insert(jdbc,ep,"EP994",newShot,newTake,true);
+            jdbc.sql("""
+                insert into director_scene_revision(id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,input_snapshot)
+                values(:id,:ep,:shot,'director',:audit,repeat('a',40),repeat('a',40),director_native_scene_snapshot(:ep,:shot))
+                """).param("id",anchor).param("ep",ep).param("shot",newShot).param("audit",audit).update();
+            jdbc.sql("insert into universal_scene_stream(id,actor_id,native_episode_id,native_shot_key) values(:id,'director',:ep,:shot)")
+                .param("id",stream).param("ep",ep).param("shot",newShot).update();
+            String graph="{\"version\":\""+root+"\",\"parentVersion\":null,\"shot\":\""+stream+
+                "\",\"voiceSha256\":\""+"a".repeat(64)+"\",\"frames\":1593,\"cueIds\":[],\"nodes\":[]}";
+            jdbc.sql("""
+                insert into universal_scene_version(id,stream_id,source_revision_id,root_commit,input_snapshot,graph_json,graph_sha256)
+                select :id,:stream,d.id,d.root_commit,d.input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
+                from director_scene_revision d where d.id=:anchor
+                """).param("id",root).param("stream",stream).param("graph",graph).param("anchor",anchor).update();
+            assertEquals(1,jdbc.sql("update universal_scene_stream set head_version=:root where id=:stream")
+                .param("root",root).param("stream",stream).update());
+            var nested=new TransactionTemplate(new DataSourceTransactionManager(ds));
+            nested.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NESTED);
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(t->
+                jdbc.sql("update universal_scene_version set graph_json=graph_json where id=:root").param("root",root).update()));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(t->
+                jdbc.sql("update universal_scene_stream set head_version=null where id=:stream").param("stream",stream).update()));
+            assertEquals(root,jdbc.sql("select head_version from universal_scene_stream where id=:stream")
+                .param("stream",stream).query(UUID.class).single());
             jdbc.sql("update production_stage set current_revision=2 where episode_id=:ep and stage_key='SCRIPT'")
                 .param("ep",ep).update();
             assertEquals(Boolean.FALSE,jdbc.sql("select input_snapshot=director_scene_current_snapshot(r) from director_scene_revision r where id=:id")
