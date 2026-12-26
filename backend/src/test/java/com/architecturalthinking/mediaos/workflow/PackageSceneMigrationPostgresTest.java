@@ -23,7 +23,10 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("177",flyway.info().current().getVersion().toString());
+        assertEquals("178",flyway.info().current().getVersion().toString());
+        assertNotNull(jdbc.sql("select to_regclass('universal_scene_version')::text").query(String.class).single());
+        assertNotNull(jdbc.sql("select to_regclass('universal_scene_object_identity')::text").query(String.class).single());
+        assertEquals(2,jdbc.sql("select count(*) from pg_trigger where tgname in ('universal_scene_version_immutable','universal_scene_head_forward') and not tgisinternal").query(Integer.class).single());
         String grantConstraint=jdbc.sql("select pg_get_constraintdef(oid) from pg_constraint where conrelid='ai_engineering_run'::regclass and conname='ai_engineering_run_max_calls_check'").query(String.class).single();
         assertTrue(grantConstraint.contains("329492"));
         assertTrue(grantConstraint.contains("ec8ea3b6-96a1-4ab3-96e6-daf27dc66c80"));
