@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {validateDynamicCandidate,validateDynamicJob} from './dynamic-scene-runtime.mjs';
 import {renderReviewedScene} from './reviewed-scene-render.mjs';
-import {parsePlanSource,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan} from './scene-plan-schema.mjs';
+import {parsePlanSource,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan,syntheticSimpleProofPlan} from './scene-plan-schema.mjs';
 const ENGINE=path.dirname(fileURLToPath(import.meta.url));
 const VISUAL='remotion-engine/src/episodes/ep0072/Shot04CreativeVisual.tsx';
 const COMPOSITION='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL';
@@ -32,6 +32,6 @@ export async function verifyDeclarativeRuntime(source){
  // No production queue, model code, credentials, voice or video output.
  const job={compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,
  inputProps:{sourceRevisionId:id,reviewedReleaseId:id,expectedSourceCommit:source,directorCpuApproved:true,previewOnly:false,durationInFrames:1800,scenePlan:syntheticLuxuryArchitecturePlan()}};
- try{await renderReviewedScene(job,source,source,null,{trustedPlanBundle:true,selectOnly:true});await renderReviewedScene({...job,inputProps:{...job.inputProps,scenePlan:syntheticReferenceArchitecturePlan()}},source,source,null,{trustedPlanBundle:true,selectOnly:true});return {supported:true,reason:'DECLARATIVE_RUNTIME_PROVEN'};}
+ try{await renderReviewedScene(job,source,source,null,{trustedPlanBundle:true,selectOnly:true});await renderReviewedScene({...job,inputProps:{...job.inputProps,scenePlan:syntheticReferenceArchitecturePlan()}},source,source,null,{trustedPlanBundle:true,selectOnly:true});await renderReviewedScene({...job,inputProps:{...job.inputProps,scenePlan:syntheticSimpleProofPlan()}},source,source,null,{trustedPlanBundle:true,selectOnly:true});return {supported:true,reason:'DECLARATIVE_RUNTIME_PROVEN'};}
  catch{return {supported:false,reason:'DYNAMIC_COMPILER_NOT_PROVEN'};}
 }
