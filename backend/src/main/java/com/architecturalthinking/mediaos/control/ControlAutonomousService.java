@@ -67,7 +67,11 @@ public class ControlAutonomousService {
         public Input(UUID id,String instruction,int maxCalls,long maxMicros){this(id,instruction,maxCalls,maxMicros,null,null);}
         public Input(UUID id,String instruction,int maxCalls,long maxMicros,UUID sourceRevisionId){this(id,instruction,maxCalls,maxMicros,sourceRevisionId,null);}
     }
-    public record Preview(UUID token,OffsetDateTime expiresAt,int runMinutes,int maxCalls,long maxMicros,String baseCommit,String permissions){}
+    public record Preview(UUID token,OffsetDateTime expiresAt,int runMinutes,int maxCalls,long maxMicros,String baseCommit,String permissions,UUID sceneVersionId){
+        public Preview(UUID token,OffsetDateTime expiresAt,int runMinutes,int maxCalls,long maxMicros,String baseCommit,String permissions){
+            this(token,expiresAt,runMinutes,maxCalls,maxMicros,baseCommit,permissions,null);
+        }
+    }
     public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){}
     public record Verification(String state,String deploymentId,String maven,String frontend,String provider){}
     public record Release(int round,String state,String commitSha,int prNumber,String branch,String deploymentId,String previousDeploymentId,String diagnostics){}
@@ -133,7 +137,9 @@ public class ControlAutonomousService {
             new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
             r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(editable&&sourceRevisionAvailable(sceneBaseCommit()),items);
+        boolean enabled=editable&&sourceRevisionAvailable(sceneBaseCommit());
+        var head=universal==null?null:universal.head(episode,shotKey,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit(),enabled&&universalEdits);
+        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head);
     }
     private record SceneParent(UUID run,String sha){}
     public UUID forkScene(UUID shot,UUID selected,UUID audit){
@@ -182,6 +188,8 @@ public class ControlAutonomousService {
     }
     private String requireSourceRevision(Input in,String actor,boolean lock){
         if(in.sourceRevisionId()==null)return runningCommit;
+        if(in.sceneVersionId()==null&&universal!=null&&universal.hasHeadForRevision(in.sourceRevisionId(),actor))
+            throw denied("This SHOT has a universal scene history; source coding fallback is not permitted.");
         var generic=jdbc.sql("""
             select base_commit from director_scene_revision s where id=:id and actor_id=:actor and root_commit=:root
               and run_id is null and input_snapshot=director_scene_current_snapshot(s)
@@ -223,7 +231,7 @@ public class ControlAutonomousService {
             else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
             if(in.sceneVersionId()!=null)prepareUniversal(in,actor);
             stage="AUTHORIZATION";var p=approvals.issue(OP,binding(in,base));
-            return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in));
+            return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in),in.sceneVersionId());
         }catch(ResponseStatusException ex){
             LOG.warn("MEDIAOS_SCENE_PREVIEW_DENIED stage={} status={}",stage,ex.getStatusCode().value());
             throw new ResponseStatusException(ex.getStatusCode(),"SCENE_PREVIEW_"+stage,ex);
@@ -956,6 +964,8 @@ public class ControlAutonomousService {
         ensure(job);
         UUID selected=universal==null?null:universal.selectedForRun(job.id());
         if(selected!=null){processUniversal(job,selected);return;}
+        if(universal!=null&&universal.hasHeadForRevision(sceneRevisionId(job.id()),job.actor()))
+            throw new Stop("Universal scene history requires an exact graph authorization; no source fallback.");
         boolean scene=isScene(job.id());
         Map<String,String> tree=scene?github.immutableTree(job.base()):github.pinnedTree(job.base());
         if(scene){

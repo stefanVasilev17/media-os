@@ -1,14 +1,15 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,type UniversalHead} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;compositionId?:string;shotKey?:string;updatedAt?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
-type Scene={enabled:boolean;revisions:Revision[]};
-type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string};
-type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string};
+type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null};
+type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string;sceneVersionId?:string};
+type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string;sceneVersionId?:string|null};
 type RecoveryTask={id:string;commitSha:string;candidateSha:string};
 const budget={maxCalls:5,maxMicros:5000000};
 function checkedRender(r:Render,commit:string|undefined,planShot:boolean){
@@ -47,19 +48,21 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   if(reading.current)return;
   const controller=new AbortController();reading.current=controller;
   const timer=window.setTimeout(()=>controller.abort(),15000);
-  try{const state=await fetch(base,{cache:'no-store',signal:controller.signal}).then(read<Scene>);if(reading.current===controller)setScene(state);}
+  try{const state=await fetch(base,{cache:'no-store',signal:controller.signal}).then(read<Scene>);if(reading.current===controller){checkedGraphHead(state.universal);setScene(state);}}
   catch(e){if(reading.current===controller)setError(String(e));}
   finally{window.clearTimeout(timer);if(reading.current===controller)reading.current=null;}
  },[base]);
  useEffect(()=>{setScene(undefined);setProduction(undefined);setPending(null);setRecovery(null);setMessage('');setError('');void refresh();return()=>{const r=reading.current;reading.current=null;r?.abort();};},[refresh]);
  const revisions=scene?.revisions??[];
+ const graphHead=scene?.universal??null;
+ const graphMode=!!graphHead;
  const active=revisions.find(r=>r.status==='QUEUED'||r.status==='RUNNING');
  const uncertain=revisions.find(r=>r.status==='UNCERTAIN');
  const current=revisions.find(r=>r.status==='READY'&&r.phase==='DRAFT_PR'&&r.commitSha&&r.prNumber);
- const unused=revisions.find(r=>!r.runId&&(!current||r.baseCommit===current.commitSha));
+ const unused=revisions.find(r=>!r.runId&&(graphHead?r.baseCommit===graphHead.rootCommit:(!current||r.baseCommit===current.commitSha)));
  const latestAttempt=revisions.find(r=>!!r.runId);
  const previousVideo=!!latestAttempt&&latestAttempt.id!==current?.id;
- const selectedRun=current?.runId??null;
+ const selectedRun=graphMode?null:current?.runId??null;
  const selectedProduction=production?.run===selectedRun?production:undefined;
  const isPlanShot=packageId==='9dac04aa-6177-4a24-8f82-3b76d9242c68'&&shotKey==='SHOT04';
  useEffect(()=>{if(!active&&!pending)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active?.id,pending,refresh]);
@@ -89,12 +92,13 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   const rt=window.setInterval(()=>void polling('render'),5000),lt=window.setInterval(()=>void polling('release'),15000);
   return()=>{alive=false;controllers.forEach(c=>c.abort());window.clearInterval(rt);window.clearInterval(lt);};
  },[selectedRun,current?.commitSha,isPlanShot]);
- const selected=active??current;
+ const selected=active??(graphMode?revisions.find(r=>r.id===graphHead?.sourceRevisionId):current);
  const callbacks=useRef({onRevision,onSelection});
  useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
  useEffect(()=>{callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender);},[selected?.id,selected?.legacyRender]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
- const editable=!!scene?.enabled&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
+ const editable=!!scene?.enabled&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
+ const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
   const old=reading.current;reading.current=null;old?.abort();
@@ -106,19 +110,22 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   if(!editable||!message.trim()||pending||recovery)return;
   let target=unused;
   if(!target){
-   const created=await post<{id:string}>(base,{parentRevisionId:current?.id??null});
+   const created=await post<{id:string}>(base,{parentRevisionId:graphMode?null:current?.id??null});
    const updated=await fetch(base,{cache:'no-store'}).then(read<Scene>);
+   const freshHead=checkedGraphHead(updated.universal);
+   if((freshHead?.versionId??null)!==(graphHead?.versionId??null))throw Error('Scene version changed; refresh and review the current scene.');
    setScene(updated);target=updated.revisions.find(r=>r.id===created.id&&!r.runId);
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
-  const task={id:crypto.randomUUID(),instruction:message.trim(),...budget,sourceRevisionId:target.id};
+  if(graphHead&&target.baseCommit!==graphHead.rootCommit)throw Error('Scene root changed.');
+  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(graphMode?GRAPH_BUDGET:budget),sourceRevisionId:target.id,...(graphHead?{sceneVersionId:graphHead.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
-  if(preview.baseCommit!==target.baseCommit||preview.maxCalls!==task.maxCalls||preview.maxMicros!==task.maxMicros)throw Error('The source or budget changed.');
+  if(!previewMatches(preview,task,target.baseCommit))throw Error('The source, scene version or budget changed.');
   setPending({task,preview});
  }
  async function prepareRecovery(){
   const run=latestAttempt?.runId;
-  if(!editable||!isPlanShot||!run||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW'||pending||recovery)return;
+  if(graphMode||!editable||!isPlanShot||!run||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW'||pending||recovery)return;
   const saved=await fetch(runs+'/'+run+'/recovery/status',{cache:'no-store'}).then(read<{eligible:boolean;code:string;reviewCode:string;baseCommit:string;candidateSha:string|null}>);
   if(!saved.eligible||!saved.candidateSha)throw Error('Saved scene recovery blocked ['+saved.code+']; previous review ['+saved.reviewCode+']. No AI call submitted.');
   const task={id:crypto.randomUUID(),commitSha:saved.baseCommit,candidateSha:saved.candidateSha};
@@ -127,7 +134,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   setRecovery({run,task,preview});
  }
  async function approveAndRender(){
-  if(!current?.commitSha||!current.runId||!selectedProduction)return;
+  if(graphMode||!current?.commitSha||!current.runId||!selectedProduction)return;
   const commit=current.commitSha,run=current.runId;
   let release=selectedProduction.release;
   if(!release.ready){
@@ -154,17 +161,18 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
   {locked&&<p>The original locked video remains unchanged.</p>}
+  {graphHead&&<div className="shot-revision-graph-head" role="status"><strong>Universal scene · {graphHead.versionId.slice(0,8)}</strong><p>{graphHead.reviewRunId?'Independently reviewed graph version.':'Initial scene graph.'} Original voice and timing are preserved. Video rendering is not enabled for this graph yet.</p>{!graphHead.editable&&<p>Editing is paused until the current scene and supported capabilities are verified.</p>}</div>}
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
     <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
-    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?'Scene draft ready.':r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{(r.status==='BLOCKED'||r.status==='CANCELLED')&&r.summary&&<p>{r.summary.slice(0,320)}</p>}</div>
+    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?(r.phase==='UNIVERSAL_SCENE_READY'?'Graph correction reviewed and saved.':'Scene draft ready.'):r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{(r.status==='BLOCKED'||r.status==='CANCELLED'||r.phase==='UNIVERSAL_SCENE_READY')&&r.summary&&<p>{r.summary.slice(0,1200)}</p>}</div>
    </div>)}
    {!scene&&!error&&<p>Loading conversation…</p>}
    {scene&&!scene.enabled&&<p>Creative corrections are currently unavailable.</p>}
    {uncertain&&<p role="status">An earlier AI operation is unresolved. No additional paid request will be sent.</p>}
    {error&&<p role="alert">{error}</p>}
    {pollError&&<p role="status">Status connection interrupted. Checking again; no new render is submitted.</p>}
-   {current&&selectedProduction&&!active&&<>
+   {!graphMode&&current&&selectedProduction&&!active&&<>
     {!isPlanShot&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Review exact scene source</a></p>}
     {isPlanShot&&!selectedProduction.release.ready&&selectedProduction.release.state==='AWAITING_APPROVAL'&&!selectedProduction.release.planCandidate&&<p>Earlier scene is reference only. Send a new correction to create a renderable scene.</p>}
     {selectedProduction.render.state==='NOT_QUEUED'&&(selectedProduction.release.ready||(selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&(!isPlanShot||selectedProduction.release.planCandidate)))&&
@@ -181,8 +189,9 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      })}>LOCK visual revision</button>}
    </>}
   </div>
-  {pending&&<div className="shot-revision-message agent"><p>Approve up to {pending.preview.maxCalls} DeepSeek calls, maximum ${(pending.preview.maxMicros/1e6).toFixed(2)}. Authorization expires at {new Date(pending.preview.expiresAt).toLocaleTimeString()}.</p>
-   <button type="button" disabled={!editable||Date.now()>=Date.parse(pending.preview.expiresAt)} onClick={()=>void perform(async()=>{
+  {pending&&<div className="shot-revision-message agent shot-revision-graph-approval"><p>Approve up to {pending.preview.maxCalls} DeepSeek calls, maximum ${(pending.preview.maxMicros/1e6).toFixed(2)}. Authorization expires at {new Date(pending.preview.expiresAt).toLocaleTimeString()}.</p>{pending.task.sceneVersionId&&<p>Selected graph {pending.task.sceneVersionId.slice(0,8)} · {pending.preview.permissions}</p>}{!pendingMatches&&<p role="alert">The selected scene changed. Cancel and prepare a new correction.</p>}
+   <button type="button" disabled={!editable||!pendingMatches||Date.now()>=Date.parse(pending.preview.expiresAt)} onClick={()=>void perform(async()=>{
+    if(!pendingMatches)throw Error('Scene selection changed.');
     await post(runs+'/start',{task:pending.task,token:pending.preview.token},pending.preview.maxMicros);
     setPending(null);setMessage('');await refresh();
    })}>Approve DeepSeek</button>

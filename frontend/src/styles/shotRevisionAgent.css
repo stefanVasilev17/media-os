@@ -128,3 +128,18 @@
   outline: 2px solid #77bce5;
   outline-offset: 3px;
 }
+
+
+/* Mobile Director Chat: prevent long version IDs, review text and consent from widening the layout. */
+.shot-revision-panel,.shot-revision-panel form,.shot-revision-messages,.shot-revision-message,.shot-revision-graph-head {
+  min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;
+}
+.shot-revision-panel video,.shot-revision-panel progress{max-width:100%;}
+.shot-revision-graph-head {border:1px solid #34556d;background:#112435;border-radius:10px;padding:12px 14px;}
+.shot-revision-graph-head p{margin:8px 0 0;line-height:1.55;color:#bfd2e5;}
+.shot-revision-graph-approval button{min-height:44px;white-space:normal;max-width:100%;margin:8px 8px 0 0;}
+@media(max-width:600px){
+  .shot-revision-panel .shot-revision-message.user{margin-left:8px}
+  .shot-revision-panel .shot-revision-message.agent{margin-right:8px}
+  .shot-revision-panel form button,.shot-revision-graph-approval button{width:100%;min-height:46px;margin-right:0}
+}

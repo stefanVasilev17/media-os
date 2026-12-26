@@ -227,6 +227,35 @@ final class UniversalSceneVersionStore {
                 .param("run",run).param("actor",actor).param("base",s.base()).update()!=1)throw blocked();
         });
     }
+    /** Read-only owner-scoped summary. Never expose raw graph/voice JSON in mobile history. */
+    com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead head(
+            UUID episode,String shot,String actor,String runtimeRoot,boolean allowEdit){
+        if(episode==null)return null;
+        var head=jdbc.sql("""
+            select v.id,v.parent_version,v.source_revision_id,v.root_commit,v.graph_sha256,v.run_id
+            from universal_scene_stream s join universal_scene_version v on v.stream_id=s.id and v.id=s.head_version
+            where s.native_episode_id=:episode and s.native_shot_key=:shot and s.actor_id=:actor
+            """).param("episode",episode).param("shot",shot).param("actor",actor)
+            .query((row,i)->new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+                row.getObject(1,UUID.class),row.getObject(2,UUID.class),row.getObject(3,UUID.class),row.getString(4),
+                row.getString(5),row.getObject(6,UUID.class),false)).optional().orElse(null);
+        if(head==null||!allowEdit||!head.rootCommit().equals(runtimeRoot))return head;
+        try{
+            editContext(head.sourceRevisionId(),actor,head.versionId());
+            return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+                head.versionId(),head.parentVersionId(),head.sourceRevisionId(),head.rootCommit(),
+                head.graphSha256(),head.reviewRunId(),true);
+        }catch(IllegalArgumentException ex){return head;}
+    }
+    boolean hasHeadForRevision(UUID revision,String actor){
+        if(revision==null)return false;
+        return jdbc.sql("""
+            select exists(select 1 from director_scene_revision d join universal_scene_stream s
+              on s.actor_id=d.actor_id and (s.shot_id=d.shot_id or
+                 (s.native_episode_id=d.native_episode_id and s.native_shot_key=d.native_shot_key))
+              where d.id=:revision and d.actor_id=:actor and s.head_version is not null)
+            """).param("revision",revision).param("actor",actor).query(Boolean.class).single();
+    }
     UUID selectedForRun(UUID run){
         return jdbc.sql("select selected_version from universal_scene_edit_grant where run_id=:run")
             .param("run",run).query(UUID.class).optional().orElse(null);

@@ -118,7 +118,11 @@ public class Ep0072Shot04DirectorRenderService {
         catch(Exception unavailable){return null;}
     }
     public record SourceRevision(UUID id,UUID lockedRenderId,String baseCommit,UUID runId,String message,String status,String phase,String summary,Integer prNumber,String commitSha,boolean legacyRender) {}
-    public record SceneState(boolean enabled,List<SourceRevision> revisions) {}
+    public record UniversalSceneHead(UUID versionId,UUID parentVersionId,UUID sourceRevisionId,String rootCommit,
+                                     String graphSha256,UUID reviewRunId,boolean editable) {}
+    public record SceneState(boolean enabled,List<SourceRevision> revisions,UniversalSceneHead universal) {
+        public SceneState(boolean enabled,List<SourceRevision> revisions){this(enabled,revisions,null);}
+    }
     public SceneState scene(UUID packageId){
         var shot=ownedShot(packageId,false);
         var items=jdbc.sql("""
