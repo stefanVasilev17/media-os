@@ -32,6 +32,21 @@ public final class UniversalSceneGraphWireChecks {
         reject(()->apply(s,patch(s,change(Map.of("gradient",large)))));
         reject(()->apply(s,patch(s,Map.of("operation","replaceSource","target","card"))));
         reject(()->apply(s,patch(s,Map.of("operation","add","target","fake","node",Map.of("id","fake","kind","asset","properties",Map.of(),"asset",Map.of("id","database@1","blobSha","a".repeat(40)))))));
+        var data=UniversalSceneGraphWire.graphData(v2);
+        check(UniversalSceneGraphWire.decodeGraph(data,a->false).equals(v2));
+        var malformed=new LinkedHashMap<String,Object>(data);malformed.put("cueIds",List.of("cue","cue"));
+        reject(()->UniversalSceneGraphWire.decodeGraph(malformed,a->false));
+        malformed.put("cueIds",List.of("cue"));malformed.put("version",v2.version().toString()+"\n");
+        reject(()->UniversalSceneGraphWire.decodeGraph(malformed,a->false));
+        malformed.put("version",v2.version().toString());malformed.put("approved",true);
+        reject(()->UniversalSceneGraphWire.decodeGraph(malformed,a->false));
+        reject(()->UniversalSceneGraphWire.decodeGraph(data,null));
+        var crowded=new ArrayList<Node>();crowded.add(new Node("target","container",null,null,Map.of()));
+        var keyframes=new ArrayList<Map<String,Object>>();for(int i=0;i<128;i++)keyframes.add(Map.of("frame",i,"value",i));
+        for(int i=0;i<127;i++)crowded.add(new Node("animation"+i,"animation",null,null,Map.of("target","target","property","x","keyframes",keyframes)));
+        var manyCues=new HashSet<String>();for(int i=0;i<512;i++)manyCues.add("c".repeat(120)+i);
+        var oversized=new Scene(UUID.randomUUID(),null,s.shot(),s.voiceSha256(),1593,manyCues,crowded);
+        reject(()->validate(oversized,a->false));
         return passed;
     }
     public static void main(String[] args){System.out.println("UNIVERSAL_SCENE_GRAPH_WIRE_CHECKS_PASS="+run());}

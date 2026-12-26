@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validateUniversalGraph} from './universal-scene-graph.mjs';
+import {validateUniversalGraph,parseUniversalGraph} from './universal-scene-graph.mjs';
 const asset={id:'database@1',blobSha:'a'.repeat(40)};
 const trusted=a=>a.id===asset.id&&a.blobSha===asset.blobSha;
 const graph=()=>({version:'00000000-0000-4000-8000-000000000001',parentVersion:null,shot:'00000000-0000-4000-8000-000000000002',voiceSha256:'b'.repeat(64),frames:1593,cueIds:['proof-cue'],nodes:[
@@ -38,3 +38,20 @@ const cases={
 };
 for(const [name,mutate] of Object.entries(cases))test('reject '+name,()=>{const g=graph();mutate(g);assert.throws(()=>validateUniversalGraph(g,trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);});
 test('missing trusted asset resolver fails closed',()=>assert.throws(()=>validateUniversalGraph(graph()),/UNIVERSAL_SCENE_GRAPH_INVALID/));
+
+test('strict graph roundtrip',()=>assert.deepEqual(parseUniversalGraph(JSON.stringify(graph()),trusted),graph()));
+test('reject duplicate root and escaped nested keys',()=>{
+ const raw=JSON.stringify(graph());
+ assert.throws(()=>parseUniversalGraph(raw.replace('"frames":1593','"frames":1593,"frames":1593'),trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);
+ assert.throws(()=>parseUniversalGraph(raw.replace('"width":360','"width":360,"\\u0077idth":360'),trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);
+});
+test('reject trailing data, oversized bytes and invalid identity suffix',()=>{
+ const raw=JSON.stringify(graph());
+ for(const v of [raw+'{}',raw+' '.repeat(1048576)])assert.throws(()=>parseUniversalGraph(v,trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);
+ const g=graph();g.version+='\n';assert.throws(()=>validateUniversalGraph(g,trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);
+});
+test('reject aggregate keyframe budget even when each node is individually bounded',()=>{
+ const g=graph();g.nodes=[{id:'target',kind:'container',properties:{}}];g.cueIds=Array.from({length:512},(_,i)=>'c'.repeat(120)+i);
+ for(let i=0;i<127;i++)g.nodes.push({id:'animation'+i,kind:'animation',properties:{target:'target',property:'x',keyframes:Array.from({length:128},(_,frame)=>({frame,value:frame}))}});
+ assert.throws(()=>validateUniversalGraph(g,trusted),/UNIVERSAL_SCENE_GRAPH_INVALID/);
+});

@@ -12,10 +12,10 @@ const visual=k=>['group','asset','container','text'].includes(k);
 const fail=()=>{throw new Error('UNIVERSAL_SCENE_GRAPH_INVALID');};
 const require=v=>{if(!v)fail();};
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
-const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(v);
-const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
+const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(v)&&!/[\r\n\u2028\u2029]/.test(v);
+const uuid=v=>typeof v==='string'&&v.length===36&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
 const hash=(v,n)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/.test(v);
-const color=v=>typeof v==='string'&&/^#[a-fA-F0-9]{6}$/.test(v);
+const color=v=>typeof v==='string'&&v.length===7&&/^#[a-fA-F0-9]{6}$/.test(v);
 const text=(v,max)=>typeof v==='string'&&v.length<=max&&v.trim().length>0&&!/[\x00-\x1f\x7f]/.test(v);
 const num=(v,min,max)=>require(typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max);
 const int=(v,min,max)=>{num(v,min,max);require(Number.isInteger(v));};
@@ -82,7 +82,7 @@ export function validateUniversalGraph(graph,trustedAsset){
   keys(node,['id','kind','properties'],['parent','asset']);require(id(node.id)&&kinds.has(node.kind)&&!nodes.has(node.id));nodes.set(node.id,node);
   if(node.kind==='camera')require(++cameras<=1);
   if(node.kind==='asset'){
-   keys(node.asset,['id','blobSha']);require(typeof node.asset.id==='string'&&/^[A-Za-z0-9_-]+@[A-Za-z0-9._-]+$/.test(node.asset.id)&&hash(node.asset.blobSha,40)&&trustedAsset(node.asset)===true);
+   keys(node.asset,['id','blobSha']);require(typeof node.asset.id==='string'&&/^[A-Za-z0-9_-]+@[A-Za-z0-9._-]+$/.test(node.asset.id)&&!/[\r\n\u2028\u2029]/.test(node.asset.id)&&hash(node.asset.blobSha,40)&&trustedAsset(node.asset)===true);
   }else require(node.asset==null);
   validateProperties(node,graph);
  }
@@ -93,5 +93,29 @@ export function validateUniversalGraph(graph,trustedAsset){
   if(node.kind==='connector')for(const endpoint of ['from','to'])require(visual(nodes.get(node.properties[endpoint])?.kind));
   if(node.kind==='animation'){const target=nodes.get(node.properties.target);require(target&&allowed[target.kind].includes(node.properties.property));}
  }
+ // Budget the same fully populated wire shape emitted by the Java codec.
+ bound({...graph,parentVersion:graph.parentVersion??null,nodes:graph.nodes.map(n=>({...n,parent:n.parent??null,asset:n.asset??null}))},0,{left:262144});
  return graph;
+}
+
+/** Strict transport parser; reject duplicate decoded object keys before trusting JSON.parse output. */
+export function parseUniversalGraph(raw,trustedAsset){
+ require(typeof raw==='string'&&Buffer.byteLength(raw,'utf8')<=1048576);
+ let graph;try{graph=JSON.parse(raw);}catch{fail();}
+ const stack=[];
+ for(let i=0;i<raw.length;i++){
+  const c=raw[i];
+  if(c==='{'||c==='['){require(stack.length<12);stack.push(c==='{'?new Set():null);}
+  else if(c==='}'||c===']')stack.pop();
+  else if(c==='"'){
+   const start=i++;
+   while(i<raw.length&&raw[i]!=='"'){if(raw[i]==='\\')i++;i++;}
+   let next=i+1;while(next<raw.length&&/[ \t\n\r]/.test(raw[next]))next++;
+   if(raw[next]===':'){
+    const keys=stack.at(-1),key=JSON.parse(raw.slice(start,i+1));
+    require(keys instanceof Set&&!keys.has(key));keys.add(key);
+   }
+  }
+ }
+ return validateUniversalGraph(graph,trustedAsset);
 }

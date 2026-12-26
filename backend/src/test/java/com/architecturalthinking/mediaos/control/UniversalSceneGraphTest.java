@@ -1,13 +1,27 @@
 package com.architecturalthinking.mediaos.control;
 
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+import java.util.*;
+import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 
 class UniversalSceneGraphTest {
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(26, UniversalSceneGraphChecks.run());
     }
     @Test void strictModelResponseAndNegativeCases() {
-        assertEquals(16, UniversalSceneGraphWireChecks.run());
+        assertEquals(22, UniversalSceneGraphWireChecks.run());
+    }
+    @Test void rawTransportRejectsAmbiguousAndOversizedJson() {
+        var scene=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),
+            List.of(new Node("card","container",null,null,Map.of("width",300))));
+        var raw=UniversalSceneGraphJson.write(scene,a->false);
+        assertEquals(scene,UniversalSceneGraphJson.read(raw,a->false));
+        assertEquals(64,UniversalSceneGraphJson.digest(raw).length());
+        var patch="{\"baseVersion\":\""+scene.version()+"\",\"edits\":[{\"operation\":\"update\",\"target\":\"card\",\"properties\":{\"width\":360}}]}";
+        assertEquals(360,UniversalSceneGraphJson.apply(scene,scene.version(),UUID.randomUUID(),patch,a->false).nodes().getFirst().properties().get("width"));
+        for(String invalid:List.of(patch+"{}",patch.replace("\"width\":360","\"width\":360,\"\\u0077idth\":361"),patch+" ".repeat(65536)))
+            assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.apply(scene,scene.version(),UUID.randomUUID(),invalid,a->false));
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.read(raw.replace("\"frames\":100","\"frames\":100,\"frames\":100"),a->false));
     }
 }

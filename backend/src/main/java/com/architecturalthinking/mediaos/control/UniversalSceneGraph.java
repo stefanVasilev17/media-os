@@ -115,6 +115,7 @@ public final class UniversalSceneGraph {
     }
     /** Asset predicate must be supplied by the trusted immutable library, never the model. */
     public static void validate(Scene scene, Predicate<Asset> trustedAsset) {
+        require(scene!=null&&trustedAsset!=null);
         require(scene.version()!=null&&scene.shot()!=null&&!scene.version().equals(scene.parentVersion())&&hash(scene.voiceSha256(),64)&&scene.frames()>0&&scene.frames()<=108000);
         require(scene.cueIds().size()<=512&&scene.cueIds().stream().allMatch(s->text(s,128))&&scene.nodes().size()<=128);
         var nodes=new LinkedHashMap<String,Node>(); int cameras=0;
@@ -126,6 +127,7 @@ public final class UniversalSceneGraph {
             } else require(n.asset()==null);
             validateProperties(n,scene);
         }
+        UniversalSceneGraphWire.requireGraphBudget(scene);
         for(Node n:scene.nodes()) {
             if(n.parent()!=null) {
                 require(visual(n.kind())&&nodes.containsKey(n.parent())&&nodes.get(n.parent()).kind().equals("group"));
