@@ -1,7 +1,7 @@
 // Build-only exercise of the standard reviewed-scene render process.
 // Synthetic props, no production queue, credentials, voice or video storage.
 import {renderReviewedScene} from './reviewed-scene-render.mjs';
-import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan} from './scene-plan-schema.mjs';
+import {syntheticHighFidelityArchitecturePlan,syntheticCinematicArchitecturePlan,syntheticLuxuryArchitecturePlan,syntheticReferenceArchitecturePlan,syntheticSimpleProofPlan} from './scene-plan-schema.mjs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -99,6 +99,41 @@ try{
   assert.ok(luma(188,460)>bg+35,'gold chip is visible');
   if(frame===705)assert.ok(branchRail>bg+30,'many cards share verifier in phase 3');
   console.log('V7_REFERENCE_NATIVE_FRAME_PASS '+JSON.stringify({frame,bg,cardBorder,moduleBorder,footerBorder,branchRail}));
+  await rm(output);
+ }
+ // V8: same admitted native renderer. Seven phases and two distinct challenge packet positions.
+ props.scenePlan=syntheticSimpleProofPlan();
+ for(const frame of [100,220,375,749,1030,1045,1376,1700]){
+  let lastProgress=5;
+  await renderReviewedScene({compositionId:COMPOSITION,renderId:id,profile:'REVIEW',width:1920,height:1080,fps:30,durationInFrames:1800,inputProps:props},
+   sha,sha,output,{trustedPlanBundle:true,syntheticFrameRange:[frame,frame],onProgress:n=>{lastProgress=n;}});
+  assert.equal(lastProgress,89);
+  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_read_frames','-of','json',output],{encoding:'utf8',timeout:20000})).streams[0];
+  assert.equal(probe.codec_name,'h264');assert.equal(probe.width,1920);assert.equal(probe.height,1080);assert.equal(Number(probe.nb_read_frames),1);
+  const rgb=ff(['-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1']);
+  assert.equal(rgb.length,1920*1080*3);
+  const region=(x,y,w,h,match)=>{let n=0,total=0;for(let j=Math.round(y*1.25);j<Math.round((y+h)*1.25);j++)for(let i=Math.round(x*1.25);i<Math.round((x+w)*1.25);i++){const k=(j*1920+i)*3;n+=match(rgb[k],rgb[k+1],rgb[k+2])?1:0;total++;}return n/total;};
+  const gold=(r,g,b)=>r>150&&g>110&&r>b+55&&g>b+25;
+  const cyan=(r,g,b)=>g>145&&b>145&&g>r+45;
+  const dark=(r,g,b)=>r<35&&g<65&&b<90;
+  assert.ok(region(20,300,75,75,dark)>.95,'V8 navy background');
+  assert.ok(region(690,579,41,30,gold)>.35,'V8 central card gold chip visible');
+  assert.ok(region(444,290,5,100,cyan)>.15,'V8 verifier border visible');
+  if(frame===749){
+   assert.ok(region(400,579,39,30,gold)>.35,'V8 independent first card chip');
+   assert.ok(region(984,579,39,30,gold)>.35,'V8 independent third card chip');
+   assert.ok(region(980,610,140,20,(r,g,b)=>b>r+25&&b>g+18&&r>12)>.3,'V8 purple card surface');
+  }
+  if(frame===1030||frame===1045){
+   const t=((frame-1020)/96)/.38, eased=t*t*(3-2*t);
+   const edge=410+144*eased+22;
+   assert.ok(region(725,edge-2,28,4,cyan)>.18,'V8 visible moving Request packet lower border at expected position');
+   const other=(frame===1030?1045:1030)-1020, u=(other/96)/.38;
+   const otherEdge=410+144*u*u*(3-2*u)+22;
+   assert.ok(region(725,otherEdge-2,28,4,cyan)<.18,'V8 packet moves rather than remaining fixed');
+  }
+  if(frame===1376)assert.ok(region(1076,145,5,35,(r,g,b)=>r>170&&r>g+35)>.14,'V8 stale proof rejection visible');
+  console.log('V8_SIMPLE_PROOF_NATIVE_FRAME_PASS '+JSON.stringify({frame}));
   await rm(output);
  }
 }finally{await rm(dir,{recursive:true,force:true});}
