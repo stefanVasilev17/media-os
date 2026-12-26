@@ -41,6 +41,14 @@ class SceneRuntimeReviewEvidenceTest {
         assertFalse(SceneCodingPolicy.writable("remotion-engine/premium-reference-v7/Shot04ReferenceArchitecture.tsx"));
         assertFalse(ControlGitHubScope.readablePath("remotion-engine/premium-reference-v7/Shot04ReferenceArchitecture.tsx"));
     }
+    @Test void simpleProofRuntimeEvidenceIsSeparateAndReadOnly(){
+        var files=SceneRuntimeReviewEvidence.SIMPLE_PROOF_PATHS.stream().map(p->new ControlGitHubService.SourceFile(p,ControlGitHubScope.blobSha("// "+p),"// "+p)).toList();
+        assertEquals(6,SceneRuntimeReviewEvidence.verifiedSimpleProof(COMMIT,tree(files),files).size());
+        assertThrows(IllegalArgumentException.class,()->SceneRuntimeReviewEvidence.verifiedReference(COMMIT,tree(files),files));
+        assertThrows(IllegalArgumentException.class,()->SceneRuntimeReviewEvidence.verifiedSimpleProof(COMMIT,tree(files),files.subList(0,5)));
+        String p="remotion-engine/premium-reference-v8/Shot04SimpleProof.tsx";
+        assertTrue(SceneRuntimeReviewEvidence.allowed(p));assertFalse(SceneCodingPolicy.writable(p));assertFalse(ControlGitHubScope.readablePath(p));
+    }
     @Test void rejectsMissingDuplicateOrTamperedEvidence(){
         var files=sources();var tree=tree(files);
         assertThrows(IllegalArgumentException.class,()->SceneRuntimeReviewEvidence.verified(COMMIT,tree,files.subList(0,3)));
