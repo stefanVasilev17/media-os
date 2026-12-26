@@ -11,9 +11,9 @@ export function validatePlan(p){
  const label=v=>{if(typeof v!=="string"||v.length<1||v.length>100||/[\u0000-\u001f\u007f]/.test(v)||!v.trim())fail()};
  const range=o=>{int(o.start,0,6);int(o.end,o.start,6)};
  const array=(v,min,max)=>{if(!Array.isArray(v)||v.length<min||v.length>max)fail()};
- if(p?.version===7){
+ if(p?.version===7||p?.version===8){
   keys(p,"version,background,accent,layout,heading,flowStyle,modules");
-  const expected=syntheticReferenceArchitecturePlan();
+  const expected=p.version===8?syntheticSimpleProofPlan():syntheticReferenceArchitecturePlan();
   for(const key of ["background","accent","layout","heading","flowStyle"])if(p[key]!==expected[key])fail();
   array(p.modules,3,3);
   for(let i=0;i<3;i++){keys(p.modules[i],"title,detail");if(p.modules[i].title!==expected.modules[i].title||p.modules[i].detail!==expected.modules[i].detail)fail();}
@@ -50,3 +50,5 @@ export const syntheticLuxuryArchitecturePlan=()=>({...syntheticCinematicArchitec
 
 // Fixed Director reference; only its trusted native renderer owns the geometry.
 export const syntheticReferenceArchitecturePlan=()=>({...syntheticHighFidelityArchitecturePlan(),version:7,background:'#00102A',accent:'#70F2F6',flowStyle:'pulse'});
+
+export const syntheticSimpleProofPlan=()=>({"version":8,"background":"#00132F","accent":"#4FEFF2","layout":"balanced","heading":"ONE CHECKER, MANY CARDS","flowStyle":"packets","modules":[{"title":"Card sends proof","detail":"Secret stays in chip"},{"title":"System checks","detail":"Check the signature"},{"title":"Card verified","detail":"Fresh proof only"}]});
