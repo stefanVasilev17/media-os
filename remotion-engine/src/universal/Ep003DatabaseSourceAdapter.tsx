@@ -5,6 +5,8 @@ import {shot04StatusPalette} from '../episodes/ep002/Shot04VisualContract';
 import {shot07Ease} from '../episodes/ep002/Shot07VisualContract';
 
 // Source-derived adapter for isolated candidate verification only; not an asset approval.
+// Exact historical SHOT04 predecessor phase from EP003_SHOT04_PREDECESSOR.previousWorldLastFrame.
+export const EP003_DATABASE_WORLD_START=17933+3080-1;
 // The original EP002/EP003 component and all historical compositions remain untouched.
 const WHITE='#F5FCFF';
 const MINT=shot04StatusPalette.healthy,RED=shot04StatusPalette.overloaded;
@@ -21,12 +23,11 @@ const box=(border:string,glow:string)=>({
 });
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export const Ep003DatabaseSourceAdapter:React.FC<{frame:number;width:number;height:number}>=({frame,width,height})=>{
-  // EP003 SHOT04 stress and recovery settings. The historical worldStartFrame
-  // is not available in a new graph; actual frame-level equivalence remains unproven.
-  const dbStress=.2,recovery=1,dbPulseStart=0;
-  const dbPulseAge=Math.max(0,frame-dbPulseStart);
+  // Preserve the locked SHOT04 state and phase; graph frame is local to this object.
+  const dbStress=.2,recovery=1,dbPulseStart=0,worldFrame=EP003_DATABASE_WORLD_START+frame;
+  const dbPulseAge=Math.max(0,worldFrame-dbPulseStart);
   const dbWave=dbPulseStart>=0
-    ?shot07Ease(frame,dbPulseStart,14)*(.42+.58*Math.sin(dbPulseAge*.088)**2)
+    ?shot07Ease(worldFrame,dbPulseStart,14)*(.42+.58*Math.sin(dbPulseAge*.088)**2)
         *(1-.72*recovery)
     : .33;
   const dbGlow=.12+.36*clamp(dbStress)+.46*dbWave;

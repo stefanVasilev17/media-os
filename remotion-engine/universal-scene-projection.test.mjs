@@ -32,6 +32,12 @@ test('native adapter retains exact pinned database JSX; source approval remains 
  assert.ok(from>=0&&to>from);
  const copy=source('src/universal/Ep003DatabaseSourceAdapter.tsx').split('{/* SOURCE_BLOCK_BEGIN */}\n')[1].split('\n{/* SOURCE_BLOCK_END */}')[0];
  assert.equal(copy,original.slice(from,to).trimEnd());
+ const ep003=source('src/episodes/ep003/Shot04ReadWriteSplittingV1.tsx');
+ const adapter=source('src/universal/Ep003DatabaseSourceAdapter.tsx');
+ assert.ok(ep003.includes('previousWorldLastFrame:17933+3080-1'));
+ assert.ok(adapter.includes('EP003_DATABASE_WORLD_START=17933+3080-1'));
+ assert.ok(adapter.includes('worldFrame=EP003_DATABASE_WORLD_START+frame'));
+ assert.ok(adapter.includes('shot07Ease(worldFrame,dbPulseStart,14)'));
 });
 const graph=()=>({version:'11111111-1111-4111-8111-111111111111',shot:'22222222-2222-4222-8222-222222222222',voiceSha256:'a'.repeat(64),frames:120,cueIds:['requestCue'],nodes:[
  {id:'group',kind:'group',properties:{x:100,y:50,scale:2}},
