@@ -13,9 +13,9 @@ public final class Ep0072Shot04DirectorRenderController {
     private final Ep0072Shot04DirectorRenderService renderer;
     public Ep0072Shot04DirectorRenderController(Ep0072Shot04DirectorRenderService renderer){this.renderer=renderer;}
     @GetMapping("/ep0072-render-readiness")
-    public Ep0072Shot04DirectorRenderService.Readiness readiness(@PathVariable UUID packageId,@RequestParam(required=false) UUID sourceRevisionId){return renderer.readiness(packageId,sourceRevisionId);}
+    public Ep0072Shot04DirectorRenderService.Readiness readiness(@PathVariable UUID packageId,@RequestParam(required=false) UUID sourceRevisionId,@RequestParam(required=false) UUID universalVersionId){return renderer.readiness(packageId,sourceRevisionId,universalVersionId);}
     @GetMapping("/ep0072-render-status")
-    public Map<String,Object> status(@PathVariable UUID packageId,@RequestParam(required=false) UUID sourceRevisionId){return renderer.latest(packageId,sourceRevisionId);}
+    public Map<String,Object> status(@PathVariable UUID packageId,@RequestParam(required=false) UUID sourceRevisionId,@RequestParam(required=false) UUID universalVersionId){return renderer.latest(packageId,sourceRevisionId,universalVersionId);}
     @GetMapping("/scene-chat/source-revisions")
     public Ep0072Shot04DirectorRenderService.SceneState scene(@PathVariable UUID packageId){return renderer.scene(packageId);}
     @PostMapping("/scene-chat/source-revisions")
