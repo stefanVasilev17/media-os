@@ -252,11 +252,7 @@ class PackageSceneMigrationPostgresTest {
             // A queued receipt cannot be approved by merely knowing its ID.
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
                 insertVisualLock(jdbc,render,source,"director",lockAudit,hash,"UNIVERSAL")));
-            jdbc.sql("""
-                update remotion_render set status='SUCCEEDED',progress=100,finished_at=now(),
-                    media_type='video/mp4',video_object_key=:key,video_sha256=:hash,video_object_bytes=2048
-                where id=:render
-                """).param("render",render).param("key","fixture/"+render+".mp4").param("hash",hash).update();
+            completeFixtureRender(jdbc,render,hash);
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
                 insertVisualLock(jdbc,render,UUID.randomUUID(),"director",lockAudit,hash,"UNIVERSAL")));
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
@@ -282,11 +278,7 @@ class PackageSceneMigrationPostgresTest {
             // without synthesizing a director_scene_render for the graph job.
             UUID legacy=UUID.randomUUID(),legacyRevision=UUID.randomUUID(),release=UUID.randomUUID();
             insertRender(jdbc,legacy,project,ep,"{}","QUEUED");
-            jdbc.sql("""
-                update remotion_render set status='SUCCEEDED',progress=100,finished_at=now(),
-                    media_type='video/mp4',video_object_key=:key,video_sha256=:hash,video_object_bytes=2048
-                where id=:render
-                """).param("render",legacy).param("key","fixture/"+legacy+".mp4").param("hash",hash).update();
+            completeFixtureRender(jdbc,legacy,hash);
             jdbc.sql("""
                 insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,state)
                 values(:id,:revision,:run,'director',:audit,:commit,gen_random_uuid(),:commit,'HEALTHY')
@@ -311,6 +303,16 @@ class PackageSceneMigrationPostgresTest {
                 .param("render",render).query(Boolean.class).single());
         });
     }
+    // Real V128 storage contract; synthetic metadata exists only in the rolled-back CI fixture.
+    private static void completeFixtureRender(JdbcClient jdbc,UUID render,String hash){
+        assertEquals(1,jdbc.sql("""
+            update remotion_render set status='SUCCEEDED',progress=100,finished_at=now(),
+                media_type='video/mp4',video_object_key=:key,video_sha256=:hash,video_object_bytes=2048,
+                video_storage_verified_at=now(),video_retention_class='DIRECTOR_REVIEW_PROTECTED'
+            where id=:render
+            """).param("render",render).param("key",MediaObjectStore.videoKey(render)).param("hash",hash).update());
+    }
+
     private static int insertVisualLock(JdbcClient jdbc,UUID render,UUID revision,String actor,UUID audit,String hash,String kind){
         return jdbc.sql("""
             insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256,receipt_kind)
