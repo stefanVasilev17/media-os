@@ -4,6 +4,7 @@ import {ATPremiumTypographyGate} from '../src/components/architectural-thinking/
 import type {shot04State} from '../src/episodes/ep0072/shot04Timing';
 import type {SimpleProofScenePlan} from '../scene-plan-schema.mjs';
 import {architectureState} from '../premium-architecture-v3/choreography.mjs';
+import type {V8Projection} from '../package-v8-graph.mjs';
 
 // Native editable vector geometry measured from the Director's 1536 x 864 reference.
 // Only frame-derived state; no image files, remote requests, fonts or timers.
@@ -32,8 +33,8 @@ function Icon({kind,x,y,size=48,color=C}:{kind:'card'|'shield'|'check'|'proof'|'
  </g>;
 }
 function Arrow({x,y,color=C}:{x:number;y:number;color?:string}){return <path d={'M'+x+' '+y+'h36m-10 -10l10 10 -10 10'} stroke={color} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round"/>;}
-function Card({x,index,active}:{x:number;index:number;active:boolean}){
- const stroke=index===2?'#A9A7EC':B;
+function Card({x,index,active,border}:{x:number;index:number;active:boolean;border?:string}){
+ const stroke=border??(index===2?'#A9A7EC':B);
  return <g opacity={active?1:.22}>
  <Box x={x-98} y={558} w={196} h={106} r={16} color={stroke} fill={'url(#simple-card-'+index+')'} sw={3}/>
  <path d={'M'+(x-83)+' 560H'+(x+17)+'L'+(x-57)+' 662H'+(x-83)+'Q'+(x-96)+' 662 '+(x-96)+' 649V573Q'+(x-96)+' 560 '+(x-83)+' 560Z'} fill="#D5F5FF" opacity=".055"/>
@@ -68,7 +69,7 @@ const captions=[
  ['An old proof is not enough','The system checks this request, not the last one.','An old response is rejected when it does not match the new request.'],
  ['Signing is not encryption','Signing proves who sent it. Encryption hides the contents.','Signing proves authenticity. Encryption protects the contents.'],
 ] as const;
-export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:ReturnType<typeof shot04State>}){
+export function SimpleProofSceneV8({p,s,projection}:{p:SimpleProofScenePlan;frame:number;s:ReturnType<typeof shot04State>;projection?:V8Projection}){
  const phase=s.phase,c=clamp(s.clock),a=architectureState(phase,c),many=phase===3;
  const request=(phase===4||phase===5)&&a.challenge;
  const movingProof=a.flow&&a.progress<.67;
@@ -76,7 +77,44 @@ export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:
  const highlight=failed?R:verified?G:C;
  const active=(i:number)=>many||i===1;
  const title=many?p.heading:"HOW YOUR CARD PROVES IT'S REAL";
- const result=failed?'Rejected':verified?p.modules[2].title:phase===6?'Authenticity':'Waiting';
+ const result=failed?'Rejected':verified?(projection?.box('v8-result').text??p.modules[2].title):phase===6?'Authenticity':'Waiting';
+ // With no graph, or an exact seed, emit the original visual children unchanged.
+ const wrap=(id:string,children:React.ReactNode)=>{
+  if(!projection)return children;
+  const pose=projection.box(id);
+  if(!pose.visible)return null;
+  if(!pose.transform&&pose.opacity===1)return children;
+  return <g transform={pose.transform} opacity={pose.opacity}>{children}</g>;
+ };
+ const color=(id:string,fallback:string)=>projection?.box(id).color??fallback;
+ const label=(id:string,fallback:string)=>projection?.box(id).text??fallback;
+ const line=(id:string,fallback=C)=>{
+  const pose=projection?.link(id);
+  return {visible:pose?.visible??true,color:pose?.color??fallback,scale:pose?.width??1,opacity:pose?.opacity??1};
+ };
+ const arrow=(index:number,x:number,fallback=C)=>{
+  const pose=line('v8-arrow-'+index,fallback);
+  if(!pose.visible)return null;
+  const from=index===1?'v8-send':'v8-check',to=index===1?'v8-check':'v8-result';
+  const a=projection?.point(from,x,162)??[x,162],b=projection?.point(to,x+36,162)??[x+36,162];
+  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  if(length<.01)return null;
+  const same=a[0]===x&&a[1]===162&&b[0]===x+36&&b[1]===162;
+  if(same&&pose.scale===1&&pose.opacity===1)return <Arrow x={x} y={162} color={pose.color}/>;
+  return <g transform={'translate('+a.join(' ')+') rotate('+(Math.atan2(dy,dx)*180/Math.PI)+')'} opacity={pose.opacity}>
+   <path d={'M0 0H'+length+'m-10 -10l10 10 -10 10'} stroke={pose.color} strokeWidth={4*pose.scale} fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+  </g>;
+ };
+ const warped=(i:number,commands:[string,...number[]][],original:string)=>projection?.path(i,commands,original)??original;
+ const packetPoints=(i:number):Point[]=>projection?paths[i].map(([x,y])=>projection.warp(i+1,x,y)):paths[i];
+ const packet=(i:number,t:number,packetLabel:string,fallback=C,reverse=false)=>{
+  const pose=line('v8-link-'+(i+1),fallback);
+  if(!pose.visible)return null;
+  const points=packetPoints(i);
+  const child=<Packet points={reverse?[...points].reverse():points} t={t} label={packetLabel} color={pose.color}/>;
+  return pose.opacity===1?child:<g opacity={pose.opacity}>{child}</g>;
+ };
+ const scene=(children:React.ReactNode)=>projection?.cameraTransform?<g transform={projection.cameraTransform}>{children}</g>:children;
  return <AbsoluteFill style={{background:'#00132F',overflow:'hidden',fontFamily:'Manrope Variable, sans-serif'}}>
  <ATPremiumTypographyGate/>
  <svg width="1920" height="1080" viewBox="0 0 1536 864" style={{display:'block',fontFamily:'Manrope Variable, sans-serif'}}>
@@ -93,28 +131,39 @@ export function SimpleProofSceneV8({p,s}:{p:SimpleProofScenePlan;frame:number;s:
  <rect width="1536" height="864" fill="url(#simple-bg)"/>
  <Text x={768} y={67} center size={50} weight={800}>{title}</Text>
  <rect x="348" y="90" width="840" height="6" rx="3" fill="url(#simple-line)"/>
- <Box x={166} y={124} w={381} h={77}/><Icon kind="card" x={202} y={141} size={49}/><Text x={285} y={172} size={29}>{request?'Card gets request':p.modules[0].title}</Text>
- <Arrow x={570} y={162}/>
- <Box x={627} y={124} w={362} h={77}/><Icon kind="shield" x={673} y={138} size={47}/><Text x={744} y={172} size={29}>{p.modules[1].title}</Text>
- <Arrow x={1015} y={162} color={highlight}/>
- <Box x={1078} y={124} w={p.resultWidth??291} h={77} color={highlight}/><Icon kind={failed?'cross':'check'} x={1124} y={139} size={46} color={highlight}/><Text x={1200} y={172} size={27} color={failed?R:W}>{result}</Text>
+ {scene(<>
+ {wrap('v8-send',<><Box x={166} y={124} w={381} h={77} color={color('v8-send',B)}/><Icon kind="card" x={202} y={141} size={49}/><Text x={285} y={172} size={29}>{request?'Card gets request':label('v8-send',p.modules[0].title)}</Text></>)}
+ {arrow(1,570)}
+ {wrap('v8-check',<><Box x={627} y={124} w={362} h={77} color={color('v8-check',B)}/><Icon kind="shield" x={673} y={138} size={47}/><Text x={744} y={172} size={29}>{label('v8-check',p.modules[1].title)}</Text></>)}
+ {arrow(2,1015,highlight)}
+ {wrap('v8-result',<><Box x={1078} y={124} w={p.resultWidth??291} h={77} color={color('v8-result',highlight)}/><Icon kind={failed?'cross':'check'} x={1124} y={139} size={46} color={highlight}/><Text x={1200} y={172} size={27} color={failed?R:W}>{result}</Text></>)} 
  <Text x={768} y={254} center size={34} color="#91EFF5">{captions[phase][0]}</Text>
- <Box x={446} y={284} w={645} h={117} color={checked?highlight:B} r={25} sw={2.8}/>
+ {wrap('v8-verifier',<>
+ <Box x={446} y={284} w={645} h={117} color={color('v8-verifier',checked?highlight:B)} r={25} sw={2.8}/>
  <Icon kind={failed?'cross':'shield'} x={510} y={304} size={71} color={highlight}/>
  <path d="M622 305V379" stroke={C} strokeWidth="2"/>
- <Text x={658} y={330} size={31}>Bank or payment system</Text>
- <Text x={658} y={367} size={31}>{failed?'rejects the old proof':request?'sends a fresh request':'checks the proof'}</Text>
- {positions.map((x,i)=><g key={i} opacity={active(i)?1:.22}>
- <path d={i===1?'M768 410V467':i===0?'M476 467V462Q476 437 505 437H738Q758 437 768 410':'M1060 467V462Q1060 437 1031 437H798Q778 437 768 410'} fill="none" stroke={C} strokeWidth="4" strokeLinecap="round"/>
- <path d={'M'+x+' 520V554'} stroke={C} strokeWidth="3.6"/><circle cx={x} cy="554" r="7" fill={C}/>
- <Box x={x-70} y={467} w={142} h={52} r={14} color={C} sw={2.2}/>
- <Icon kind="proof" x={x-48} y={477} size={33}/><Text x={x-3} y={501} size={22}>Proof</Text>
- </g>)}
- <path d="M760 421L768 410L776 421" fill="none" stroke={C} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity={request?.2:1}/>
- {request&&<path d="M760 543L768 554L776 543" fill="none" stroke={C} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>}
- {positions.map((x,i)=><Card key={i} x={x} index={i} active={active(i)}/>)}
- {request&&<Packet points={[...paths[1]].reverse()} t={c/.38} label="Request"/>}
- {movingProof&&(many?[0,1,2]:[1]).map(i=>{const t=clamp((a.progress/.67-(many?i*.12:0))/(many?.76:1));return t>0&&t<1?<Packet key={i} points={paths[i]} t={t} label={phase===5?'Old proof':'Proof'} color={phase===5?Y:C}/>:null;})}
+ <Text x={658} y={330} size={31}>{label('v8-verifier','Bank or payment system')}</Text>
+ <Text x={658} y={367} size={31}>{failed?'rejects the old proof':request?'sends a fresh request':'checks the proof'}</Text></>)} 
+ {positions.map((x,i)=>{
+ const n=i+1,pose=line('v8-link-'+n);
+ const original=i===1?'M768 410V467':i===0?'M476 467V462Q476 437 505 437H738Q758 437 768 410':'M1060 467V462Q1060 437 1031 437H798Q778 437 768 410';
+ const commands:[string,...number[]][]=i===1?[['M',768,410],['L',768,467]]:
+ i===0?[['M',476,467],['L',476,462],['Q',476,437,505,437],['L',738,437],['Q',758,437,768,410]]:
+ [['M',1060,467],['L',1060,462],['Q',1060,437,1031,437],['L',798,437],['Q',778,437,768,410]];
+ const end=projection?.warp(n,x,554)??[x,554];
+ const rail=<><path d={warped(n,commands,original)} fill="none" stroke={pose.color} strokeWidth={4*pose.scale} strokeLinecap="round"/>
+ <path d={warped(n,[['M',x,520],['L',x,554]],'M'+x+' 520V554')} stroke={pose.color} strokeWidth={3.6*pose.scale}/><circle cx={end[0]} cy={end[1]} r="7" fill={pose.color}/></>;
+ return <g key={i} opacity={active(i)?1:.22}>
+ {pose.visible&&(pose.opacity===1?rail:<g opacity={pose.opacity}>{rail}</g>)}
+ {wrap('v8-proof-'+n,<><Box x={x-70} y={467} w={142} h={52} r={14} color={color('v8-proof-'+n,C)} sw={2.2}/>
+ <Icon kind="proof" x={x-48} y={477} size={33}/><Text x={x-3} y={501} size={22}>{label('v8-proof-'+n,'Proof')}</Text></>)}
+ </g>;})}
+ {line('v8-link-2').visible&&<path d={warped(2,[['M',760,421],['L',768,410],['L',776,421]],'M760 421L768 410L776 421')} fill="none" stroke={line('v8-link-2').color} strokeWidth={4*line('v8-link-2').scale} strokeLinecap="round" strokeLinejoin="round" opacity={(request?.2:1)*line('v8-link-2').opacity}/>}
+ {request&&line('v8-link-2').visible&&<path d={warped(2,[['M',760,543],['L',768,554],['L',776,543]],'M760 543L768 554L776 543')} fill="none" stroke={line('v8-link-2').color} strokeWidth={4*line('v8-link-2').scale} strokeLinecap="round" strokeLinejoin="round" opacity={line('v8-link-2').opacity}/>}
+ {positions.map((x,i)=><React.Fragment key={i}>{wrap('v8-card-'+(i+1),<Card x={x} index={i} active={active(i)} border={projection?.box('v8-card-'+(i+1)).color}/>)}</React.Fragment>)}
+ {request&&packet(1,c/.38,'Request',C,true)}
+ {movingProof&&(many?[0,1,2]:[1]).map(i=>{const t=clamp((a.progress/.67-(many?i*.12:0))/(many?.76:1));return t>0&&t<1?<React.Fragment key={i}>{packet(i,t,phase===5?'Old proof':'Proof',phase===5?Y:C)}</React.Fragment>:null;})}
+ </>)}
  {many&&<path d="M373 681V697Q373 710 388 710H514M1163 681V697Q1163 710 1148 710H1023" fill="none" stroke={C} strokeWidth="3.7" strokeLinecap="round"/>}
  <Text x={768} y={718} size={many?32:27} center>{captions[phase][1]}</Text>
  <Box x={49} y={753} w={1439} h={85} r={24} sw={2.2}/>

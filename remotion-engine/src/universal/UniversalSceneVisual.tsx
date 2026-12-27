@@ -37,19 +37,20 @@ export const validateUniversalVisual=(props:UniversalVisualProps)=>{
  projectUniversalFrame(graph,0,props.cues,assetId,assetSha,profiles,approvedFlatProfiles);
  return graph;
 };
-export function UniversalSceneVisual(props:UniversalVisualProps){
+export function UniversalSceneVisual(props:UniversalVisualProps&{transparent?:boolean;omitIds?:readonly string[]}){
  const frame=useCurrentFrame(),config=useVideoConfig();
  const graph=useMemo(()=>validateUniversalVisual(props),[props.graph,props.cues,props.candidateAssets]);
  if(config.durationInFrames!==graph.frames||config.width!==1920||config.height!==1080||config.fps!==30)throw Error('UNIVERSAL_PREVIEW_TIMING_MISMATCH');
  const model=projectUniversalFrame(graph,frame,props.cues,assetId,assetSha,profiles,approvedFlatProfiles) as Projection;
  const transform=(m:number[])=>'matrix('+m.join(',')+')';
- return <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 30%, #132842, #050b18 74%)',overflow:'hidden'}}>
+ const omitted=new Set(props.omitIds??[]);
+ return <AbsoluteFill style={{background:props.transparent?'transparent':'radial-gradient(ellipse at 50% 30%, #132842, #050b18 74%)',overflow:'hidden'}}>
   {model.native3d.length>0&&<ThreeCanvas width={1920} height={1080} orthographic camera={{position:[0,0,20],zoom:100,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
    <CameraRig pose={model.camera}/><StudioLighting/>
    {model.native3d.map(n=><AssetV4 key={n.id} id={n.assetId} position={n.position} rotation={n.rotation} scale={n.scale} phase={n.phase}/>)}
   </ThreeCanvas>}
    <svg width="1920" height="1080" style={{position:'absolute',overflow:'visible'}}>
-    {model.connections.map(c=>{
+    {model.connections.filter(c=>!omitted.has(c.id)).map(c=>{
       const p=c.properties,color=p.color??'#68E5FF',width=p.width??3;
       return <g key={c.id} opacity={c.opacity}>
        <defs><marker id={'arrow-'+c.id} markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6Z" fill={color}/></marker></defs>
@@ -60,7 +61,7 @@ export function UniversalSceneVisual(props:UniversalVisualProps){
     })}
    </svg>
   <AbsoluteFill style={{transform:transform(model.cameraMatrix),transformOrigin:'0 0'}}>
-   {model.visual.map(n=>{
+   {model.visual.filter(n=>!omitted.has(n.id)).map(n=>{
     const p=n.properties;
     const bg=p.gradient?'linear-gradient(145deg,'+p.gradient.join(',')+')':p.secondaryColor?'linear-gradient(145deg,'+(p.color??'#132C48')+','+p.secondaryColor+')':p.color??'#132C48';
     return <div key={n.id} style={{position:'absolute',left:0,top:0,transform:transform(n.matrix)+' translate(-50%,-50%)',transformOrigin:'0 0',width:n.width,height:n.height,opacity:n.opacity}}>
