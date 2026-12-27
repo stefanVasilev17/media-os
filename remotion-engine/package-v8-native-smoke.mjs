@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {v8BaseNodes,v8Cues} from './package-v8-graph.mjs';
 import {syntheticSimpleProofPlan} from './scene-plan-schema.mjs';
+import {renderFixture} from './package-v8-render-fixture.mjs';
 const dir=await mkdtemp(path.join(tmpdir(),'package-v8-parity-'));
 const serveUrl=path.resolve('build-universal-scene-candidate');
 const browserExecutable='/app/chromium-software-webgl.sh';
@@ -18,10 +19,14 @@ async function sample(frame,mode){
  const g=graph();
  if(mode==='edited'){const n=g.nodes.find(n=>n.id==='v8-verifier');n.properties.scale=1.2;n.properties.color='#FF00AA';}
  const inputProps={plan,graph:g,cueFrames,durationInFrames:270,reference:mode==='reference'};
- const composition=await selectComposition({serveUrl,id,inputProps,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'});
+ const actual=mode==='production'||mode==='production-edited';
+ const bundle=actual?path.resolve('build'):serveUrl;
+ const selectedId=actual?'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL':mode==='reference'?'Universal-Package-V8-Historical-V1':id;
+ const props=actual?{...renderFixture(mode==='production-edited'),previousLastFrameDataUri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII='}:inputProps;
+ const composition=await selectComposition({serveUrl:bundle,id:selectedId,inputProps:props,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'});
  assert.equal(composition.width,width);assert.equal(composition.height,height);assert.equal(composition.fps,30);assert.equal(composition.durationInFrames,270);
  const output=path.join(dir,mode+'-'+frame+'.png');
- await renderStill({composition,serveUrl,inputProps,browserExecutable,frame,output,imageFormat:'png',timeoutInMilliseconds:120000,logLevel:'warn'});
+ await renderStill({composition,serveUrl:bundle,inputProps:props,browserExecutable,frame,output,imageFormat:'png',timeoutInMilliseconds:120000,logLevel:'warn'});
  const data=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-i',output,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-threads','1','pipe:1'],{timeout:30000,maxBuffer:8*1024*1024});
  assert.equal(data.length,width*height*3);return data;
 }
@@ -52,5 +57,7 @@ try{
   const d=difference(base,edited,...region);
   assert.ok(d.max<=8&&d.mean<=.005,'PACKAGE_V8_UNRELATED_PIXELS_CHANGED '+JSON.stringify({region,...d}));
  }
- console.log('PACKAGE_V8_NATIVE_CANDIDATE_PASS '+JSON.stringify({stills:7,target}));
+ const production=await sample(155,'production'),productionEdited=await sample(155,'production-edited');
+ for(const [a,b] of [[base,production],[edited,productionEdited]]){const d=difference(a,b);assert.ok(d.max<=8&&d.changed<=1000&&d.mean<=.005,'PACKAGE_V8_PRODUCTION_PARITY_FAILED '+JSON.stringify(d));}
+ console.log('PACKAGE_V8_NATIVE_PRODUCTION_PASS '+JSON.stringify({stills:9,target}));
 }finally{await rm(dir,{recursive:true,force:true});}
