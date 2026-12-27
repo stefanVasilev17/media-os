@@ -213,6 +213,12 @@ create function universal_scene_has_render_marker(props jsonb) returns boolean l
       where left(k,9)='universal')
 $$;
 
+-- Removing graph fields from a previously bound render must not allow legacy fallback.
+create function universal_scene_render_required(target uuid, props jsonb) returns boolean language sql stable as $$
+    select universal_scene_has_render_marker(props)
+      or exists(select 1 from universal_scene_render_receipt q where q.render_id=target)
+$$;
+
 -- Before claim, voice and completion, require current unlocked inputs. Historical
 -- validation may recognize ONLY the already locked exact render and artifact.
 create function universal_scene_render_admitted(target uuid, props jsonb, allow_locked boolean)

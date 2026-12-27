@@ -218,8 +218,8 @@ public class EpisodeRevisionVideoController {
             .param("render",render).param("manifest",manifest).param("locked",allowLocked).query(Boolean.class).single();
     }
     void restoreGraphInputs(UUID render,String manifest,Map<String,Object> expected){
-        boolean graph=jdbc.sql("select universal_scene_has_render_marker(cast(:manifest as jsonb))")
-            .param("manifest",manifest).query(Boolean.class).single();
+        boolean graph=jdbc.sql("select universal_scene_render_required(:render,cast(:manifest as jsonb))")
+            .param("render",render).param("manifest",manifest).query(Boolean.class).single();
         if(!graph)return;
         if(!graphAdmitted(render,manifest,true))throw conflict("Exact reviewed universal graph receipt is no longer current.");
         String fields=jdbc.sql("""

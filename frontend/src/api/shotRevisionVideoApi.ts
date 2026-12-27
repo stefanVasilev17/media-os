@@ -11,9 +11,10 @@ export type RevisionVideoRun = {
   videoUrl?: string;
   artifactSha256?: string;
   videoLocked?: boolean;
+  universalVersionId?: string;
 };
 
-export type RevisionVideoHistory = { enabled: boolean; runs: RevisionVideoRun[] };
+export type RevisionVideoHistory = { enabled: boolean; runs: RevisionVideoRun[]; universalVersionId?: string; universalRenderReady?: boolean };
 
 const path = (episodeId: string, shotKey: string) =>
   `/api/v1/episodes/${encodeURIComponent(episodeId)}/shot-revisions/${encodeURIComponent(shotKey)}/render-video`;
@@ -39,10 +40,10 @@ export const shotRevisionVideoApi = {
     })),
   history: async (episodeId: string, shotKey: string, signal?: AbortSignal) =>
     read<RevisionVideoHistory>(await fetch(path(episodeId, shotKey), { cache: 'no-store', signal })),
-  render: async (episodeId: string, shotKey: string, shotRevision: number, directorNote: string, signal?: AbortSignal, retryOf?: string) =>
+  render: async (episodeId: string, shotKey: string, shotRevision: number, directorNote: string, signal?: AbortSignal, retryOf?: string, universalVersionId?: string) =>
     read<RevisionVideoRun>(await directorMutation(path(episodeId, shotKey), {
       method: 'POST', cache: 'no-store', signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ shotRevision, decision: 'DIRECTOR_APPROVE_VIDEO_RENDER', directorNote, retryOf }),
+      body: JSON.stringify({ shotRevision, decision: 'DIRECTOR_APPROVE_VIDEO_RENDER', directorNote, retryOf, universalVersionId }),
     })),
 };

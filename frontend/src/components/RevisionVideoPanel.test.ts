@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EpisodeDirectorOverview } from '../api/episodeDirectorApi';
 import type { ShotRevisionState } from '../api/shotRevisionApi';
 import { canReviewFinalVideo, supportsRevisionVideo } from '../lib/videoProductionPhase';
-import { renderInputs } from './RevisionVideoPanel';
+import { renderInputs,matchesRevisionVideoScope } from './RevisionVideoPanel';
 
 const shotKey = 'SHOT 01';
 const locked = { status: 'LOCKED', revision: 7, scriptRevision: 2 } as const;
@@ -19,6 +19,13 @@ function fixtures() {
 }
 
 describe('revision video eligibility', () => {
+  it('does not reuse or lock a render from an earlier universal graph',()=>{
+    const base={shotRevision:7,scriptRevision:2,visualPlanRevision:2};
+    expect(matchesRevisionVideoScope({...base,universalVersionId:'a'},{...base,universalVersionId:'b'})).toBe(false);
+    expect(matchesRevisionVideoScope({...base,universalVersionId:'a'},base)).toBe(false);
+    expect(matchesRevisionVideoScope({...base,universalVersionId:'a'},{...base,universalVersionId:'a'})).toBe(true);
+    expect(matchesRevisionVideoScope(base,base)).toBe(true);
+  });
   it('limits the Director integration to eligible episodes and final review to fully locked production', () => {
     const { overview } = fixtures();
     expect(supportsRevisionVideo(overview)).toBe(true);

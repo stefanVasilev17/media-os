@@ -166,7 +166,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
   {locked&&<p>The original locked video remains unchanged.</p>}
-  {graphHead&&<div className="shot-revision-graph-head" role="status"><strong>Universal scene · {graphHead.versionId.slice(0,8)}</strong><p>{graphHead.reviewRunId?'Independently reviewed graph version.':'Initial scene graph.'} Original voice and timing are preserved. Video rendering is not enabled for this graph yet.</p>{!graphHead.editable&&<p>Editing is paused until the current scene and supported capabilities are verified.</p>}</div>}
+  {graphHead&&<div className="shot-revision-graph-head" role="status"><strong>Universal scene · {graphHead.versionId.slice(0,8)}</strong><p>{graphHead.reviewRunId?'Independently reviewed graph version.':'Initial scene graph.'} Original voice and timing are preserved. Use Revision video for the exact reviewed graph when its renderer is verified.</p>{!graphHead.editable&&<p>Editing is paused until the current scene and supported capabilities are verified.</p>}</div>}
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
     <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>

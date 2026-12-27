@@ -8,6 +8,15 @@ const run = { renderId: 'render', shotRevision: 3, scriptRevision: 1, visualPlan
 afterEach(() => vi.unstubAllGlobals());
 
 describe('revision video API', () => {
+  it('binds universal render consent to the exact selected graph version', async () => {
+    vi.stubGlobal('window', {location:{origin:'https://media-os.test'}});
+    const version='95be130f-2ac0-4b6d-83e4-4266fe770a65';
+    const fetcher=vi.fn().mockResolvedValueOnce(Response.json({token:'fresh',header:'X-XSRF-TOKEN'}))
+      .mockResolvedValueOnce(Response.json({...run,universalVersionId:version}));
+    vi.stubGlobal('fetch',fetcher);
+    await shotRevisionVideoApi.render(episodeId,shot,3,'Review exact graph',undefined,undefined,version);
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).universalVersionId).toBe(version);
+  });
   it('gets uncached render history and preserves the backend range URL', async () => {
     const completed = { ...run, status: 'SUCCEEDED', videoUrl: '/api/v1/remotion/renders/render/video' };
     const history = { enabled: true, runs: [completed, { ...run, shotRevision: 2 }] };
