@@ -1,4 +1,6 @@
 import {FACTORY_REVISION_SHOT, revisionTimeline} from './src/factory/revision-shot-contract.mjs';
+import {createHash} from 'node:crypto';
+import {hasUniversalRender,decodeUniversalRender} from './universal-scene-render-contract.mjs';
 
 export function validateRevisionRenderJob(job, sourceCommit) {
   if (job.compositionId !== FACTORY_REVISION_SHOT) throw Error('FACTORY_REVISION_COMPOSITION_REQUIRED');
@@ -22,5 +24,11 @@ export function validateRevisionRenderJob(job, sourceCommit) {
     if(props.previousLastFrameDataUri!==undefined)throw Error('PACKAGE_REVISION_PREDECESSOR_MUST_BE_WORKER_DERIVED');
   }
   revisionTimeline(props);
+  if(hasUniversalRender(props)){
+    decodeUniversalRender(props);
+    const digest=raw=>createHash('sha256').update(raw,'utf8').digest('hex');
+    if(digest(props.universalGraphJson)!==props.universalGraphSha256||digest(props.universalTimingJson)!==props.universalTimingSha256)
+      throw Error('UNIVERSAL_REVIEWED_RENDER_DIGEST_MISMATCH');
+  }
   return true;
 }

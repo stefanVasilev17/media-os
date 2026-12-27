@@ -3,6 +3,7 @@ import {Composition,getInputProps} from 'remotion';
 import {factoryScenes} from './generated-scene-registry';
 import {FactoryRevisionShot,revisionDefaultProps} from './FactoryRevisionShot';
 import {FACTORY_REVISION_SHOT,revisionTimeline} from './revision-shot-contract.mjs';
+import {hasUniversalRender,decodeUniversalRender} from '../../universal-scene-render-contract.mjs';
 
 export type FactorySceneProps={
   episodeKey:string;
@@ -52,6 +53,7 @@ export const FactoryRoot:React.FC=()=>{
       defaultProps={revisionDefaultProps}
       calculateMetadata={({props:revisionProps})=>{
         revisionTimeline(revisionProps);
+        if(hasUniversalRender(revisionProps))decodeUniversalRender(revisionProps);
         return {durationInFrames:revisionProps.durationInFrames};
       }}
     />

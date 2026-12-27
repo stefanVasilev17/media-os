@@ -26,6 +26,14 @@ export type RevisionShotProps = {
   durationInFrames: number;
   verifiedCues: RevisionCue[];
   nativeBeats: NativeBeat[];
+  universalVersionId?:string;
+  universalStreamId?:string;
+  universalReviewRunId?:string;
+  universalGraphJson?:string;
+  universalGraphSha256?:string;
+  universalTimingJson?:string;
+  universalTimingSha256?:string;
+  universalCpuApproved?:boolean;
 };
 export type TimedBeat = NativeBeat & {startFrame: number; endFrame: number};
 export function revisionTimeline(props: unknown): TimedBeat[];

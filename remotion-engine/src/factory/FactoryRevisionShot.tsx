@@ -5,6 +5,8 @@ import {Box3, OrthographicCamera, Vector3} from 'three';
 import {isPremiumShape, revisionBeatAtFrame, revisionTimeline} from './revision-shot-contract.mjs';
 import {AssetV4, StudioLighting} from '../components/architectural-thinking/ATPremiumPaymentAssetsV4';
 import type {RevisionObject, RevisionShotProps, TimedBeat} from './revision-shot-contract.mjs';
+import {hasUniversalRender,decodeUniversalRender} from '../../universal-scene-render-contract.mjs';
+import {UniversalSceneVisual} from '../universal/UniversalSceneVisual';
 
 // Preserve the established premium background without pulling the legacy component tree into this composition.
 const AT_PREMIUM_BACKGROUND = 'radial-gradient(ellipse at 24% 43%,#0B2634 0%,#04131E 25%,#000911 57%,#00060B 100%)';
@@ -65,7 +67,7 @@ function RevisionMesh({object, scale, phase}: {object: RevisionObject; scale: nu
   </mesh>;
 }
 
-export const FactoryRevisionShot: React.FC<RevisionShotProps> = (props) => {
+const LegacyRevisionShot: React.FC<RevisionShotProps> = (props) => {
   const frame = useCurrentFrame();
   const {width, height} = useVideoConfig();
   const {episodeKey, shotKey, durationInFrames, verifiedCues, nativeBeats, packageSceneRevision, packageId, sourceSha256} = props;
@@ -95,3 +97,10 @@ export const FactoryRevisionShot: React.FC<RevisionShotProps> = (props) => {
         opacity:1-frame/32}}/>}
   </AbsoluteFill>;
 };
+
+// Same factory composition and audio path. Explicit reviewed graph data never falls back to native beats.
+const UniversalRevisionShot:React.FC<RevisionShotProps>=(props)=>{
+ const inputs=useMemo(()=>decodeUniversalRender(props),[props]);
+ return <UniversalSceneVisual graph={inputs.graph} cues={inputs.cues}/>;
+};
+export const FactoryRevisionShot:React.FC<RevisionShotProps>=(props)=>hasUniversalRender(props)?<UniversalRevisionShot {...props}/>:<LegacyRevisionShot {...props}/>;

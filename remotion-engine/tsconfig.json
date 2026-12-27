@@ -24,6 +24,7 @@
     "scene-plan-schema.d.mts",
     "universal-scene-entry.tsx",
     "universal-scene-graph.d.mts",
-    "universal-scene-projection.d.mts"
+    "universal-scene-projection.d.mts",
+    "universal-scene-render-contract.d.mts"
   ]
 }

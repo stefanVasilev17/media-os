@@ -100,7 +100,7 @@ export function validateUniversalGraph(graph,trustedAsset){
 
 /** Strict transport parser; reject duplicate decoded object keys before trusting JSON.parse output. */
 export function parseUniversalGraph(raw,trustedAsset){
- require(typeof raw==='string'&&Buffer.byteLength(raw,'utf8')<=1048576);
+ require(typeof raw==='string'&&new TextEncoder().encode(raw).byteLength<=1048576);
  let graph;try{graph=JSON.parse(raw);}catch{fail();}
  const stack=[];
  for(let i=0;i<raw.length;i++){
