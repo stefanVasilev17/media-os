@@ -96,6 +96,45 @@ class Ep0072DirectorLockPostgresTest {
             assertEquals(restoredSecond,sql.queryForMap("select locked_at from episode_director_shot_lock where shot_key='SHOT02'").get("locked_at"));
             assertEquals(lockedAt,sql.queryForMap("select locked_at from episode_director_shot_lock where shot_key='SHOT01'").get("locked_at"));
             assertEquals(originalFilm,sql.queryForMap("select * from episode_director_film"));
+
+            // Isolated fixture for the canonical write boundary. The actual receipt view
+            // and typed FK are migrated/tested separately in PackageSceneMigrationPostgresTest.
+            sql.execute("""
+                create table ep0072_shot04_visual_lock_candidate(
+                    package_id uuid,shot_id uuid,render_id uuid,actor_id text,actor_issuer text,actor_subject text,
+                    video_sha256 text,video_object_key text,video_object_bytes bigint,duration_in_frames int,
+                    source_commit text,voice_take_id uuid,script_revision int)
+                """);
+            sql.execute("""
+                create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $
+                    select (select count(*) from episode_director_shot_lock)=3 and exists(
+                      select 1 from episode_director_shot_lock where shot_key='SHOT03'
+                        and render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid)
+                $
+                """);
+            UUID fourth=UUID.randomUUID(),fourthTake=UUID.randomUUID();
+            var shot4=new Ep004DirectorSimpleFilmController.VideoSource("SHOT04",fourth,MediaObjectStore.videoKey(fourth),"f".repeat(64),2048,1593,
+                "a".repeat(40),fourthTake.toString(),1);
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot04(packageId,shot4,"director","issuer","subject"));
+            sql.update("insert into ep0072_shot04_visual_lock_candidate values(?,?,?,?,?,?,?,?,?,?,?,?,?)",packageId,UUID.randomUUID(),fourth,"director","issuer","subject",
+                shot4.sha256(),shot4.objectKey(),shot4.bytes(),shot4.frames(),shot4.sourceCommit(),fourthTake,shot4.scriptRevision());
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot04(packageId,shot4,"director","issuer","other"));
+            sql.update("delete from episode_director_shot_lock where shot_key='SHOT03'");
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot04(packageId,shot4,"director","issuer","subject"));
+            controller.lockEp0072Shot03(packageId,source,shot2,shot3);
+            var priorLocks=sql.queryForList("select * from episode_director_shot_lock order by shot_key");
+            controller.lockEp0072Shot04(packageId,shot4,"director","issuer","subject");
+            var fourLocks=sql.queryForList("select * from episode_director_shot_lock order by shot_key");
+            assertEquals(4,fourLocks.size());
+            assertEquals(priorLocks,fourLocks.subList(0,3));
+            assertEquals(fourth,sql.queryForObject("select render_id from episode_director_shot_lock where shot_key='SHOT04'",UUID.class));
+            controller.lockEp0072Shot04(packageId,shot4,"director","issuer","subject");
+            assertThrows(ResponseStatusException.class,()->controller.lockEp0072Shot04(packageId,shot4,"director","issuer","other"));
+            controller.lockEp0072Shot03(packageId,source,shot2,shot3);
+            controller.lockEp0072Shot02(packageId,source,shot2);
+            controller.lockEp0072(packageId,source);
+            assertEquals(fourLocks,sql.queryForList("select * from episode_director_shot_lock order by shot_key"));
+            assertEquals(originalFilm,sql.queryForMap("select * from episode_director_film"));
         }finally{root.execute("drop schema "+schema+" cascade");}
     }
 }

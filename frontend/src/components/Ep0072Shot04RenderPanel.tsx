@@ -3,10 +3,10 @@ import {directorMutation} from '../auth/localSession';
 type Readiness={ready:boolean;episodeKey:string;shotKey:string;selectedTakeId:string|null;narrationSha256:string|null;durationInFrames:number;cueFrames:Record<string,number>;expectedSourceCommit:string|null;blockers:string[]};
 type Result={renderId?:string;status:string;compositionId?:string;progress?:number;error?:string;videoUrl?:string;currentSourceCommit?:boolean;universalVersionId?:string;reviewRunId?:string;sourceRevisionId?:string;rootCommit?:string;artifactSha256?:string;reviewLocked?:boolean};
 type DirectorVoice={approvedCurrentRevision:boolean;selectedTakeId:string|null;narrationSha256:string};
-type Props={packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;lockedVideoUrl?:string;sourceRevisionId?:string|null;universalVersionId?:string|null;disabled?:boolean;quiet?:boolean};
+type Props={packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;lockedVideoUrl?:string;sourceRevisionId?:string|null;universalVersionId?:string|null;disabled?:boolean;quiet?:boolean;onLocked?:()=>void};
 const COMPOSITION='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL';
 async function checked<T>(response:Response):Promise<T>{if(!response.ok)throw Error('MediaOS '+response.status+': '+(await response.text()).slice(0,300));return response.json() as Promise<T>;}
-export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,lockedVideoUrl,sourceRevisionId,universalVersionId,disabled=false,quiet=false}:Props){
+export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,lockedVideoUrl,sourceRevisionId,universalVersionId,disabled=false,quiet=false,onLocked}:Props){
  const base='/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/shots/SHOT04';
  const query=universalVersionId?'?universalVersionId='+encodeURIComponent(universalVersionId):sourceRevisionId?'?sourceRevisionId='+encodeURIComponent(sourceRevisionId):'';
  const [ready,setReady]=useState<Readiness|null>(null),[job,setJob]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[checking,setChecking]=useState(true),[consent,setConsent]=useState(false);
@@ -49,6 +49,16 @@ export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,
    await refresh();
   }catch(e){setError(String(e));}finally{inFlight.current=false;setBusy(false);}
  }
+ async function lockCanonical(){
+  if(!job?.renderId||!job.reviewLocked||job.status!=='READY'||lockedVideoUrl||busy||disabled||inFlight.current)return;
+  if(!window.confirm('LOCK the exact reviewed SHOT04 MP4 as the canonical SHOT? Preserve the original SHOT01 film and all existing LOCKs. No new render or assembly.'))return;
+  inFlight.current=true;setBusy(true);setError('');
+  try{
+   const film=await checked<{locks:{shotKey:string;renderId:string}[]}>(await directorMutation('/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/film/locks/SHOT04',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({renderId:job.renderId,confirmLock:true})}));
+   if(!film.locks.some(l=>l.shotKey==='SHOT04'&&l.renderId===job.renderId))throw Error('Unexpected canonical LOCK receipt. Refresh before retry.');
+   onLocked?.();await refresh();
+  }catch(e){setError(String(e));}finally{inFlight.current=false;setBusy(false);}
+ }
  return <div className={quiet?'director-minimal-render director-minimal-new-render':'episode-package-voice-paid'}>
   {!quiet&&<h3>SHOT04 · Production render</h3>}
   <p className={quiet?'director-minimal-muted':undefined}>Challenge & signature · Premium payment objects</p>
@@ -61,6 +71,8 @@ export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,
   {lockedVideoUrl?<video key={lockedVideoUrl} controls playsInline preload="metadata" className={quiet?'director-minimal-video':undefined} style={{width:'100%'}} src={lockedVideoUrl} aria-label="Original locked SHOT04 video"/>:null}
   {allowReview&&job?.status==='READY'&&job.videoUrl&&<video key={job.videoUrl} controls playsInline preload="metadata" className={quiet?'director-minimal-video':undefined} style={{width:'100%'}} src={job.videoUrl} aria-label="SHOT04 review video"/>}
   {universalVersionId&&job?.status==='READY'&&job.universalVersionId===universalVersionId&&(job.reviewLocked?<p>Reviewed visual revision LOCKED.</p>:<button type="button" disabled={busy||disabled||!job.artifactSha256} onClick={()=>void lockGraph()}>LOCK visual revision</button>)}
+  {universalVersionId&&job?.universalVersionId===universalVersionId&&job.reviewLocked&&job.status==='READY'&&!lockedVideoUrl&&<button type="button" disabled={busy||disabled||checking} onClick={()=>void lockCanonical()}>LOCK canonical SHOT04</button>}
+  {lockedVideoUrl&&<p>Canonical SHOT04 LOCKED.</p>}
   {error&&<p role="alert">{error}</p>}
  </div>;
 }

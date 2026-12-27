@@ -24,6 +24,8 @@ class PackageSceneMigrationPostgresTest {
         flyway.migrate();
         flyway.validate();
         assertEquals("180",flyway.info().current().getVersion().toString());
+        assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
+        assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
         assertEquals(2,jdbc.sql("select count(*) from pg_constraint where conrelid='director_scene_review_lock'::regclass and contype='f' and convalidated and conname in ('director_scene_review_lock_render_id_fkey','director_scene_review_lock_universal_receipt_fkey')").query(Integer.class).single());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_origin')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_origin").query(Integer.class).single());
