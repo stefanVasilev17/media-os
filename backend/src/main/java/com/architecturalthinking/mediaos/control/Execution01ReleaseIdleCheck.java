@@ -9,6 +9,8 @@ import java.util.Properties;
 public final class Execution01ReleaseIdleCheck {
     private Execution01ReleaseIdleCheck() {}
 
+    // Only the six exact owner-authorized and verified historical incidents are classified.
+    // The classification is read-only and does not change task, ledger or reservation state.
     private static final String COUNTS = """
         with historical_hold as (
           select r.id from public.ai_gateway_reservation r
@@ -31,17 +33,101 @@ public final class Execution01ReleaseIdleCheck {
             and not exists(select 1 from public.ai_gateway_tool_plan p where p.parent_id=r.id or p.continuation_call_id=r.id)
             and not exists(select 1 from public.ai_gateway_tool_replay p where p.parent_id=r.id)
             and not exists(select 1 from public.ai_gateway_reconciliation e where e.reservation_id=r.id)
+        ), verified_steps as (
+          select s.call_id from public.ai_engineering_step s
+          join public.ai_engineering_run r on r.id=s.run_id
+          join public.ai_call_ledger l on l.id=s.call_id
+          join public.ai_gateway_reservation b on b.id=s.call_id
+          join (values
+            ('ec8ea3b6-96a1-4ab3-96e6-daf27dc66c80'::uuid,6,'7e85422e-2a28-4167-b108-c0d9d85b680f'::uuid,'RECOVERY_RETIRED',18247,
+             timestamptz '2026-12-22 23:36:24.148366+00',timestamptz '2026-12-23 13:14:28.16953+00'),
+            ('59787d60-59dd-4fe6-99d2-5cdf7860ce6a'::uuid,1,'e68a913d-6bcf-4a89-8647-06e3d73c16d9'::uuid,'SCENE_RESPONSE_REJECTED',4504,
+             timestamptz '2026-12-24 10:48:41.607434+00',timestamptz '2026-12-24 10:56:26.55965+00')
+          ) v(run_id,seq,call_id,phase,held,completed,run_updated)
+            on v.run_id=s.run_id and v.seq=s.seq and v.call_id=s.call_id
+          where s.state='UNCERTAIN' and s.updated_at=v.completed
+            and s.result_json is null and s.result_sha is null
+            and r.state='BLOCKED' and r.phase=v.phase and r.updated_at=v.run_updated
+            and r.expires_at<now() and not r.publication_started and not r.cancel_requested
+            and r.worker_token is null and r.parent_id is null
+            and l.status='FAILED' and l.failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED'
+            and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+            and l.completed_at=v.completed and l.started_at=s.created_at
+            and l.input_tokens>0 and l.output_tokens>0 and l.total_tokens=l.input_tokens+l.output_tokens
+            and b.principal_id=r.actor_id and b.episode_id='ENGINEERING'
+            and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek' and b.state='SETTLED'
+            and b.held_micros=v.held and b.held_micros<=s.max_micros
+            and not exists(select 1 from public.ai_engineering_release x where x.run_id=r.id and x.state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
+            and not exists(select 1 from public.director_scene_release x where x.run_id=r.id and x.state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
+            and not exists(select 1 from public.ai_engineering_run x where x.recovery_source_run=r.id and x.state in ('QUEUED','RUNNING','UNCERTAIN'))
+            and not exists(select 1 from public.ai_gateway_tool_plan x where x.parent_id=s.call_id or x.continuation_call_id=s.call_id)
+            and not exists(select 1 from public.ai_gateway_tool_replay x where x.parent_id=s.call_id)
+        ), verified_tasks as (
+          select t.id from public.ai_control_task t
+          join (values
+            ('6e0b421e-829c-4a9a-a24a-ffc9e91c5818'::uuid,'2994ade9-eece-4910-83df-87d25580d187'::uuid,'6b587ec4-49c2-423b-90f6-bd32f8f5a1f2'::uuid,'ENGINEERING','java','UNCERTAIN',307200,
+             timestamptz '2026-12-19 09:15:05.306128+00',timestamptz '2026-12-19 09:15:05.313940+00'),
+            ('a30167a2-8667-497f-9110-21991e533bbd'::uuid,'ee00c549-24f3-4f2f-a1b7-430070ef5093'::uuid,'9a3e2f62-5860-47ce-bda3-5e9b1959fb7a'::uuid,'ENGINEERING','development','SETTLED',719,
+             timestamptz '2026-12-19 18:25:42.948579+00',timestamptz '2026-12-19 18:25:42.954246+00'),
+            ('ed5fd87d-f762-42ca-a447-f6a8d9f57c7c'::uuid,'954bb365-cf20-413e-8753-30fb26da37c1'::uuid,'7e0286a3-bb5b-409f-bc8b-550e69631dcd'::uuid,'ENGINEERING','development','ABSENT',0,
+             timestamptz '2026-12-19 14:03:10.166185+00',timestamptz '2026-12-19 14:03:10.173682+00'),
+            ('cfd01259-1b9c-4fd8-83aa-81c76a0460d3'::uuid,'0f3a952d-c27d-49c6-8621-777f388f1040'::uuid,'f5c9386b-927b-47e4-b2ff-151d18f3f291'::uuid,'PRODUCTION','director','SETTLED',1444,
+             timestamptz '2026-12-19 13:30:28.125988+00',timestamptz '2026-12-19 13:30:28.125988+00')
+          ) v(task_id,call_id,approval_id,domain,agent,reservation_state,held,task_updated,completed) on v.task_id=t.id
+          join public.ai_call_ledger l on l.id=v.call_id
+          join public.ai_preview_authorization a on a.id=v.approval_id
+          left join public.ai_gateway_reservation b on b.id=l.id
+          where t.state='UNCERTAIN' and t.updated_at=v.task_updated and t.domain=v.domain and t.agent_key=v.agent
+            and t.parent_task_id is null and t.workflow_id is null
+            and l.status='FAILED' and l.completed_at=v.completed
+            and l.started_at between t.created_at and t.updated_at and l.completed_at>=t.updated_at
+            and l.completed_at<=t.updated_at+interval '1 second'
+            and a.status='CONSUMED' and a.consumed_at=l.started_at
+            and a.consumed_at between a.created_at and a.expires_at and a.expires_at<now()
+            and t.actor_id='director:'||encode(sha256(convert_to(a.actor_issuer,'UTF8')||decode('00','hex')||convert_to(a.actor_subject,'UTF8')),'hex')
+            and ((v.domain='ENGINEERING' and t.package_id is null and t.episode_id is null
+                  and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+                  and l.failure_message='ENGINEERING_RESULT_NOT_CONFIRMED'
+                  and not exists(select 1 from public.ai_control_package_result p where p.task_id=t.id or p.call_id=l.id))
+              or (v.domain='PRODUCTION' and t.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid
+                  and l.agent_key='CONTROL_PACKAGE_PLANNING' and l.operation='CONTROL_PACKAGE_PLANNING_MODEL'
+                  and l.failure_message='PACKAGE_PLANNING_NOT_CONFIRMED'
+                  and exists(select 1 from public.ai_control_package_result p where p.task_id=t.id and p.call_id=l.id and p.state='UNCERTAIN' and p.result_sha is null)))
+            and a.operation=l.operation
+            and ((v.reservation_state='ABSENT' and b.id is null
+                  and not exists(select 1 from public.ai_gateway_reservation x where x.approval_id=a.id::text))
+              or (b.state=v.reservation_state and b.held_micros=v.held and b.principal_id=t.actor_id
+                  and b.approval_id=a.id::text and b.provider='deepseek'
+                  and ((v.domain='ENGINEERING' and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING')
+                    or (v.domain='PRODUCTION' and b.episode_id=t.package_id::text and b.task_id='CONTROL_PACKAGE_PLANNING'))
+                  and (b.state='SETTLED' or exists(select 1 from historical_hold h where h.id=b.id))))
+            and not exists(select 1 from public.ai_control_task x where x.id<>t.id and x.actor_id=t.actor_id
+                and x.updated_at between l.completed_at-interval '1 second' and l.completed_at+interval '1 second')
+            and not exists(select 1 from public.ai_call_ledger x where x.id<>l.id and x.operation=l.operation
+                and x.completed_at between t.updated_at-interval '1 second' and t.updated_at+interval '1 second')
+            and not exists(select 1 from public.ai_control_task x where x.parent_task_id=t.id)
+            and not exists(select 1 from public.ai_control_dependency x where x.task_id=t.id or x.prerequisite_id=t.id)
+            and not exists(select 1 from public.ai_control_execution x where x.task_id=t.id)
+            and not exists(select 1 from public.ai_control_delegation x where x.parent_id=t.id)
+            and not exists(select 1 from public.ai_control_github_proposal x where x.task_id=t.id)
+            and not exists(select 1 from public.ai_control_engineering_result x where x.task_id=t.id or x.call_id=l.id)
+            and not exists(select 1 from public.ai_engineering_run x where x.approval_id=a.id)
+            and not exists(select 1 from public.ai_engineering_step x where x.call_id=l.id)
+            and not exists(select 1 from public.ai_gateway_tool_plan x where x.parent_id=l.id or x.continuation_call_id=l.id)
+            and not exists(select 1 from public.ai_gateway_tool_replay x where x.parent_id=l.id)
         )
         select current_setting('transaction_read_only'),
           (select count(*) from public.remotion_render where status in ('QUEUED','RUNNING')),
           (select count(*) from public.director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_run where state in ('QUEUED','RUNNING','UNCERTAIN')),
-          (select count(*) from public.ai_engineering_step where state in ('STARTED','UNCERTAIN')),
+          (select count(*) from public.ai_engineering_step s where s.state in ('STARTED','UNCERTAIN')
+              and not exists(select 1 from verified_steps v where v.call_id=s.call_id)),
           (select count(*) from public.ai_gateway_reservation r where r.state in ('RESERVED','UNCERTAIN')
               and not exists(select 1 from historical_hold h where h.id=r.id)),
           (select count(*) from public.ai_call_ledger where status='STARTED' or (status in ('SUCCEEDED','FAILED') and completed_at is null)),
-          (select count(*) from public.ai_control_task where state in ('STARTED','WAITING_TOOLS','CONTINUING','UNCERTAIN')),
+          (select count(*) from public.ai_control_task t where t.state in ('STARTED','WAITING_TOOLS','CONTINUING','UNCERTAIN')
+              and not exists(select 1 from verified_tasks v where v.id=t.id)),
           (select count(*) from public.ai_gateway_tool_plan where state in ('WAITING_TOOLS','READY','CLAIMED','TERMINAL_UNCERTAIN')),
           (select count(*) from public.mediaos_verification_run where state in ('QUEUED','RUNNING','UNKNOWN')),
           exists(select 1 from historical_hold)

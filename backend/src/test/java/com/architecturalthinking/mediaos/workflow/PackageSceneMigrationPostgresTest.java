@@ -298,6 +298,8 @@ class PackageSceneMigrationPostgresTest {
             }
         });
         verifyExecution01HistoricalHold(ds,jdbc);
+        verifyExecution01TerminalLegacyTask(ds,jdbc);
+        verifyExecution01TerminalStep(ds,jdbc);
         System.out.println("MEDIAOS_EXECUTION01_IDLE_POSTGRES_FIXTURE_PASS");
     }
 
@@ -347,5 +349,92 @@ class PackageSceneMigrationPostgresTest {
             jdbc.sql("delete from ai_preview_authorization where id=:id").param("id",approval).update();
         }
         assertEquals(before,idleSnapshot(ds));
+    }
+
+    // Synthetic rows in the existing disposable localhost database only.
+    private static void verifyExecution01TerminalLegacyTask(javax.sql.DataSource ds,JdbcClient jdbc) {
+        UUID id=UUID.fromString("ed5fd87d-f762-42ca-a447-f6a8d9f57c7c"),
+            call=UUID.fromString("954bb365-cf20-413e-8753-30fb26da37c1"),
+            approval=UUID.fromString("7e0286a3-bb5b-409f-bc8b-550e69631dcd");
+        String owner=jdbc.sql("select 'director:'||encode(sha256(convert_to('urn:execution01-ci','UTF8')||decode('00','hex')||convert_to('fixture','UTF8')),'hex')").query(String.class).single();
+        var baseline=idleSnapshot(ds);
+        try {
+            jdbc.sql("""
+                insert into ai_preview_authorization(id,operation,payload_hash,status,created_at,expires_at,consumed_at,actor_issuer,actor_subject)
+                values(:id,'CONTROL_ENGINEERING_MODEL',repeat('a',64),'CONSUMED','2026-12-19 14:03:00+00','2026-12-19 14:08:08.942924+00',
+                    '2026-12-19 14:03:10.12072+00','urn:execution01-ci','fixture')
+                """).param("id",approval).update();
+            jdbc.sql("""
+                insert into ai_call_ledger(id,agent_key,operation,status,failure_message,started_at,completed_at)
+                values(:id,'CONTROL_ENGINEERING','CONTROL_ENGINEERING_MODEL','FAILED','ENGINEERING_RESULT_NOT_CONFIRMED',
+                  '2026-12-19 14:03:10.12072+00','2026-12-19 14:03:10.173682+00')
+                """).param("id",call).update();
+            jdbc.sql("""
+                insert into ai_control_task(id,actor_id,domain,agent_key,instruction,state,intake_audit_id,created_at,updated_at)
+                values(:id,:owner,'ENGINEERING','development','fixture','UNCERTAIN',gen_random_uuid(),
+                    '2026-12-19 13:52:22.420899+00','2026-12-19 14:03:10.166185+00')
+                """).param("id",id).param("owner",owner).update();
+            assertEquals(baseline.controlTasks(),idleSnapshot(ds).controlTasks());
+            jdbc.sql("update ai_control_task set state='STARTED' where id=:id").param("id",id).update();
+            assertEquals(baseline.controlTasks()+1,idleSnapshot(ds).controlTasks());
+            jdbc.sql("update ai_control_task set state='UNCERTAIN' where id=:id").param("id",id).update();
+            jdbc.sql("update ai_preview_authorization set actor_subject='wrong' where id=:id").param("id",approval).update();
+            assertEquals(baseline.controlTasks()+1,idleSnapshot(ds).controlTasks());
+            jdbc.sql("update ai_preview_authorization set actor_subject='fixture' where id=:id").param("id",approval).update();
+            assertEquals(baseline.controlTasks(),idleSnapshot(ds).controlTasks());
+            assertEquals("UNCERTAIN",jdbc.sql("select state from ai_control_task where id=:id").param("id",id).query(String.class).single());
+            assertEquals("FAILED",jdbc.sql("select status from ai_call_ledger where id=:id").param("id",call).query(String.class).single());
+        } finally {
+            jdbc.sql("delete from ai_control_task where id=:id").param("id",id).update();
+            jdbc.sql("delete from ai_call_ledger where id=:id").param("id",call).update();
+            jdbc.sql("delete from ai_preview_authorization where id=:id").param("id",approval).update();
+        }
+        assertEquals(baseline,idleSnapshot(ds));
+    }
+
+    private static void verifyExecution01TerminalStep(javax.sql.DataSource ds,JdbcClient jdbc) {
+        UUID run=UUID.fromString("59787d60-59dd-4fe6-99d2-5cdf7860ce6a"),
+            call=UUID.fromString("e68a913d-6bcf-4a89-8647-06e3d73c16d9"), audit=UUID.randomUUID();
+        var baseline=idleSnapshot(ds);
+        try {
+            jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,'execution01-ci')").param("id",audit).update();
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    used_calls,committed_micros,state,phase,expires_at,created_at,updated_at)
+                values(:id,'execution01-ci',:audit,gen_random_uuid(),'fixture',repeat('a',40),3,1000000,1,329492,
+                    'BLOCKED','SCENE_RESPONSE_REJECTED','2026-12-24 11:18:34.274168+00',
+                    '2026-12-24 10:48:30+00','2026-12-24 10:56:26.55965+00')
+                """).param("id",run).param("audit",audit).update();
+            jdbc.sql("""
+                insert into ai_engineering_step(run_id,seq,role,call_id,max_micros,state,created_at,updated_at)
+                values(:run,1,'scene',:call,329492,'UNCERTAIN','2026-12-24 10:48:38.722248+00','2026-12-24 10:48:41.607434+00')
+                """).param("run",run).param("call",call).update();
+            jdbc.sql("""
+                insert into ai_call_ledger(id,agent_key,operation,status,failure_message,started_at,completed_at,input_tokens,output_tokens,total_tokens)
+                values(:id,'CONTROL_ENGINEERING','CONTROL_ENGINEERING_MODEL','FAILED','AUTONOMOUS_RESULT_NOT_CONFIRMED',
+                    '2026-12-24 10:48:38.722248+00','2026-12-24 10:48:41.607434+00',10,5,15)
+                """).param("id",call).update();
+            jdbc.sql("""
+                insert into ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state)
+                values(:id,'execution01-ci','ENGINEERING','CONTROL_ENGINEERING',:approval,'deepseek',4504,'SETTLED')
+                """).param("id",call).param("approval",UUID.randomUUID().toString()).update();
+            assertEquals(baseline.engineeringSteps(),idleSnapshot(ds).engineeringSteps());
+            jdbc.sql("update ai_engineering_step set state='STARTED' where call_id=:id").param("id",call).update();
+            assertEquals(baseline.engineeringSteps()+1,idleSnapshot(ds).engineeringSteps());
+            jdbc.sql("update ai_engineering_step set state='UNCERTAIN' where call_id=:id").param("id",call).update();
+            jdbc.sql("update ai_gateway_reservation set held_micros=4505 where id=:id").param("id",call).update();
+            assertEquals(baseline.engineeringSteps()+1,idleSnapshot(ds).engineeringSteps());
+            jdbc.sql("update ai_gateway_reservation set held_micros=4504 where id=:id").param("id",call).update();
+            assertEquals(baseline.engineeringSteps(),idleSnapshot(ds).engineeringSteps());
+            assertEquals("UNCERTAIN",jdbc.sql("select state from ai_engineering_step where call_id=:id").param("id",call).query(String.class).single());
+            assertEquals("SETTLED",jdbc.sql("select state from ai_gateway_reservation where id=:id").param("id",call).query(String.class).single());
+        } finally {
+            jdbc.sql("delete from ai_engineering_step where run_id=:id").param("id",run).update();
+            jdbc.sql("delete from ai_gateway_reservation where id=:id").param("id",call).update();
+            jdbc.sql("delete from ai_call_ledger where id=:id").param("id",call).update();
+            jdbc.sql("delete from ai_engineering_run where id=:id").param("id",run).update();
+            jdbc.sql("delete from ai_control_engineering_audit where id=:id").param("id",audit).update();
+        }
+        assertEquals(baseline,idleSnapshot(ds));
     }
 }
