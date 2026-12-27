@@ -7,7 +7,7 @@ type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:stri
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;compositionId?:string;shotKey?:string;updatedAt?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
-type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null};
+type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null;universalCreationAvailable?:boolean};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string;sceneVersionId?:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string;sceneVersionId?:string|null};
 type RecoveryTask={id:string;commitSha:string;candidateSha:string};
@@ -108,17 +108,22 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  }
  async function send(){
   if(!editable||!message.trim()||pending||recovery)return;
-  let target=unused;
+  let effectiveGraph=graphHead;
+  const initialize=!!episodeId&&!locked&&!graphHead&&scene?.universalCreationAvailable===true;
+  let target=initialize?undefined:unused;
   if(!target){
-   const created=await post<{id:string}>(base,{parentRevisionId:graphMode?null:current?.id??null});
+   const created=await post<{id:string}>(base,{parentRevisionId:initialize||graphMode?null:current?.id??null,...(initialize?{initializeUniversal:true}:{})});
    const updated=await fetch(base,{cache:'no-store'}).then(read<Scene>);
    const freshHead=checkedGraphHead(updated.universal);
-   if((freshHead?.versionId??null)!==(graphHead?.versionId??null))throw Error('Scene version changed; refresh and review the current scene.');
+   if(initialize){
+    if(!freshHead||freshHead.sourceRevisionId!==created.id||!freshHead.editable)throw Error('New universal draft is not verified. No paid request submitted.');
+    effectiveGraph=freshHead;
+   }else if((freshHead?.versionId??null)!==(graphHead?.versionId??null))throw Error('Scene version changed; refresh and review the current scene.');
    setScene(updated);target=updated.revisions.find(r=>r.id===created.id&&!r.runId);
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
-  if(graphHead&&target.baseCommit!==graphHead.rootCommit)throw Error('Scene root changed.');
-  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(graphMode?GRAPH_BUDGET:budget),sourceRevisionId:target.id,...(graphHead?{sceneVersionId:graphHead.versionId}:{})};
+  if(effectiveGraph&&target.baseCommit!==effectiveGraph.rootCommit)throw Error('Scene root changed.');
+  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(effectiveGraph?GRAPH_BUDGET:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
   if(!previewMatches(preview,task,target.baseCommit))throw Error('The source, scene version or budget changed.');
   setPending({task,preview});

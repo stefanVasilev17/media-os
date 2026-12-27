@@ -120,8 +120,9 @@ public class Ep0072Shot04DirectorRenderService {
     public record SourceRevision(UUID id,UUID lockedRenderId,String baseCommit,UUID runId,String message,String status,String phase,String summary,Integer prNumber,String commitSha,boolean legacyRender) {}
     public record UniversalSceneHead(UUID versionId,UUID parentVersionId,UUID sourceRevisionId,String rootCommit,
                                      String graphSha256,UUID reviewRunId,boolean editable) {}
-    public record SceneState(boolean enabled,List<SourceRevision> revisions,UniversalSceneHead universal) {
-        public SceneState(boolean enabled,List<SourceRevision> revisions){this(enabled,revisions,null);}
+    public record SceneState(boolean enabled,List<SourceRevision> revisions,UniversalSceneHead universal,boolean universalCreationAvailable) {
+        public SceneState(boolean enabled,List<SourceRevision> revisions){this(enabled,revisions,null,false);}
+        public SceneState(boolean enabled,List<SourceRevision> revisions,UniversalSceneHead universal){this(enabled,revisions,universal,false);}
     }
     public SceneState scene(UUID packageId){
         var shot=ownedShot(packageId,false);

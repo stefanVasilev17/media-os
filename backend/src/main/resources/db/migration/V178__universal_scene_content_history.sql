@@ -71,6 +71,22 @@ create table universal_scene_edit_grant (
 create trigger universal_scene_edit_grant_immutable before update or delete on universal_scene_edit_grant
     for each row execute function universal_scene_immutable();
 
+-- Exact approved PCM-derived cue manifest, immutable and bound to the initial stream.
+create table universal_scene_timing (
+    stream_id uuid primary key references universal_scene_stream(id) on delete restrict,
+    voice_take_id uuid not null references episode_revision_voice_take(id) on delete restrict,
+    voice_sha256 text not null check(voice_sha256 ~ '^[a-f0-9]{64}$'),
+    frames integer not null check(frames between 2 and 108000),
+    cues_json text not null check(octet_length(cues_json) between 2 and 32768),
+    cues_sha256 text not null check(cues_sha256=encode(sha256(convert_to(cues_json,'UTF8')),'hex')),
+    input_snapshot jsonb not null check(jsonb_typeof(input_snapshot)='object'),
+    check(input_snapshot->>'audio' is not distinct from voice_sha256),
+    check(input_snapshot->>'take' is not distinct from voice_take_id::text),
+    check(jsonb_typeof(cues_json::jsonb)='array')
+);
+create trigger universal_scene_timing_immutable before update or delete on universal_scene_timing
+    for each row execute function universal_scene_immutable();
+
 -- The head is a forward-only pointer. A source-coding review cannot authorize a graph.
 create function universal_scene_head_forward() returns trigger language plpgsql as $$
 declare v universal_scene_version%rowtype;

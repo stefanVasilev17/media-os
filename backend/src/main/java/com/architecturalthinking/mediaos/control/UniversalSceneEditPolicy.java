@@ -20,15 +20,18 @@ final class UniversalSceneEditPolicy {
     }
     private record Bounds(double scale,double translation){}
     /** Conservative upper bounds over all frames, including inactive keyframes. */
-    static void requireSupported(Scene g){
+    static void requireSupported(Scene g){requireSupported(g,null);}
+    static void requireSupported(Scene g,UniversalSceneTiming timing){
         validate(g,a->false);
+        if(timing!=null)timing.requireGraph(g);
         var nodes=new HashMap<String,Node>();
         g.nodes().forEach(n->nodes.put(n.id(),n));
         var maxima=new HashMap<String,Map<String,Double>>();
         var tracks=new HashSet<String>();
         for(Node n:g.nodes()){
             var p=n.properties();
-            require(PROPS.containsKey(n.kind())&&PROPS.get(n.kind()).containsAll(p.keySet()));
+            var supported=PROPS.get(n.kind());
+            require(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))));
             if(n.kind().equals("container")&&p.containsKey("gradient"))
                 require(!p.containsKey("color")&&!p.containsKey("secondaryColor"));
             if(n.kind().equals("connector")){
@@ -45,6 +48,7 @@ final class UniversalSceneEditPolicy {
                 int first=((Number)((Map<?,?>)keys.getFirst()).get("frame")).intValue();
                 int last=((Number)((Map<?,?>)keys.getLast()).get("frame")).intValue();
                 require(first>=number(p,"startFrame",0)&&last<=number(p,"endFrame",g.frames()-1));
+                if(p.containsKey("cue"))require(timing!=null&&timing.permits((String)p.get("cue"),first,last));
                 double max=Math.abs(number(t.properties(),property,Set.of("scale","zoom","opacity").contains(property)?1:0));
                 for(Object k:keys)max=Math.max(max,Math.abs(((Number)((Map<?,?>)k).get("value")).doubleValue()));
                 if(t.kind().equals("camera")&&Set.of("rotationX","rotationY").contains(property))require(max<=1.2);

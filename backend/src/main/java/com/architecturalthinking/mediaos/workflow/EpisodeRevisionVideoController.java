@@ -96,6 +96,10 @@ public class EpisodeRevisionVideoController {
         String episodeKey = lockDraftEpisode(episodeId);
         revisions.requirePreviousVideoLocked(episodeId, shotKey);
         rejectLocked(episodeId, shotKey);
+        if(jdbc.sql("""
+            select exists(select 1 from universal_scene_stream where native_episode_id=:episode and native_shot_key=:shot and head_version is not null)
+            """).param("episode",episodeId).param("shot",shotKey).query(Boolean.class).single())
+            throw conflict("Universal scene requires its own exact reviewed render admission; no legacy render fallback.");
         var props = approvedInputs(episodeId, episodeKey, shotKey, request.shotRevision(), source);
         if (request.retryOf() != null) {
             Boolean failed = jdbc.sql("""
@@ -149,6 +153,17 @@ public class EpisodeRevisionVideoController {
             throw conflict("Revision video is only enabled for new EP009+ episodes.");
 
         return episodeKey;
+    }
+
+    /** Internal read/compile path used by new universal draft initialization under the episode lock. */
+    Map<String,Object> universalInitialInputs(UUID episodeId,String shotKey,String commit){
+        EpisodeWorkspaceService.requireRevisionDirector(jdbc,episodeId);
+        validateShot(shotKey);
+        String episodeKey=lockDraftEpisode(episodeId);
+        rejectLocked(episodeId,shotKey);
+        var approved=revisions.context(episodeId,shotKey).approved();
+        if(approved==null)throw conflict("Approved SHOT revision required.");
+        return reviewedInputs(episodeId,episodeKey,shotKey,approved.revision(),commit);
     }
 
     Map<String,Object> reviewedInputs(UUID episodeId,String episodeKey,String shotKey,int revision,String commit){

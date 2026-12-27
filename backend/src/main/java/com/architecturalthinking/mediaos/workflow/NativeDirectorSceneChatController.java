@@ -16,6 +16,7 @@ public class NativeDirectorSceneChatController {
     private final EpisodeWorkspaceService episodes;
     private final EpisodeDirectorOverviewController director;
     private final ControlAutonomousService coding;
+    @org.springframework.beans.factory.annotation.Autowired private EpisodeRevisionVideoController revisionVideo;
 
     public NativeDirectorSceneChatController(EpisodeWorkspaceService episodes, EpisodeDirectorOverviewController director,
                                              ControlAutonomousService coding) {
@@ -45,9 +46,12 @@ public class NativeDirectorSceneChatController {
         return coding.nativeSceneRevisions(episodeId,shotKey,canFork(requireShot(episodeId,shotKey)));
     }
 
-    public record Fork(UUID parentRevisionId) {}
+    public record Fork(UUID parentRevisionId,Boolean initializeUniversal) {
+        public Fork(UUID parentRevisionId){this(parentRevisionId,false);}
+    }
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public Map<String,UUID> fork(@PathVariable UUID episodeId,@PathVariable String shotKey,
                                  @RequestBody Fork request,HttpServletRequest http) {
         if (!canFork(requireShot(episodeId,shotKey)))
@@ -55,6 +59,13 @@ public class NativeDirectorSceneChatController {
         if (!(http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> audit)
                 || !(audit.get("auditId") instanceof UUID id))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Audited Director preflight required.");
+        if(Boolean.TRUE.equals(request.initializeUniversal())){
+            if(request.parentRevisionId()!=null||revisionVideo==null||!coding.universalCreationAvailable(episodeId,shotKey))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"New universal scene creation unavailable.");
+            // Reuse the exact existing approved voice/visual compiler, no AI or render call.
+            var inputs=revisionVideo.universalInitialInputs(episodeId,shotKey,coding.sceneBaseCommit());
+            return Map.of("id",coding.initializeNativeScene(episodeId,shotKey,id,inputs));
+        }
         return Map.of("id",coding.forkNativeScene(episodeId,shotKey,request.parentRevisionId(),id));
     }
 }
