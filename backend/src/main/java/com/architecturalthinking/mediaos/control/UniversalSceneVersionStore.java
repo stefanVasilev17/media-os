@@ -39,7 +39,7 @@ final class UniversalSceneVersionStore {
               and d.input_snapshot->>'audio' ~ '^[a-f0-9]{64}$'
               and not exists(select 1 from universal_scene_stream u join universal_scene_render_receipt q on q.stream_id=u.id
                 join remotion_render render on render.id=q.render_id
-                where u.native_episode_id=d.native_episode_id and u.native_shot_key=d.native_shot_key
+                where (u.shot_id=d.shot_id or (u.native_episode_id=d.native_episode_id and u.native_shot_key=d.native_shot_key))
                   and render.status in ('QUEUED','RUNNING'))
               and jsonb_typeof(d.input_snapshot->'cues') in ('array','object')
               and not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id)
@@ -154,7 +154,105 @@ final class UniversalSceneVersionStore {
             advance(stream,v.id());return v;
         });
     }
+    /** Server-resolved historical receipt. This is not a render admission or client DTO. */
+    record PackageOrigin(UUID render,UUID revision,String historicalRoot,String commit,String runtime,String payload,
+                         String digest,String manifest,String snapshot,String videoKey,String videoSha,long videoBytes,int frames){}
+    PackageOrigin packageOrigin(UUID shot,String actor){
+        return jdbc.sql("""
+            select render_id,revision_id,historical_root,historical_commit,runtime_commit,dynamic_candidate_json,
+                   dynamic_candidate_sha,manifest::text,snapshot::text,video_object_key,video_sha256,video_object_bytes,duration_in_frames
+            from universal_scene_package_v8_origin_evidence where shot_id=:shot and actor_id=:actor
+            """).param("shot",shot).param("actor",actor)
+            .query((r,i)->new PackageOrigin(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),
+                r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getString(9),
+                r.getString(10),r.getString(11),r.getLong(12),r.getInt(13))).optional()
+            .orElseThrow(UniversalSceneVersionStore::blocked);
+    }
+    /** Seed only after the caller verifies the historical Git overlay, actual MP4 and approved cue readiness.
+     * No route calls this until the package render capability and end-to-end gates are integrated.
+     */
+    Version seedPackage(UUID revision,String actor,PackageOrigin verified,String verifiedPlanSource,
+            com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.Readiness readiness){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);
+            if(s.shot()==null||s.episode()!=null||s.run()!=null||!s.root().equals(s.base())
+                    ||verified==null||readiness==null||!readiness.ready()
+                    ||!verified.equals(packageOrigin(s.shot(),actor))||!s.snapshot().equals(verified.snapshot())
+                    ||!s.take().toString().equals(readiness.selectedTakeId())
+                    ||!s.root().equals(readiness.expectedSourceCommit())
+                    ||!com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.PACKAGE.equals(readiness.packageId())
+                    ||!com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.NARRATION_SHA.equals(readiness.narrationSha256())
+                    ||verified.frames()!=readiness.durationInFrames())throw blocked();
+            var plan=ScenePlanPolicy.sourcePlan(verifiedPlanSource);
+            if(plan.path("version").asInt()!=8||plan.path("resultWidth").asInt()!=360)throw blocked();
+            var manifest=ControlAutonomousPolicy.parse(verified.manifest());
+            if(!manifest.path("audioSha256").asText().equals(s.audio())
+                    ||!manifest.path("cueFrames").equals(ControlAutonomousPolicy.parse(ControlAutonomousPolicy.json(readiness.cueFrames()))))
+                throw blocked();
+            var timeline=new com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.Timeline(
+                readiness.durationInFrames(),54,readiness.cueFrames());
+            var cues=PackageV8SceneAdapter.cueManifest(timeline);
+            var timing=UniversalSceneTiming.fromFactory(timeline.durationInFrames(),cues);
+            Stream stream=stream(s,actor,true);
+            if(stream.head()!=null)throw blocked();
+            String raw=ControlAutonomousPolicy.json(cues),planRaw=ControlAutonomousPolicy.json(plan);
+            jdbc.sql("""
+                insert into universal_scene_package_origin(stream_id,historical_render_id,voice_take_id,historical_candidate_sha,
+                    artifact_sha256,plan_json,plan_sha256,frames,cues_json,cues_sha256,input_snapshot)
+                values(:stream,:render,:take,:candidate,:artifact,:plan,:planSha,:frames,:raw,:digest,cast(:snapshot as jsonb))
+                """).param("stream",stream.id()).param("render",verified.render()).param("take",s.take())
+                .param("candidate",verified.digest()).param("artifact",verified.videoSha()).param("plan",planRaw)
+                .param("planSha",UniversalSceneGraphJson.digest(planRaw)).param("frames",timing.frames())
+                .param("raw",raw).param("digest",UniversalSceneGraphJson.digest(raw)).param("snapshot",s.snapshot()).update();
+            Scene root=PackageV8SceneAdapter.seed(UUID.randomUUID(),stream.id(),s.audio(),timeline,360);
+            Version v=insert(s,stream,root,null,Set.of(),UniversalSceneAssetCatalog::approved);
+            advance(stream,v.id());return v;
+        });
+    }
+    private record PackageTiming(int frames,String cues,String plan){}
+    private PackageTiming packageTiming(Source s,Stream stream){
+        return jdbc.sql("""
+            select frames,cues_json,cues_sha256,plan_json,plan_sha256 from universal_scene_package_origin
+            where stream_id=:stream and voice_take_id=:take and input_snapshot=cast(:snapshot as jsonb)
+            """).param("stream",stream.id()).param("take",s.take()).param("snapshot",s.snapshot())
+            .query((r,i)->{
+                String cues=r.getString(2),plan=r.getString(4);
+                if(!UniversalSceneGraphJson.digest(cues).equals(r.getString(3))
+                    ||!UniversalSceneGraphJson.digest(plan).equals(r.getString(5)))throw blocked();
+                var parsed=ControlAutonomousPolicy.parse(plan);ScenePlanPolicy.validate(parsed);
+                if(parsed.path("version").asInt()!=8||parsed.path("resultWidth").asInt()!=360)throw blocked();
+                return new PackageTiming(r.getInt(1),cues,plan);
+            }).optional().orElseThrow(UniversalSceneVersionStore::blocked);
+    }
+    private void requireSupported(Source s,Stream stream,Scene graph,UniversalSceneTiming timing){
+        if(s.shot()!=null){
+            packageTiming(s,stream);
+            PackageV8SceneAdapter.requireSupported(graph,timing,360);
+        }else UniversalSceneEditPolicy.requireSupported(graph,timing);
+    }
+    private List<String> packageContext(Source s,Stream stream){
+        var origin=packageTiming(s,stream);
+        return jdbc.sql("""
+            select rev.narration,sh.original_visual_story::text
+            from episode_package_shot sh join episode_package_import p on p.id=sh.package_id
+            join episode_package_shot_revision rev on rev.shot_id=sh.id
+            where sh.id=:shot and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid
+              and p.episode_key='EP0072' and sh.shot_key='SHOT04'
+              and rev.revision=(cast(:snapshot as jsonb)->>'scriptRevision')::int
+            """).param("shot",s.shot()).param("snapshot",s.snapshot())
+            .query((r,i)->{
+                String narration=r.getString(1),story=r.getString(2);
+                if(narration==null||story==null||!UniversalSceneGraphJson.digest(narration)
+                        .equals(com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.NARRATION_SHA))throw blocked();
+                return List.of(narration,origin.plan(),story);
+            }).optional().orElseThrow(UniversalSceneVersionStore::blocked);
+    }
     private UniversalSceneTiming timing(Source s,Stream stream){
+        if(s.shot()!=null){
+            var origin=packageTiming(s,stream);
+            try{return UniversalSceneTiming.fromFactory(origin.frames(),ControlAutonomousPolicy.JSON.readValue(origin.cues(),Object.class));}
+            catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw blocked();}
+        }
         return jdbc.sql("""
             select frames,cues_json,cues_sha256 from universal_scene_timing
             where stream_id=:stream and voice_take_id=:take and voice_sha256=:voice and input_snapshot=cast(:snapshot as jsonb)
@@ -187,10 +285,10 @@ final class UniversalSceneVersionStore {
     EditContext editContext(UUID revision,String actor,UUID selected){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
-            if(selected==null||!selected.equals(stream.head())||s.episode()==null)throw blocked();
+            if(selected==null||!selected.equals(stream.head()))throw blocked();
             Version v=version(stream.id(),selected);
-            Scene graph=read(v,s,UniversalSceneAssetCatalog::approved);var timing=timing(s,stream);UniversalSceneEditPolicy.requireSupported(graph,timing);
-            var context=jdbc.sql("""
+            Scene graph=read(v,s,UniversalSceneAssetCatalog::approved);var timing=timing(s,stream);requireSupported(s,stream,graph,timing);
+            var context=s.shot()!=null?packageContext(s,stream):jdbc.sql("""
                 select n.narration,scene.artifact::text,n.visual_direction,scene.current_revision
                 from director_scene_revision d join episode e on e.id=d.native_episode_id
                 join production_stage script on script.episode_id=e.id and script.stage_key='SCRIPT' and script.status='LOCKED'
@@ -297,10 +395,10 @@ final class UniversalSceneVersionStore {
             requireBound(s,stream,run,selected);
             if(!modelResponse.equals(completedStep(run,1,"universal_scene_edit")))throw blocked();
             Scene current=read(version(stream.id(),selected),s,assets);
-            var timing=timing(s,stream);UniversalSceneEditPolicy.requireSupported(current,timing);
+            var timing=timing(s,stream);requireSupported(s,stream,current,timing);
             Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),modelResponse,assets);
             Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
-            UniversalSceneEditPolicy.requireSupported(candidate,timing);
+            requireSupported(s,stream,candidate,timing);
             if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
             Version v=insert(s,stream,candidate,run,prior,assets);
             if(jdbc.sql("""
@@ -317,7 +415,7 @@ final class UniversalSceneVersionStore {
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
             requireBound(s,stream,run,selected);
             if(!selected.equals(stream.head()))throw blocked();
-            Version v=version(stream.id(),candidate);UniversalSceneEditPolicy.requireSupported(read(v,s,assets),timing(s,stream));
+            Version v=version(stream.id(),candidate);requireSupported(s,stream,read(v,s,assets),timing(s,stream));
             if(!run.equals(v.run())||!selected.equals(v.parent())||!response.equals(completedStep(run,2,"review")))throw blocked();
             var verdict=StrictReviewResponse.parseVerdict(response);
             if(!verdict.approved())throw blocked();
@@ -335,7 +433,7 @@ final class UniversalSceneVersionStore {
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
             if(selected==null||!selected.equals(stream.head()))throw blocked();
             requireBound(s,stream,run,selected);
-            Version v=version(stream.id(),candidate);UniversalSceneEditPolicy.requireSupported(read(v,s,assets),timing(s,stream));
+            Version v=version(stream.id(),candidate);requireSupported(s,stream,read(v,s,assets),timing(s,stream));
             if(!run.equals(v.run())||!selected.equals(v.parent()))throw blocked();
             // The database trigger independently requires exact graph digest and completed review.
             advance(stream,v.id());

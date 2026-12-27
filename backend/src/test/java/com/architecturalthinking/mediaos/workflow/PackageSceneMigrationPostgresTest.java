@@ -23,7 +23,10 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("178",flyway.info().current().getVersion().toString());
+        assertEquals("179",flyway.info().current().getVersion().toString());
+        assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_origin')::text").query(String.class).single());
+        assertEquals(2,jdbc.sql("select count(*) from pg_trigger where tgname in ('universal_scene_package_origin_guard','universal_scene_package_origin_immutable') and not tgisinternal").query(Integer.class).single());
+        assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_v8_origin_evidence").query(Integer.class).single());
         verifyExecution01IdleSnapshot(ds,jdbc);
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_version')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_object_identity')::text").query(String.class).single());
