@@ -142,6 +142,71 @@ public class ControlAutonomousService {
         return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&universal.canInitialize(episode,shotKey),
             enabled&&universalEdits?UniversalSceneAssetCatalog.approvedProfiles().stream().map(UniversalSceneAssetCatalog.Profile::component).toList():List.of());
     }
+    private record RenderedParent(UUID run,String root,String commit,String runtime,String payload,String digest){}
+    /** Continue the exact latest successful reviewed package visual, never a sibling or a fresh template. */
+    private RenderedParent renderedParent(UUID shot,UUID selected,String actor){
+        return jdbc.sql("""
+            select a.id,d.root_commit,a.commit_sha,e.runtime_commit,e.dynamic_candidate_json,e.dynamic_candidate_sha
+            from director_scene_revision d
+            join director_scene_release_input i on i.revision_id=d.id and i.run_id=d.run_id and i.actor_id=d.actor_id
+            join ai_engineering_run a on a.id=d.run_id and a.actor_id=d.actor_id
+            join director_scene_release e on e.revision_id=d.id and e.run_id=a.id and e.actor_id=a.actor_id and e.commit_sha=a.commit_sha
+            join director_scene_render q on q.release_id=e.id and q.revision_id=d.id and q.actor_id=e.actor_id
+            join remotion_render r on r.id=q.render_id
+            join episode_package_shot sh on sh.id=d.shot_id join episode_package_import p on p.id=sh.package_id
+            where d.id=:selected and d.shot_id=:shot and d.actor_id=:actor and d.root_commit<>:root
+              and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and sh.shot_key='SHOT04'
+              and a.state='READY' and a.phase='DRAFT_PR' and a.publication_started and a.pr_number>0
+              and a.candidate_sha=a.reviewed_sha and not a.cancel_requested and e.state='HEALTHY' and e.runtime_commit is not null
+              and r.status='SUCCEEDED' and r.profile='REVIEW' and r.media_type='video/mp4'
+              and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' and r.input_props=q.manifest
+              and r.video_object_key is not null and r.video_sha256 ~ '^[0-9a-f]{64}$' and r.video_object_bytes>0
+              and q.manifest->>'sourceRevisionId'=d.id::text and q.manifest->>'reviewedReleaseId'=e.id::text
+              and q.manifest->>'expectedSourceCommit'=e.runtime_commit and q.manifest->>'dynamicRuntimeCommit'=e.runtime_commit
+              and q.manifest->>'dynamicSceneCommit'=a.commit_sha and q.manifest->>'dynamicCandidateSha256'=e.dynamic_candidate_sha
+              and q.manifest->>'voiceTakeId'=i.snapshot->>'take' and q.manifest->>'audioSha256'=i.snapshot->>'audio'
+              and q.manifest->>'directorCpuApproved'='true' and q.manifest->>'previewOnly'='false'
+              and not exists(select 1 from director_scene_render nq join remotion_render nr on nr.id=nq.render_id
+                join director_scene_revision nd on nd.id=nq.revision_id
+                where nd.shot_id=d.shot_id and nq.actor_id=d.actor_id and nr.status='SUCCEEDED' and nq.created_at>q.created_at)
+            order by q.created_at desc limit 1
+            """).param("selected",selected).param("shot",shot).param("actor",actor).param("root",sceneBaseCommit())
+            .query((r,i)->new RenderedParent(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6)))
+            .optional().orElseThrow(()->denied("Selected historical visual is not the latest verified render with current approved inputs."));
+    }
+
+    private String verifiedRenderedPlan(RenderedParent parent){
+        try{
+            if(parent.payload()==null||!ControlFixture.sha(parent.payload()).equals(parent.digest())
+                ||!RenderedSceneContinuity.compatible(github.immutableRemotionTree(parent.runtime()),github.immutableRemotionTree(sceneBaseCommit())))
+                throw new IllegalArgumentException("Historical render runtime or receipt mismatch.");
+            var oldRoot=github.immutableTree(parent.root());
+            var oldRuntime=github.immutableTree(parent.runtime());
+            var oldScene=github.immutableTree(parent.commit());
+            var receipt=SceneCodingPolicy.readCandidate(parent.payload(),oldRoot);
+            var expected=DynamicSceneOverlay.prepare(oldRoot,oldRuntime,oldScene,path->receipt.stream()
+                .filter(c->path.equals(c.path())).findFirst()
+                .map(c->new ControlGitHubService.SourceFile(path,ControlGitHubScope.blobSha(c.content()),c.content())).orElse(null));
+            if(!new HashSet<>(receipt).equals(new HashSet<>(expected)))throw new IllegalArgumentException("Historical render overlay mismatch.");
+            var source=expected.stream().filter(c->DynamicSceneOverlay.VISUAL.equals(c.path())).findFirst().orElseThrow().content();
+            var current=github.immutableTree(sceneBaseCommit());
+            if(ScenePlanPolicy.sourceVersion(source)!=8||current.containsKey(DynamicSceneOverlay.VISUAL)
+                ||!normalBlob(current.get(DynamicSceneOverlay.WRAPPER)))
+                throw new IllegalArgumentException("No compatible bounded visual continuation.");
+            return source;
+        }catch(IllegalArgumentException ex){throw denied("Historical visual continuity could not be verified.");}
+    }
+
+    private String carriedPlan(UUID revision,String actor){
+        var parent=jdbc.sql("""
+            select d.shot_id,p.id from director_scene_revision d join director_scene_revision p on p.run_id=d.parent_run_id and p.actor_id=d.actor_id
+            where d.id=:revision and d.actor_id=:actor and d.root_commit=:root and d.base_commit=d.root_commit
+              and p.root_commit<>d.root_commit and d.shot_id=p.shot_id
+            """).param("revision",revision).param("actor",actor).param("root",sceneBaseCommit())
+            .query((r,i)->Map.entry(r.getObject(1,UUID.class),r.getObject(2,UUID.class))).optional();
+        return parent.map(p->verifiedRenderedPlan(renderedParent(p.getKey(),p.getValue(),actor))).orElse(null);
+    }
+
     private record SceneParent(UUID run,String sha){}
     public UUID forkScene(UUID shot,UUID selected,UUID audit){
         String actor=DirectorIdentity.requireDirector().auditName();
@@ -155,7 +220,11 @@ public class ControlAutonomousService {
               and r.state='READY' and r.phase='DRAFT_PR' and r.publication_started and r.pr_number>0
             """).param("selected",selected).param("shot",shot).param("actor",actor).param("root",sceneBaseCommit())
             .query((r,i)->new SceneParent(r.getObject(1,UUID.class),r.getString(2))).optional()
-            .orElseThrow(()->denied("Selected revision is not a published draft for this SHOT."));
+            .orElseGet(()->{
+                var rendered=renderedParent(shot,selected,actor);
+                verifiedRenderedPlan(rendered);
+                return new SceneParent(rendered.run(),sceneBaseCommit());
+            });
         return jdbc.sql("""
             insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,parent_run_id,input_snapshot)
             select :id,s.id,:actor,:audit,:root,:base,:parent,director_scene_snapshot(s.id)
@@ -210,7 +279,13 @@ public class ControlAutonomousService {
               and run_id is null and input_snapshot=director_scene_current_snapshot(s)
             """+(lock?" for update":"")).param("id",in.sourceRevisionId()).param("actor",actor).param("root",sceneBaseCommit())
             .query(String.class).optional();
-        if(generic.isPresent())return generic.get();
+        if(generic.isPresent()){
+            var carried=carriedPlan(in.sourceRevisionId(),actor);
+            if(carried!=null&&(!RenderedSceneContinuity.boundedGrant(in.maxCalls(),in.maxMicros())||in.sceneVersionId()!=null
+                    ||in.instruction().contains("REFERENCE_NATIVE_V8")||in.instruction().contains("REFERENCE_NATIVE_V7")))
+                throw denied("Historical visual continuation requires a bounded edit grant and cannot reset the original plan.");
+            return generic.get();
+        }
 
         if(lock&&jdbc.sql("select id from ep0072_shot04_source_revision where id=:id and actor_id=:actor for update")
                 .param("id",in.sourceRevisionId()).param("actor",actor).query(UUID.class).optional().isEmpty())
@@ -1079,7 +1154,11 @@ public class ControlAutonomousService {
             var missing=workspace.missing(List.of(new SceneSourceWorkspace.Read(DynamicSceneOverlay.VISUAL,1,200)));
             if(!missing.isEmpty()){ensure(job);workspace.accept(missing,github.readSceneSources(job.base(),missing));}
         }
-        var priorSource=workspace.originals().stream().filter(f->DynamicSceneOverlay.VISUAL.equals(f.path()))
+        String carried=carriedPlan(scene.revision(),job.actor());
+        if(carried!=null&&(!contract.planMode()||!RenderedSceneContinuity.boundedGrant(job.maxCalls(),job.maxMicros())
+                ||job.instruction().contains("REFERENCE_NATIVE_V8")||job.instruction().contains("REFERENCE_NATIVE_V7")))
+            throw new Stop("Historical visual continuation no longer satisfies its bounded grant.");
+        var priorSource=carried!=null?carried:workspace.originals().stream().filter(f->DynamicSceneOverlay.VISUAL.equals(f.path()))
                 .map(ControlGitHubService.SourceFile::content).findFirst().orElse("");
         JsonNode priorPlan=ScenePlanPolicy.envelope(priorSource)?ScenePlanPolicy.sourcePlan(priorSource):null;
         boolean resetV8=contract.planMode()&&job.instruction().contains("REFERENCE_NATIVE_V8");
@@ -1168,7 +1247,7 @@ public class ControlAutonomousService {
                     if(contract.planMode()||answer.get("done").booleanValue()){
                         var candidate=workspace.candidate();
                         contract.validate(candidate);
-                        var verdict=reviewScene(job,candidate,workspace.originals());
+                        var verdict=reviewScene(job,candidate,workspace.originals(),carried);
                         if(!verdict.approved()){
                             if(contract.planMode()||++rejectedReviews>2||get(job.id(),job.actor()).usedCalls()+2>job.maxCalls())
                                 throw new Stop("Scene review rejected the draft. "+bound(verdict.summary(),1000));
@@ -1222,9 +1301,14 @@ public class ControlAutonomousService {
     }
 
     private Verdict reviewScene(Job job,List<Change> candidate,List<ControlGitHubService.SourceFile> originals){
+        return reviewScene(job,candidate,originals,null);
+    }
+    private Verdict reviewScene(Job job,List<Change> candidate,List<ControlGitHubService.SourceFile> originals,String carried){
         phase(job,"AI_REVIEW");
         // Full final candidate plus bounded, explicitly labelled original excerpts; exact Git tree review remains the owner's responsibility.
         var evidence=new ArrayList<Map<String,Object>>();
+        if(carried!=null)evidence.add(Map.of("path",DynamicSceneOverlay.VISUAL,"historicalRenderedSource",carried,
+            "originalBlob",ControlGitHubScope.blobSha(carried),"originalExcerpt",carried,"truncated",false));
         int remaining=28000;
         for(var f:originals){
             if(candidate.stream().noneMatch(c->c.path().equals(f.path()))&&!SceneCreativeContract.contractEvidence(f.path()))continue;

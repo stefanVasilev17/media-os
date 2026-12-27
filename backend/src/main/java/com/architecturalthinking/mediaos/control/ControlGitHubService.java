@@ -352,6 +352,25 @@ public class ControlGitHubService {
         return treeEntries(sha(n.path("tree").path("sha")));
     }
 
+    String immutableRemotionTree(String commit){
+        if(!ReviewedSceneSourcePin.sha(commit))throw denied("Pinned renderer commit required.");
+        var c=request("GET","/git/commits/"+commit,null);
+        if(!commit.equals(c.path("sha").asText()))throw denied("Pinned renderer commit mismatch.");
+        String root=sha(c.path("tree").path("sha"));
+        var tree=request("GET","/git/trees/"+root,null);
+        if(!root.equals(tree.path("sha").asText())||tree.path("truncated").asBoolean(true)||!tree.path("tree").isArray())
+            throw denied("Complete renderer tree required.");
+        String result=null;
+        for(var e:tree.path("tree")){
+            if(!"remotion-engine".equals(e.path("path").asText()))continue;
+            if(result!=null||!"tree".equals(e.path("type").asText())||!"040000".equals(e.path("mode").asText()))
+                throw denied("Invalid renderer subtree.");
+            result=sha(e.path("sha"));
+        }
+        if(result==null)throw denied("Pinned renderer subtree unavailable.");
+        return result;
+    }
+
     void requireRecoveryParent(String commit,String parent){
         var n=request("GET","/git/commits/"+commit,null);
         if(!commit.equals(n.path("sha").asText())||n.path("parents").size()!=1

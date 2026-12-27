@@ -44,7 +44,7 @@ public class PackageShotSceneController {
         if(!originalRenderPath(shot)||!Ep0072Shot04Timing.PACKAGE.equals(packageId.toString()))return current;
         var legacy=originalRenderer.scene(packageId);
         var all=new ArrayList<>(current.revisions());all.addAll(legacy.revisions());
-        return new Ep0072Shot04DirectorRenderService.SceneState(current.enabled(),List.copyOf(all));
+        return new Ep0072Shot04DirectorRenderService.SceneState(current.enabled(),List.copyOf(all),current.universal(),current.universalCreationAvailable(),current.approvedSceneAssets());
     }
     record Fork(UUID parentRevisionId){}
     record Forked(UUID id,boolean legacyRender){}
