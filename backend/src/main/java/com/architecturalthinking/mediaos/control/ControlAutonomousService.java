@@ -138,8 +138,10 @@ public class ControlAutonomousService {
             r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
         boolean enabled=editable&&sourceRevisionAvailable(sceneBaseCommit());
-        var head=universal==null?null:universal.head(episode,shotKey,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit(),enabled&&universalEdits);
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&universal.canInitialize(episode,shotKey),
+        String actor=DirectorIdentity.requireDirector().auditName();
+        var head=universal==null?null:shot==null?universal.head(episode,shotKey,actor,sceneBaseCommit(),enabled&&universalEdits)
+                :universal.packageHead(shot,actor,sceneBaseCommit(),enabled&&universalEdits);
+        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):universal.canInitializePackage(shot,actor,sceneBaseCommit())),
             enabled&&universalEdits?UniversalSceneAssetCatalog.approvedProfiles().stream().map(UniversalSceneAssetCatalog.Profile::component).toList():List.of());
     }
     private record RenderedParent(UUID run,String root,String commit,String runtime,String payload,String digest){}
@@ -270,8 +272,29 @@ public class ControlAutonomousService {
             return revision;
         });
     }
+    public boolean packageUniversalCreationAvailable(UUID shot){
+        return universalEdits&&universal!=null&&sourceRevisionAvailable(sceneBaseCommit())
+            &&universal.canInitializePackage(shot,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit());
+    }
+    public UUID initializePackageScene(UUID shot,UUID audit,Map<String,Object> inputs,
+            com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.Timeline timeline){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        return tx.execute(status->{
+            if(!packageUniversalCreationAvailable(shot))throw denied("Verified package graph creation unavailable.");
+            universal.lockForGrant();
+            if(!packageUniversalCreationAvailable(shot))throw denied("Verified package graph creation changed.");
+            var origin=universal.packageOrigin(shot,actor).orElseThrow(()->denied("Verified package origin unavailable."));
+            var plan=PackageV8Origin.verifiedPlan(origin,github);
+            UUID revision=forkScene(shot,null,audit);
+            universal.seedPackage(revision,actor,inputs,timeline,origin,plan);
+            return revision;
+        });
+    }
     private String requireSourceRevision(Input in,String actor,boolean lock){
         if(in.sourceRevisionId()==null)return runningCommit;
+        if(in.sceneVersionId()!=null&&universal!=null&&universal.packageRevision(in.sourceRevisionId(),actor)
+                &&!RenderedSceneContinuity.boundedGrant(in.maxCalls(),in.maxMicros()))
+            throw denied("Package graph editing requires a bounded USD 1.00 task authorization.");
         if(in.sceneVersionId()==null&&universal!=null&&universal.hasHeadForRevision(in.sourceRevisionId(),actor))
             throw denied("This SHOT has a universal scene history; source coding fallback is not permitted.");
         var generic=jdbc.sql("""
@@ -280,7 +303,7 @@ public class ControlAutonomousService {
             """+(lock?" for update":"")).param("id",in.sourceRevisionId()).param("actor",actor).param("root",sceneBaseCommit())
             .query(String.class).optional();
         if(generic.isPresent()){
-            var carried=carriedPlan(in.sourceRevisionId(),actor);
+            var carried=in.sceneVersionId()==null?carriedPlan(in.sourceRevisionId(),actor):null;
             if(carried!=null&&(!RenderedSceneContinuity.boundedGrant(in.maxCalls(),in.maxMicros())||in.sceneVersionId()!=null
                     ||in.instruction().contains("REFERENCE_NATIVE_V8")||in.instruction().contains("REFERENCE_NATIVE_V7")))
                 throw denied("Historical visual continuation requires a bounded edit grant and cannot reset the original plan.");

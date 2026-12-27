@@ -137,6 +137,22 @@ public class Ep0072Shot04DirectorRenderService {
                 r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),true)).list();
         return new SceneState(engineering.sourceRevisionAvailable(engineering.sceneBaseCommit()),items);
     }
+    /** Existing authenticated approved inputs and exact historical artifact, no AI or render. */
+    public record PackageUniversalInputs(Map<String,Object> inputs,Ep0072Shot04Timing.Timeline timeline){}
+    public PackageUniversalInputs packageUniversalInputs(UUID packageId){
+        UUID shot=ownedShot(packageId,true);
+        Selected take=selected(shot,packageId);Readiness ready=evaluate(packageId,take,null);
+        if(!ready.ready()||take==null)throw blocked("Current package voice, predecessor and renderer must be verified.");
+        var artifact=jdbc.sql("""
+            select video_object_key,video_sha256,video_object_bytes from universal_scene_package_origin_candidate
+            where shot_id=:shot and actor_id=:actor
+            """).param("shot",shot).param("actor",DirectorIdentity.requireDirector().auditName())
+            .query((r,i)->new Previous(r.getString(1),r.getString(2),r.getLong(3))).optional()
+            .orElseThrow(()->blocked("Historical package artifact unavailable."));
+        storage.verifyVideoManifest(artifact.key(),artifact.sha(),artifact.bytes());
+        return new PackageUniversalInputs(Map.of("voiceTakeId",take.takeId(),"audioSha256",take.audioSha(),
+            "expectedSourceCommit",ready.expectedSourceCommit()),new Ep0072Shot04Timing.Timeline(ready.durationInFrames(),LEAD,ready.cueFrames()));
+    }
     @Transactional
     public UUID fork(UUID packageId,UUID auditId){
         return fork(packageId,auditId,"/scene-chat/source-revisions");

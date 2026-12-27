@@ -46,13 +46,26 @@ public class PackageShotSceneController {
         var all=new ArrayList<>(current.revisions());all.addAll(legacy.revisions());
         return new Ep0072Shot04DirectorRenderService.SceneState(current.enabled(),List.copyOf(all),current.universal(),current.universalCreationAvailable(),current.approvedSceneAssets());
     }
-    record Fork(UUID parentRevisionId){}
+    record Fork(UUID parentRevisionId,Boolean initializeUniversal){Fork(UUID parentRevisionId){this(parentRevisionId,false);}}
     record Forked(UUID id,boolean legacyRender){}
     @PostMapping("/coding-revisions")
+    @org.springframework.transaction.annotation.Transactional
     public Forked codingFork(@PathVariable UUID packageId,@PathVariable String shotKey,@RequestBody Fork request,HttpServletRequest http){
         UUID auditId=audit(http);
         var shot=scenes.shot(packageId,shotKey);
-        boolean legacy=originalRenderPath(shot)&&Ep0072Shot04Timing.PACKAGE.equals(packageId.toString())&&request.parentRevisionId()==null;
+        boolean packageV8=originalRenderPath(shot)&&Ep0072Shot04Timing.PACKAGE.equals(packageId.toString());
+        if(Boolean.TRUE.equals(request.initializeUniversal())){
+            if(!packageV8||request.parentRevisionId()!=null||!engineering.packageUniversalCreationAvailable(shot.id()))
+                throw conflict("Verified package graph creation unavailable.");
+            var inputs=originalRenderer.packageUniversalInputs(packageId);
+            return new Forked(engineering.initializePackageScene(shot.id(),auditId,inputs.inputs(),inputs.timeline()),false);
+        }
+        var state=engineering.sceneRevisions(shot.id());
+        if(state.universal()!=null){
+            if(request.parentRevisionId()!=null||!state.universal().editable())throw conflict("Current package graph is not editable.");
+            return new Forked(engineering.forkScene(shot.id(),null,auditId),false);
+        }
+        boolean legacy=packageV8&&request.parentRevisionId()==null;
         UUID id=legacy?originalRenderer.fork(packageId,auditId,"/scene-chat/coding-revisions")
                 :engineering.forkScene(shot.id(),request.parentRevisionId(),auditId);
         return new Forked(id,legacy);

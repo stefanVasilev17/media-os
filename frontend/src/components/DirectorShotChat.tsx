@@ -115,7 +115,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  async function send(){
   if(!editable||!message.trim()||pending||recovery)return;
   let effectiveGraph=graphHead;
-  const initialize=!!episodeId&&!locked&&!graphHead&&scene?.universalCreationAvailable===true;
+  const initialize=(!!episodeId||isPlanShot)&&!locked&&!graphHead&&scene?.universalCreationAvailable===true;
   let target=initialize?undefined:unused;
   if(!target){
    const created=await post<{id:string}>(base,{parentRevisionId:initialize||graphMode?null:current?.id??null,...(initialize?{initializeUniversal:true}:{})});
@@ -129,7 +129,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
   if(effectiveGraph&&target.baseCommit!==effectiveGraph.rootCommit)throw Error('Scene root changed.');
-  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
+  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(isPlanShot?{maxCalls:3,maxMicros:1000000}:effectiveGraph?GRAPH_BUDGET:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
   if(!previewMatches(preview,task,target.baseCommit))throw Error('The source, scene version or budget changed.');
   setPending({task,preview});
