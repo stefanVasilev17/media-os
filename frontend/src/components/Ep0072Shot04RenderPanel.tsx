@@ -50,7 +50,7 @@ export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,
   }catch(e){setError(String(e));}finally{inFlight.current=false;setBusy(false);}
  }
  async function lockCanonical(){
-  if(!job?.renderId||!job.reviewLocked||job.status!=='READY'||lockedVideoUrl||busy||disabled||inFlight.current)return;
+  if(!universalVersionId||!job?.renderId||job.universalVersionId!==universalVersionId||!job.reviewLocked||job.status!=='READY'||lockedVideoUrl||checking||busy||disabled||inFlight.current)return;
   if(!window.confirm('LOCK the exact reviewed SHOT04 MP4 as the canonical SHOT? Preserve the original SHOT01 film and all existing LOCKs. No new render or assembly.'))return;
   inFlight.current=true;setBusy(true);setError('');
   try{

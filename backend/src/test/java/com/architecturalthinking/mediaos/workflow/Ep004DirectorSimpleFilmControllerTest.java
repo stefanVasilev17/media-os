@@ -45,7 +45,8 @@ class Ep004DirectorSimpleFilmControllerTest {
         assertEquals(Ep0072Shot01Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT01"));
         assertEquals(Ep0072Shot02Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT02"));
         assertEquals(Ep0072Shot03Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT03"));
-        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP0072","SHOT04"));
+        assertEquals(Ep0072Shot04Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT04"));
+        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP0072","SHOT05"));
         UUID third=UUID.fromString(Ep0072Shot03Timing.DIRECTOR_APPROVED_RENDER);
         String thirdCommit=Ep0072Shot03Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
         assertTrue(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT03",third,thirdCommit,846));
