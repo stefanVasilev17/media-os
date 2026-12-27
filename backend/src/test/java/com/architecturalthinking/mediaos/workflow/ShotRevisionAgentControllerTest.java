@@ -27,4 +27,16 @@ class ShotRevisionAgentControllerTest {
         assertTrue(original.contains("EPISODE=" + ep2));
         assertTrue(original.contains("SHOT=SHOT 11"));
     }
+
+    @org.junit.jupiter.api.Test void universalContextSelectsOnlyTheExactLockedShotPlan(){
+        var first=java.util.Map.of("shotKey","SHOT01","visualPlanMarkdown","First shot only");
+        var second=java.util.Map.of("shotKey","SHOT 02","visualPlanMarkdown","Second shot only");
+        var artifact=java.util.Map.of("shots",java.util.List.of(first,second));
+        org.junit.jupiter.api.Assertions.assertEquals("Second shot only",
+            ShotRevisionAgentController.lockedVisualPlanDirection(artifact,2,"SHOT 02"));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,()->
+            ShotRevisionAgentController.lockedVisualPlanDirection(artifact,2,"SHOT 03"));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,()->
+            ShotRevisionAgentController.lockedVisualPlanDirection(java.util.Map.of("shots",java.util.List.of(second,second)),2,"SHOT 02"));
+    }
 }

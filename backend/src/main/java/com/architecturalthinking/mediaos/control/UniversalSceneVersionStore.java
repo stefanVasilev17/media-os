@@ -182,7 +182,7 @@ final class UniversalSceneVersionStore {
             """).param("run",run).param("actor",actor).param("base",s.base()).query(Boolean.class).single())throw blocked();
     }
     /** Existing authenticated source and current head, never client-supplied graph/context. */
-    record EditContext(UUID version,String graph,String snapshotDigest,String narration,String visualPlan,
+    record EditContext(UUID version,Map<String,Object> graph,String snapshotDigest,String narration,String visualPlan,
                        String visualDirection,List<UniversalSceneTiming.Cue> cues,List<UniversalSceneAssetCatalog.Profile> approvedAssets,List<Map<String,Object>> history){}
     EditContext editContext(UUID revision,String actor,UUID selected){
         return tx.execute(status->{
@@ -191,7 +191,7 @@ final class UniversalSceneVersionStore {
             Version v=version(stream.id(),selected);
             Scene graph=read(v,s,UniversalSceneAssetCatalog::approved);var timing=timing(s,stream);UniversalSceneEditPolicy.requireSupported(graph,timing);
             var context=jdbc.sql("""
-                select n.narration,scene.artifact::text,n.visual_direction
+                select n.narration,scene.artifact::text,n.visual_direction,scene.current_revision
                 from director_scene_revision d join episode e on e.id=d.native_episode_id
                 join production_stage script on script.episode_id=e.id and script.stage_key='SCRIPT' and script.status='LOCKED'
                 join production_stage scene on scene.episode_id=e.id and scene.stage_key='SCENE' and scene.status='LOCKED'
@@ -203,7 +203,16 @@ final class UniversalSceneVersionStore {
                   and e.episode_number ~ '^EP[0-9]{3}$' and e.episode_number not in ('EP000','EP001','EP002','EP003','EP004','EP005','EP006','EP007','EP008')
                   and scene.current_revision=(d.input_snapshot->>'sceneRevision')::int
                 """).param("revision",revision).param("actor",actor)
-                .query((row,i)->List.of(row.getString(1),row.getString(2),row.getString(3))).optional().orElseThrow(UniversalSceneVersionStore::blocked);
+                .query((row,i)->{
+                    String narration=row.getString(1),visual=row.getString(3),raw=row.getString(2);
+                    if(narration==null||narration.isBlank()||visual==null||visual.isBlank()||raw==null)throw blocked();
+                    try{
+                        Object artifact=ControlAutonomousPolicy.JSON.readValue(raw,Object.class);
+                        String plan=com.architecturalthinking.mediaos.workflow.ShotRevisionAgentController
+                            .lockedVisualPlanDirection(artifact,row.getInt(4),s.key());
+                        return List.of(narration,plan,visual);
+                    }catch(com.fasterxml.jackson.core.JsonProcessingException|org.springframework.web.server.ResponseStatusException ex){throw blocked();}
+                }).optional().orElseThrow(UniversalSceneVersionStore::blocked);
             var history=jdbc.sql("""
                 with recursive lineage(id,parent_version,run_id,depth) as (
                     select id,parent_version,run_id,0 from universal_scene_version where id=:selected and stream_id=:stream
@@ -217,7 +226,7 @@ final class UniversalSceneVersionStore {
                 """).param("selected",selected).param("stream",stream.id()).param("actor",actor)
                 .query((row,i)->Map.<String,Object>of("version",row.getObject(1,UUID.class).toString(),
                     "request",row.getString(2),"review",row.getString(3))).list();
-            return new EditContext(selected,v.graph(),UniversalSceneGraphJson.digest(s.snapshot()),
+            return new EditContext(selected,UniversalSceneGraphWire.graphData(graph),UniversalSceneGraphJson.digest(s.snapshot()),
                 context.get(0),context.get(1),context.get(2),timing.cues(),UniversalSceneAssetCatalog.approvedProfiles(),history);
         });
     }

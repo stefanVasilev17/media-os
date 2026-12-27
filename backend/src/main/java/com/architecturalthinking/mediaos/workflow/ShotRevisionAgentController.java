@@ -270,6 +270,13 @@ public class ShotRevisionAgentController {
         }
     }
 
+    /** Same exact SHOT selection and ambiguity rejection for the data-only scene editor. */
+    public static String lockedVisualPlanDirection(Object artifact,int revision,String shotKey){
+        if(artifact==null)throw new IllegalArgumentException("Locked Visual Plan required");
+        return lockedVisualPlan(List.of(Map.of("stageKey","SCENE","status","LOCKED",
+            "revision",revision,"artifact",artifact)),shotKey).direction();
+    }
+
     static LockedVisualPlan lockedVisualPlan(List<Map<String, Object>> stages, String shotKey) {
         for (var stage : stages) {
             if (!"SCENE".equals(stage.get("stageKey")) || !"LOCKED".equals(stage.get("status"))) continue;
