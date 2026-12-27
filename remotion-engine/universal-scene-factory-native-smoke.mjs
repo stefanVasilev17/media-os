@@ -7,7 +7,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {SEMANTIC_PILL,PRIMARY_NODE} from './universal-scene-assets.mjs';
+import {SEMANTIC_PILL,PRIMARY_NODE,EP003_DATABASE} from './universal-scene-assets.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 
 const uid=n=>String(n).padStart(8,'0')+'-1111-4111-8111-111111111111';
@@ -18,6 +18,7 @@ const graph=revision=>({version:uid(revision),parentVersion:uid(revision-1),shot
  {id:'card',kind:'container',properties:{x:400,y:400,width:revision===2?280:440,height:150,text:'Request',color:revision===2?'#123456':'#443377'}},
  {id:'service',kind:'asset',asset:pin(PRIMARY_NODE),properties:{x:1300,y:400,width:414,height:344,label:'Application server',activity:.5}},
  {id:'state',kind:'asset',asset:pin(SEMANTIC_PILL),properties:{x:1300,y:780,label:'Active',activity:.6}},
+ {id:'ep003',kind:'asset',asset:pin(EP003_DATABASE),properties:{x:1700,y:790,width:252,height:280}},
  {id:'request',kind:'connector',properties:{from:'card',to:'service',packet:'request',speed:1,color:'#68E5FF'}}
 ]});
 function input(revision){
@@ -67,6 +68,7 @@ try{
  assert.ok(delta(mean(before,400,445),[18,52,86])<18,'original blue card not present');
  assert.ok(regionDelta(before,after,1130,270,340,260)<=.2,'unrelated primary node changed');
  assert.ok(regionDelta(before,after,1215,755,170,50)<=.2,'unrelated semantic pill changed');
+ assert.ok(regionDelta(before,after,1600,680,200,220)<=.2,'unrelated exact EP003 database changed');
  assert.ok(delta(mean(after,1300,280),mean(after,80,80))>12,'primary node not visibly rendered');
  // New connector x=620..1093, phase .25 at 15 and .75 at 45.
  // Sample 5px off the rail, inside the packet radius but outside rail stroke.
@@ -74,5 +76,5 @@ try{
  assert.ok(delta(mean(after,738,405,1),cyan)<50,'Request packet missing at first phase');
  assert.ok(delta(mean(later,975,405,1),cyan)<50,'Request packet missing at later phase');
  assert.ok(delta(mean(after,975,405,1),mean(later,975,405,1))>65,'Request packet did not advance');
- console.log('UNIVERSAL_FACTORY_NATIVE_PASS '+JSON.stringify({stills:3,resize:true,recolor:true,unrelatedAssetsStable:true,requestMotion:true}));
+ console.log('UNIVERSAL_FACTORY_NATIVE_PASS '+JSON.stringify({stills:3,resize:true,recolor:true,unrelatedAssetsStable:true,ep003Preserved:true,requestMotion:true}));
 }finally{await rm(dir,{recursive:true,force:true});}

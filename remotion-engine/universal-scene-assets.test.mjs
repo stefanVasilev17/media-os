@@ -27,11 +27,14 @@ test('seven approved graph profiles exactly match source pin and SQL pairs',()=>
  const source=readFileSync(new URL('src/cinematic-v4/Asset.tsx',import.meta.url));
  const sha=createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex');
  assert.equal(Object.keys(approvedNativeProfiles).length,6);
+ assert.ok(java.includes('NATIVE_PROPERTIES=Set.of("x","y","z","scale","rotationX","rotationY","rotationZ","startFrame","endFrame")'));
  for(const [id,p] of Object.entries(approvedNativeProfiles)){
   assert.equal(p.blobSha,sha);assert.ok(approvedAsset({id,blobSha:sha}));
   assert.ok(java.includes('"'+id+'"')&&sql.includes("'"+id+"'")&&java.includes('"'+sha+'"')&&sql.includes("'"+sha+"'"));
   const line=catalog.split('\n').find(l=>l.trim().startsWith("'"+id+"'"));
   assert.ok(line);
+  const declaration=java.split('\n').find(l=>l.includes('new Profile("'+id+'"'));
+  assert.ok(declaration?.includes(',true,'+p.ports.length+',NATIVE_PROPERTIES)'));
   const ports=line.slice(line.indexOf('],[')+2).replace(/,?\s*$/,'').replace(/\]$/,'');
   assert.deepEqual((ports.match(/-?(?:\d+(?:\.\d+)?|\.\d+)/g)??[]).map(Number),p.ports.flat());
  }
