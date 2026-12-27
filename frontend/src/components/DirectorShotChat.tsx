@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,type UniversalHead} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
@@ -35,7 +35,7 @@ function post<T>(path:string,body:object,cap?:number){
  return directorMutation(path,{method:'POST',headers:{'Content-Type':'application/json',...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},body:JSON.stringify(body)}).then(read<T>);
 }
 type Scope={packageId:string;episodeId?:never}|{episodeId:string;packageId?:never};
-export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection}:Scope&{shotKey:string;locked:boolean;disabled:boolean;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean)=>void}){
+export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection}:Scope&{shotKey:string;locked:boolean;disabled:boolean;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean,graph?:GraphRenderSelection)=>void}){
  const shot='/shots/'+encodeURIComponent(shotKey)+'/scene-chat/';
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
@@ -95,7 +95,13 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const selected=active??(graphMode?revisions.find(r=>r.id===graphHead?.sourceRevisionId):current);
  const callbacks=useRef({onRevision,onSelection});
  useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
- useEffect(()=>{callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender);},[selected?.id,selected?.legacyRender]);
+ const graphVersion=graphHead?.versionId??null;
+ const graphBusy=!!graphHead&&(!!active||!!uncertain||busy||!!pending);
+ useEffect(()=>{
+  callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);
+  callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender,
+   scene?{versionId:graphVersion,busy:graphBusy}:undefined);
+ },[selected?.id,selected?.legacyRender,!!scene,graphVersion,graphBusy]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
  const editable=!!scene?.enabled&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
  const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);

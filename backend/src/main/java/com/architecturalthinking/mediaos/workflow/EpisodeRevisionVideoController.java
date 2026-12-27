@@ -200,8 +200,6 @@ public class EpisodeRevisionVideoController {
               and h.current_snapshot=h.input_snapshot and h.root_commit=:source
               and h.voice_take_id=:take and h.voice_sha256=:audio and h.frames=:frames
               and h.cues_json::jsonb=cast(:cues as jsonb)
-              and not exists(select 1 from universal_scene_edit_grant g join ai_engineering_run r on r.id=g.run_id
-                  where g.stream_id=h.stream_id and r.state in ('QUEUED','RUNNING','UNCERTAIN'))
             """).param("episode",episode).param("shot",shot).param("actor",actor).param("version",version)
             .param("source",source).param("take",inputs.get("voiceTakeId")).param("audio",inputs.get("audioSha256"))
             .param("frames",inputs.get("durationInFrames")).param("cues",json(inputs.get("verifiedCues")))

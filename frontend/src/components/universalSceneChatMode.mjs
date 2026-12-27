@@ -20,3 +20,13 @@ export function previewMatches(preview,task,baseCommit){
  return preview.baseCommit===baseCommit&&preview.maxCalls===task.maxCalls&&preview.maxMicros===task.maxMicros&&
      (preview.sceneVersionId??null)===(task.sceneVersionId??null);
 }
+
+/** Never authorize a render on a history response that predates Director Chat's reviewed head. */
+export function graphRenderBlocker(selection,history){
+ if(selection?.busy)return 'A scene correction or its authorization is still active.';
+ if(selection?.versionId!=null&&selection.versionId!==history?.universalVersionId)
+  return 'Checking the latest reviewed scene version before rendering.';
+ if(history?.universalVersionId&&history.universalRenderReady!==true)
+  return 'Current graph must be independently reviewed and the matching renderer verified.';
+ return '';
+}

@@ -3,6 +3,7 @@ import { getEpisodeDirectorOverview, type EpisodeDirectorOverview } from '../api
 import { shotRevisionApi, type ShotRevisionState } from '../api/shotRevisionApi';
 import { shotRevisionVideoApi, type RevisionVideoHistory, type RevisionVideoRun } from '../api/shotRevisionVideoApi';
 import { nextProductionShot } from '../lib/videoProductionPhase';
+import {graphRenderBlocker,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 import '../styles/revisionVideoPanel.css';
 
 type Scope = { shotRevision: number; scriptRevision: number; visualPlanRevision: number; universalVersionId?: string };
@@ -39,7 +40,7 @@ async function loadInputs(episodeId: string, shotKey: string): Promise<Inputs> {
   return renderInputs(overview, state, shotKey);
 }
 
-export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,codingRevisionId }: { episodeId: string; shotKey: string; onLocked?: () => void; onFeedback?: () => void; codingRevisionId?: string|null }) {
+export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,codingRevisionId,graphSelection }: { episodeId: string; shotKey: string; onLocked?: () => void; onFeedback?: () => void; codingRevisionId?: string|null; graphSelection?:GraphRenderSelection }) {
   const [inputs, setInputs] = useState<Inputs>();
   const [history, setHistory] = useState<RevisionVideoHistory>();
   const [refresh, setRefresh] = useState(0);
@@ -98,9 +99,10 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,co
 
   const graphVersion=history?.universalVersionId;
   const scope = inputs?.scope ? {...inputs.scope,universalVersionId:graphVersion} : null;
-  const legacyCoding=!!codingRevisionId&&!graphVersion;
+  const legacyCoding=!!codingRevisionId&&!graphVersion&&!graphSelection?.versionId;
+  const graphBlocker=graphRenderBlocker(graphSelection,history);
   const blocker = legacyCoding ? 'Use the exact-release Render SHOT controls in Director Chat for the selected coding revision.' : loadError ? 'Refresh render status and revision before submitting.'
-    : graphVersion && history?.universalRenderReady!==true ? 'Current graph must be independently reviewed and the matching renderer verified.'
+    : graphBlocker ? graphBlocker
     : history?.enabled === false ? 'Video rendering is not enabled for this SHOT.'
     : inputs?.blocker || (active ? 'A render is already queued or running for this SHOT.' : '');
   const currentRun = scope && history?.runs.find(run => matches(scope, run));
@@ -123,7 +125,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,co
       setInputs(current);
       setHistory(latest);
       if (!current.scope || !matches(target,{...current.scope,universalVersionId:latest.universalVersionId}) || current.blocker || !latest.enabled
-        || (!!target.universalVersionId&&latest.universalRenderReady!==true) || latest.runs.some(isActive)) {
+        || graphRenderBlocker(graphSelection,latest) || latest.runs.some(isActive)) {
         throw new Error('Render prerequisites changed. Review the updated status before authorizing another run.');
       }
       if (failedRender && !latest.runs.some(run => run.renderId === failedRender && run.status === 'FAILED' && matches(target, run))) {
@@ -143,7 +145,7 @@ export function RevisionVideoPanel({ episodeId, shotKey, onLocked, onFeedback,co
   async function lock(run: RevisionVideoRun, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const note = String(new FormData(event.currentTarget).get('reviewNote') ?? '').trim();
-    if (legacyCoding || !scope || !matches(scope,run) || busy || pending.current || note.length < 10 || !window.confirm(`Permanently Video LOCK ${shotKey}, revision ${run.shotRevision}, to this exact MP4?`)) return;
+    if (legacyCoding || graphBlocker || !scope || !matches(scope,run) || busy || pending.current || note.length < 10 || !window.confirm(`Permanently Video LOCK ${shotKey}, revision ${run.shotRevision}, to this exact MP4?`)) return;
     setBusy(true);
     setSubmitError('');
     try { await shotRevisionVideoApi.lock(episodeId, shotKey, run, note); reload(); onLocked?.(); }

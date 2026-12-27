@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {DirectorShotChat} from '../components/DirectorShotChat';
+import type {GraphRenderSelection} from '../components/universalSceneChatMode.mjs';
 import { ArrowLeft } from 'lucide-react';
 import { episodeDirectorRoute, shotRevisionRoute, getEpisodeDirectorOverview, type EpisodeDirectorOverview } from '../api/episodeDirectorApi';
 import { ActiveRuleStudioRules } from '../components/ActiveRuleStudioRules';
@@ -18,9 +19,10 @@ export function EpisodeShotWorkspacePage({
   const [overview, setOverview] = useState<EpisodeDirectorOverview | null>(null);
   const [error, setError] = useState('');
   const [revisionRefresh] = useState(0);
-  const [codingSelection,setCodingSelection]=useState<{scope:string;id:string|null}>();
+  const [codingSelection,setCodingSelection]=useState<{scope:string;id:string|null;graph?:GraphRenderSelection}>();
   const codingScope=episodeId+':'+shotKey;
   const codingRevisionId=codingSelection?.scope===codingScope?codingSelection.id:null;
+  const graphSelection=codingSelection?.scope===codingScope?codingSelection.graph:undefined;
 
   useEffect(() => {
     let active = true;
@@ -71,15 +73,15 @@ export function EpisodeShotWorkspacePage({
           </p>}
         </section>
         {revisionVideo && <RevisionVideoPanel
-          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision, revisionRefresh,codingRevisionId])}
-          episodeId={episodeId} shotKey={shotKey} codingRevisionId={codingRevisionId}
+          key={JSON.stringify([episodeId, shotKey, shot.shotRevision, shot.voiceStatus, overview?.scriptRevision, visualPlanRevision, revisionRefresh,codingRevisionId,graphSelection?.versionId])}
+          episodeId={episodeId} shotKey={shotKey} codingRevisionId={codingRevisionId} graphSelection={graphSelection}
           onFeedback={() => { document.getElementById('native-director-shot-chat')?.focus(); }}
           onLocked={() => { window.location.hash = episodeDirectorRoute(episodeId); }}
         />}
         {revisionVideo && status !== 'LOCKED' &&
           <button type="button" onClick={()=>{window.location.hash='#/episodes/'+episodeId+'/voice?shot='+encodeURIComponent(shotKey);}}>Approved voice / Voice Studio</button>}
         <div id="native-director-shot-chat" tabIndex={-1}>
-          <DirectorShotChat key={episodeId+':'+shotKey} episodeId={episodeId} shotKey={shotKey} locked={shot.videoStatus==='LOCKED'} disabled={false} onSelection={id=>setCodingSelection({scope:codingScope,id})}/>
+          <DirectorShotChat key={episodeId+':'+shotKey} episodeId={episodeId} shotKey={shotKey} locked={shot.videoStatus==='LOCKED'} disabled={false} onSelection={(id,_legacy,graph)=>setCodingSelection({scope:codingScope,id,graph})}/>
         </div>
         <ActiveRuleStudioRules episodeId={episodeId} scope={kind === 'voice' ? 'VOICE' : 'VISUAL'} />
       </>}

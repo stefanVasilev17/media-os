@@ -196,6 +196,8 @@ join ai_engineering_run r on r.id=v.run_id and r.actor_id=s.actor_id and r.state
 join universal_scene_edit_grant g on g.run_id=r.id and g.source_revision_id=d.id
   and g.stream_id=s.id and g.selected_version=v.parent_version
 where s.native_episode_id is not null and v.parent_version is not null
+  and not exists(select 1 from universal_scene_edit_grant pending join ai_engineering_run edit on edit.id=pending.run_id
+      where pending.stream_id=s.id and edit.state in ('QUEUED','RUNNING','UNCERTAIN'))
   and t.frames::text=v.graph_json::jsonb->>'frames'
   and t.voice_sha256=v.graph_json::jsonb->>'voiceSha256'
   and exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind' in ('container','text','asset'))
