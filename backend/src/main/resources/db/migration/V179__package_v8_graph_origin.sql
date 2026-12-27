@@ -21,7 +21,7 @@ create function universal_scene_package_predecessor_chain(shot uuid) returns boo
         and exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT03'
           and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid)
     )
-$;
+$$;
 
 create view universal_scene_package_origin_candidate as
 select d.shot_id,d.actor_id,d.id revision_id,a.id run_id,d.root_commit::text source_root,
@@ -316,7 +316,7 @@ returns boolean language sql stable as $$
             and l.shot_key=h.native_shot_key and l.render_id=r.id
             and l.artifact_sha256=r.video_sha256 and l.inputs=props)))
     ) or universal_scene_package_render_admitted(target,props,allow_locked)
-$;
+$$;
 
 
 create or replace function universal_scene_retire_stale_renders(target_project uuid) returns integer language plpgsql as $$
