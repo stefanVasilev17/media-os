@@ -1,5 +1,5 @@
 // Pure frame projection. Call only after validateUniversalGraph and trusted asset resolution.
-export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativeProfiles={}){
+export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativeProfiles={},flatProfiles={}){
  const fail=()=>{throw Error("UNIVERSAL_VISUAL_CAPABILITY_OR_TIMING_INVALID")};
  const require=x=>{if(!x)fail()};
  const active=(p,f)=>f>=(p.startFrame??0)&&f<=(p.endFrame??graph.frames-1);
@@ -24,6 +24,9 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativePr
  const profiles=new Map();
  for(const n of graph.nodes)if(n.kind==="asset"){
   if(n.asset.id===assetId&&n.asset.blobSha===assetSha)continue;
+  if(Object.hasOwn(flatProfiles,n.asset.id)){
+   require(flatProfiles[n.asset.id].blobSha===n.asset.blobSha);continue;
+  }
   const profile=Object.hasOwn(nativeProfiles,n.asset.id)?nativeProfiles[n.asset.id]:null;
   require(profile&&profile.blobSha===n.asset.blobSha&&Array.isArray(profile.ports));
   profiles.set(n.id,profile);
@@ -33,7 +36,9 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativePr
  const tracks=new Set();
  const ease=(t,k)=>k==="easeIn"?t*t:k==="easeOut"?1-(1-t)*(1-t):k==="easeInOut"?t*t*(3-2*t):t;
  for(const n of graph.nodes){
-  require(Object.keys(n.properties).every(k=>keys[kind(n)]?.split(" ").includes(k)));
+  const flat=n.kind==="asset"&&Object.hasOwn(flatProfiles,n.asset.id)?flatProfiles[n.asset.id]:null;
+  require(Object.keys(n.properties).every(k=>flat?flat.properties.includes(k):keys[kind(n)]?.split(" ").includes(k)));
+  if(flat)require(typeof n.properties.label==="string"&&n.properties.label.length<=8&&n.properties.label.trim().length>0);
   const np=n.properties;
   if(n.kind==="container"&&np.gradient)require(np.color===undefined&&np.secondaryColor===undefined);
   if(n.kind==="connector"){
@@ -85,7 +90,10 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativePr
    const pose={id:n.id,assetId:n.asset.id,position:[(w.matrix[4]-960)/100,(540-w.matrix[5])/100,(p.z??0)/100],rotation:[p.rotationX??0,p.rotationY??0,-Math.atan2(w.matrix[1],w.matrix[0])],scale:Math.hypot(w.matrix[0],w.matrix[1]),phase:Math.max(0,Math.min(1,(frame-(p.startFrame??0))/Math.max(1,(p.endFrame??graph.frames-1)-(p.startFrame??0))))};
    poses.set(n.id,pose);
    if(w.visible)native3d.push(pose);
-  }else if(n.kind!=="group"&&w.visible)visual.push({id:n.id,kind:n.kind,properties:p,matrix:w.matrix,opacity:w.opacity,width:p.width??(n.kind==="asset"?252:300),height:p.height??(n.kind==="asset"?280:120)});
+  }else if(n.kind!=="group"&&w.visible){
+   const flat=n.kind==="asset"&&Object.hasOwn(flatProfiles,n.asset.id)?flatProfiles[n.asset.id]:null;
+   visual.push({id:n.id,kind:n.kind,assetId:n.asset?.id,properties:p,matrix:w.matrix,opacity:w.opacity,width:p.width??flat?.width??(n.kind==="asset"?252:300),height:p.height??flat?.height??(n.kind==="asset"?280:120)});
+  }
  }
  const visibleById=new Map(visual.map(v=>[v.id,v]));
  const edge=(v,target)=>{

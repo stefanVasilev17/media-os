@@ -3,7 +3,7 @@ const kinds=new Set(['group','asset','container','text','connector','animation',
 const common=['x','y','z','width','height','scale','rotationX','rotationY','rotationZ','opacity','startFrame','endFrame'];
 const material=['color','secondaryColor','gradient','roughness','metalness','emissive','lightIntensity'];
 const typography=['text','fontSize','fontWeight','alignment','fontFamily'];
-const allowed={group:common,asset:[...common,...material],container:[...common,...material,...typography],text:[...common,...material,...typography],
+const allowed={group:common,asset:[...common,...material,'label','activity'],container:[...common,...material,...typography],text:[...common,...material,...typography],
  connector:['from','to','color','width','speed','packet','easing','label','startFrame','endFrame','opacity'],animation:['target','property','keyframes','easing','cue','startFrame','endFrame'],
  camera:['x','y','z','rotationX','rotationY','rotationZ','zoom','fov','startFrame','endFrame']};
 const animatable=['x','y','z','scale','rotationX','rotationY','rotationZ','opacity','zoom'];
@@ -41,7 +41,7 @@ function validateProperties(node,graph){
   switch(k){
    case 'x':case 'y':case 'z':case 'scale':case 'zoom':case 'rotationX':case 'rotationY':case 'rotationZ':case 'opacity':animatedNumber(v,k);break;
    case 'width':case 'height':num(v,1,4096);break;
-   case 'roughness':case 'metalness':num(v,0,1);break;
+   case 'roughness':case 'metalness':case 'activity':num(v,0,1);break;
    case 'lightIntensity':num(v,0,10);break;
    case 'fov':num(v,10,120);break;
    case 'speed':num(v,.1,10);break;

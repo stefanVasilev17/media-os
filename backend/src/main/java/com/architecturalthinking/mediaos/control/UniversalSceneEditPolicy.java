@@ -7,6 +7,7 @@ import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 final class UniversalSceneEditPolicy {
     private UniversalSceneEditPolicy(){}
     private static final Map<String,Set<String>> PROPS=Map.of(
+        "asset",UniversalSceneAssetCatalog.SEMANTIC_PILL.properties(),
         "group",words("x y scale rotationZ opacity startFrame endFrame"),
         "container",words("x y width height scale rotationZ opacity startFrame endFrame color secondaryColor gradient text fontSize fontWeight alignment fontFamily"),
         "text",words("x y width height scale rotationZ opacity startFrame endFrame color text fontSize fontWeight alignment fontFamily"),
@@ -22,7 +23,7 @@ final class UniversalSceneEditPolicy {
     /** Conservative upper bounds over all frames, including inactive keyframes. */
     static void requireSupported(Scene g){requireSupported(g,null);}
     static void requireSupported(Scene g,UniversalSceneTiming timing){
-        validate(g,a->false);
+        validate(g,UniversalSceneAssetCatalog::approved);
         if(timing!=null)timing.requireGraph(g);
         var nodes=new HashMap<String,Node>();
         g.nodes().forEach(n->nodes.put(n.id(),n));
@@ -32,6 +33,7 @@ final class UniversalSceneEditPolicy {
             var p=n.properties();
             var supported=PROPS.get(n.kind());
             require(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))));
+            if(n.kind().equals("asset"))require(p.get("label") instanceof String label&&label.length()<=8);
             if(n.kind().equals("container")&&p.containsKey("gradient"))
                 require(!p.containsKey("color")&&!p.containsKey("secondaryColor"));
             if(n.kind().equals("connector")){
@@ -56,7 +58,7 @@ final class UniversalSceneEditPolicy {
             }
         }
         // Every node is checked independently; cached parents must not hide depth.
-        for(Node n:g.nodes())if(Set.of("group","container","text").contains(n.kind())){
+        for(Node n:g.nodes())if(Set.of("group","container","text","asset").contains(n.kind())){
             var chain=new ArrayList<Node>();Node cursor=n;
             while(cursor!=null){chain.add(cursor);require(chain.size()<=17);cursor=nodes.get(cursor.parent());}
             Collections.reverse(chain);

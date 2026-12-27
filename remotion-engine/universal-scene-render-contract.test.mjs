@@ -48,3 +48,16 @@ test('legacy job remains unchanged, partial graph marker cannot fall back',()=>{
  assert.equal(hasUniversalRender(p),false);assert.ok(validateRevisionRenderJob(job(p),sha));
  assert.throws(()=>validateRevisionRenderJob(job({...p,universalVersionId:id(1)}),sha));
 });
+
+test('locked legacy asset uses exact source identity and supported properties only',()=>{
+ const p=props(),g=JSON.parse(p.universalGraphJson);
+ const asset={id:'pill',kind:'asset',asset:{id:'ATSemanticPill@legacy-v1',blobSha:'f815c849d1b77c7cbe609f74a15b8104e88a2ffe'},properties:{x:600,y:300,label:'Active',activity:.6}};
+ g.nodes.push(asset);
+ const run=()=>{p.universalGraphJson=JSON.stringify(g);p.universalGraphSha256=digest(p.universalGraphJson);return validateRevisionRenderJob(job(p),sha);};
+ assert.ok(run());
+ for(const patch of [{label:'Excessively long label'},{activity:1.1},{color:'#ff0000'},{rotationX:.5}]){
+  const original=asset.properties;asset.properties={...original,...patch};assert.throws(run);asset.properties=original;
+ }
+ asset.asset.blobSha='c'.repeat(40);assert.throws(run);
+ asset.asset={id:'ep003-user-database@source-v1',blobSha:'a599dccc2a46a155db2bd839d86b1dac9444fdb4'};assert.throws(run);
+});

@@ -198,8 +198,10 @@ join universal_scene_edit_grant g on g.run_id=r.id and g.source_revision_id=d.id
 where s.native_episode_id is not null and v.parent_version is not null
   and t.frames::text=v.graph_json::jsonb->>'frames'
   and t.voice_sha256=v.graph_json::jsonb->>'voiceSha256'
-  and exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind' in ('container','text'))
-  and not exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind'='asset')
+  and exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind' in ('container','text','asset'))
+  and not exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind'='asset'
+      and (n->'asset'->>'id' is distinct from 'ATSemanticPill@legacy-v1'
+        or n->'asset'->>'blobSha' is distinct from 'f815c849d1b77c7cbe609f74a15b8104e88a2ffe'))
   and not exists(select 1 from director_scene_review_lock l join director_scene_revision sr on sr.id=l.revision_id
       where sr.native_episode_id=s.native_episode_id and sr.native_shot_key=s.native_shot_key)
   and exists(select 1 from ai_engineering_step x where x.run_id=r.id and x.seq=1 and x.role='universal_scene_edit'

@@ -9,6 +9,8 @@ import {AbsoluteFill,useCurrentFrame,useVideoConfig} from 'remotion';
 import {validateUniversalGraph} from '../../universal-scene-graph.mjs';
 import {projectUniversalFrame} from '../../universal-scene-projection.mjs';
 import {Ep003DatabaseSourceAdapter} from './Ep003DatabaseSourceAdapter';
+import {ATSemanticPill} from '../components/architectural-thinking/ATVisualPrimitives';
+import {SEMANTIC_PILL,approvedAsset,approvedFlatProfiles} from '../../universal-scene-assets.mjs';
 
 const assetId='ep003-user-database@source-v1',assetSha='a599dccc2a46a155db2bd839d86b1dac9444fdb4';
 // Isolated source-pinned candidates only. This list is NOT the production approval registry.
@@ -17,7 +19,7 @@ const nativeIds=['enterprise-server@4','network-gateway@4','database@1','payment
 const profiles=Object.fromEntries(nativeIds.map(id=>[id,{blobSha:nativeSha,ports:ASSET_CATALOG[id][4]}]));
 const trustedCandidate=(a:{id:string;blobSha:string})=>a.id===assetId&&a.blobSha===assetSha||Object.prototype.hasOwnProperty.call(profiles,a.id)&&profiles[a.id].blobSha===a.blobSha;
 export type UniversalVisualProps={graph:unknown;cues:{id:string;startFrame:number;endFrame:number}[];candidateAssets?:boolean};
-type Visual={id:string;kind:string;properties:Record<string,any>;matrix:number[];opacity:number;width:number;height:number};
+type Visual={id:string;kind:string;assetId?:string;properties:Record<string,any>;matrix:number[];opacity:number;width:number;height:number};
 type Connection={id:string;properties:Record<string,any>;start:number[];end:number[];point:number[];opacity:number};
 type CameraPose={position:Vec;right:Vec;up:Vec;back:Vec;zoom:number};
 type NativePose={id:string;assetId:ModelId;position:Vec;rotation:Vec;scale:number;phase:number};
@@ -34,16 +36,16 @@ function CameraRig({pose}:{pose:CameraPose}){
  return null;
 }
 export const validateUniversalVisual=(props:UniversalVisualProps)=>{
- const graph=validateUniversalGraph(props.graph,props.candidateAssets===true?trustedCandidate:()=>false);
+ const graph=validateUniversalGraph(props.graph,a=>approvedAsset(a)||(props.candidateAssets===true&&trustedCandidate(a)));
  // This isolated candidate bundle is not a trusted production approval registry.
- projectUniversalFrame(graph,0,props.cues,assetId,assetSha,profiles);
+ projectUniversalFrame(graph,0,props.cues,assetId,assetSha,profiles,approvedFlatProfiles);
  return graph;
 };
 export function UniversalSceneVisual(props:UniversalVisualProps){
  const frame=useCurrentFrame(),config=useVideoConfig();
  const graph=useMemo(()=>validateUniversalVisual(props),[props.graph,props.cues,props.candidateAssets]);
  if(config.durationInFrames!==graph.frames||config.width!==1920||config.height!==1080||config.fps!==30)throw Error('UNIVERSAL_PREVIEW_TIMING_MISMATCH');
- const model=projectUniversalFrame(graph,frame,props.cues,assetId,assetSha,profiles) as Projection;
+ const model=projectUniversalFrame(graph,frame,props.cues,assetId,assetSha,profiles,approvedFlatProfiles) as Projection;
  const transform=(m:number[])=>'matrix('+m.join(',')+')';
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 30%, #132842, #050b18 74%)',overflow:'hidden'}}>
   {model.native3d.length>0&&<ThreeCanvas width={1920} height={1080} orthographic camera={{position:[0,0,20],zoom:100,near:.1,far:100}} style={{backgroundColor:'transparent'}} gl={{alpha:true,antialias:true}}>
@@ -66,7 +68,7 @@ export function UniversalSceneVisual(props:UniversalVisualProps){
     const p=n.properties;
     const bg=p.gradient?'linear-gradient(145deg,'+p.gradient.join(',')+')':p.secondaryColor?'linear-gradient(145deg,'+(p.color??'#132C48')+','+p.secondaryColor+')':p.color??'#132C48';
     return <div key={n.id} style={{position:'absolute',left:0,top:0,transform:transform(n.matrix)+' translate(-50%,-50%)',transformOrigin:'0 0',width:n.width,height:n.height,opacity:n.opacity}}>
-      {n.kind==='asset'?<Ep003DatabaseSourceAdapter frame={frame} width={n.width} height={n.height}/>:<div style={{width:'100%',height:'100%',boxSizing:'border-box',display:'flex',alignItems:'center',justifyContent:p.alignment==='left'?'flex-start':p.alignment==='right'?'flex-end':'center',textAlign:p.alignment??'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:14,fontFamily:p.fontFamily??'Inter',fontWeight:p.fontWeight??700,fontSize:p.fontSize??30,color:n.kind==='text'?(p.color??'#F5FCFF'):'#F5FCFF',background:n.kind==='container'?bg:'transparent',border:n.kind==='container'?'2px solid #547FA5':undefined,borderRadius:18,boxShadow:n.kind==='container'?'0 0 24px #102f55, inset 0 1px 0 #ffffff20':undefined}}>{p.text??''}</div>}
+      {n.kind==='asset'?(n.assetId===SEMANTIC_PILL.id?<div style={{width:182,height:52,transformOrigin:'0 0',transform:`scale(${n.width/182},${n.height/52})`}}><ATSemanticPill label={p.label} activity={p.activity??0} frame={frame} activationStart={p.startFrame??0} activationEnd={p.endFrame??graph.frames-1}/></div>:<Ep003DatabaseSourceAdapter frame={frame} width={n.width} height={n.height}/>):<div style={{width:'100%',height:'100%',boxSizing:'border-box',display:'flex',alignItems:'center',justifyContent:p.alignment==='left'?'flex-start':p.alignment==='right'?'flex-end':'center',textAlign:p.alignment??'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:14,fontFamily:p.fontFamily??'Inter',fontWeight:p.fontWeight??700,fontSize:p.fontSize??30,color:n.kind==='text'?(p.color??'#F5FCFF'):'#F5FCFF',background:n.kind==='container'?bg:'transparent',border:n.kind==='container'?'2px solid #547FA5':undefined,borderRadius:18,boxShadow:n.kind==='container'?'0 0 24px #102f55, inset 0 1px 0 #ffffff20':undefined}}>{p.text??''}</div>}
     </div>;
    })}
   </AbsoluteFill>

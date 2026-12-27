@@ -59,7 +59,7 @@ public final class UniversalSceneGraph {
             case "animation" -> ANIMATION.contains(key);
             case "camera" -> CAMERA.contains(key);
             case "group" -> COMMON.contains(key);
-            case "asset" -> COMMON.contains(key)||MATERIAL.contains(key);
+            case "asset" -> COMMON.contains(key)||MATERIAL.contains(key)||Set.of("label","activity").contains(key);
             case "container","text" -> COMMON.contains(key)||MATERIAL.contains(key)||TYPOGRAPHY.contains(key);
             default -> false;
         };
@@ -73,7 +73,7 @@ public final class UniversalSceneGraph {
                 case "width","height" -> number(v,1,4096);
                 case "rotationX","rotationY","rotationZ" -> number(v,-6.284,6.284);
                 case "scale","zoom" -> number(v,.05,20);
-                case "opacity","roughness","metalness" -> number(v,0,1);
+                case "opacity","roughness","metalness","activity" -> number(v,0,1);
                 case "lightIntensity" -> number(v,0,10);
                 case "fov" -> number(v,10,120);
                 case "speed" -> number(v,.1,10);

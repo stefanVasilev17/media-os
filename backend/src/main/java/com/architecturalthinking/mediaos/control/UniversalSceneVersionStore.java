@@ -183,13 +183,13 @@ final class UniversalSceneVersionStore {
     }
     /** Existing authenticated source and current head, never client-supplied graph/context. */
     record EditContext(UUID version,String graph,String snapshotDigest,String narration,String visualPlan,
-                       String visualDirection,List<UniversalSceneTiming.Cue> cues,List<Map<String,Object>> history){}
+                       String visualDirection,List<UniversalSceneTiming.Cue> cues,List<UniversalSceneAssetCatalog.Profile> approvedAssets,List<Map<String,Object>> history){}
     EditContext editContext(UUID revision,String actor,UUID selected){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
             if(selected==null||!selected.equals(stream.head())||s.episode()==null)throw blocked();
             Version v=version(stream.id(),selected);
-            Scene graph=read(v,s,a->false);var timing=timing(s,stream);UniversalSceneEditPolicy.requireSupported(graph,timing);
+            Scene graph=read(v,s,UniversalSceneAssetCatalog::approved);var timing=timing(s,stream);UniversalSceneEditPolicy.requireSupported(graph,timing);
             var context=jdbc.sql("""
                 select n.narration,scene.artifact::text,n.visual_direction
                 from director_scene_revision d join episode e on e.id=d.native_episode_id
@@ -218,7 +218,7 @@ final class UniversalSceneVersionStore {
                 .query((row,i)->Map.<String,Object>of("version",row.getObject(1,UUID.class).toString(),
                     "request",row.getString(2),"review",row.getString(3))).list();
             return new EditContext(selected,v.graph(),UniversalSceneGraphJson.digest(s.snapshot()),
-                context.get(0),context.get(1),context.get(2),timing.cues(),history);
+                context.get(0),context.get(1),context.get(2),timing.cues(),UniversalSceneAssetCatalog.approvedProfiles(),history);
         });
     }
     void bindGrant(UUID revision,UUID run,String actor,UUID selected){

@@ -923,10 +923,13 @@ public class ControlAutonomousService {
         String prompt="""
             You are the data-only scene editor. Understand Bulgarian and English Director requests.
             Return exactly {"baseVersion":"selected UUID","edits":[...]}.
-            Operations: add {operation,target,node:{id,kind,properties,parent?}},
+            Operations: add {operation,target,node:{id,kind,properties,parent?,asset?}},
             update {operation,target,properties}, remove {operation,target}.
             Preserve all unrelated object IDs and properties. Use only current object IDs or new unique IDs.
-            Supported kinds: group, container, text, connector, animation, camera.
+            Supported kinds: group, container, text, connector, animation, camera, approved asset.
+            LIBRARY FIRST: for compatible requests use only context.approvedAssets exact id/blobSha and listed properties.
+            For ATSemanticPill supply a meaningful short label (1–8 characters); optional activity is 0–1. Never imply success without narrative evidence.
+            EP003 database and native V4 models are not yet approved for this graph adapter; never substitute an unrelated asset for an exact reuse request.
             Use pixel positions and dimensions, radians for rotations, normalized opacity, explicit frame keyframes.
             No source code, assets without a verified adapter, new voice, changed timing, invented cue ranges, approval or render fields.
             Use only the server-verified cue IDs and inclusive frame intervals for cue-linked keyframes.
@@ -958,7 +961,7 @@ public class ControlAutonomousService {
             phase(job,"UNIVERSAL_SCENE_EDIT");
             String response=call(job,"universal_scene_edit",prompt);
             ensure(job);requireCurrentScene(job.id());
-            var candidate=universal.stage(revision,job.id(),job.actor(),selected,response,a->false);
+            var candidate=universal.stage(revision,job.id(),job.actor(),selected,response,UniversalSceneAssetCatalog::approved);
             String reviewPrompt="""
                 Independently review the exact immutable before/after graph and the Director request.
                 Reject unrelated edits, changed timing/voice, unsupported capabilities or incomplete intent.
@@ -971,8 +974,8 @@ public class ControlAutonomousService {
             var verdict=StrictReviewResponse.parseVerdict(review);
             if(!verdict.approved())throw new Stop("Universal scene review rejected: "+bound(verdict.summary(),4000));
             ensure(job);requireCurrentScene(job.id());
-            universal.recordReview(revision,job.id(),job.actor(),selected,candidate.id(),review,a->false);
-            universal.promote(revision,job.id(),job.actor(),selected,candidate.id(),a->false);
+            universal.recordReview(revision,job.id(),job.actor(),selected,candidate.id(),review,UniversalSceneAssetCatalog::approved);
+            universal.promote(revision,job.id(),job.actor(),selected,candidate.id(),UniversalSceneAssetCatalog::approved);
         }catch(IllegalArgumentException ex){throw new Stop("Universal scene edit rejected by current context, patch or review validation; no source fallback.");}
     }
     private void process(Job job){

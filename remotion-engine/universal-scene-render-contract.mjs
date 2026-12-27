@@ -1,5 +1,6 @@
 import {parseUniversalGraph} from './universal-scene-graph.mjs';
 import {projectUniversalFrame} from './universal-scene-projection.mjs';
+import {approvedAsset,approvedFlatProfiles} from './universal-scene-assets.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SHA=/^[a-f0-9]{64}$/;
@@ -19,7 +20,7 @@ function verifyWorldBounds(graph){
   if(!maxima.has(t.id))maxima.set(t.id,new Map());
   maxima.get(t.id).set(p.property,max);
  }
- for(const n of graph.nodes)if(['group','container','text'].includes(n.kind)){
+ for(const n of graph.nodes)if(['group','container','text','asset'].includes(n.kind)){
   let cursor=n,chain=[];
   while(cursor){chain.push(cursor);valid(chain.length<=17);cursor=byId.get(cursor.parent);}
   let scale=1,translation=0;
@@ -40,11 +41,11 @@ export function decodeUniversalRender(props){
  valid(typeof props.episodeKey==='string'&&/^EP[0-9]{3}$/.test(props.episodeKey)&&Number(props.episodeKey.slice(2))>=9);
  valid(typeof props.shotKey==='string'&&/^SHOT(?:0[1-9]|[1-9][0-9])$/.test(props.shotKey)&&props.workspaceShotKey==='SHOT '+props.shotKey.slice(4));
  valid(uuid(props.universalVersionId)&&uuid(props.universalStreamId)&&uuid(props.universalReviewRunId)&&uuid(props.voiceTakeId)&&sha(props.audioSha256)&&sha(props.universalGraphSha256)&&sha(props.universalTimingSha256));
- // Candidate library pins are NOT production approvals. Current admission is the non-asset subset.
- const graph=parseUniversalGraph(props.universalGraphJson,()=>false);
+ // Only explicit existing approval plus a verified adapter may enter the reviewed graph.
+ const graph=parseUniversalGraph(props.universalGraphJson,approvedAsset);
  valid(graph.version===props.universalVersionId&&graph.shot===props.universalStreamId&&uuid(graph.parentVersion)
    &&graph.voiceSha256===props.audioSha256&&graph.frames===props.durationInFrames
-   &&graph.nodes.some(n=>n.kind==='container'||n.kind==='text'));
+   &&graph.nodes.some(n=>['container','text','asset'].includes(n.kind)));
  valid(typeof props.universalTimingJson==='string'&&new TextEncoder().encode(props.universalTimingJson).byteLength<=32768);
  let raw;try{raw=JSON.parse(props.universalTimingJson);}catch{valid(false);}
  valid(Array.isArray(raw)&&raw.length>0&&raw.length<=24&&Array.isArray(props.verifiedCues)&&props.verifiedCues.length===raw.length);
@@ -60,7 +61,7 @@ export function decodeUniversalRender(props){
   return {id:cue.beatId,startFrame:cue.startFrame,endFrame:cue.endFrame-1};
  });
  valid(next===graph.frames);
- projectUniversalFrame(graph,0,cues,'', '',{});
+ projectUniversalFrame(graph,0,cues,'', '',{},approvedFlatProfiles);
  verifyWorldBounds(graph);
  return {graph,cues};
 }
