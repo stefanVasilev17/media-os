@@ -10,24 +10,56 @@ public final class Execution01ReleaseIdleCheck {
     private Execution01ReleaseIdleCheck() {}
 
     private static final String COUNTS = """
+        with historical_hold as (
+          select r.id from public.ai_gateway_reservation r
+          join public.ai_call_ledger c on c.id=r.id
+          join public.ai_preview_authorization a on a.id::text=r.approval_id
+          where r.id='2994ade9-eece-4910-83df-87d25580d187'::uuid
+            and r.state='UNCERTAIN' and r.held_micros=307200
+            and r.episode_id='ENGINEERING' and r.task_id='CONTROL_ENGINEERING' and r.provider='deepseek'
+            and a.operation='CONTROL_ENGINEERING_MODEL' and a.status='CONSUMED'
+            and a.consumed_at between a.created_at and a.expires_at
+            and length(trim(a.actor_issuer))>0 and length(trim(a.actor_subject))>0
+            and r.principal_id='director:'||encode(sha256(convert_to(a.actor_issuer,'UTF8')||decode('00','hex')||convert_to(a.actor_subject,'UTF8')),'hex')
+            and c.agent_key='CONTROL_ENGINEERING' and c.operation='CONTROL_ENGINEERING_MODEL'
+            and c.status='FAILED' and c.completed_at is not null
+            and a.consumed_at<=c.started_at and c.started_at<=r.created_at and r.created_at<=c.completed_at
+            and c.completed_at<timestamp with time zone '2026-12-26 21:55:34.664+00'
+            and not exists(select 1 from public.ai_engineering_step s where s.call_id=r.id)
+            and not exists(select 1 from public.ai_engineering_run e where e.approval_id=a.id)
+            and not exists(select 1 from public.ai_control_engineering_result e where e.call_id=r.id)
+            and not exists(select 1 from public.ai_gateway_tool_plan p where p.parent_id=r.id or p.continuation_call_id=r.id)
+            and not exists(select 1 from public.ai_gateway_tool_replay p where p.parent_id=r.id)
+            and not exists(select 1 from public.ai_gateway_reconciliation e where e.reservation_id=r.id)
+        )
         select current_setting('transaction_read_only'),
           (select count(*) from public.remotion_render where status in ('QUEUED','RUNNING')),
           (select count(*) from public.director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_run where state in ('QUEUED','RUNNING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_step where state in ('STARTED','UNCERTAIN')),
-          (select count(*) from public.ai_gateway_reservation where state in ('RESERVED','UNCERTAIN'))
+          (select count(*) from public.ai_gateway_reservation r where r.state in ('RESERVED','UNCERTAIN')
+              and not exists(select 1 from historical_hold h where h.id=r.id)),
+          (select count(*) from public.ai_call_ledger where status='STARTED' or (status in ('SUCCEEDED','FAILED') and completed_at is null)),
+          (select count(*) from public.ai_control_task where state in ('STARTED','WAITING_TOOLS','CONTINUING','UNCERTAIN')),
+          (select count(*) from public.ai_gateway_tool_plan where state in ('WAITING_TOOLS','READY','CLAIMED','TERMINAL_UNCERTAIN')),
+          (select count(*) from public.mediaos_verification_run where state in ('QUEUED','RUNNING','UNKNOWN')),
+          exists(select 1 from historical_hold)
         """;
 
     public record Counts(long renders, long sceneReleases, long engineeringReleases,
-                         long engineeringRuns, long engineeringSteps, long reservations) {
+                         long engineeringRuns, long engineeringSteps, long reservations,
+                         long legacyCalls, long controlTasks, long toolPlans, long verificationRuns,
+                         boolean historicalHoldVerified) {
         public Counts {
             if (renders < 0 || sceneReleases < 0 || engineeringReleases < 0 || engineeringRuns < 0
-                    || engineeringSteps < 0 || reservations < 0) throw new IllegalArgumentException("Negative count");
+                    || engineeringSteps < 0 || reservations < 0 || legacyCalls < 0 || controlTasks < 0
+                    || toolPlans < 0 || verificationRuns < 0) throw new IllegalArgumentException("Negative count");
         }
         public boolean idle() {
             return renders == 0 && sceneReleases == 0 && engineeringReleases == 0
-                    && engineeringRuns == 0 && engineeringSteps == 0 && reservations == 0;
+                    && engineeringRuns == 0 && engineeringSteps == 0 && reservations == 0
+                    && legacyCalls == 0 && controlTasks == 0 && toolPlans == 0 && verificationRuns == 0;
         }
     }
 
@@ -42,13 +74,15 @@ public final class Execution01ReleaseIdleCheck {
             statement.execute("SET TRANSACTION READ ONLY");
             try (var rows = statement.executeQuery(COUNTS)) {
                 if (!rows.next() || !"on".equals(rows.getString(1))) throw new SQLException("Read-only snapshot unavailable");
-                long[] counts = new long[6];
+                long[] counts = new long[10];
                 for (int i = 0; i < counts.length; i++) {
                     counts[i] = rows.getLong(i + 2);
                     if (rows.wasNull()) throw new SQLException("Missing count");
                 }
-                if (rows.next()) throw new SQLException("Unexpected snapshot rows");
-                return new Counts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5]);
+                boolean historicalHoldVerified = rows.getBoolean(12);
+                if (rows.wasNull() || rows.next()) throw new SQLException("Unexpected snapshot rows");
+                return new Counts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5],
+                        counts[6], counts[7], counts[8], counts[9], historicalHoldVerified);
             }
         } finally {
             connection.rollback();

@@ -266,11 +266,11 @@ class PackageSceneMigrationPostgresTest {
         assertEquals(jdbc.sql("select count(*) from public.ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')").query(Long.class).single(),baseline.engineeringReleases());
         assertEquals(jdbc.sql("select count(*) from public.ai_engineering_run where state in ('QUEUED','RUNNING','UNCERTAIN')").query(Long.class).single(),baseline.engineeringRuns());
         assertEquals(jdbc.sql("select count(*) from public.ai_engineering_step where state in ('STARTED','UNCERTAIN')").query(Long.class).single(),baseline.engineeringSteps());
-        assertEquals(jdbc.sql("select count(*) from public.ai_gateway_reservation where state in ('RESERVED','UNCERTAIN')").query(Long.class).single(),baseline.reservations());
-        assertTrue(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(0,0,0,0,0,0).idle());
-        for(int i=0;i<6;i++) {
-            long[] v=new long[6];v[i]=1;
-            assertFalse(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(v[0],v[1],v[2],v[3],v[4],v[5]).idle());
+        assertEquals(jdbc.sql("select count(*) from public.ai_gateway_reservation where state in ('RESERVED','UNCERTAIN')").query(Long.class).single()-(baseline.historicalHoldVerified()?1:0),baseline.reservations());
+        assertTrue(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(0,0,0,0,0,0,0,0,0,0,false).idle());
+        for(int i=0;i<10;i++) {
+            long[] v=new long[10];v[i]=1;
+            assertFalse(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9],true).idle());
         }
         UUID reserved=UUID.randomUUID(), uncertain=UUID.randomUUID();
         try {
@@ -297,6 +297,55 @@ class PackageSceneMigrationPostgresTest {
                 connection.rollback();
             }
         });
+        verifyExecution01HistoricalHold(ds,jdbc);
         System.out.println("MEDIAOS_EXECUTION01_IDLE_POSTGRES_FIXTURE_PASS");
+    }
+
+    // Exact approved ID is synthetic data only in the existing disposable localhost CI database.
+    private static void verifyExecution01HistoricalHold(javax.sql.DataSource ds,JdbcClient jdbc) {
+        UUID id=UUID.fromString("2994ade9-eece-4910-83df-87d25580d187"), approval=UUID.randomUUID();
+        var before=idleSnapshot(ds);
+        assertEquals(0L,jdbc.sql("select count(*) from ai_gateway_reservation where id=:id").param("id",id).query(Long.class).single());
+        assertEquals(0L,jdbc.sql("select count(*) from ai_call_ledger where id=:id").param("id",id).query(Long.class).single());
+        try {
+            jdbc.sql("""
+                insert into ai_preview_authorization(id,operation,payload_hash,status,created_at,expires_at,consumed_at,actor_issuer,actor_subject)
+                values(:id,'CONTROL_ENGINEERING_MODEL',repeat('a',64),'CONSUMED','2026-01-01 00:00:00+00','2026-01-01 00:05:00+00',
+                    '2026-01-01 00:01:00+00','urn:execution01-ci','fixture')
+                """).param("id",approval).update();
+            jdbc.sql("""
+                insert into ai_call_ledger(id,agent_key,operation,status,started_at,completed_at)
+                values(:id,'CONTROL_ENGINEERING','CONTROL_ENGINEERING_MODEL','FAILED','2026-01-01 00:01:00+00','2026-01-01 00:03:00+00')
+                """).param("id",id).update();
+            jdbc.sql("""
+                insert into ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state,created_at)
+                values(:id,'director:'||encode(sha256(convert_to('urn:execution01-ci','UTF8')||decode('00','hex')||convert_to('fixture','UTF8')),'hex'),
+                    'ENGINEERING','CONTROL_ENGINEERING',:approval,'deepseek',307200,'UNCERTAIN','2026-01-01 00:02:00+00')
+                """).param("id",id).param("approval",approval.toString()).update();
+            assertTrue(idleSnapshot(ds).historicalHoldVerified());
+            assertEquals(before.reservations(),idleSnapshot(ds).reservations());
+            jdbc.sql("update ai_gateway_reservation set held_micros=307201 where id=:id").param("id",id).update();
+            assertFalse(idleSnapshot(ds).historicalHoldVerified());
+            assertEquals(before.reservations()+1,idleSnapshot(ds).reservations());
+            jdbc.sql("update ai_gateway_reservation set held_micros=307200 where id=:id").param("id",id).update();
+            jdbc.sql("update ai_preview_authorization set actor_subject='wrong-owner' where id=:id").param("id",approval).update();
+            assertFalse(idleSnapshot(ds).historicalHoldVerified());
+            jdbc.sql("update ai_preview_authorization set actor_subject='fixture' where id=:id").param("id",approval).update();
+            jdbc.sql("update ai_call_ledger set status='STARTED',completed_at=null where id=:id").param("id",id).update();
+            var active=idleSnapshot(ds);
+            assertFalse(active.historicalHoldVerified());
+            assertEquals(before.reservations()+1,active.reservations());
+            assertEquals(before.legacyCalls()+1,active.legacyCalls());
+            assertFalse(active.idle());
+            jdbc.sql("update ai_call_ledger set status='FAILED',completed_at='2026-01-01 00:03:00+00' where id=:id").param("id",id).update();
+            assertTrue(idleSnapshot(ds).historicalHoldVerified());
+            assertEquals("UNCERTAIN",jdbc.sql("select state from ai_gateway_reservation where id=:id").param("id",id).query(String.class).single());
+            assertEquals(307200L,jdbc.sql("select held_micros from ai_gateway_reservation where id=:id").param("id",id).query(Long.class).single());
+        } finally {
+            jdbc.sql("delete from ai_gateway_reservation where id=:id").param("id",id).update();
+            jdbc.sql("delete from ai_call_ledger where id=:id").param("id",id).update();
+            jdbc.sql("delete from ai_preview_authorization where id=:id").param("id",approval).update();
+        }
+        assertEquals(before,idleSnapshot(ds));
     }
 }
