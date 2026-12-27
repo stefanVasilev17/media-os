@@ -256,3 +256,22 @@ returns boolean language sql stable as $$
             and l.artifact_sha256=r.video_sha256 and l.inputs=props)))
     )
 $$;
+
+-- Terminate stale graph jobs without reusing the Director's CPU consent.
+-- Legacy jobs and every completed/locked render are outside this update.
+create function universal_scene_retire_stale_renders(target_project uuid) returns integer language plpgsql as $$
+declare retired integer;
+begin
+    update remotion_render r set status='FAILED',progress=0,
+        error=case when r.status='RUNNING' then 'Universal scene render interrupted. No automatic retry.'
+            else 'Universal scene render inputs are no longer current. Fresh Director approval required.' end,
+        finished_at=now(),updated_at=now()
+    where r.project_id=target_project and r.composition_id='AT-FACTORY-REVISION-SHOT'
+      and r.status in ('QUEUED','RUNNING')
+      and universal_scene_render_required(r.id,r.input_props)
+      and ((r.status='RUNNING' and r.updated_at<now()-interval '120 seconds')
+        or (r.status='QUEUED' and not universal_scene_render_admitted(r.id,r.input_props,false)));
+    get diagnostics retired=row_count;
+    return retired;
+end
+$$;

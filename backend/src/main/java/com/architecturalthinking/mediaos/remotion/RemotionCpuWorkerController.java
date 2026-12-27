@@ -180,6 +180,9 @@ public class RemotionCpuWorkerController {
                     "Unsupported target composition for scoped CPU claim.");
         }
 
+        if(scope.isEmpty()||"REVIEWED-SCENE".equals(scope)||RevisionRenderContract.SHOT.equals(scope))
+            jdbc.sql("select universal_scene_retire_stale_renders(:projectId)")
+                .param("projectId",PROJECT_ID).query(Integer.class).single();
         if(RevisionRenderContract.SHOT.equals(scope)){
             if(mediaObjects==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Private revision video storage is required.");
             if(sourceSha==null || !sourceSha.matches("[a-f0-9]{40}"))
@@ -187,6 +190,7 @@ public class RemotionCpuWorkerController {
             jdbc.sql("""
                 update remotion_render set status='FAILED',progress=0,error='Revision worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
                 where project_id=:projectId and composition_id='AT-FACTORY-REVISION-SHOT' and status='RUNNING'
+                  and not universal_scene_render_required(id,input_props)
                   and updated_at<now()-interval '120 seconds'
                 """).param("projectId",PROJECT_ID).update();
         }
@@ -283,6 +287,7 @@ public class RemotionCpuWorkerController {
                   and composition_id not in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL','EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL','EP002-DIRECTOR-MASTER','EP002-SHOT01-DRAFT','EP002-SHOT02-CANDIDATE','EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE')
                   and status='RUNNING'
                   and not (input_props ?? 'sourceRevisionId')
+                  and not universal_scene_render_required(id,input_props)
                   and updated_at < now() - interval '90 seconds'
                 """)
                 .param("projectId", PROJECT_ID)
@@ -1647,16 +1652,19 @@ public class RemotionCpuWorkerController {
         }
 
         UUID renderId = (UUID) work.get("renderId");
-        jdbc.sql("""
+        int claimed=jdbc.sql("""
                 update remotion_render
                 set status='RUNNING', progress=5, worker_id=:workerId,
                     claimed_at=now(), started_at=now(), error=null, updated_at=now()
                 where id=:id and project_id=:projectId and status='QUEUED'
+                  and (not universal_scene_render_required(id,input_props)
+                       or universal_scene_render_admitted(id,input_props,false))
                 """)
                 .param("workerId", workerId.trim())
                 .param("id", renderId)
                 .param("projectId", PROJECT_ID)
                 .update();
+        if(claimed!=1)return ResponseEntity.noContent().build();
 
         // Transfer the exact reviewed overlay only to its authenticated, claimed Worker.
         if(work.get("inputProps") instanceof Map<?,?> props&&props.containsKey("dynamicRuntimeCommit")){
@@ -1934,6 +1942,8 @@ public class RemotionCpuWorkerController {
                 update remotion_render
                 set progress=greatest(progress,:progress), updated_at=now()
                 where id=:id and project_id=:projectId and status='RUNNING' and worker_id=:workerId
+                  and (not universal_scene_render_required(id,input_props)
+                       or universal_scene_render_admitted(id,input_props,false))
                 """)
                 .param("progress", progress)
                 .param("id", renderId)
@@ -2138,6 +2148,8 @@ public class RemotionCpuWorkerController {
                            finished_at=now(),updated_at=now()
                      where id=:id and project_id=:projectId
                        and status='RUNNING' and worker_id=:workerId
+                       and (not universal_scene_render_required(id,input_props)
+                            or universal_scene_render_admitted(id,input_props,false))
                     """).param("objectKey",uploaded.key())
                     .param("sha256",uploaded.sha256()).param("sizeBytes",uploaded.byteCount())
                     .param("id",renderId).param("projectId",PROJECT_ID)

@@ -63,7 +63,8 @@ class PackageSceneMigrationPostgresTest {
             assertNotNull(jdbc.sql("select to_regclass('episode_package_scene_render')::text").query(String.class).single());
             jdbc.sql("""
                 insert into production_stage(id,episode_id,stage_key,display_name,sequence_no,status,current_revision)
-                values(gen_random_uuid(),:ep,'SCRIPT','Script',1,'LOCKED',1)
+                values(gen_random_uuid(),:ep,'SCRIPT','Script',1,'LOCKED',1),
+                      (gen_random_uuid(),:ep,'SCENE','Scene',2,'LOCKED',1)
                 """).param("ep",ep).update();
             UUID audit=UUID.randomUUID(),revision=UUID.randomUUID();
             jdbc.sql("""
@@ -109,10 +110,123 @@ class PackageSceneMigrationPostgresTest {
                 jdbc.sql("update universal_scene_stream set head_version=null where id=:stream").param("stream",stream).update()));
             assertEquals(root,jdbc.sql("select head_version from universal_scene_stream where id=:stream")
                 .param("stream",stream).query(UUID.class).single());
+            verifyUniversalRenderLifecycle(jdbc,nested,project,ep,newShot,newTake,audit,anchor,stream,root);
             jdbc.sql("update production_stage set current_revision=2 where episode_id=:ep and stage_key='SCRIPT'")
                 .param("ep",ep).update();
             assertEquals(Boolean.FALSE,jdbc.sql("select input_snapshot=director_scene_current_snapshot(r) from director_scene_revision r where id=:id")
                 .param("id",revision).query(Boolean.class).single());
         });
+    }
+
+    /** Actual V178 SQL contract, synthetic rows in the rollback-only fixture. */
+    private static void verifyUniversalRenderLifecycle(JdbcClient jdbc,TransactionTemplate nested,UUID project,
+            UUID ep,String shot,UUID take,UUID audit,UUID anchor,UUID stream,UUID root){
+        UUID run=UUID.randomUUID(),runAudit=UUID.randomUUID(),source=UUID.randomUUID(),candidate=UUID.randomUUID();
+        String rootCommit="a".repeat(40),voice="a".repeat(64);
+        String cues="[]"; // Existing root fixture has no cues; this isolates DB receipt invariants, not PCM compilation.
+        jdbc.sql("""
+            insert into universal_scene_timing(stream_id,voice_take_id,voice_sha256,frames,cues_json,cues_sha256,input_snapshot)
+            select :stream,:take,:voice,1593,:cues,encode(sha256(convert_to(:cues,'UTF8')),'hex'),input_snapshot
+            from director_scene_revision where id=:anchor
+            """).param("stream",stream).param("take",take).param("voice",voice).param("cues",cues).param("anchor",anchor).update();
+        jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,'director')").param("id",runAudit).update();
+        jdbc.sql("""
+            insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                used_calls,committed_micros,state,phase,expires_at)
+            values(:id,'director',:audit,gen_random_uuid(),'fixture edit',:base,3,1000000,2,2000,'RUNNING',
+                'UNIVERSAL_SCENE_REVIEWED',now()+interval '30 minutes')
+            """).param("id",run).param("audit",runAudit).param("base",rootCommit).update();
+        jdbc.sql("""
+            insert into director_scene_revision(id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,run_id,input_snapshot)
+            select :id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,:run,input_snapshot
+            from director_scene_revision where id=:anchor
+            """).param("id",source).param("run",run).param("anchor",anchor).update();
+        String graph="{\"version\":\""+candidate+"\",\"parentVersion\":\""+root+"\",\"shot\":\""+stream+
+            "\",\"voiceSha256\":\""+voice+"\",\"frames\":1593,\"cueIds\":[],\"nodes\":[{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"text\":\"Request\"}}]}";
+        jdbc.sql("""
+            insert into universal_scene_version(id,stream_id,parent_version,source_revision_id,run_id,root_commit,input_snapshot,graph_json,graph_sha256)
+            select :id,:stream,:parent,d.id,:run,d.root_commit,d.input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
+            from director_scene_revision d where d.id=:source
+            """).param("id",candidate).param("stream",stream).param("parent",root).param("run",run)
+            .param("graph",graph).param("source",source).update();
+        jdbc.sql("""
+            update ai_engineering_run set candidate_sha=(select graph_sha256 from universal_scene_version where id=:candidate),
+              reviewed_sha=(select graph_sha256 from universal_scene_version where id=:candidate) where id=:run
+            """).param("candidate",candidate).param("run",run).update();
+        var promote= (Runnable)()->jdbc.sql("update universal_scene_stream set head_version=:next where id=:stream")
+            .param("next",candidate).param("stream",stream).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->promote.run()));
+        jdbc.sql("""
+            insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+            values(:run,:source,:stream,:root)
+            """).param("run",run).param("source",source).param("stream",stream).param("root",root).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->promote.run()));
+        insertStep(jdbc,run,1,"universal_scene_edit","{\"baseVersion\":\""+root+"\",\"edits\":[]}");
+        insertStep(jdbc,run,2,"review","{\"approved\":false,\"summary\":\"reject fixture\"}");
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->promote.run()));
+        // Replace fixture review evidence before promotion. No application or production ledger is touched.
+        jdbc.sql("""
+            update ai_engineering_step set result_json=:body,result_sha=encode(sha256(convert_to(:body,'UTF8')),'hex')
+            where run_id=:run and seq=2
+            """).param("body","{\"approved\":true,\"summary\":\"fixture review\"}").param("run",run).update();
+        promote.run();
+        jdbc.sql("update ai_engineering_run set state='READY',phase='UNIVERSAL_SCENE_READY' where id=:run").param("run",run).update();
+        UUID render=UUID.randomUUID(),legacy=UUID.randomUUID();
+        String manifest=jdbc.sql("""
+            select (graph_inputs || jsonb_build_object('episodeKey','EP994','shotKey','SHOT02','workspaceShotKey',native_shot_key,
+              'shotRevision',1,'scriptRevision',1,'visualPlanRevision',1,'expectedSourceCommit',root_commit,
+              'voiceTakeId',voice_take_id,'audioSha256',voice_sha256,'durationInFrames',frames,'verifiedCues',cues_json::jsonb))::text
+            from universal_scene_reviewed_head where version_id=:candidate
+            """).param("candidate",candidate).query(String.class).single();
+        insertRender(jdbc,render,project,ep,manifest,"QUEUED");
+        assertFalse(admitted(jdbc,render,manifest));
+        jdbc.sql("""
+            insert into episode_workspace_event(id,episode_id,stage_key,event_type,revision,note,actor_issuer,actor_subject)
+            values(gen_random_uuid(),:ep,'VISUAL','REVISION_VIDEO_RENDER_QUEUED',1,:note,'https://ci.invalid','fixture')
+            """).param("ep",ep).param("note",render+": exact graph fixture").update();
+        jdbc.sql("""
+            insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
+            values(:render,:stream,:version,'director','https://ci.invalid','fixture',cast(:manifest as jsonb))
+            """).param("render",render).param("stream",stream).param("version",candidate).param("manifest",manifest).update();
+        assertTrue(admitted(jdbc,render,manifest));
+        assertFalse(admitted(jdbc,render,"{}"));
+        assertTrue(jdbc.sql("select universal_scene_render_required(:render,'{}'::jsonb)").param("render",render).query(Boolean.class).single());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            jdbc.sql("update universal_scene_render_receipt set manifest=manifest where render_id=:render").param("render",render).update()));
+        assertEquals(0,retire(jdbc,project));
+        insertRender(jdbc,legacy,project,ep,"{}","RUNNING");
+        jdbc.sql("update remotion_render set status='RUNNING',updated_at=now()-interval '121 seconds' where id in (:render,:legacy)")
+            .param("render",render).param("legacy",legacy).update();
+        assertEquals(1,retire(jdbc,project));
+        assertEquals("FAILED",jdbc.sql("select status from remotion_render where id=:render").param("render",render).query(String.class).single());
+        assertEquals("RUNNING",jdbc.sql("select status from remotion_render where id=:render").param("render",legacy).query(String.class).single());
+        // A tampered queued graph must become terminal, not block future Director edits forever.
+        jdbc.sql("update remotion_render set status='QUEUED',input_props='{}'::jsonb where id=:render").param("render",render).update();
+        assertFalse(admitted(jdbc,render,manifest));
+        assertEquals(1,retire(jdbc,project));
+        assertEquals("FAILED",jdbc.sql("select status from remotion_render where id=:render").param("render",render).query(String.class).single());
+        assertEquals(0,retire(jdbc,project));
+    }
+    private static boolean admitted(JdbcClient jdbc,UUID render,String manifest){
+        return jdbc.sql("select universal_scene_render_admitted(:render,cast(:manifest as jsonb),false)")
+            .param("render",render).param("manifest",manifest).query(Boolean.class).single();
+    }
+    private static int retire(JdbcClient jdbc,UUID project){
+        return jdbc.sql("select universal_scene_retire_stale_renders(:project)").param("project",project).query(Integer.class).single();
+    }
+    private static void insertStep(JdbcClient jdbc,UUID run,int seq,String role,String body){
+        jdbc.sql("""
+            insert into ai_engineering_step(run_id,seq,role,call_id,max_micros,state,result_json,result_sha)
+            values(:run,:seq,:role,gen_random_uuid(),1000,'COMPLETE',:body,encode(sha256(convert_to(:body,'UTF8')),'hex'))
+            """).param("run",run).param("seq",seq).param("role",role).param("body",body).update();
+    }
+    private static void insertRender(JdbcClient jdbc,UUID render,UUID project,UUID episode,String manifest,String state){
+        jdbc.sql("""
+            insert into remotion_render(id,project_id,episode_id,composition_id,render_key,engine_version,input_props,render_hash,
+                profile,status,width,height,fps,duration_in_frames,progress)
+            values(:id,:project,:ep,'AT-FACTORY-REVISION-SHOT',:key,'AT_FACTORY_REVISION_SHOT_V1',cast(:manifest as jsonb),
+                encode(sha256(convert_to(:key,'UTF8')),'hex'),'REVIEW',:state,1920,1080,30,1593,0)
+            """).param("id",render).param("project",project).param("ep",episode).param("key",render.toString())
+            .param("manifest",manifest).param("state",state).update();
     }
 }
