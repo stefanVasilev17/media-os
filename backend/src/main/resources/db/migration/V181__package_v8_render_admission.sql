@@ -136,3 +136,23 @@ create or replace function ep0072_shot04_revision_admitted(props jsonb) returns 
       select 1 from director_scene_render q where q.manifest=props and director_scene_render_admitted(q.render_id,props))
    else not exists(select 1 from episode_director_shot_lock l where l.package_id::text=props->>'packageId' and l.shot_key='SHOT04') end
 $$;
+
+-- Keep every existing lock row; expand the FK only to the same immutable receipt domain.
+alter table director_scene_review_lock drop constraint director_scene_review_lock_render_id_fkey;
+alter table director_scene_review_lock add constraint director_scene_review_lock_render_id_fkey foreign key(render_id) references remotion_render(id);
+create function director_scene_review_lock_receipt_guard() returns trigger language plpgsql as $$
+begin
+ if tg_op<>'INSERT' then raise exception 'Visual review locks are immutable'; end if;
+ if not exists(select 1 from director_scene_render q join remotion_render r on r.id=q.render_id
+      where q.render_id=new.render_id and q.actor_id=new.actor_id and q.revision_id=new.revision_id
+      and r.status='SUCCEEDED' and r.video_sha256=new.artifact_sha256)
+    and not exists(select 1 from universal_scene_render_receipt q join universal_scene_version v on v.id=q.version_id
+      join remotion_render r on r.id=q.render_id where q.render_id=new.render_id and q.actor_id=new.actor_id
+      and v.source_revision_id=new.revision_id and r.status='SUCCEEDED' and r.video_sha256=new.artifact_sha256
+      and universal_scene_package_render_admitted(r.id,r.input_props,true)) then
+    raise exception 'Exact reviewed render receipt required';
+ end if;
+ return new;
+end $$;
+create trigger director_scene_review_lock_receipt_guard before insert or update or delete on director_scene_review_lock
+ for each row execute function director_scene_review_lock_receipt_guard();

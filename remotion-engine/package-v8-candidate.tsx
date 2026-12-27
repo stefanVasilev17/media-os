@@ -7,8 +7,7 @@ import {validatePlan,syntheticSimpleProofPlan} from './scene-plan-schema.mjs';
 import {requireTimeline,shot04State} from './src/episodes/ep0072/shot04Timing';
 
 export type PackageV8CandidateProps={plan:unknown;graph:unknown;cueFrames:Record<string,number>;durationInFrames:number;reference?:boolean};
-// Candidate-only composition. Production admission and the immutable render origin
-// are deliberately not inferred from these props.
+// Trusted data-only visual projection. Production admission and immutable origin are checked separately.
 export function PackageV8Candidate(props:PackageV8CandidateProps){
  const frame=useCurrentFrame(),config=useVideoConfig(),p=validatePlan(props.plan);
  if(p.version!==8||config.durationInFrames!==props.durationInFrames||config.fps!==30||config.width!==1920||config.height!==1080)throw Error('PACKAGE_V8_CANDIDATE_INVALID');

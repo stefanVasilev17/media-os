@@ -141,6 +141,11 @@ async function universalSceneBuildChecked(){
     &&(await fs.stat(path.join(FACTORY_BUILD_PATH,'index.html'))).size>0;}
   catch{return false;}
 }
+async function packageV8BuildChecked(){
+  if(!REVIEWED_RELEASES||TARGET_COMPOSITION!=='REVIEWED-SCENE'||FACTORY_SOURCE_SHA!==String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim()||!(await universalSceneBuildChecked()))return false;
+  try{return (await fs.readFile(path.join(FACTORY_BUILD_PATH,'package-v8-build-checked'),'utf8')).trim()==='package-v8-render-v1'
+    &&(await fs.stat(path.join(ENGINE_ROOT,'build','index.html'))).size>0;}catch{return false;}
+}
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -152,7 +157,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason,universalSceneBuildChecked:await universalSceneBuildChecked()}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason,universalSceneBuildChecked:await universalSceneBuildChecked(),packageV8BuildChecked:await packageV8BuildChecked()}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -5258,6 +5263,7 @@ async function render(job) {
       ep0072Shot03Prepared=await prepareShot03(job,inputProps,FACTORY_SOURCE_SHA,ep0072Shot03Scratch,{run:runProcess,capture:captureNative,get:suffix=>workloadTokens.request(BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+'/'+suffix,{method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})})});
     }
     if(job.compositionId===EP0072_SHOT04_COMPOSITION){
+      if(Object.keys(inputProps).some(k=>k.startsWith('universal'))&&!(await packageV8BuildChecked()))throw Error('PACKAGE_V8_WORKER_CAPABILITY_REQUIRED');
       ep0072Shot04Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep0072-shot04-'+job.renderId+'-'));
       await leaseClient.refresh();
       ep0072Shot04Prepared=await prepareShot04(job,inputProps,FACTORY_SOURCE_SHA,ep0072Shot04Scratch,{run:runProcess,capture:captureNative,get:suffix=>workloadTokens.request(BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+'/'+suffix,{method:'GET',headers:headers({'X-Media-OS-Worker-Source-Sha':FACTORY_SOURCE_SHA})})});

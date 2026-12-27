@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {hasPackageGraph,verifyPackageV8Render} from './package-v8-render-contract.mjs';
 import path from 'node:path';
 import {COMPOSITION} from './src/components/architectural-thinking/EP0072Shot04Composition.mjs';
 import {lockedVideoProbeArgs,verifyLockedVideo,verifyLockedPng,lastFrameArgs,verifyVoiceBytes,verifyApprovedVoiceProbe,muxApprovedVoiceArgs} from './ep0072-shot04-native-media.mjs';
@@ -16,6 +18,7 @@ export function validateShot04Job(job,p,source){
  p.previousRenderId!==PREVIOUS||p.previousSourceCommit!==PREVIOUS_COMMIT||p.previousVideoSha256!==VIDEO||p.previousPngSha256!==PNG||p.previousFrameCount!==846||p.previousLastEncodedFrame!==845||
  !p.cueFrames||Object.keys(p.cueFrames).length!==6||!keys.every((k,i)=>Number.isInteger(p.cueFrames[k])&&p.cueFrames[k]>=54&&p.cueFrames[k]<frames&&(i===0||p.cueFrames[k]>p.cueFrames[keys[i-1]])))
  throw Error('EP0072_SHOT04_EXACT_APPROVED_JOB_REQUIRED');
+ if(hasPackageGraph(p))verifyPackageV8Render(p,value=>createHash('sha256').update(value,'utf8').digest('hex'));
  return frames;
 }
 async function body(response,min,max,code){

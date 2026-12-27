@@ -4,6 +4,8 @@ import {ThreeCanvas} from '@remotion/three';
 import {AssetV4,StudioLighting} from '../../components/architectural-thinking/ATPremiumPaymentAssetsV4';
 import {COMPOSITION,HOLD,requireProps,shot04State,type Props} from './shot04Timing';
 import {lesson,routes} from './shot04Architecture';
+import {PackageV8Candidate} from '../../../package-v8-candidate';
+import {hasPackageGraph,decodePackageV8Render} from '../../../package-v8-render-contract.mjs';
 import {ATPremiumTypographyGate} from '../../components/architectural-thinking/ATPremiumTypographyGate';
 export {COMPOSITION as EP0072_SHOT04_COMPOSITION};
 
@@ -17,7 +19,12 @@ function Caption({x,y,width,children,size=30,color='#F2F6FA'}:{x:number;y:number
 }
 export function Shot04GeneratedScene(props:Props){
  const frame=useCurrentFrame(),v=useVideoConfig(),t=requireProps(props,v.durationInFrames,v.fps,v.width,v.height),s=shot04State(frame,t);
+ const packageGraph=hasPackageGraph(props)?decodePackageV8Render(props):null;
  if(frame<HOLD)return <AbsoluteFill><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>;
+ if(packageGraph)return <AbsoluteFill>
+  <PackageV8Candidate plan={packageGraph.plan} graph={packageGraph.graph} cueFrames={props.cueFrames} durationInFrames={t.duration}/>
+  {s.predecessorOpacity>0&&<AbsoluteFill style={{opacity:s.predecessorOpacity}}><Img src={props.previousLastFrameDataUri} style={{width:1920,height:1080,objectFit:'fill'}}/></AbsoluteFill>}
+ </AbsoluteFill>;
  const detail=lesson(s.phase),paths=routes(s.phase,s.clock);
  const opacity=s.phase===0?1:Math.min(1,s.blend*2);
  return <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 44%,#183243 0%,#0A1722 56%,#04090F 100%)',overflow:'hidden',fontFamily:'Manrope Variable, sans-serif'}}>

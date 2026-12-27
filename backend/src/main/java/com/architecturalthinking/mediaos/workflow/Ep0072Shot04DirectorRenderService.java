@@ -350,8 +350,8 @@ public class Ep0072Shot04DirectorRenderService {
         // Any in-flight render or completed render for this exact revision/take is protected. A failed job needs an explicit new request.
         if(Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render where composition_id=:composition and project_id='11111111-1111-1111-1111-111111111111'::uuid and input_props->>'packageId'=:packageId
-                    and (status in ('QUEUED','RUNNING') or (:version is not null and input_props->>'universalVersionId'=:version)
-                    or (:version is null and status='SUCCEEDED' and input_props->>'voiceTakeId'=:take
+                    and (status in ('QUEUED','RUNNING') or (cast(:version as text) is not null and input_props->>'universalVersionId'=:version)
+                    or (cast(:version as text) is null and status='SUCCEEDED' and input_props->>'voiceTakeId'=:take
                         and input_props->>'expectedSourceCommit'=:commit and input_props->>'sourceRevisionId' is not distinct from :revision) or input_props->>'renderRequestId'=:request))
                 """).param("composition",COMPOSITION).param("packageId",packageId.toString()).param("take",ready.selectedTakeId()).param("commit",ready.expectedSourceCommit()).param("revision",request.sourceRevisionId()==null?null:request.sourceRevisionId().toString()).param("version",head==null?null:head.toString()).param("request",request.requestId().toString()).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing render/request found; inspect status instead of repeating CPU work.");
