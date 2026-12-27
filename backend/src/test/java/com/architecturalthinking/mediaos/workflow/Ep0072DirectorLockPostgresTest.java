@@ -106,11 +106,11 @@ class Ep0072DirectorLockPostgresTest {
                     source_commit text,voice_take_id uuid,script_revision int)
                 """);
             sql.execute("""
-                create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $
+                create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $fixture$
                     select (select count(*) from episode_director_shot_lock)=3 and exists(
                       select 1 from episode_director_shot_lock where shot_key='SHOT03'
                         and render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid)
-                $
+                $fixture$
                 """);
             UUID fourth=UUID.randomUUID(),fourthTake=UUID.randomUUID();
             var shot4=new Ep004DirectorSimpleFilmController.VideoSource("SHOT04",fourth,MediaObjectStore.videoKey(fourth),"f".repeat(64),2048,1593,

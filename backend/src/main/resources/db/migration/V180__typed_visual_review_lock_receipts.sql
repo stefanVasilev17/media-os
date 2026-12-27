@@ -68,6 +68,8 @@ from universal_scene_render_receipt q
 join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
 join universal_scene_package_origin o on o.stream_id=q.stream_id and o.input_snapshot=v.input_snapshot
 join universal_scene_stream u on u.id=q.stream_id and u.head_version=v.id and u.actor_id=q.actor_id
+join director_scene_revision d on d.id=v.source_revision_id and d.shot_id=u.shot_id
+    and d.actor_id=q.actor_id and d.input_snapshot=v.input_snapshot and d.root_commit::text=v.root_commit
 join director_scene_review_lock l on l.universal_receipt_id=q.render_id and l.render_id=q.render_id
     and l.revision_id=v.source_revision_id and l.actor_id=q.actor_id and l.receipt_kind='UNIVERSAL'
 join remotion_render r on r.id=q.render_id and r.input_props=q.manifest and r.video_sha256=l.artifact_sha256
@@ -99,4 +101,11 @@ where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP007
   and t.generated_alignment->>'mediaos_spoken_script_sha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
   and encode(sha256(convert_to(rev.narration,'UTF8')),'hex')='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
   and exists(select 1 from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision and c.take_id=t.id)
+  -- A visual LOCK alone cannot approve a later or changed script/voice. Once
+  -- canonically locked, preserve the historical selection independently of edits.
+  and (exists(select 1 from episode_director_shot_lock k
+          where k.package_id=p.id and k.shot_key=s.shot_key and k.render_id=r.id)
+       or (d.input_snapshot=director_scene_current_snapshot(d)
+           and not exists(select 1 from episode_director_shot_lock k
+               where k.package_id=p.id and k.shot_key=s.shot_key)))
   and universal_scene_package_render_admitted(r.id,r.input_props,true);
