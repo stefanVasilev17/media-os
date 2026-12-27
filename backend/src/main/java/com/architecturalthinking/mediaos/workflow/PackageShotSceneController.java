@@ -65,7 +65,8 @@ public class PackageShotSceneController {
             if(request.parentRevisionId()!=null||!state.universal().editable())throw conflict("Current package graph is not editable.");
             return new Forked(engineering.forkScene(shot.id(),null,auditId),false);
         }
-        boolean legacy=packageV8&&request.parentRevisionId()==null;
+        if(packageV8)throw conflict("Verified package graph initialization required. Legacy source coding is disabled.");
+        boolean legacy=false;
         UUID id=legacy?originalRenderer.fork(packageId,auditId,"/scene-chat/coding-revisions")
                 :engineering.forkScene(shot.id(),request.parentRevisionId(),auditId);
         return new Forked(id,legacy);

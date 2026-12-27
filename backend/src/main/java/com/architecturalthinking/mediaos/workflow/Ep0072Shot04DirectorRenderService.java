@@ -142,6 +142,7 @@ public class Ep0072Shot04DirectorRenderService {
     /** Existing authenticated approved inputs and exact historical artifact, no AI or render. */
     public record PackageUniversalInputs(Map<String,Object> inputs,Ep0072Shot04Timing.Timeline timeline){}
     public PackageUniversalInputs packageUniversalInputs(UUID packageId){
+        jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
         UUID shot=ownedShot(packageId,true);
         Selected take=selected(shot,packageId);Readiness ready=evaluate(packageId,take,null);
         if(!ready.ready()||take==null)throw blocked("Current package voice, predecessor and renderer must be verified.");

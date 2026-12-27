@@ -103,7 +103,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    scene?{versionId:graphVersion,busy:graphBusy}:undefined);
  },[selected?.id,selected?.legacyRender,!!scene,graphVersion,graphBusy]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
- const editable=!!scene?.enabled&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
+ const editable=!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
  const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;

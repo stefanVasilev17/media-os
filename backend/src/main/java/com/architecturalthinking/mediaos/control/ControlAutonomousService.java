@@ -292,6 +292,14 @@ public class ControlAutonomousService {
     }
     private String requireSourceRevision(Input in,String actor,boolean lock){
         if(in.sourceRevisionId()==null)return runningCommit;
+        if(in.sceneVersionId()==null&&jdbc.sql("""
+            select exists(select 1 from (
+                select shot_id,actor_id from director_scene_revision where id=:revision
+                union all select shot_id,actor_id from ep0072_shot04_source_revision where id=:revision
+            ) r join episode_package_shot sh on sh.id=r.shot_id
+              where r.actor_id=:actor and sh.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and sh.shot_key='SHOT04')
+            """).param("revision",in.sourceRevisionId()).param("actor",actor).query(Boolean.class).single())
+            throw denied("This package requires the exact reviewed universal graph; source coding fallback is not permitted.");
         if(in.sceneVersionId()!=null&&universal!=null&&universal.packageRevision(in.sourceRevisionId(),actor)
                 &&!RenderedSceneContinuity.boundedGrant(in.maxCalls(),in.maxMicros()))
             throw denied("Package graph editing requires a bounded USD 1.00 task authorization.");
