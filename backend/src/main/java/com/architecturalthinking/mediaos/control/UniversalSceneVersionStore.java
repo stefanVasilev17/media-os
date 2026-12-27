@@ -344,12 +344,16 @@ final class UniversalSceneVersionStore {
     /** Read-only owner-scoped summary. Never expose raw graph/voice JSON in mobile history. */
     com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead head(
             UUID episode,String shot,String actor,String runtimeRoot,boolean allowEdit){
-        if(episode==null)return null;
+        return head(null,episode,shot,actor,runtimeRoot,allowEdit);
+    }
+    com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead head(
+            UUID packageShot,UUID episode,String shot,String actor,String runtimeRoot,boolean allowEdit){
+        if(packageShot==null&&episode==null)return null;
         var head=jdbc.sql("""
             select v.id,v.parent_version,v.source_revision_id,v.root_commit,v.graph_sha256,v.run_id
             from universal_scene_stream s join universal_scene_version v on v.stream_id=s.id and v.id=s.head_version
-            where s.native_episode_id=:episode and s.native_shot_key=:shot and s.actor_id=:actor
-            """).param("episode",episode).param("shot",shot).param("actor",actor)
+            where (s.shot_id=:packageShot or (s.native_episode_id=:episode and s.native_shot_key=:shot)) and s.actor_id=:actor
+            """).param("packageShot",packageShot).param("episode",episode).param("shot",shot).param("actor",actor)
             .query((row,i)->new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
                 row.getObject(1,UUID.class),row.getObject(2,UUID.class),row.getObject(3,UUID.class),row.getString(4),
                 row.getString(5),row.getObject(6,UUID.class),false)).optional().orElse(null);
@@ -361,12 +365,27 @@ final class UniversalSceneVersionStore {
                 head.graphSha256(),head.reviewRunId(),true);
         }catch(IllegalArgumentException ex){return head;}
     }
+    boolean packageRevision(UUID revision,String actor){
+        return revision!=null&&jdbc.sql("""
+            select exists(select 1 from director_scene_revision d where d.id=:revision and d.actor_id=:actor and d.shot_id is not null)
+            """).param("revision",revision).param("actor",actor).query(Boolean.class).single();
+    }
+    boolean canInitializePackage(UUID shot,String actor){
+        return shot!=null&&jdbc.sql("""
+            select exists(select 1 from universal_scene_package_v8_origin_evidence e where e.shot_id=:shot and e.actor_id=:actor
+              and not exists(select 1 from universal_scene_stream s where s.shot_id=e.shot_id)
+              and not exists(select 1 from remotion_render r where r.input_props->>'packageId'=e.manifest->>'packageId'
+                and r.input_props->>'shotKey'=e.manifest->>'shotKey' and r.status in ('QUEUED','RUNNING')))
+            """).param("shot",shot).param("actor",actor).query(Boolean.class).single();
+    }
     boolean hasHeadForRevision(UUID revision,String actor){
         if(revision==null)return false;
         return jdbc.sql("""
             select exists(select 1 from director_scene_revision d join universal_scene_stream s
               on s.actor_id=d.actor_id and (s.shot_id=d.shot_id or
                  (s.native_episode_id=d.native_episode_id and s.native_shot_key=d.native_shot_key))
+              where d.id=:revision and d.actor_id=:actor and s.head_version is not null)
+            or exists(select 1 from ep0072_shot04_source_revision d join universal_scene_stream s on s.shot_id=d.shot_id and s.actor_id=d.actor_id
               where d.id=:revision and d.actor_id=:actor and s.head_version is not null)
             """).param("revision",revision).param("actor",actor).query(Boolean.class).single();
     }
