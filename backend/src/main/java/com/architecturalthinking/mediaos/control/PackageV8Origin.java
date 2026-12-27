@@ -23,7 +23,8 @@ final class PackageV8Origin {
         var oldRoot=github.immutableTree(r.root());
         var runtime=github.immutableTree(r.runtime());
         var scene=github.immutableTree(r.scene());
-        require(PackageV8SceneAdapter.RENDERER_BLOB.equals(blob(runtime.get(RENDERER_PATH)))
+        require(RenderedSceneContinuity.PRE_EX01.equals(github.immutableRemotionTree(r.runtime()))
+            &&PackageV8SceneAdapter.RENDERER_BLOB.equals(blob(runtime.get(RENDERER_PATH)))
             &&PLAN_BLOB.equals(blob(scene.get(DynamicSceneOverlay.VISUAL))));
         var receipt=SceneCodingPolicy.readCandidate(r.payload(),oldRoot);
         var expected=DynamicSceneOverlay.prepare(oldRoot,runtime,scene,path->receipt.stream()

@@ -18,7 +18,7 @@ async function sample(frame,mode){
  const g=graph();
  if(mode==='edited'){const n=g.nodes.find(n=>n.id==='v8-verifier');n.properties.scale=1.2;n.properties.color='#FF00AA';}
  const inputProps={plan,graph:g,cueFrames,durationInFrames:270,reference:mode==='reference'};
- const composition=await selectComposition({serveUrl,id,inputProps,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'});
+ const composition=await selectComposition({serveUrl,id:mode==='reference'?'Universal-Package-V8-Historical-V1':id,inputProps,browserExecutable,timeoutInMilliseconds:120000,logLevel:'warn'});
  assert.equal(composition.width,width);assert.equal(composition.height,height);assert.equal(composition.fps,30);assert.equal(composition.durationInFrames,270);
  const output=path.join(dir,mode+'-'+frame+'.png');
  await renderStill({composition,serveUrl,inputProps,browserExecutable,frame,output,imageFormat:'png',timeoutInMilliseconds:120000,logLevel:'warn'});
