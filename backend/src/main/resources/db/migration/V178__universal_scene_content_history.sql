@@ -153,3 +153,96 @@ create trigger universal_scene_head_forward before update on universal_scene_str
     for each row execute function universal_scene_head_forward();
 create trigger universal_scene_stream_immutable before delete on universal_scene_stream
     for each row execute function universal_scene_immutable();
+
+
+-- Existing native revision render queue, with a separate immutable content receipt.
+-- An old Worker heartbeat cannot advertise this new capability.
+alter table episode_factory_worker_capability add column universal_scene_build_checked boolean not null default false;
+create table universal_scene_render_receipt (
+    render_id uuid primary key references remotion_render(id) on delete restrict,
+    stream_id uuid not null,
+    version_id uuid not null,
+    actor_id text not null,
+    actor_issuer text not null,
+    actor_subject text not null,
+    manifest jsonb not null check(jsonb_typeof(manifest)='object'),
+    created_at timestamptz not null default now(),
+    foreign key(stream_id,version_id) references universal_scene_version(stream_id,id) on delete restrict,
+    check(manifest->>'universalVersionId' is not distinct from version_id::text),
+    check(manifest->>'universalStreamId' is not distinct from stream_id::text),
+    check(manifest->'universalCpuApproved' is not distinct from 'true'::jsonb)
+);
+create trigger universal_scene_render_receipt_immutable before update or delete on universal_scene_render_receipt
+    for each row execute function universal_scene_immutable();
+
+create view universal_scene_reviewed_head as
+select s.id as stream_id,s.native_episode_id,s.native_shot_key,s.actor_id,
+       v.id as version_id,v.run_id,v.root_commit,v.input_snapshot,
+       v.graph_json,v.graph_sha256,t.voice_take_id,t.voice_sha256,t.frames,t.cues_json,t.cues_sha256,
+       director_scene_current_snapshot(d) as current_snapshot,
+       jsonb_build_object('universalVersionId',v.id,'universalStreamId',s.id,'universalReviewRunId',v.run_id,
+           'universalGraphJson',v.graph_json,'universalGraphSha256',v.graph_sha256,
+           'universalTimingJson',t.cues_json,'universalTimingSha256',t.cues_sha256,'universalCpuApproved',true) as graph_inputs
+from universal_scene_stream s
+join universal_scene_version v on v.stream_id=s.id and v.id=s.head_version
+join universal_scene_timing t on t.stream_id=s.id and t.input_snapshot=v.input_snapshot
+join director_scene_revision d on d.id=v.source_revision_id and d.run_id=v.run_id
+  and d.actor_id=s.actor_id and d.native_episode_id=s.native_episode_id and d.native_shot_key=s.native_shot_key
+  and d.input_snapshot=v.input_snapshot and d.root_commit::text=v.root_commit
+join production_preflight_audit a on a.id=d.audit_id and a.passed
+join ai_engineering_run r on r.id=v.run_id and r.actor_id=s.actor_id and r.state='READY'
+  and r.phase='UNIVERSAL_SCENE_READY' and r.candidate_sha=v.graph_sha256 and r.reviewed_sha=v.graph_sha256
+  and r.used_calls=2 and not r.cancel_requested and not r.publication_started
+join universal_scene_edit_grant g on g.run_id=r.id and g.source_revision_id=d.id
+  and g.stream_id=s.id and g.selected_version=v.parent_version
+where s.native_episode_id is not null and v.parent_version is not null
+  and t.frames::text=v.graph_json::jsonb->>'frames'
+  and t.voice_sha256=v.graph_json::jsonb->>'voiceSha256'
+  and exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind' in ('container','text'))
+  and not exists(select 1 from jsonb_array_elements(v.graph_json::jsonb->'nodes') n where n->>'kind'='asset')
+  and not exists(select 1 from director_scene_review_lock l join director_scene_revision sr on sr.id=l.revision_id
+      where sr.native_episode_id=s.native_episode_id and sr.native_shot_key=s.native_shot_key)
+  and exists(select 1 from ai_engineering_step x where x.run_id=r.id and x.seq=1 and x.role='universal_scene_edit'
+      and x.state='COMPLETE' and x.result_sha=encode(sha256(convert_to(x.result_json,'UTF8')),'hex'))
+  and exists(select 1 from ai_engineering_step x where x.run_id=r.id and x.seq=2 and x.role='review'
+      and x.state='COMPLETE' and x.result_sha=encode(sha256(convert_to(x.result_json,'UTF8')),'hex')
+      and x.result_json::jsonb->'approved'='true'::jsonb);
+
+create function universal_scene_has_render_marker(props jsonb) returns boolean language sql immutable as $$
+    select exists(select 1 from jsonb_object_keys(case when jsonb_typeof(props)='object' then props else '{}'::jsonb end) k
+      where left(k,9)='universal')
+$$;
+
+-- Before claim, voice and completion, require current unlocked inputs. Historical
+-- validation may recognize ONLY the already locked exact render and artifact.
+create function universal_scene_render_admitted(target uuid, props jsonb, allow_locked boolean)
+returns boolean language sql stable as $$
+    select exists(
+      select 1 from universal_scene_render_receipt q
+      join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
+      join universal_scene_reviewed_head h on h.stream_id=q.stream_id and h.version_id=q.version_id
+        and h.actor_id=q.actor_id and h.native_episode_id=r.episode_id
+      join episode e on e.id=r.episode_id
+      where q.render_id=target and q.manifest=props
+        and r.composition_id='AT-FACTORY-REVISION-SHOT' and r.engine_version='AT_FACTORY_REVISION_SHOT_V1'
+        and r.width=1920 and r.height=1080 and r.fps=30 and r.duration_in_frames=h.frames
+        and props @> h.graph_inputs
+        and props->>'workspaceShotKey'=h.native_shot_key
+        and props->>'shotKey'=replace(h.native_shot_key,' ','')
+        and props->>'episodeKey'=e.episode_number
+        and props->>'expectedSourceCommit'=h.root_commit
+        and props->>'voiceTakeId'=h.voice_take_id::text and props->>'audioSha256'=h.voice_sha256
+        and props->>'durationInFrames'=h.frames::text and props->'verifiedCues'=h.cues_json::jsonb
+        and props->>'shotRevision'=h.input_snapshot->>'shotRevision'
+        and props->>'scriptRevision'=h.input_snapshot->>'scriptRevision'
+        and props->>'visualPlanRevision'=h.input_snapshot->>'sceneRevision'
+        and exists(select 1 from episode_workspace_event w where w.episode_id=r.episode_id
+          and w.event_type='REVISION_VIDEO_RENDER_QUEUED' and w.revision::text=props->>'shotRevision'
+          and left(w.note,38)=r.id::text || ': ' and w.actor_issuer=q.actor_issuer and w.actor_subject=q.actor_subject)
+        and (h.current_snapshot=h.input_snapshot or (allow_locked and r.status='SUCCEEDED'
+          and h.current_snapshot - 'lock' - 'lockedArtifact'=h.input_snapshot - 'lock' - 'lockedArtifact'
+          and exists(select 1 from episode_revision_video_lock l where l.episode_id=r.episode_id
+            and l.shot_key=h.native_shot_key and l.render_id=r.id
+            and l.artifact_sha256=r.video_sha256 and l.inputs=props)))
+    )
+$$;

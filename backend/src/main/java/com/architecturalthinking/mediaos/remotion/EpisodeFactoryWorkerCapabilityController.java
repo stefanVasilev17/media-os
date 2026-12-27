@@ -27,7 +27,8 @@ public class EpisodeFactoryWorkerCapabilityController {
         this.secret=workerKey==null?"":workerKey.trim();
     }
 
-    public record Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId,boolean reviewedBaseline,boolean dynamicRuntimeReady,String dynamicRuntimeReason) {
+    public record Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId,boolean reviewedBaseline,boolean dynamicRuntimeReady,String dynamicRuntimeReason,boolean universalSceneBuildChecked) {
+        public Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId,boolean reviewedBaseline,boolean dynamicRuntimeReady,String dynamicRuntimeReason){this(sourceCommit,sceneKeys,buildChecked,reviewedReleaseProtocol,railwayDeploymentId,reviewedBaseline,dynamicRuntimeReady,dynamicRuntimeReason,false);}
         public Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked,boolean reviewedReleaseProtocol,String railwayDeploymentId,boolean reviewedBaseline){this(sourceCommit,sceneKeys,buildChecked,reviewedReleaseProtocol,railwayDeploymentId,reviewedBaseline,false,null);}
         public Capability(String sourceCommit,List<String> sceneKeys,boolean buildChecked){this(sourceCommit,sceneKeys,buildChecked,false,null,false);}
     }
@@ -59,16 +60,16 @@ public class EpisodeFactoryWorkerCapabilityController {
                 "Factory worker scene inventory cannot be serialized.");}
         jdbc.sql("""
                 insert into episode_factory_worker_capability(
-                    worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id,reviewed_baseline,dynamic_runtime_ready,dynamic_runtime_reason
-                ) values(:worker,:sha,cast(:keys as jsonb),true,now(),:reviewed,:deployment,:baseline,:dynamic,:reason)
+                    worker_id,source_commit,bundled_scenes,build_checked,last_heartbeat_at,reviewed_release_protocol,railway_deployment_id,reviewed_baseline,dynamic_runtime_ready,dynamic_runtime_reason,universal_scene_build_checked
+                ) values(:worker,:sha,cast(:keys as jsonb),true,now(),:reviewed,:deployment,:baseline,:dynamic,:reason,:universal)
                 on conflict (worker_id) do update
                   set source_commit=excluded.source_commit,
                       bundled_scenes=excluded.bundled_scenes,
                       build_checked=true,last_heartbeat_at=now(),reviewed_release_protocol=excluded.reviewed_release_protocol,railway_deployment_id=excluded.railway_deployment_id,reviewed_baseline=excluded.reviewed_baseline,
-                      dynamic_runtime_ready=excluded.dynamic_runtime_ready,dynamic_runtime_reason=excluded.dynamic_runtime_reason
+                      dynamic_runtime_ready=excluded.dynamic_runtime_ready,dynamic_runtime_reason=excluded.dynamic_runtime_reason,universal_scene_build_checked=excluded.universal_scene_build_checked
                 """).param("worker",workerId.trim())
                 .param("sha",body.sourceCommit()).param("keys",json).param("reviewed",body.reviewedReleaseProtocol()).param("deployment",body.railwayDeploymentId()).param("baseline",body.reviewedBaseline()).param("dynamic",body.dynamicRuntimeReady())
-                .param("reason",body.dynamicRuntimeReason()==null?"NOT_REPORTED":body.dynamicRuntimeReason()).update();
+                .param("reason",body.dynamicRuntimeReason()==null?"NOT_REPORTED":body.dynamicRuntimeReason()).param("universal",body.universalSceneBuildChecked()).update();
         return Map.of("state","FACTORY_BUNDLE_REPORTED",
                 "sceneCount",body.sceneKeys().size(),
                 "sourceCommit",body.sourceCommit());

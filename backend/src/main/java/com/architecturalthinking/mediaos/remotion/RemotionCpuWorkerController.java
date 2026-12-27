@@ -301,6 +301,11 @@ public class RemotionCpuWorkerController {
                 from remotion_render
                 where project_id=:projectId and status='QUEUED'
                   and composition_id<>'AT-FACTORY-REVISION-FINAL'
+                  and (not universal_scene_has_render_marker(input_props) or (
+                       universal_scene_render_admitted(id,input_props,false)
+                       and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
+                         and cap.source_commit=:sourceSha and cap.build_checked and cap.universal_scene_build_checked
+                         and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (case when input_props ?? 'sourceRevisionId' then
                        :targetComposition='REVIEWED-SCENE' and input_props->>'expectedSourceCommit'=:sourceSha
                        and director_scene_render_admitted(id,input_props)
@@ -2113,6 +2118,11 @@ public class RemotionCpuWorkerController {
                 """).param("render",renderId).query(Boolean.class).single()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
         }
+        if(!jdbc.sql("""
+                select not universal_scene_has_render_marker(input_props) or universal_scene_render_admitted(id,input_props,false)
+                from remotion_render where id=:render
+                """).param("render",renderId).query(Boolean.class).single())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Universal graph render receipt changed before completion.");
         MediaObjectStore.Stored uploaded=null;
         try {
             uploaded=mediaObjects.uploadVideoVerified(owned,video);

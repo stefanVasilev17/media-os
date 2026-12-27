@@ -136,6 +136,11 @@ async function claim() {
 let factoryCapabilityLast = 0;
 const DYNAMIC_ENABLED=process.env.MEDIA_OS_DYNAMIC_SCENE_RUNTIME_ENABLED==='true'&&REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&RENDER_CONCURRENCY===1;
 let dynamicProof={supported:false,reason:'DISABLED'};
+async function universalSceneBuildChecked(){
+  try{return (await fs.readFile(path.join(FACTORY_BUILD_PATH,'universal-scene-build-checked'),'utf8')).trim()==='universal-scene-render-v1'
+    &&(await fs.stat(path.join(FACTORY_BUILD_PATH,'index.html'))).size>0;}
+  catch{return false;}
+}
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -147,7 +152,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason,universalSceneBuildChecked:await universalSceneBuildChecked()}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4555,6 +4560,8 @@ async function verifyEp004Shot15SeamAndMotion(job,outputPath,lastPNG,directory){
 
 async function prepareRevisionVoice(job,inputProps,audioPath) {
   validateRevisionRenderJob(job,FACTORY_SOURCE_SHA);
+  if(Object.keys(inputProps).some(k=>k.startsWith('universal'))&&!(await universalSceneBuildChecked()))
+    throw Error('UNIVERSAL_FACTORY_BUILD_NOT_VERIFIED');
   const response=await workloadTokens.request(
     `${BACKEND_URL}/api/v1/remotion/renders/worker/${job.renderId}/factory-selected-voice`,
     {method:'GET',headers:headers()});

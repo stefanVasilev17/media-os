@@ -49,6 +49,7 @@ public class EpisodeRevisionVideoReviewController {
         if (!"DIRECTOR_LOCK_VIDEO".equals(approval.decision()) || approval.directorNote().trim().length()<10)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Explicit Video LOCK and Director note required.");
         String episode = intake.lockDraftEpisode(episodeId);
+        intake.lockUniversalScene();
         revisions.requirePreviousVideoLocked(episodeId, shotKey);
         var asset = asset(episodeId, approval.renderId());
         if (!asset.hash().equals(approval.artifactSha256())) throw conflict("Selected MP4 checksum changed.");
@@ -87,6 +88,7 @@ public class EpisodeRevisionVideoReviewController {
         try {
             var manifest = mapper.readTree(asset.inputs());
             var expected = intake.approvedInputs(id,episode,shot,revision,manifest.path("expectedSourceCommit").asText());
+            intake.restoreGraphInputs(asset.render(),asset.inputs(),expected);
             Boolean matches = jdbc.sql("select cast(:old as jsonb) - 'retryOf' = cast(:expected as jsonb)")
                     .param("old",asset.inputs()).param("expected",mapper.writeValueAsString(expected)).query(Boolean.class).single();
             if (!Boolean.TRUE.equals(matches) || asset.frames()!=(int)expected.get("durationInFrames"))

@@ -66,6 +66,7 @@ public class EpisodeFactoryWorkerMediaController {
                           and ev.target_revision::text=r.input_props->>'shotRevision')
                  where r.id=:render and r.project_id=:project and r.worker_id=:worker and r.status='RUNNING'
                    and r.composition_id=:composition and r.engine_version=:engine and t.approved_at is not null
+                   and (not universal_scene_has_render_marker(r.input_props) or universal_scene_render_admitted(r.id,r.input_props,false))
                 """).param("render",renderId).param("worker",worker.trim())
                 .param("project",UUID.fromString("11111111-1111-1111-1111-111111111111"))
                 .param("composition",RevisionRenderContract.SHOT).param("engine",RevisionRenderContract.SHOT_ENGINE)

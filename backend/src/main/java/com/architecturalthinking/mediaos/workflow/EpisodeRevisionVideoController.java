@@ -37,6 +37,8 @@ public class EpisodeRevisionVideoController {
     private final StorageHealthService storage;
     private final boolean enabled;
     private final String source;
+    @Value("${mediaos.remotion.universal-scene-render-enabled:false}")
+    private boolean universalRenderEnabled;
 
     public EpisodeRevisionVideoController(JdbcClient jdbc, ObjectMapper mapper, EpisodeWorkspaceService episodes,
             ShotRevisionService revisions, MediaObjectStore objects, StorageHealthService storage,
@@ -54,7 +56,10 @@ public class EpisodeRevisionVideoController {
 
     public record Request(@Min(1) int shotRevision, @NotBlank String decision,
                           @NotBlank @Size(min = 10, max = 1200) String directorNote, UUID retryOf,
-                          UUID sourceRevisionId, String expectedSourceCommit) {
+                          UUID sourceRevisionId, String expectedSourceCommit, UUID universalVersionId) {
+        public Request(int shotRevision, String decision, String directorNote, UUID retryOf, UUID sourceRevisionId, String expectedSourceCommit) {
+            this(shotRevision,decision,directorNote,retryOf,sourceRevisionId,expectedSourceCommit,null);
+        }
         public Request(int shotRevision, String decision, String directorNote, UUID retryOf) {
             this(shotRevision, decision, directorNote, retryOf, null, null);
         }
@@ -74,7 +79,18 @@ public class EpisodeRevisionVideoController {
                 """).param("project", PROJECT_ID).param("episode", episodeId).param("engine", ENGINE)
                 .param("composition", COMPOSITION).param("shot", shotKey).query((row, n) -> run(row, row.getBoolean("video_locked"))).list();
         boolean workerReady = ready() && workerReady();
-        return Map.of("enabled", workerReady, "runs", runs, "workerReady", workerReady);
+        var result=new LinkedHashMap<String,Object>();
+        var graphHead=graphHead(episodeId,shotKey,DirectorIdentity.requireDirector().auditName());
+        boolean graphReady=graphHead!=null && workerReady && universalRenderEnabled && universalWorkerReady()
+                && jdbc.sql("""
+                    select exists(select 1 from universal_scene_reviewed_head h
+                      where h.version_id=:version and h.current_snapshot=h.input_snapshot and h.root_commit=:source)
+                    """).param("version",graphHead).param("source",source).query(Boolean.class).single();
+        result.put("enabled",graphHead==null?workerReady:graphReady);
+        result.put("workerReady",workerReady);
+        result.put("runs",runs);
+        if(graphHead!=null){result.put("universalVersionId",graphHead);result.put("universalRenderReady",graphReady);}
+        return result;
     }
 
     @PostMapping
@@ -96,11 +112,15 @@ public class EpisodeRevisionVideoController {
         String episodeKey = lockDraftEpisode(episodeId);
         revisions.requirePreviousVideoLocked(episodeId, shotKey);
         rejectLocked(episodeId, shotKey);
-        if(jdbc.sql("""
-            select exists(select 1 from universal_scene_stream where native_episode_id=:episode and native_shot_key=:shot and head_version is not null)
-            """).param("episode",episodeId).param("shot",shotKey).query(Boolean.class).single())
-            throw conflict("Universal scene requires its own exact reviewed render admission; no legacy render fallback.");
+        lockUniversalScene();
+        UUID graphHead=graphHead(episodeId,shotKey,actor.auditName());
+        if(!java.util.Objects.equals(graphHead,request.universalVersionId()))
+            throw conflict("The exact selected universal graph version is required; no legacy render fallback.");
         var props = approvedInputs(episodeId, episodeKey, shotKey, request.shotRevision(), source);
+        if(graphHead!=null){
+            if(!universalRenderEnabled||!universalWorkerReady())throw conflict("Universal renderer capability is not verified.");
+            attachReviewedGraph(episodeId,shotKey,actor.auditName(),graphHead,props);
+        }
         if (request.retryOf() != null) {
             Boolean failed = jdbc.sql("""
                     select exists(select 1 from remotion_render where id=:id and project_id=:project
@@ -117,7 +137,11 @@ public class EpisodeRevisionVideoController {
         String hash = digest(ENGINE + "\n" + episodeId + "\n" + canonicalJson(manifest));
         var existing = jdbc.sql("select " + RUN_COLUMNS + " from remotion_render where project_id=:project and render_hash=:hash")
                 .param("project", PROJECT_ID).param("hash", hash).query((row, n) -> run(row, false)).optional();
-        if (existing.isPresent()) return existing.get();
+        if (existing.isPresent()) {
+            if(graphHead!=null&&!graphAdmitted((UUID)existing.get().get("renderId"),manifest,false))
+                throw conflict("Existing graph render receipt is no longer current.");
+            return existing.get();
+        }
         if (Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render where episode_id=:episode and composition_id=:composition
                   and input_props->>'workspaceShotKey'=:shot and status in ('QUEUED','RUNNING'))
@@ -141,7 +165,69 @@ public class EpisodeRevisionVideoController {
                 """).param("event", UUID.randomUUID()).param("episode", episodeId).param("revision", request.shotRevision())
                 .param("note", id + ": " + request.directorNote().trim()).param("issuer", actor.issuer())
                 .param("subject", actor.subject()).update();
+        if(graphHead!=null){
+            jdbc.sql("""
+                insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
+                values(:render,cast(:stream as uuid),:version,:actor,:issuer,:subject,cast(:manifest as jsonb))
+                """).param("render",id).param("stream",props.get("universalStreamId")).param("version",graphHead)
+                .param("actor",actor.auditName()).param("issuer",actor.issuer()).param("subject",actor.subject())
+                .param("manifest",manifest).update();
+            if(!graphAdmitted(id,manifest,false))throw conflict("Graph render receipt failed exact admission.");
+        }
         return result;
+    }
+
+    private UUID graphHead(UUID episode,String shot,String actor){
+        return jdbc.sql("""
+            select head_version,actor_id from universal_scene_stream
+            where native_episode_id=:episode and native_shot_key=:shot and head_version is not null
+            """).param("episode",episode).param("shot",shot).query((r,i)->{
+                if(!actor.equals(r.getString(2)))throw conflict("Graph stream ownership differs from the verified Director.");
+                return r.getObject(1,UUID.class);
+            }).optional().orElse(null);
+    }
+    void lockUniversalScene(){jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();}
+    private boolean universalWorkerReady(){
+        return jdbc.sql("""
+            select exists(select 1 from episode_factory_worker_capability where source_commit=:sha
+              and build_checked and universal_scene_build_checked and last_heartbeat_at>=now()-interval '120 seconds')
+            """).param("sha",source).query(Boolean.class).single();
+    }
+    private void attachReviewedGraph(UUID episode,String shot,String actor,UUID version,Map<String,Object> inputs){
+        String graph=jdbc.sql("""
+            select graph_inputs::text from universal_scene_reviewed_head h
+            where h.native_episode_id=:episode and h.native_shot_key=:shot and h.actor_id=:actor and h.version_id=:version
+              and h.current_snapshot=h.input_snapshot and h.root_commit=:source
+              and h.voice_take_id=:take and h.voice_sha256=:audio and h.frames=:frames
+              and h.cues_json::jsonb=cast(:cues as jsonb)
+              and not exists(select 1 from universal_scene_edit_grant g join ai_engineering_run r on r.id=g.run_id
+                  where g.stream_id=h.stream_id and r.state in ('QUEUED','RUNNING','UNCERTAIN'))
+            """).param("episode",episode).param("shot",shot).param("actor",actor).param("version",version)
+            .param("source",source).param("take",inputs.get("voiceTakeId")).param("audio",inputs.get("audioSha256"))
+            .param("frames",inputs.get("durationInFrames")).param("cues",json(inputs.get("verifiedCues")))
+            .query(String.class).optional().orElseThrow(()->conflict("Current independently reviewed graph and exact timing required."));
+        addGraphFields(inputs,graph);
+    }
+    private void addGraphFields(Map<String,Object> inputs,String json){
+        try{
+            inputs.putAll(mapper.readValue(json,new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>(){}));
+        }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Invalid trusted graph manifest",e);}
+    }
+    boolean graphAdmitted(UUID render,String manifest,boolean allowLocked){
+        return jdbc.sql("select universal_scene_render_admitted(:render,cast(:manifest as jsonb),:locked)")
+            .param("render",render).param("manifest",manifest).param("locked",allowLocked).query(Boolean.class).single();
+    }
+    void restoreGraphInputs(UUID render,String manifest,Map<String,Object> expected){
+        boolean graph=jdbc.sql("select universal_scene_has_render_marker(cast(:manifest as jsonb))")
+            .param("manifest",manifest).query(Boolean.class).single();
+        if(!graph)return;
+        if(!graphAdmitted(render,manifest,true))throw conflict("Exact reviewed universal graph receipt is no longer current.");
+        String fields=jdbc.sql("""
+            select jsonb_object_agg(k,value)::text from universal_scene_render_receipt q,
+              lateral jsonb_each(q.manifest) f(k,value)
+            where q.render_id=:render and left(k,9)='universal'
+            """).param("render",render).query(String.class).single();
+        addGraphFields(expected,fields);
     }
 
     String lockDraftEpisode(UUID episodeId) {
@@ -240,6 +326,7 @@ public class EpisodeRevisionVideoController {
             var manifest = mapper.readTree(row.getString("manifest"));
             for (String key : new String[]{"shotRevision", "scriptRevision", "visualPlanRevision"})
                 run.put(key, manifest.path(key).asInt());
+            if(manifest.hasNonNull("universalVersionId"))run.put("universalVersionId",manifest.path("universalVersionId").asText());
         } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new SQLException("Invalid revision render manifest", ex);
         }

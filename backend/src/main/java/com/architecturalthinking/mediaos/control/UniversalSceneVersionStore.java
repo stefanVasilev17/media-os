@@ -37,6 +37,10 @@ final class UniversalSceneVersionStore {
             where d.id=:revision and d.actor_id=:actor and d.input_snapshot=director_scene_current_snapshot(d)
               and d.input_snapshot->>'lock' is null and d.input_snapshot->>'take' is not null
               and d.input_snapshot->>'audio' ~ '^[a-f0-9]{64}$'
+              and not exists(select 1 from universal_scene_stream u join universal_scene_render_receipt q on q.stream_id=u.id
+                join remotion_render render on render.id=q.render_id
+                where u.native_episode_id=d.native_episode_id and u.native_shot_key=d.native_shot_key
+                  and render.status in ('QUEUED','RUNNING'))
               and jsonb_typeof(d.input_snapshot->'cues') in ('array','object')
               and not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id)
               and not exists(select 1 from director_scene_review_lock l join director_scene_revision s on s.id=l.revision_id

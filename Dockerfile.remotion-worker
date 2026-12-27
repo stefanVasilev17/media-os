@@ -62,6 +62,7 @@ RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node validate-factory-sce
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp node build-typecheck-preflight.mjs
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm run build
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm run build:factory
+RUN test -s build-factory/index.html && printf 'universal-scene-render-v1\n' > build-factory/universal-scene-build-checked
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp ./node_modules/.bin/remotion bundle shot04-plan-entry.tsx --out-dir=build-scene-plan
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp ./node_modules/.bin/remotion bundle universal-scene-entry.tsx --out-dir=build-universal-scene-candidate
 RUN env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp npm prune --omit=dev
