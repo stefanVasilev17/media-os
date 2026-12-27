@@ -139,7 +139,8 @@ public class ControlAutonomousService {
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
         boolean enabled=editable&&sourceRevisionAvailable(sceneBaseCommit());
         var head=universal==null?null:universal.head(episode,shotKey,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit(),enabled&&universalEdits);
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&universal.canInitialize(episode,shotKey));
+        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&universal.canInitialize(episode,shotKey),
+            enabled&&universalEdits?UniversalSceneAssetCatalog.approvedProfiles().stream().map(UniversalSceneAssetCatalog.Profile::component).toList():List.of());
     }
     private record SceneParent(UUID run,String sha){}
     public UUID forkScene(UUID shot,UUID selected,UUID audit){

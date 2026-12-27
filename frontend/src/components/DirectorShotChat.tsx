@@ -7,7 +7,7 @@ type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:stri
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;compositionId?:string;shotKey?:string;updatedAt?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
-type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null;universalCreationAvailable?:boolean};
+type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null;universalCreationAvailable?:boolean;approvedSceneAssets?:string[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string;sceneVersionId?:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string;sceneVersionId?:string|null};
 type RecoveryTask={id:string;commitSha:string;candidateSha:string};
@@ -173,6 +173,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   <h3>{shotKey} · Director Chat</h3>
   {locked&&<p>The original locked video remains unchanged.</p>}
   {graphHead&&<div className="shot-revision-graph-head" role="status"><strong>Universal scene · {graphHead.versionId.slice(0,8)}</strong><p>{graphHead.reviewRunId?'Independently reviewed graph version.':'Initial scene graph.'} Original voice and timing are preserved. Use Revision video for the exact reviewed graph when its renderer is verified.</p>{!graphHead.editable&&<p>Editing is paused until the current scene and supported capabilities are verified.</p>}</div>}
+  {(graphHead||scene?.universalCreationAvailable)&&!!scene?.approvedSceneAssets?.length&&<details className="shot-revision-graph-head"><summary>Approved Premium Asset Library ({scene.approvedSceneAssets.length})</summary><p>Request these original components by name in your correction.</p><ul>{scene.approvedSceneAssets.map(name=><li key={name}>{name}</li>)}</ul></details>}
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
     <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
