@@ -46,7 +46,7 @@ final class UniversalSceneVersionStore {
                 where sh.id=d.shot_id and r.status in ('QUEUED','RUNNING'))
               and not exists(select 1 from episode_package_voice_request q where q.shot_id=d.shot_id and q.status in ('IN_FLIGHT','UNCERTAIN'))
               and jsonb_typeof(d.input_snapshot->'cues') in ('array','object')
-              and not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id)
+              and (not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id) or universal_scene_package_predecessor_chain(d.shot_id))
               and not exists(select 1 from director_scene_review_lock l join director_scene_revision s on s.id=l.revision_id
                 where s.shot_id=d.shot_id or (s.native_episode_id=d.native_episode_id and s.native_shot_key=d.native_shot_key))
               and not exists(select 1 from director_scene_review_lock l join ep0072_shot04_source_revision s on s.id=l.revision_id

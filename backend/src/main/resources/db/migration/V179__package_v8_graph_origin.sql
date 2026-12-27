@@ -2,6 +2,27 @@
 -- No automatic migration of historical data. No existing artifact or LOCK is updated.
 alter table episode_factory_worker_capability add column package_v8_build_checked boolean not null default false;
 
+-- The original one-SHOT film pointer is not a full-film LOCK. Admit only the
+-- exact three predecessor locks and exact preserved SHOT01 film pointer.
+create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $
+    select exists(
+      select 1 from episode_package_shot sh join episode_package_import p on p.id=sh.package_id
+      join episode_director_film f on f.package_id=p.id
+      join remotion_render r on r.id='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'::uuid
+      where sh.id=shot and sh.shot_key='SHOT04' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid
+        and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+        and f.shot_count=1 and f.render_ids=r.id::text and f.duration_in_frames=r.duration_in_frames
+        and f.object_key=r.video_object_key and f.sha256=r.video_sha256 and f.byte_count=r.video_object_bytes
+        and r.status='SUCCEEDED' and r.profile='REVIEW'
+        and (select count(*) from episode_director_shot_lock l where l.package_id=p.id)=3
+        and exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT01' and l.render_id=r.id)
+        and exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT02'
+          and l.render_id='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'::uuid)
+        and exists(select 1 from episode_director_shot_lock l where l.package_id=p.id and l.shot_key='SHOT03'
+          and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid)
+    )
+$;
+
 create view universal_scene_package_origin_candidate as
 select d.shot_id,d.actor_id,d.id revision_id,a.id run_id,d.root_commit::text source_root,
        e.commit_sha scene_commit,e.runtime_commit,e.id release_id,e.dynamic_candidate_json candidate_json,
@@ -45,7 +66,7 @@ where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP007
   and q.manifest->>'durationInFrames'=r.duration_in_frames::text
   and jsonb_typeof(q.manifest->'cueFrames')='object'
   and d.input_snapshot=director_scene_current_snapshot(d) and d.input_snapshot->>'lock' is null
-  and not exists(select 1 from episode_director_film f where f.package_id=p.id)
+  and universal_scene_package_predecessor_chain(sh.id)
   and not exists(select 1 from director_scene_review_lock l join director_scene_revision x on x.id=l.revision_id where x.shot_id=sh.id)
   and not exists(select 1 from director_scene_review_lock l join ep0072_shot04_source_revision x on x.id=l.revision_id where x.shot_id=sh.id)
   and not exists(select 1 from director_scene_render newer join director_scene_revision nd on nd.id=newer.revision_id
@@ -113,3 +134,65 @@ end
 $$;
 create trigger universal_scene_package_head_guard before update on universal_scene_stream
     for each row execute function universal_scene_package_head_guard();
+
+create or replace function universal_scene_head_forward() returns trigger language plpgsql as $$
+declare v universal_scene_version%rowtype;
+    parent_graph jsonb;
+begin
+    if row(new.id,new.actor_id,new.shot_id,new.native_episode_id,new.native_shot_key,new.created_at)
+        is distinct from row(old.id,old.actor_id,old.shot_id,old.native_episode_id,old.native_shot_key,old.created_at)
+        or new.head_version is null or new.head_version is not distinct from old.head_version then
+        raise exception 'Invalid universal scene head mutation' using errcode='23514';
+    end if;
+    select * into v from universal_scene_version where stream_id=new.id and id=new.head_version;
+    if not found or v.parent_version is distinct from old.head_version then
+        raise exception 'Stale universal scene head' using errcode='23514';
+    end if;
+    -- Recheck the actual source and immutable timing at the promotion boundary.
+    if not exists(
+        select 1 from director_scene_revision d join production_preflight_audit a on a.id=d.audit_id and a.passed
+        where d.id=v.source_revision_id and d.actor_id=new.actor_id
+          and d.shot_id is not distinct from new.shot_id
+          and d.native_episode_id is not distinct from new.native_episode_id
+          and d.native_shot_key is not distinct from new.native_shot_key
+          and d.root_commit::text=v.root_commit and d.input_snapshot=v.input_snapshot
+          and d.input_snapshot=director_scene_current_snapshot(d)
+          and d.input_snapshot->>'lock' is null and d.input_snapshot->>'take' is not null
+          and (not exists(select 1 from episode_package_shot sh join episode_director_film f on f.package_id=sh.package_id where sh.id=d.shot_id) or universal_scene_package_predecessor_chain(d.shot_id))
+          and not exists(select 1 from director_scene_review_lock l join director_scene_revision sr on sr.id=l.revision_id
+              where sr.shot_id=d.shot_id or (sr.native_episode_id=d.native_episode_id and sr.native_shot_key=d.native_shot_key))
+          and not exists(select 1 from director_scene_review_lock l join ep0072_shot04_source_revision er on er.id=l.revision_id
+              where er.shot_id=d.shot_id)
+    ) then
+        raise exception 'Current unlocked source snapshot required' using errcode='23514';
+    end if;
+    if old.head_version is not null then
+        select graph_json::jsonb into strict parent_graph from universal_scene_version
+            where stream_id=new.id and id=old.head_version;
+        if v.graph_json::jsonb->'frames' is distinct from parent_graph->'frames'
+            or v.graph_json::jsonb->'cueIds' is distinct from parent_graph->'cueIds'
+            or v.graph_json::jsonb->>'voiceSha256' is distinct from parent_graph->>'voiceSha256' then
+            raise exception 'Protected scene timing changed' using errcode='23514';
+        end if;
+    end if;
+    if v.run_id is not null and not exists(
+        select 1 from ai_engineering_run r where r.id=v.run_id and r.actor_id=new.actor_id
+        and r.state='RUNNING' and r.phase='UNIVERSAL_SCENE_REVIEWED'
+        and r.candidate_sha=v.graph_sha256 and r.reviewed_sha=v.graph_sha256
+        and not r.cancel_requested and r.expires_at>now()
+        and r.used_calls=2 and not r.publication_started
+        and exists(select 1 from universal_scene_edit_grant g where g.run_id=r.id
+            and g.source_revision_id=v.source_revision_id and g.stream_id=v.stream_id and g.selected_version=v.parent_version)
+        and exists(select 1 from ai_engineering_step a where a.run_id=r.id and a.seq=1
+            and a.role='universal_scene_edit' and a.state='COMPLETE'
+            and a.result_sha=encode(sha256(convert_to(a.result_json,'UTF8')),'hex'))
+        and exists(select 1 from ai_engineering_step a where a.run_id=r.id and a.seq=2
+            and a.role='review' and a.state='COMPLETE'
+            and a.result_sha=encode(sha256(convert_to(a.result_json,'UTF8')),'hex')
+            and a.result_json::jsonb->'approved'='true'::jsonb)
+    ) then
+        raise exception 'Exact independent graph review required' using errcode='23514';
+    end if;
+    return new;
+end
+$$;
