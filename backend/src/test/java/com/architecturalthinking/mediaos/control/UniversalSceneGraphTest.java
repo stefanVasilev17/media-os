@@ -7,10 +7,10 @@ import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 
 class UniversalSceneGraphTest {
     @Test void boundedSelectiveEditsAndNegativeCases() {
-        assertEquals(26, UniversalSceneGraphChecks.run());
+        assertEquals(33, UniversalSceneGraphChecks.run());
     }
     @Test void strictModelResponseAndNegativeCases() {
-        assertEquals(22, UniversalSceneGraphWireChecks.run());
+        assertEquals(28, UniversalSceneGraphWireChecks.run());
     }
     @Test void rendererCapabilityAndTimingPolicy() {
         assertEquals(13, UniversalSceneEditPolicyChecks.run());

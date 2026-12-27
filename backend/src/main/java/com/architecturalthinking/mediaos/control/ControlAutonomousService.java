@@ -924,7 +924,8 @@ public class ControlAutonomousService {
             You are the data-only scene editor. Understand Bulgarian and English Director requests.
             Return exactly {"baseVersion":"selected UUID","edits":[...]}.
             Operations: add {operation,target,node:{id,kind,properties,parent?,asset?}},
-            update {operation,target,properties}, remove {operation,target}.
+            update {operation,target,properties,unset?}, remove {operation,target}.
+            Optional unset is a nonempty array of existing property names to remove, with no overlap with properties. For example, unset gradient before assigning color; unset color and secondaryColor before assigning gradient. Use properties:{} for a removal-only update. Never unset required fields or change object identity.
             Preserve all unrelated object IDs and properties. Use only current object IDs or new unique IDs.
             Supported kinds: group, container, text, connector, animation, camera, approved asset.
             LIBRARY FIRST: for compatible requests use only context.approvedAssets exact id/blobSha and listed properties.

@@ -47,6 +47,13 @@ public final class UniversalSceneGraphWireChecks {
         var manyCues=new HashSet<String>();for(int i=0;i<512;i++)manyCues.add("c".repeat(120)+i);
         var oversized=new Scene(UUID.randomUUID(),null,s.shot(),s.voiceSha256(),1593,manyCues,crowded);
         reject(()->validate(oversized,a->false));
+        var reset=apply(s,patch(s,Map.of("operation","update","target","card","properties",Map.of(),"unset",List.of("width"))));
+        check(reset.nodes().getFirst().properties().equals(Map.of("text","Proof"))&&reset.parentVersion().equals(s.version()));
+        reject(()->apply(s,patch(s,Map.of("operation","update","target","card","properties",Map.of(),"unset",List.of("width","width")))));
+        reject(()->apply(s,patch(s,Map.of("operation","update","target","card","properties",Map.of(),"unset",List.of()))));
+        reject(()->apply(s,patch(s,Map.of("operation","update","target","card","properties",Map.of(),"unset","width"))));
+        reject(()->apply(s,patch(s,Map.of("operation","update","target","card","properties",Map.of("width",400),"unset",List.of("width")))));
+        reject(()->apply(s,patch(s,Map.of("operation","remove","target","card","unset",List.of("width")))));
         return passed;
     }
     public static void main(String[] args){System.out.println("UNIVERSAL_SCENE_GRAPH_WIRE_CHECKS_PASS="+run());}

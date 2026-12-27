@@ -14,8 +14,15 @@ public final class UniversalSceneGraph {
                         int frames, Set<String> cueIds, List<Node> nodes) {
         public Scene { cueIds = Set.copyOf(cueIds); nodes = List.copyOf(nodes); }
     }
-    public record Edit(String operation, String target, Node node, Map<String,Object> properties) {
-        public Edit { properties = properties == null ? Map.of() : freeze(properties); }
+    public record Edit(String operation, String target, Node node, Map<String,Object> properties, Set<String> unset) {
+        public Edit(String operation,String target,Node node,Map<String,Object> properties) {
+            this(operation,target,node,properties,Set.of());
+        }
+        public Edit {
+            properties=properties==null?Map.of():freeze(properties);
+            require(unset!=null&&unset.size()<=40&&unset.stream().allMatch(UniversalSceneGraph::id));
+            unset=Set.copyOf(unset);
+        }
     }
     private static final Set<String> KINDS = Set.of("group","asset","container","text","connector","animation","camera");
     private static final Set<String> COMMON = Set.of("x","y","z","width","height","scale","rotationX","rotationY","rotationZ","opacity","startFrame","endFrame");
@@ -152,9 +159,19 @@ public final class UniversalSceneGraph {
         for(Edit edit:edits) {
             require(edit!=null&&id(edit.target())&&edit.operation()!=null); var old=nodes.get(edit.target());
             switch(edit.operation()) {
-                case "add" -> { require(old==null&&!removed.contains(edit.target())&&edit.node()!=null&&edit.node().id().equals(edit.target())&&edit.properties().isEmpty()); nodes.put(edit.target(),edit.node()); }
-                case "remove" -> { require(old!=null&&edit.node()==null&&edit.properties().isEmpty()); nodes.remove(edit.target()); removed.add(edit.target()); }
-                case "update" -> { require(old!=null&&edit.node()==null&&!edit.properties().isEmpty()); var props=new LinkedHashMap<>(old.properties()); props.putAll(edit.properties()); nodes.put(old.id(),new Node(old.id(),old.kind(),old.parent(),old.asset(),props)); }
+                case "add" -> { require(old==null&&!removed.contains(edit.target())&&edit.node()!=null&&edit.node().id().equals(edit.target())&&edit.properties().isEmpty()&&edit.unset().isEmpty()); nodes.put(edit.target(),edit.node()); }
+                case "remove" -> { require(old!=null&&edit.node()==null&&edit.properties().isEmpty()&&edit.unset().isEmpty()); nodes.remove(edit.target()); removed.add(edit.target()); }
+                case "update" -> {
+                    require(old!=null&&edit.node()==null&&(!edit.properties().isEmpty()||!edit.unset().isEmpty()));
+                    var props=new LinkedHashMap<>(old.properties());
+                    // Explicitly remove only existing allowed properties; never change identity or lineage.
+                    for(String key:edit.unset()){
+                        require(allowed(old.kind(),key)&&props.containsKey(key)&&!edit.properties().containsKey(key));
+                        props.remove(key);
+                    }
+                    props.putAll(edit.properties());
+                    nodes.put(old.id(),new Node(old.id(),old.kind(),old.parent(),old.asset(),props));
+                }
                 default -> throw new IllegalArgumentException("Unknown edit");
             }
         }

@@ -60,6 +60,15 @@ public final class UniversalSceneGraphChecks {
         var mutable=new LinkedHashMap<String,Object>();mutable.put("width",100);
         var isolated=node("isolated","container",null,null,mutable);mutable.put("width",200);
         check(isolated.properties().get("width").equals(100));
+        var gradient=edit(v4,new Edit("update","card",null,Map.of("gradient",List.of("#112233","#445566")),Set.of("color","secondaryColor")));
+        check(get(gradient,"card").properties().containsKey("gradient")&&!get(gradient,"card").properties().containsKey("color"));
+        var solid=edit(gradient,new Edit("update","card",null,Map.of("color","#332255"),Set.of("gradient")));
+        check(get(solid,"card").id().equals("card")&&get(solid,"card").properties().get("text").equals("Proof")&&get(solid,"db").equals(get(v4,"db")));
+        check(get(gradient,"card").properties().containsKey("gradient")&&!get(solid,"card").properties().containsKey("gradient"));
+        rejected(()->edit(solid,new Edit("update","card",null,Map.of("color","#332255"),Set.of("color"))));
+        rejected(()->edit(solid,new Edit("update","card",null,Map.of(),Set.of("gradient"))));
+        rejected(()->edit(solid,new Edit("update","request",null,Map.of(),Set.of("from"))));
+        rejected(()->edit(solid,new Edit("remove","card",null,Map.of(),Set.of("color"))));
         return passed;
     }
     public static void main(String[] args){System.out.println("UNIVERSAL_SCENE_GRAPH_CHECKS_PASS="+run());}

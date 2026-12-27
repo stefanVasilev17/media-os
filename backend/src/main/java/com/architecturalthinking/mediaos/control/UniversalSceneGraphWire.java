@@ -80,7 +80,15 @@ public final class UniversalSceneGraphWire {
             var edit=object(item);String op=string(edit.get("operation")),target=string(edit.get("target"));
             switch(op){
                 case "add" -> {keys(edit,Set.of("operation","target","node"),Set.of());edits.add(new Edit(op,target,node(edit.get("node")),Map.of()));}
-                case "update" -> {keys(edit,Set.of("operation","target","properties"),Set.of());edits.add(new Edit(op,target,null,properties(edit.get("properties"))));}
+                case "update" -> {
+                    keys(edit,Set.of("operation","target","properties"),Set.of("unset"));
+                    var unset=new LinkedHashSet<String>();
+                    if(edit.containsKey("unset")){
+                        require(edit.get("unset") instanceof List<?> list&&!list.isEmpty()&&list.size()<=40);
+                        for(Object key:(List<?>)edit.get("unset"))require(unset.add(string(key)));
+                    }
+                    edits.add(new Edit(op,target,null,properties(edit.get("properties")),unset));
+                }
                 case "remove" -> {keys(edit,Set.of("operation","target"),Set.of());edits.add(new Edit(op,target,null,Map.of()));}
                 default -> throw new IllegalArgumentException("Unknown scene patch operation");
             }
