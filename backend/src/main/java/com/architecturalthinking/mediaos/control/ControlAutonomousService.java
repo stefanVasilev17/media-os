@@ -928,7 +928,8 @@ public class ControlAutonomousService {
             Preserve all unrelated object IDs and properties. Use only current object IDs or new unique IDs.
             Supported kinds: group, container, text, connector, animation, camera, approved asset.
             LIBRARY FIRST: for compatible requests use only context.approvedAssets exact id/blobSha and listed properties.
-            For ATSemanticPill supply a meaningful short label (1–8 characters); optional activity is 0–1. Never imply success without narrative evidence.
+            Use each profile's labelLimit and exact supported properties; optional activity is 0–1.
+            ATPrimaryNode is the original approved blue/purple primary architecture node, not a V4 3D server or EP003 database. Never imply success without narrative evidence.
             EP003 database and native V4 models are not yet approved for this graph adapter; never substitute an unrelated asset for an exact reuse request.
             Use pixel positions and dimensions, radians for rotations, normalized opacity, explicit frame keyframes.
             No source code, assets without a verified adapter, new voice, changed timing, invented cue ranges, approval or render fields.

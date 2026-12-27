@@ -61,3 +61,12 @@ test('locked legacy asset uses exact source identity and supported properties on
  asset.asset.blobSha='c'.repeat(40);assert.throws(run);
  asset.asset={id:'ep003-user-database@source-v1',blobSha:'a599dccc2a46a155db2bd839d86b1dac9444fdb4'};assert.throws(run);
 });
+
+test('historical primary node renders with exact pinned source and bounded labels',()=>{
+ const p=props(),g=JSON.parse(p.universalGraphJson);
+ const asset={id:'server',kind:'asset',asset:{id:'ATPrimaryNode@legacy-v1',blobSha:'54203dca0680da3f80ccb10e9cf3868378192778'},properties:{x:600,y:300,label:'Application server',width:400,height:330,activity:.5}};
+ g.nodes.push(asset);
+ const run=()=>{p.universalGraphJson=JSON.stringify(g);p.universalGraphSha256=digest(p.universalGraphJson);return validateRevisionRenderJob(job(p),sha);};
+ assert.ok(run());asset.properties.label='This label is definitely too long';assert.throws(run);
+ asset.properties.label='Application server';asset.asset.blobSha='c'.repeat(40);assert.throws(run);
+});

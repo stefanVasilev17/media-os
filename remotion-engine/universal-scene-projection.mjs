@@ -38,7 +38,7 @@ export function projectUniversalFrame(graph,frame,cues,assetId,assetSha,nativePr
  for(const n of graph.nodes){
   const flat=n.kind==="asset"&&Object.hasOwn(flatProfiles,n.asset.id)?flatProfiles[n.asset.id]:null;
   require(Object.keys(n.properties).every(k=>flat?flat.properties.includes(k):keys[kind(n)]?.split(" ").includes(k)));
-  if(flat)require(typeof n.properties.label==="string"&&n.properties.label.length<=8&&n.properties.label.trim().length>0);
+  if(flat)require(typeof n.properties.label==="string"&&n.properties.label.length<=flat.labelLimit&&n.properties.label.trim().length>0);
   const np=n.properties;
   if(n.kind==="container"&&np.gradient)require(np.color===undefined&&np.secondaryColor===undefined);
   if(n.kind==="connector"){

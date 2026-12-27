@@ -33,7 +33,7 @@ final class UniversalSceneEditPolicy {
             var p=n.properties();
             var supported=PROPS.get(n.kind());
             require(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))));
-            if(n.kind().equals("asset"))require(p.get("label") instanceof String label&&label.length()<=8);
+            if(n.kind().equals("asset"))require(p.get("label") instanceof String label&&label.length()<=UniversalSceneAssetCatalog.resolve(n.asset()).labelLimit());
             if(n.kind().equals("container")&&p.containsKey("gradient"))
                 require(!p.containsKey("color")&&!p.containsKey("secondaryColor"));
             if(n.kind().equals("connector")){

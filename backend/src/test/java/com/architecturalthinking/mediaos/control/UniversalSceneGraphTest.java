@@ -15,13 +15,13 @@ class UniversalSceneGraphTest {
     @Test void rendererCapabilityAndTimingPolicy() {
         assertEquals(13, UniversalSceneEditPolicyChecks.run());
     }
-    @Test void lockedAssetAdapterCapabilities(){assertEquals(8,UniversalSceneAssetChecks.run());}
+    @Test void lockedAssetAdapterCapabilities(){assertEquals(11,UniversalSceneAssetChecks.run());}
     @Test void lockedAssetApprovalMatchesExistingRegistry() throws Exception {
         try(var in=getClass().getResourceAsStream("/episode-production/remotion-reusable-assets-v1.json")){
             assertNotNull(in);
             var catalog=new com.fasterxml.jackson.databind.ObjectMapper().readTree(in);
-            var p=UniversalSceneAssetCatalog.SEMANTIC_PILL;
-            assertTrue(java.util.stream.StreamSupport.stream(catalog.path("assets").spliterator(),false).anyMatch(a->p.component().equals(a.path("assetId").asText())&&p.blobSha().equals(a.path("gitBlobSha").asText())&&p.status().equals(a.path("status").asText())));
+            for(var p:UniversalSceneAssetCatalog.approvedProfiles())
+                assertTrue(java.util.stream.StreamSupport.stream(catalog.path("assets").spliterator(),false).anyMatch(a->p.component().equals(a.path("assetId").asText())&&p.blobSha().equals(a.path("gitBlobSha").asText())&&p.status().equals(a.path("status").asText())));
         }
     }
     @Test void approvedFactoryCueBoundaryConversion(){assertEquals(10,UniversalSceneTimingChecks.run());}

@@ -15,6 +15,11 @@ final class UniversalSceneAssetChecks {
         reject(scene(new Asset(profile.id(),"c".repeat(40)),base));passed++;
         reject(scene(new Asset("ep003-user-database@source-v1","a599dccc2a46a155db2bd839d86b1dac9444fdb4"),base));passed++;
         reject(scene(pin,Map.of("x",200)));passed++;
+        var primary=UniversalSceneAssetCatalog.PRIMARY_NODE;
+        var primaryPin=new Asset(primary.id(),primary.blobSha());
+        UniversalSceneEditPolicy.requireSupported(scene(primaryPin,Map.of("label","Application server","width",400,"height",330)));passed++;
+        reject(scene(primaryPin,Map.of("label","This label is definitely too long")));passed++;
+        reject(scene(new Asset(primary.id(),"c".repeat(40)),Map.of("label","Server")));passed++;
         return passed;
     }
     static Scene scene(Asset a,Map<String,Object> p){return new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of(),List.of(new Node("pill","asset",null,a,p)));}
