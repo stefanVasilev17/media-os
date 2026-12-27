@@ -13,6 +13,7 @@ const pins={
   "src/episodes/ep003/Shot04ReadWriteSplittingV1.tsx": "b42bf34cf194f144437986be3f09ff080e70ff74"
 };
 const nativePins={
+  "ep003-director-locked-visual-sequence-11.json": "d18b80f035cc8ae55b496b746f74df7c893d6d2e",
   "src/cinematic-v4/catalog.ts": "bf7369a188509cd18da8afc6856d7d3a3f465fc8",
   "src/cinematic-v4/geometry.ts": "8c7ce49491ebb41578bad9f7f39c583d9e113d37",
   "src/cinematic-v4/Asset.tsx": "9ecc88a98954d9442e7cba3fcac25bb71624ec92",
@@ -34,6 +35,11 @@ test('native adapter retains exact pinned database JSX; source approval remains 
  assert.equal(copy,original.slice(from,to).trimEnd());
  const ep003=source('src/episodes/ep003/Shot04ReadWriteSplittingV1.tsx');
  const adapter=source('src/universal/Ep003DatabaseSourceAdapter.tsx');
+ const locked=JSON.parse(source('ep003-director-locked-visual-sequence-11.json')).shots.find(s=>s.shotKey==='SHOT04');
+ assert.equal(locked.directorLocked,true);
+ assert.equal(locked.renderId,'4079729b-c1b3-405c-9a83-1ace0ef25641');
+ assert.equal(locked.sha256,'61fd35dc6662b259818b6d29379b39948a7239fa6588f7c23a010b97a7a5a5f3');
+ assert.equal(locked.frames,3841);assert.equal(locked.version,'V1');
  assert.ok(ep003.includes('previousWorldLastFrame:17933+3080-1'));
  assert.ok(adapter.includes('EP003_DATABASE_WORLD_START=17933+3080-1'));
  assert.ok(adapter.includes('worldFrame=EP003_DATABASE_WORLD_START+frame'));
