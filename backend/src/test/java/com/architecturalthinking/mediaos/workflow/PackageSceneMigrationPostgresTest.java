@@ -94,7 +94,7 @@ class PackageSceneMigrationPostgresTest {
             jdbc.sql("insert into universal_scene_stream(id,actor_id,native_episode_id,native_shot_key) values(:id,'director',:ep,:shot)")
                 .param("id",stream).param("ep",ep).param("shot",newShot).update();
             String graph="{\"version\":\""+root+"\",\"parentVersion\":null,\"shot\":\""+stream+
-                "\",\"voiceSha256\":\""+"a".repeat(64)+"\",\"frames\":1593,\"cueIds\":[],\"nodes\":[]}";
+                "\",\"voiceSha256\":\""+"a".repeat(64)+"\",\"frames\":1593,\"cueIds\":[\"beat-1\"],\"nodes\":[]}";
             jdbc.sql("""
                 insert into universal_scene_version(id,stream_id,source_revision_id,root_commit,input_snapshot,graph_json,graph_sha256)
                 select :id,:stream,d.id,d.root_commit,d.input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
@@ -123,7 +123,7 @@ class PackageSceneMigrationPostgresTest {
             UUID ep,String shot,UUID take,UUID audit,UUID anchor,UUID stream,UUID root){
         UUID run=UUID.randomUUID(),runAudit=UUID.randomUUID(),source=UUID.randomUUID(),candidate=UUID.randomUUID();
         String rootCommit="a".repeat(40),voice="a".repeat(64);
-        String cues="[]"; // Existing root fixture has no cues; this isolates DB receipt invariants, not PCM compilation.
+        String cues="[{\"beatId\":\"beat-1\",\"anchor\":\"Request\",\"startFrame\":0,\"endFrame\":1593}]"; // Synthetic timing; no PCM or storage operation.
         jdbc.sql("""
             insert into universal_scene_timing(stream_id,voice_take_id,voice_sha256,frames,cues_json,cues_sha256,input_snapshot)
             select :stream,:take,:voice,1593,:cues,encode(sha256(convert_to(:cues,'UTF8')),'hex'),input_snapshot
@@ -142,7 +142,7 @@ class PackageSceneMigrationPostgresTest {
             from director_scene_revision where id=:anchor
             """).param("id",source).param("run",run).param("anchor",anchor).update();
         String graph="{\"version\":\""+candidate+"\",\"parentVersion\":\""+root+"\",\"shot\":\""+stream+
-            "\",\"voiceSha256\":\""+voice+"\",\"frames\":1593,\"cueIds\":[],\"nodes\":[{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"text\":\"Request\"}}]}";
+            "\",\"voiceSha256\":\""+voice+"\",\"frames\":1593,\"cueIds\":[\"beat-1\"],\"nodes\":[{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"text\":\"Request\"}}]}";
         jdbc.sql("""
             insert into universal_scene_version(id,stream_id,parent_version,source_revision_id,run_id,root_commit,input_snapshot,graph_json,graph_sha256)
             select :id,:stream,:parent,d.id,:run,d.root_commit,d.input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
@@ -188,6 +188,24 @@ class PackageSceneMigrationPostgresTest {
             insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
             values(:render,:stream,:version,'director','https://ci.invalid','fixture',cast(:manifest as jsonb))
             """).param("render",render).param("stream",stream).param("version",candidate).param("manifest",manifest).update();
+        assertTrue(admitted(jdbc,render,manifest));
+        // Pending edit grants must block render/LOCK admission even while the old head is current.
+        UUID pending=UUID.randomUUID(),pendingSource=UUID.randomUUID();
+        jdbc.sql("""
+            insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,expires_at)
+            values(:id,'director',:audit,gen_random_uuid(),'fixture next edit',:base,3,1000000,now()+interval '30 minutes')
+            """).param("id",pending).param("audit",runAudit).param("base",rootCommit).update();
+        jdbc.sql("""
+            insert into director_scene_revision(id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,run_id,input_snapshot)
+            select :id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,:run,input_snapshot
+            from director_scene_revision where id=:anchor
+            """).param("id",pendingSource).param("run",pending).param("anchor",anchor).update();
+        jdbc.sql("""
+            insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+            values(:run,:source,:stream,:version)
+            """).param("run",pending).param("source",pendingSource).param("stream",stream).param("version",candidate).update();
+        assertFalse(admitted(jdbc,render,manifest));
+        jdbc.sql("update ai_engineering_run set state='CANCELLED',cancel_requested=true where id=:run").param("run",pending).update();
         assertTrue(admitted(jdbc,render,manifest));
         assertFalse(admitted(jdbc,render,"{}"));
         assertTrue(jdbc.sql("select universal_scene_render_required(:render,'{}'::jsonb)").param("render",render).query(Boolean.class).single());
