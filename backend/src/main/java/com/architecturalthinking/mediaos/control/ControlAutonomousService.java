@@ -49,6 +49,7 @@ public class ControlAutonomousService {
     @Value("${mediaos.control.github.scene-base-commit:}") private String configuredSceneBase;
     // Off until trusted native seeding, runtime capability and end-to-end gates pass.
     @Value("${mediaos.control.universal-scene-edits.enabled:false}") private boolean universalEdits;
+    @Value("${mediaos.remotion.universal-scene-render-enabled:false}") private boolean packageUniversalRenderEnabled;
     @org.springframework.beans.factory.annotation.Autowired private UniversalSceneVersionStore universal;
     @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.MediaObjectStore mediaObjects;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
@@ -265,7 +266,7 @@ public class ControlAutonomousService {
             .query(UUID.class).optional().orElseThrow(()->denied("A current Director-locked Script and episode preflight are required."));
     }
     private boolean packageV8WorkerReady(){
-        return universalEdits&&universal!=null&&jdbc.sql("""
+        return packageUniversalRenderEnabled&&universalEdits&&universal!=null&&jdbc.sql("""
             select exists(select 1 from episode_factory_worker_capability
               where source_commit=:sha and build_checked and universal_scene_build_checked and package_v8_build_checked
                 and reviewed_release_protocol and reviewed_baseline and last_heartbeat_at>now()-interval '120 seconds')
