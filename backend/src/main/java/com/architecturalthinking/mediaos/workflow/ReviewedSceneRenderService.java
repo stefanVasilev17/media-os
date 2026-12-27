@@ -60,6 +60,19 @@ public class ReviewedSceneRenderService {
     }
     private record ReviewArtifact(String key,String sha,long bytes){}
     private ReviewArtifact lockArtifact(UUID run,UUID revision,UUID render,String commit,String hash,String actor){
+        var graph=jdbc.sql("""
+            select r.video_object_key,r.video_sha256,r.video_object_bytes
+            from universal_scene_render_receipt q join universal_scene_version v on v.id=q.version_id and v.stream_id=q.stream_id
+            join universal_scene_stream s on s.id=q.stream_id and s.shot_id is not null
+            join remotion_render r on r.id=q.render_id and r.status='SUCCEEDED'
+            where q.render_id=:render and q.actor_id=:actor and q.actor_issuer=:issuer and q.actor_subject=:subject
+              and v.run_id=:run and v.source_revision_id=:revision and v.root_commit=:commit
+              and r.video_object_key is not null and r.video_sha256=:hash and r.video_object_bytes>0
+              and universal_scene_package_render_admitted(r.id,r.input_props,true)
+            """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
+            .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
+            .query((r,i)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3))).optional();
+        if(graph.isPresent())return graph.get();
         return jdbc.sql("""
             select r.video_object_key,r.video_sha256,r.video_object_bytes
             from director_scene_render q join director_scene_release e on e.id=q.release_id
@@ -100,6 +113,14 @@ public class ReviewedSceneRenderService {
             """).param("render",render).param("revision",revision).param("actor",actor).param("audit",audit).param("hash",hash).update();
         if(!jdbc.sql("select exists(select 1 from director_scene_review_lock where render_id=:render and revision_id=:revision and actor_id=:actor and artifact_sha256=:hash)")
                 .param("render",render).param("revision",revision).param("actor",actor).param("hash",hash).query(Boolean.class).single())throw denied("Another immutable visual review lock exists.");
+        var graph=jdbc.sql("""
+            select q.version_id from universal_scene_render_receipt q join universal_scene_version v on v.id=q.version_id and v.stream_id=q.stream_id
+            join universal_scene_stream s on s.id=q.stream_id and s.shot_id is not null
+            where q.render_id=:render and v.run_id=:run and q.actor_id=:actor
+            """).param("render",render).param("run",run).param("actor",actor).query(UUID.class).optional();
+        if(graph.isPresent())return Map.of("renderId",render,"universalVersionId",graph.get(),"reviewLocked",true,
+            "state","SUCCEEDED","commitSha",commit,"shotKey","SHOT04","compositionId",Ep0072Shot04Timing.COMPOSITION,
+            "artifactSha256",hash,"videoUrl","/api/v1/remotion/renders/"+render+"/video");
         return status(run);
     }
     record Manifest(UUID original,UUID episode,String composition,String engine,String key,int frames,Map<String,Object> props){}

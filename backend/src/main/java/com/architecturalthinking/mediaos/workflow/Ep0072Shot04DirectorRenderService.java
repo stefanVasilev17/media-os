@@ -27,6 +27,8 @@ public class Ep0072Shot04DirectorRenderService {
     private final MediaObjectStore storage;
     private final EpisodePackageCueTimingVerifier verifier;
     private final String approvedCommit;
+    @Value("${mediaos.remotion.universal-scene-render-enabled:false}") private boolean universalRenderEnabled;
+    @org.springframework.beans.factory.annotation.Autowired private com.fasterxml.jackson.databind.ObjectMapper mapper;
     private final com.architecturalthinking.mediaos.control.ControlAutonomousService engineering;
 
     public Ep0072Shot04DirectorRenderService(JdbcClient jdbc, RemotionRenderController renders,
@@ -38,10 +40,21 @@ public class Ep0072Shot04DirectorRenderService {
     }
 
     public record CpuRequest(UUID requestId,String expectedNarrationSha256,String expectedSourceCommit,
-                             UUID expectedVoiceTakeId,int maximumFrames,Boolean confirmCpuRender,UUID sourceRevisionId) {}
+                             UUID expectedVoiceTakeId,int maximumFrames,Boolean confirmCpuRender,UUID sourceRevisionId,UUID universalVersionId) {
+        public CpuRequest(UUID requestId,String expectedNarrationSha256,String expectedSourceCommit,UUID expectedVoiceTakeId,
+                int maximumFrames,Boolean confirmCpuRender,UUID sourceRevisionId){
+            this(requestId,expectedNarrationSha256,expectedSourceCommit,expectedVoiceTakeId,maximumFrames,confirmCpuRender,sourceRevisionId,null);
+        }
+    }
     public record Readiness(boolean ready,String episodeKey,String shotKey,String packageId,String selectedTakeId,
                             String narrationSha256,String sourceSha256,int durationInFrames,Map<String,Integer> cueFrames,
-                            String expectedSourceCommit,List<String> blockers,String nextAction) {}
+                            String expectedSourceCommit,List<String> blockers,String nextAction,UUID universalVersionId,boolean universalRenderReady) {
+        public Readiness(boolean ready,String episodeKey,String shotKey,String packageId,String selectedTakeId,
+                String narrationSha256,String sourceSha256,int durationInFrames,Map<String,Integer> cueFrames,
+                String expectedSourceCommit,List<String> blockers,String nextAction){
+            this(ready,episodeKey,shotKey,packageId,selectedTakeId,narrationSha256,sourceSha256,durationInFrames,cueFrames,expectedSourceCommit,blockers,nextAction,null,false);
+        }
+    }
     private record Selected(String sourceSha,String story,int revision,String narration,UUID takeId,
                             String alignment,BigDecimal duration,String objectKey,String audioSha,String spokenSha,
                             String contentType,String outputFormat,boolean unresolved) {}
@@ -181,7 +194,45 @@ public class Ep0072Shot04DirectorRenderService {
                 """).param("id",revision).param("package",packageId).param("take",take.takeId()).param("audio",take.audioSha())
                 .param("actor",DirectorIdentity.requireDirector().auditName()).query(String.class).optional().orElse(null);
     }
-    public Readiness readiness(UUID packageId,UUID revision) { return evaluate(packageId,selected(ownedShot(packageId,false),packageId),revision); }
+    private UUID graphHead(UUID shot){
+        return jdbc.sql("select head_version,actor_id from universal_scene_stream where shot_id=:shot and head_version is not null")
+            .param("shot",shot).query((r,i)->{
+                if(!DirectorIdentity.requireDirector().auditName().equals(r.getString(2)))throw blocked("Package graph owner differs.");
+                return r.getObject(1,UUID.class);
+            }).optional().orElse(null);
+    }
+    private boolean graphWorkerReady(){
+        return universalRenderEnabled&&jdbc.sql("""
+            select exists(select 1 from episode_factory_worker_capability where source_commit=:sha
+              and build_checked and universal_scene_build_checked and package_v8_build_checked and reviewed_release_protocol
+              and reviewed_baseline and last_heartbeat_at>now()-interval '120 seconds')
+            """).param("sha",approvedCommit).query(Boolean.class).single();
+    }
+    private String graphInputs(UUID shot,UUID version,Readiness ready){
+        if(!graphWorkerReady())throw blocked("Package graph renderer capability is not verified.");
+        return jdbc.sql("""
+            select graph_inputs::text from universal_scene_package_reviewed_head h
+            where h.shot_id=:shot and h.actor_id=:actor and h.version_id=:version
+              and h.root_commit=:sha and h.frames=:frames and h.voice_take_id::text=:take
+              and h.input_snapshot=h.current_snapshot
+              and not exists(select 1 from director_scene_review_lock l join director_scene_revision d on d.id=l.revision_id where d.shot_id=h.shot_id)
+            """).param("shot",shot).param("actor",DirectorIdentity.requireDirector().auditName()).param("version",version)
+            .param("sha",approvedCommit).param("frames",ready.durationInFrames()).param("take",ready.selectedTakeId())
+            .query(String.class).optional().orElseThrow(()->blocked("Exact independently reviewed current package graph required."));
+    }
+    public Readiness readiness(UUID packageId,UUID revision){return readiness(packageId,revision,null);}
+    public Readiness readiness(UUID packageId,UUID revision,UUID version){
+        UUID shot=ownedShot(packageId,false);
+        Readiness base=evaluate(packageId,selected(shot,packageId),revision);
+        UUID head=graphHead(shot);
+        if(head==null&&version==null)return base;
+        var blockers=new ArrayList<>(base.blockers());
+        if(head==null||!head.equals(version)||revision!=null)blockers.add("EXACT_PACKAGE_GRAPH_SELECTION_REQUIRED");
+        else if(base.ready())try{graphInputs(shot,head,base);}catch(ResponseStatusException denied){blockers.add("PACKAGE_GRAPH_REVIEW_OR_WORKER_NOT_READY");}
+        return new Readiness(blockers.isEmpty(),base.episodeKey(),base.shotKey(),base.packageId(),base.selectedTakeId(),base.narrationSha256(),
+            base.sourceSha256(),base.durationInFrames(),base.cueFrames(),base.expectedSourceCommit(),List.copyOf(blockers),
+            blockers.isEmpty()?base.nextAction():"No CPU render authorized.",head,blockers.isEmpty());
+    }
 
     static boolean supportedReviewAudio(String contentType,String outputFormat) {
         return outputFormat != null && (("audio/wav".equals(contentType) && outputFormat.startsWith("wav"))
@@ -225,8 +276,29 @@ public class Ep0072Shot04DirectorRenderService {
                 blockers.isEmpty()?"An explicit Director CPU approval may queue one private SHOT04 review render; publication is not approved.":"Resolve all blockers; no CPU render authorized.");
     }
 
-    public Map<String,Object> latest(UUID packageId,UUID revision) {
+    public Map<String,Object> latest(UUID packageId,UUID revision){return latest(packageId,revision,null);}
+    public Map<String,Object> latest(UUID packageId,UUID revision,UUID version) {
         UUID shotId=ownedShot(packageId,false);
+        UUID head=graphHead(shotId);
+        if(head!=null||version!=null){
+            if(head==null||!head.equals(version)||revision!=null)return Map.of("status","EMPTY","compositionId",COMPOSITION);
+            return jdbc.sql("""
+                select r.id,v.run_id,v.source_revision_id,v.root_commit,r.video_sha256,l.render_id is not null
+                from universal_scene_render_receipt q join universal_scene_version v on v.id=q.version_id and v.stream_id=q.stream_id
+                join universal_scene_stream s on s.id=q.stream_id and s.shot_id=:shot
+                join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
+                left join director_scene_review_lock l on l.render_id=r.id and l.revision_id=v.source_revision_id and l.actor_id=q.actor_id
+                where q.version_id=:version and q.actor_id=:actor and r.composition_id=:composition
+                order by r.created_at desc limit 1
+                """).param("shot",shotId).param("version",version).param("actor",DirectorIdentity.requireDirector().auditName())
+                .param("composition",COMPOSITION).query((r,i)->{
+                    var result=new LinkedHashMap<>(renders.render(r.getObject(1,UUID.class)));
+                    result.put("universalVersionId",version);result.put("reviewRunId",r.getObject(2,UUID.class));
+                    result.put("sourceRevisionId",r.getObject(3,UUID.class));result.put("commitSha",r.getString(4));
+                    result.put("artifactSha256",r.getString(5));result.put("reviewLocked",r.getBoolean(6));result.put("currentSourceCommit",approvedCommit.equals(r.getString(4)));
+                    return result;
+                }).optional().orElseGet(()->new LinkedHashMap<>(Map.of("status","EMPTY","compositionId",COMPOSITION,"universalVersionId",version)));
+        }
         if(revision!=null){
             var id=jdbc.sql("""
                 select r.id from remotion_render r join ep0072_shot04_source_revision s on s.id::text=r.input_props->>'sourceRevisionId'
@@ -268,15 +340,20 @@ public class Ep0072Shot04DirectorRenderService {
         if(auditId==null||request==null||request.requestId()==null||!Boolean.TRUE.equals(request.confirmCpuRender())||request.expectedVoiceTakeId()==null||request.maximumFrames()<MIN_FRAMES||request.maximumFrames()>MAX_FRAMES)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Explicit audited Director approval required.");
         requireAudit(packageId,"/ep0072-render",auditId);
+        jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
+        UUID head=graphHead(shotId);
+        if(!Objects.equals(head,request.universalVersionId())||(head!=null&&request.sourceRevisionId()!=null))
+            throw blocked("Exact current graph selection required; no legacy render fallback.");
         Selected take=selected(shotId,packageId); Readiness ready=evaluate(packageId,take,request.sourceRevisionId());
         if(!ready.ready()||!Objects.equals(ready.expectedSourceCommit(),request.expectedSourceCommit())||ready.durationInFrames()>request.maximumFrames()||!Objects.equals(ready.selectedTakeId(),request.expectedVoiceTakeId().toString())||!Objects.equals(ready.narrationSha256(),request.expectedNarrationSha256()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Render preflight changed or blocked: "+String.join(";",ready.blockers()));
         // Any in-flight render or completed render for this exact revision/take is protected. A failed job needs an explicit new request.
         if(Boolean.TRUE.equals(jdbc.sql("""
                 select exists(select 1 from remotion_render where composition_id=:composition and project_id='11111111-1111-1111-1111-111111111111'::uuid and input_props->>'packageId'=:packageId
-                    and (status in ('QUEUED','RUNNING') or (status='SUCCEEDED' and input_props->>'voiceTakeId'=:take
+                    and (status in ('QUEUED','RUNNING') or (:version is not null and input_props->>'universalVersionId'=:version)
+                    or (:version is null and status='SUCCEEDED' and input_props->>'voiceTakeId'=:take
                         and input_props->>'expectedSourceCommit'=:commit and input_props->>'sourceRevisionId' is not distinct from :revision) or input_props->>'renderRequestId'=:request))
-                """).param("composition",COMPOSITION).param("packageId",packageId.toString()).param("take",ready.selectedTakeId()).param("commit",ready.expectedSourceCommit()).param("revision",request.sourceRevisionId()==null?null:request.sourceRevisionId().toString()).param("request",request.requestId().toString()).query(Boolean.class).single()))
+                """).param("composition",COMPOSITION).param("packageId",packageId.toString()).param("take",ready.selectedTakeId()).param("commit",ready.expectedSourceCommit()).param("revision",request.sourceRevisionId()==null?null:request.sourceRevisionId().toString()).param("version",head==null?null:head.toString()).param("request",request.requestId().toString()).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing render/request found; inspect status instead of repeating CPU work.");
         Previous previous=previous(packageId);
         if(previous==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Locked SHOT03 V5 predecessor not verified.");
@@ -287,7 +364,25 @@ public class Ep0072Shot04DirectorRenderService {
         props.put("voiceTakeId",ready.selectedTakeId());props.put("scriptRevision",take.revision());props.put("narrationSha256",NARRATION_SHA);props.put("cueFrames",ready.cueFrames());props.put("audioSha256",take.audioSha());
         props.put("episodeKey","EP0072");props.put("shotKey","SHOT04");props.put("expectedSourceCommit",ready.expectedSourceCommit());props.put("packageId",packageId.toString());props.put("directorCpuApproved",true);props.put("renderRequestId",request.requestId().toString());props.put("preflightAuditId",auditId.toString());
         if(request.sourceRevisionId()!=null)props.put("sourceRevisionId",request.sourceRevisionId().toString());
+        if(head!=null){
+            try{props.putAll(mapper.readValue(graphInputs(shotId,head,ready),new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>(){}));}
+            catch(com.fasterxml.jackson.core.JsonProcessingException e){throw blocked("Invalid trusted graph manifest.");}
+        }
         var receipt=new LinkedHashMap<>(renders.ensureVerifiedEp0072Shot04Preview(props));
+        if(head!=null){
+            UUID render=UUID.fromString(receipt.get("renderId").toString());
+            var actor=DirectorIdentity.requireDirector();
+            jdbc.sql("""
+                insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
+                select r.id,s.id,:version,:actor,:issuer,:subject,r.input_props from remotion_render r
+                join universal_scene_stream s on s.shot_id=:shot and s.head_version=:version and s.actor_id=:actor
+                where r.id=:render and r.status='QUEUED' and r.input_props->>'universalVersionId'=cast(:version as text)
+                """).param("render",render).param("shot",shotId).param("version",head).param("actor",actor.auditName())
+                .param("issuer",actor.issuer()).param("subject",actor.subject()).update();
+            if(!jdbc.sql("select universal_scene_package_render_admitted(id,input_props,false) from remotion_render where id=:render")
+                    .param("render",render).query(Boolean.class).single())throw blocked("Exact package graph render receipt was rejected.");
+            return latest(packageId,null,head);
+        }
         receipt.put("currentSourceCommit",true);
         return receipt;
     }
