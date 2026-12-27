@@ -310,6 +310,7 @@ public class RemotionCpuWorkerController {
                        universal_scene_render_admitted(id,input_props,false)
                        and exists(select 1 from episode_factory_worker_capability cap where cap.worker_id=:workerId
                          and cap.source_commit=:sourceSha and cap.build_checked and cap.universal_scene_build_checked
+                         and (composition_id<>'EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' or cap.package_v8_build_checked)
                          and cap.last_heartbeat_at>now()-interval '120 seconds')))
                   and (case when input_props ?? 'sourceRevisionId' then
                        :targetComposition='REVIEWED-SCENE' and input_props->>'expectedSourceCommit'=:sourceSha

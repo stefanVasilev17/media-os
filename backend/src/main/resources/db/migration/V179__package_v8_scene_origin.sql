@@ -38,7 +38,7 @@ create table universal_scene_package_origin (
     check(input_snapshot->>'lock' is null),
     check(jsonb_typeof(cues_json::jsonb)='array'),
     check(plan_json::jsonb->>'version' is not distinct from '8'),
-    check(plan_json::jsonb->>'resultWidth' is not distinct from '360')
+    check(plan_json::jsonb='{"version":8,"background":"#00132F","accent":"#4FEFF2","layout":"balanced","heading":"ONE CHECKER, MANY CARDS","flowStyle":"packets","modules":[{"title":"Card sends proof","detail":"Secret stays in chip"},{"title":"System checks","detail":"Check the signature"},{"title":"Card verified","detail":"Fresh proof only"}],"resultWidth":360}'::jsonb)
 );
 create trigger universal_scene_package_origin_immutable before update or delete on universal_scene_package_origin
     for each row execute function universal_scene_immutable();
