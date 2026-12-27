@@ -16,7 +16,7 @@ function input(mode){
  }));
  if(mode==='orbit')nodes.push({id:'camera',kind:'camera',properties:{rotationX:.28,rotationY:.38,zoom:1}});
  return {graph:{version:'11111111-1111-4111-8111-111111111111',shot:'22222222-2222-4222-8222-222222222222',
-  voiceSha256:'a'.repeat(64),frames:120,cueIds:[],nodes},cues:[],candidateAssets:true};
+  voiceSha256:'a'.repeat(64),frames:120,cueIds:[],nodes},cues:[],candidateAssets:false};
 }
 
 const id='Universal-Scene-Candidate-V1';
@@ -45,7 +45,7 @@ function difference(a,b,region,threshold=36){
 }
 const regions=positions.map(({x,y})=>({x0:x-280,x1:x+280,y0:y-240,y1:y+240}));
 try{
- for(const assetId of ids)assert.equal(approvedAsset({id:assetId,blobSha:pin}),false);
+ for(const assetId of ids)assert.equal(approvedAsset({id:assetId,blobSha:pin}),true);
  const blank=await sample('blank'),base=await sample('base'),enlarged=await sample('enlarged'),orbit=await sample('orbit');
  const footprint=regions.map(region=>difference(base,blank,region).count);
  for(let i=0;i<ids.length;i++)assert.ok(footprint[i]>1000,'NATIVE_MODEL_NOT_VISIBLE '+ids[i]);

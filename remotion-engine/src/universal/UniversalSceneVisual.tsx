@@ -3,7 +3,6 @@ import {ThreeCanvas} from '@remotion/three';
 import {useThree} from '@react-three/fiber';
 import {Matrix4,Vector3,OrthographicCamera} from 'three';
 import {AssetV4,StudioLighting} from '../components/architectural-thinking/ATPremiumPaymentAssetsV4';
-import {ASSET_CATALOG} from '../cinematic-v4/catalog';
 import type {ModelId,Vec} from '../cinematic-v4/geometry';
 import {AbsoluteFill,useCurrentFrame,useVideoConfig} from 'remotion';
 import {validateUniversalGraph} from '../../universal-scene-graph.mjs';
@@ -11,14 +10,10 @@ import {projectUniversalFrame} from '../../universal-scene-projection.mjs';
 import {Ep003DatabaseSourceAdapter} from './Ep003DatabaseSourceAdapter';
 import {ATSemanticPill} from '../components/architectural-thinking/ATVisualPrimitives';
 import {ATPrimaryNode} from '../components/architectural-thinking/ATArchitecturePrimitivesLegacyV1';
-import {SEMANTIC_PILL,PRIMARY_NODE,approvedAsset,approvedFlatProfiles} from '../../universal-scene-assets.mjs';
+import {SEMANTIC_PILL,PRIMARY_NODE,approvedAsset,approvedFlatProfiles,approvedNativeProfiles,EP003_DATABASE} from '../../universal-scene-assets.mjs';
 
-const assetId='ep003-user-database@source-v1',assetSha='a599dccc2a46a155db2bd839d86b1dac9444fdb4';
-// Isolated source-pinned candidates only. This list is NOT the production approval registry.
-const nativeSha='9ecc88a98954d9442e7cba3fcac25bb71624ec92';
-const nativeIds=['enterprise-server@4','network-gateway@4','database@1','payment-card@1','payment-terminal@1','credential-vault@1'] as const satisfies readonly ModelId[];
-const profiles=Object.fromEntries(nativeIds.map(id=>[id,{blobSha:nativeSha,ports:ASSET_CATALOG[id][4]}]));
-const trustedCandidate=(a:{id:string;blobSha:string})=>a.id===assetId&&a.blobSha===assetSha||Object.prototype.hasOwnProperty.call(profiles,a.id)&&profiles[a.id].blobSha===a.blobSha;
+const {id:assetId,blobSha:assetSha}=EP003_DATABASE;
+const profiles=approvedNativeProfiles;
 export type UniversalVisualProps={graph:unknown;cues:{id:string;startFrame:number;endFrame:number}[];candidateAssets?:boolean};
 type Visual={id:string;kind:string;assetId?:string;properties:Record<string,any>;matrix:number[];opacity:number;width:number;height:number};
 type Connection={id:string;properties:Record<string,any>;start:number[];end:number[];point:number[];opacity:number};
@@ -37,8 +32,8 @@ function CameraRig({pose}:{pose:CameraPose}){
  return null;
 }
 export const validateUniversalVisual=(props:UniversalVisualProps)=>{
- const graph=validateUniversalGraph(props.graph,a=>approvedAsset(a)||(props.candidateAssets===true&&trustedCandidate(a)));
- // This isolated candidate bundle is not a trusted production approval registry.
+ const graph=validateUniversalGraph(props.graph,approvedAsset);
+ // All paths use the same exact approved asset identities.
  projectUniversalFrame(graph,0,props.cues,assetId,assetSha,profiles,approvedFlatProfiles);
  return graph;
 };

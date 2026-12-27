@@ -7,7 +7,6 @@ import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 final class UniversalSceneEditPolicy {
     private UniversalSceneEditPolicy(){}
     private static final Map<String,Set<String>> PROPS=Map.of(
-        "asset",UniversalSceneAssetCatalog.SEMANTIC_PILL.properties(),
         "group",words("x y scale rotationZ opacity startFrame endFrame"),
         "container",words("x y width height scale rotationZ opacity startFrame endFrame color secondaryColor gradient text fontSize fontWeight alignment fontFamily"),
         "text",words("x y width height scale rotationZ opacity startFrame endFrame color text fontSize fontWeight alignment fontFamily"),
@@ -20,6 +19,13 @@ final class UniversalSceneEditPolicy {
         return p.get(key) instanceof Number n?n.doubleValue():fallback;
     }
     private record Bounds(double scale,double translation){}
+    private static Set<String> supported(Node n){
+        return n.kind().equals("asset")?UniversalSceneAssetCatalog.properties(n):PROPS.getOrDefault(n.kind(),Set.of());
+    }
+    private static boolean native3d(Node n){
+        var profile=n.kind().equals("asset")?UniversalSceneAssetCatalog.resolve(n.asset()):null;
+        return profile!=null&&profile.native3d();
+    }
     /** Conservative upper bounds over all frames, including inactive keyframes. */
     static void requireSupported(Scene g){requireSupported(g,null);}
     static void requireSupported(Scene g,UniversalSceneTiming timing){
@@ -29,15 +35,30 @@ final class UniversalSceneEditPolicy {
         g.nodes().forEach(n->nodes.put(n.id(),n));
         var maxima=new HashMap<String,Map<String,Double>>();
         var tracks=new HashSet<String>();
+        var nativeAncestors=new HashSet<String>();
+        int nativeCount=0;
+        for(Node n:g.nodes())if(native3d(n)){
+            require(++nativeCount<=16&&Math.abs(number(n.properties(),"z",0))<=1000);
+            for(Node parent=nodes.get(n.parent());parent!=null;parent=nodes.get(parent.parent())){
+                require(number(parent.properties(),"opacity",1)==1);
+                nativeAncestors.add(parent.id());
+            }
+        }
         for(Node n:g.nodes()){
             var p=n.properties();
-            var supported=PROPS.get(n.kind());
+            var supported=supported(n);
             require(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))));
-            if(n.kind().equals("asset"))require(p.get("label") instanceof String label&&label.length()<=UniversalSceneAssetCatalog.resolve(n.asset()).labelLimit());
+            if(n.kind().equals("asset")){
+                var profile=UniversalSceneAssetCatalog.resolve(n.asset());
+                if(profile.labelLimit()>0)require(p.get("label") instanceof String label&&label.length()<=profile.labelLimit());
+            }
             if(n.kind().equals("container")&&p.containsKey("gradient"))
                 require(!p.containsKey("color")&&!p.containsKey("secondaryColor"));
             if(n.kind().equals("connector")){
-                require(!nodes.get(p.get("from")).kind().equals("group")&&!nodes.get(p.get("to")).kind().equals("group"));
+                Node from=nodes.get(p.get("from")),to=nodes.get(p.get("to"));
+                require(!from.kind().equals("group")&&!to.kind().equals("group"));
+                if(native3d(from))require(UniversalSceneAssetCatalog.resolve(from.asset()).portCount()==2);
+                if(native3d(to))require(UniversalSceneAssetCatalog.resolve(to.asset()).portCount()>=1);
                 if(!p.containsKey("packet")||"none".equals(p.get("packet")))
                     require(!p.containsKey("speed")&&!p.containsKey("easing"));
             }
@@ -45,7 +66,8 @@ final class UniversalSceneEditPolicy {
             if(n.kind().equals("animation")){
                 String target=(String)p.get("target"),property=(String)p.get("property");
                 var t=nodes.get(target);
-                require(PROPS.getOrDefault(t.kind(),Set.of()).contains(property)&&tracks.add(target+":"+property));
+                require(supported(t).contains(property)&&tracks.add(target+":"+property));
+                if(property.equals("opacity"))require(!nativeAncestors.contains(target));
                 var keys=(List<?>)p.get("keyframes");
                 int first=((Number)((Map<?,?>)keys.getFirst()).get("frame")).intValue();
                 int last=((Number)((Map<?,?>)keys.getLast()).get("frame")).intValue();
@@ -53,6 +75,7 @@ final class UniversalSceneEditPolicy {
                 if(p.containsKey("cue"))require(timing!=null&&timing.permits((String)p.get("cue"),first,last));
                 double max=Math.abs(number(t.properties(),property,Set.of("scale","zoom","opacity").contains(property)?1:0));
                 for(Object k:keys)max=Math.max(max,Math.abs(((Number)((Map<?,?>)k).get("value")).doubleValue()));
+                if(property.equals("z"))require(max<=1000);
                 if(t.kind().equals("camera")&&Set.of("rotationX","rotationY").contains(property))require(max<=1.2);
                 maxima.computeIfAbsent(target,k->new HashMap<>()).put(property,max);
             }

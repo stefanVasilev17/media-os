@@ -1,6 +1,6 @@
 import {parseUniversalGraph} from './universal-scene-graph.mjs';
 import {projectUniversalFrame} from './universal-scene-projection.mjs';
-import {approvedAsset,approvedFlatProfiles} from './universal-scene-assets.mjs';
+import {approvedAsset,approvedFlatProfiles,approvedNativeProfiles,EP003_DATABASE} from './universal-scene-assets.mjs';
 
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SHA=/^[a-f0-9]{64}$/;
@@ -61,7 +61,7 @@ export function decodeUniversalRender(props){
   return {id:cue.beatId,startFrame:cue.startFrame,endFrame:cue.endFrame-1};
  });
  valid(next===graph.frames);
- projectUniversalFrame(graph,0,cues,'', '',{},approvedFlatProfiles);
+ projectUniversalFrame(graph,0,cues,EP003_DATABASE.id,EP003_DATABASE.blobSha,approvedNativeProfiles,approvedFlatProfiles);
  verifyWorldBounds(graph);
  return {graph,cues};
 }

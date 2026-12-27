@@ -70,3 +70,26 @@ test('historical primary node renders with exact pinned source and bounded label
  assert.ok(run());asset.properties.label='This label is definitely too long';assert.throws(run);
  asset.properties.label='Application server';asset.asset.blobSha='c'.repeat(40);assert.throws(run);
 });
+
+test('explicitly approved seven native profiles enter the same reviewed Worker contract',()=>{
+ const pins=[['ep003-user-database@source-v1','a599dccc2a46a155db2bd839d86b1dac9444fdb4'],['enterprise-server@4','9ecc88a98954d9442e7cba3fcac25bb71624ec92'],['network-gateway@4','9ecc88a98954d9442e7cba3fcac25bb71624ec92'],['database@1','9ecc88a98954d9442e7cba3fcac25bb71624ec92'],['payment-card@1','9ecc88a98954d9442e7cba3fcac25bb71624ec92'],['payment-terminal@1','9ecc88a98954d9442e7cba3fcac25bb71624ec92'],['credential-vault@1','9ecc88a98954d9442e7cba3fcac25bb71624ec92']];
+ for(const [assetId,blobSha] of pins){
+  const p=props(),g=JSON.parse(p.universalGraphJson);
+  const a={id:'premium',kind:'asset',asset:{id:assetId,blobSha},properties:{x:700,y:600,scale:1.2}};
+  g.nodes.push(a);
+  const run=()=>{p.universalGraphJson=JSON.stringify(g);p.universalGraphSha256=digest(p.universalGraphJson);return validateRevisionRenderJob(job(p),sha);};
+  assert.ok(run());a.properties.metalness=.5;assert.throws(run);delete a.properties.metalness;
+  a.asset.blobSha='c'.repeat(40);assert.throws(run);
+ }
+});
+test('native constraints refuse portless connectors, non-native opacity and unsafe z tracks',()=>{
+ const p=props(),g=JSON.parse(p.universalGraphJson);
+ const card={id:'premium',kind:'asset',asset:{id:'payment-card@1',blobSha:'9ecc88a98954d9442e7cba3fcac25bb71624ec92'},properties:{x:700,y:600}};
+ g.nodes.push(card);
+ const run=()=>{p.universalGraphJson=JSON.stringify(g);p.universalGraphSha256=digest(p.universalGraphJson);return validateRevisionRenderJob(job(p),sha);};
+ assert.ok(run());g.nodes[2].properties.to='premium';assert.throws(run);g.nodes[2].properties.to='db';
+ card.properties.opacity=.5;assert.throws(run);delete card.properties.opacity;
+ card.properties.z=1001;assert.throws(run);delete card.properties.z;
+ g.nodes.push({id:'depth',kind:'animation',properties:{target:'premium',property:'z',keyframes:[{frame:0,value:0},{frame:20,value:1001}]}});
+ assert.throws(run);
+});

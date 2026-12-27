@@ -205,6 +205,8 @@ where s.native_episode_id is not null and v.parent_version is not null
       and not coalesce((
         (n->'asset'->>'id'='ATSemanticPill@legacy-v1' and n->'asset'->>'blobSha'='f815c849d1b77c7cbe609f74a15b8104e88a2ffe')
         or (n->'asset'->>'id'='ATPrimaryNode@legacy-v1' and n->'asset'->>'blobSha'='54203dca0680da3f80ccb10e9cf3868378192778')
+        or (n->'asset'->>'id'='ep003-user-database@source-v1' and n->'asset'->>'blobSha'='a599dccc2a46a155db2bd839d86b1dac9444fdb4')
+        or (n->'asset'->>'id' in ('enterprise-server@4','network-gateway@4','database@1','payment-card@1','payment-terminal@1','credential-vault@1') and n->'asset'->>'blobSha'='9ecc88a98954d9442e7cba3fcac25bb71624ec92')
       ),false))
   and not exists(select 1 from director_scene_review_lock l join director_scene_revision sr on sr.id=l.revision_id
       where sr.native_episode_id=s.native_episode_id and sr.native_shot_key=s.native_shot_key)
