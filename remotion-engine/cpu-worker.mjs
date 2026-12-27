@@ -1,3 +1,4 @@
+import {hasPackageGraph,validatePackageGraphJob} from './package-v8-render-contract.mjs';
 import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
@@ -141,6 +142,11 @@ async function universalSceneBuildChecked(){
     &&(await fs.stat(path.join(FACTORY_BUILD_PATH,'index.html'))).size>0;}
   catch{return false;}
 }
+async function packageV8BuildChecked(){
+  try{return await universalSceneBuildChecked()&&(await fs.readFile(path.join(FACTORY_BUILD_PATH,'package-v8-build-checked'),'utf8')).trim()==='package-v8-render-v1'
+    &&(await fs.stat(path.join(ENGINE_ROOT,'build-scene-plan','index.html'))).size>0;}
+  catch{return false;}
+}
 async function publishFactoryCapability() {
   if (!/^[a-f0-9]{40}$/.test(FACTORY_SOURCE_SHA))return;
   const now=Date.now();
@@ -152,7 +158,7 @@ async function publishFactoryCapability() {
   const receipt=await requestJson(`${BACKEND_URL}/api/v1/remotion/renders/worker/factory-capability`,{
     method:'POST',
     headers:headers({'Content-Type':'application/json'}),
-    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason,universalSceneBuildChecked:await universalSceneBuildChecked()}),
+    body:JSON.stringify({sourceCommit:FACTORY_SOURCE_SHA,sceneKeys:keys.sceneKeys,buildChecked:true,reviewedReleaseProtocol:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE',railwayDeploymentId:process.env.RAILWAY_DEPLOYMENT_ID||null,reviewedBaseline:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim(),dynamicRuntimeReady:DYNAMIC_ENABLED&&dynamicProof.supported,dynamicRuntimeReason:dynamicProof.reason,universalSceneBuildChecked:await universalSceneBuildChecked(),packageV8BuildChecked:REVIEWED_RELEASES&&TARGET_COMPOSITION==='REVIEWED-SCENE'&&FACTORY_SOURCE_SHA===String(process.env.MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA||'').trim()&&await packageV8BuildChecked()}),
   });
   if (receipt?.state !== 'FACTORY_BUNDLE_REPORTED' || receipt.sourceCommit !== FACTORY_SOURCE_SHA) {
     throw new Error('FACTORY_CAPABILITY_RECEIPT_INVALID');
@@ -4939,6 +4945,11 @@ async function render(job) {
     if(!DYNAMIC_ENABLED||!dynamicProof.supported||!reviewedScene)throw Error('DYNAMIC_RUNTIME_NOT_READY');
     validateDynamicJob(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson);
   }
+  const packageGraph=hasPackageGraph(inputProps)||(job.compositionId===EP0072_SHOT04_COMPOSITION&&Object.keys(inputProps).some(k=>k.startsWith('universal')));
+  if(packageGraph){
+    if(!REVIEWED_RELEASES||TARGET_COMPOSITION!=='REVIEWED-SCENE'||dynamicScene||reviewedScene||!await packageV8BuildChecked())throw Error('PACKAGE_V8_RUNTIME_NOT_READY');
+    validatePackageGraphJob(job,FACTORY_SOURCE_SHA,ownerReviewedSource);
+  }
   const tierPlusPlusPreflight=preflightTierPlusPlusRender(job,FACTORY_SOURCE_SHA);
   if(tierPlusPlusPreflight)
     console.log(tierPlusPlusReceipt('AT_TIER_PLUS_PLUS_RENDER_START',
@@ -5307,7 +5318,10 @@ async function render(job) {
       if(Math.floor(value/10)>previousBucket)console.log(`Render ${job.renderId} progress=${value}%`);
       // Existing authenticated heartbeat publishes the latest observed value every 15s.
     };
-    if(dynamicScene){
+    if(packageGraph){
+      await renderReviewedScene(job,FACTORY_SOURCE_SHA,ownerReviewedSource,outputPath,{trustedPlanBundle:true,trustedPackageGraph:true,onProgress:reportReviewedProgress});
+      heartbeatProgress=90;await progress(job.renderId,90);
+    }else if(dynamicScene){
       await renderDeclarativeScene(job,FACTORY_SOURCE_SHA,job.dynamicCandidateJson,outputPath,reportReviewedProgress);
       heartbeatProgress=90;await progress(job.renderId,90);
     }else if(reviewedScene){

@@ -4,7 +4,7 @@ alter table episode_factory_worker_capability add column package_v8_build_checke
 
 -- The original one-SHOT film pointer is not a full-film LOCK. Admit only the
 -- exact three predecessor locks and exact preserved SHOT01 film pointer.
-create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $
+create function universal_scene_package_predecessor_chain(shot uuid) returns boolean language sql stable as $$
     select exists(
       select 1 from episode_package_shot sh join episode_package_import p on p.id=sh.package_id
       join episode_director_film f on f.package_id=p.id

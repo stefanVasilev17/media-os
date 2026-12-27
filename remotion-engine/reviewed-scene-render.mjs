@@ -1,3 +1,4 @@
+import {validatePackageGraphJob} from './package-v8-render-contract.mjs';
 import {spawn} from 'node:child_process';
 import {constants,writeSync} from 'node:fs';
 import {access,chmod,chown,copyFile,lstat,mkdtemp,rm} from 'node:fs/promises';
@@ -74,8 +75,14 @@ export function runBoundedChild(command,args,{cwd,env,input,timeout=MAX_RUN_MS,s
   });
 }
 
-export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange,trustedPlanBundle=false,selectOnly=false,onProgress}={}){
-  if(!requireReviewedScene(job,source,ownerReviewedSource))throw Error('REVIEWED_SCENE_REVISION_REQUIRED');
+export async function renderReviewedScene(job,source,ownerReviewedSource,outputPath,{display=process.env.DISPLAY,syntheticFrameRange,trustedPlanBundle=false,trustedPackageGraph=false,selectOnly=false,onProgress}={}){
+  if(trustedPackageGraph){
+    if(!trustedPlanBundle||selectOnly)throw Error('PACKAGE_V8_TRUSTED_BUNDLE_REQUIRED');
+    const {plan,graph}=validatePackageGraphJob(job,source,ownerReviewedSource);
+    const approvedKeys=['episodeKey','shotKey','packageId','sourceSha256','narrationSha256','visualContract','durationInFrames','audioOffsetFrames','cueFrames','voiceTakeId','audioSha256','expectedSourceCommit','directorCpuApproved','previewOnly','renderPurpose','previousRenderId','previousSourceCommit','previousVideoSha256','previousPngSha256','previousFrameCount','previousLastEncodedFrame','previousLastFrameDataUri'];
+    const inputProps=Object.fromEntries(approvedKeys.map(k=>[k,job.inputProps[k]]));
+    job={...job,inputProps:{...inputProps,scenePlan:plan,packageGraph:graph}};
+  }else if(!requireReviewedScene(job,source,ownerReviewedSource))throw Error('REVIEWED_SCENE_REVISION_REQUIRED');
   if(process.getuid?.()!==0)throw Error('REVIEWED_SCENE_UID_DROP_UNAVAILABLE');
   if(trustedPlanBundle&&job.compositionId!=='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL')throw Error('SCENE_PLAN_COMPOSITION');
   if(selectOnly&&!trustedPlanBundle)throw Error('SCENE_PLAN_PROBE_ONLY');
