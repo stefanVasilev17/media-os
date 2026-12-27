@@ -33,12 +33,26 @@ FROM backend-build AS postgres-verification
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql postgresql-client && rm -rf /var/lib/apt/lists/*
 COPY scripts/build-postgres-verification.sh /usr/local/bin/mediaos-build-postgres-verification
 RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,ScenePlanPolicyTest,StrictReviewResponseTest,SceneRuntimeReviewEvidenceTest,EngineeringResultDiagnosticsTest,V6RecoveryPolicyTest,V6RecoveryAuditPostgresTest,RecoveryReviewScopeTest,RecoveryReviewAdmissionTest,UniversalSceneGraphTest,ShotRevisionAgentControllerTest#universalContextSelectsOnlyTheExactLockedShotPlan
+# Package a standalone pre-deploy reader from the already-tested application and JDBC dependency.
+RUN set -eu; mkdir -p /tmp/execution01-preflight/classes/com/architecturalthinking/mediaos/control; \
+    cd /tmp/execution01-preflight; \
+    driver="$(jar tf /backend/target/media-os-0.1.0-SNAPSHOT.jar | grep '^BOOT-INF/lib/postgresql-[^/]*[.]jar$')"; \
+    test -n "$driver"; test "$(printf '%s\n' "$driver" | wc -l)" -eq 1; \
+    jar xf /backend/target/media-os-0.1.0-SNAPSHOT.jar "$driver"; \
+    cp "$driver" postgresql.jar; rm -rf BOOT-INF; \
+    jar tf postgresql.jar | grep -qx 'org/postgresql/Driver.class'; \
+    cp /backend/target/classes/com/architecturalthinking/mediaos/control/Execution01ReleaseIdleCheck*.class classes/com/architecturalthinking/mediaos/control/; \
+    set +e; output="$(env -i PATH="$PATH" JAVA_HOME="$JAVA_HOME" java -cp classes:postgresql.jar com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck 2>&1)"; code=$?; set -e; \
+    test "$code" -eq 86; test "$output" = MEDIAOS_EXECUTION01_IDLE_EVIDENCE_UNAVAILABLE; \
+    echo MEDIAOS_EXECUTION01_IDLE_CLI_PACKAGING_PASS
 RUN echo MEDIAOS_V182_3_OFFLINE_REVIEW_REGRESSION_PASS && echo MEDIAOS_EXECUTION01_BACKEND_BUILD_REGRESSION_PASS
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 RUN apk add --no-cache nodejs chromium ffmpeg xvfb nss freetype harfbuzz ttf-freefont ca-certificates mesa mesa-egl mesa-gl mesa-gles mesa-dri-gallium setpriv
 COPY --from=postgres-verification /backend/target/media-os-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=postgres-verification /tmp/execution01-preflight/classes /app/release-preflight/classes
+COPY --from=postgres-verification /tmp/execution01-preflight/postgresql.jar /app/release-preflight/postgresql.jar
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY chromium-software-webgl.sh /app/chromium-software-webgl.sh
 RUN chmod +x /app/docker-entrypoint.sh /app/chromium-software-webgl.sh

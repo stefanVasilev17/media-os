@@ -24,6 +24,7 @@ class PackageSceneMigrationPostgresTest {
         flyway.migrate();
         flyway.validate();
         assertEquals("178",flyway.info().current().getVersion().toString());
+        verifyExecution01IdleSnapshot(ds,jdbc);
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_version')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_object_identity')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_edit_grant')::text").query(String.class).single());
@@ -246,5 +247,56 @@ class PackageSceneMigrationPostgresTest {
                 encode(sha256(convert_to(:key,'UTF8')),'hex'),'REVIEW',:state,1920,1080,30,1593,0)
             """).param("id",render).param("project",project).param("ep",episode).param("key",render.toString())
             .param("manifest",manifest).param("state",state).update();
+    }
+
+    // Uses the existing localhost-only disposable CI PostgreSQL fixture, never production.
+    private static com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts idleSnapshot(
+            javax.sql.DataSource ds) {
+        return assertDoesNotThrow(()->{
+            try(var connection=ds.getConnection()) {
+                return com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.inspect(connection);
+            }
+        });
+    }
+
+    private static void verifyExecution01IdleSnapshot(javax.sql.DataSource ds,JdbcClient jdbc) {
+        var baseline=idleSnapshot(ds);
+        assertEquals(jdbc.sql("select count(*) from public.remotion_render where status in ('QUEUED','RUNNING')").query(Long.class).single(),baseline.renders());
+        assertEquals(jdbc.sql("select count(*) from public.director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')").query(Long.class).single(),baseline.sceneReleases());
+        assertEquals(jdbc.sql("select count(*) from public.ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')").query(Long.class).single(),baseline.engineeringReleases());
+        assertEquals(jdbc.sql("select count(*) from public.ai_engineering_run where state in ('QUEUED','RUNNING','UNCERTAIN')").query(Long.class).single(),baseline.engineeringRuns());
+        assertEquals(jdbc.sql("select count(*) from public.ai_engineering_step where state in ('STARTED','UNCERTAIN')").query(Long.class).single(),baseline.engineeringSteps());
+        assertEquals(jdbc.sql("select count(*) from public.ai_gateway_reservation where state in ('RESERVED','UNCERTAIN')").query(Long.class).single(),baseline.reservations());
+        assertTrue(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(0,0,0,0,0,0).idle());
+        for(int i=0;i<6;i++) {
+            long[] v=new long[6];v[i]=1;
+            assertFalse(new com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.Counts(v[0],v[1],v[2],v[3],v[4],v[5]).idle());
+        }
+        UUID reserved=UUID.randomUUID(), uncertain=UUID.randomUUID();
+        try {
+            for(UUID id:java.util.List.of(reserved,uncertain)) {
+                jdbc.sql("""
+                    insert into public.ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state)
+                    values(:id,'execution01-ci','CI','CI',:approval,'deepseek',1,:state)
+                    """).param("id",id).param("approval",id.toString()).param("state",id.equals(reserved)?"RESERVED":"UNCERTAIN").update();
+            }
+            var blocked=idleSnapshot(ds);
+            assertEquals(baseline.reservations()+2,blocked.reservations());
+            assertFalse(blocked.idle());
+            assertEquals("UNCERTAIN",jdbc.sql("select state from public.ai_gateway_reservation where id=:id").param("id",uncertain).query(String.class).single());
+            assertEquals("RESERVED",jdbc.sql("select state from public.ai_gateway_reservation where id=:id").param("id",reserved).query(String.class).single());
+        } finally {
+            jdbc.sql("delete from public.ai_gateway_reservation where id in (:reserved,:uncertain)")
+                .param("reserved",reserved).param("uncertain",uncertain).update();
+        }
+        assertEquals(baseline,idleSnapshot(ds));
+        assertDoesNotThrow(()->{
+            try(var connection=ds.getConnection()) {
+                connection.setAutoCommit(false);
+                assertThrows(java.sql.SQLException.class,()->com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck.inspect(connection));
+                connection.rollback();
+            }
+        });
+        System.out.println("MEDIAOS_EXECUTION01_IDLE_POSTGRES_FIXTURE_PASS");
     }
 }
