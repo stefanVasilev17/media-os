@@ -40,6 +40,25 @@ public class ReviewedSceneRenderService {
             .optional().orElseThrow(()->denied("Selected revision has no fresh, exact reviewed Worker release."));
     }
     public Map<String,Object> status(UUID run){
+        var graph=jdbc.sql("""
+            select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
+            from universal_scene_render_receipt q join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
+            join universal_scene_package_origin o on o.stream_id=q.stream_id
+            join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
+            left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
+            where v.run_id=:run and q.actor_id=:actor order by q.created_at desc limit 1
+            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
+                Map<String,Object> out=new LinkedHashMap<>();
+                out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
+                out.put("reviewLocked",r.getBoolean(7));out.put("compositionId",r.getString(8));out.put("shotKey",r.getString(9));
+                out.put("updatedAt",r.getTimestamp(10).toInstant().toString());
+                if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null){
+                    out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
+                    if(r.getString(6)!=null&&r.getString(6).matches("[a-f0-9]{64}"))out.put("artifactSha256",r.getString(6));
+                }
+                return out;
+            }).optional();
+        if(graph.isPresent())return graph.get();
         return jdbc.sql("""
             select r.id,r.status,r.progress,e.commit_sha,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
@@ -60,6 +79,21 @@ public class ReviewedSceneRenderService {
     }
     private record ReviewArtifact(String key,String sha,long bytes){}
     private ReviewArtifact lockArtifact(UUID run,UUID revision,UUID render,String commit,String hash,String actor){
+        var graph=jdbc.sql("""
+            select r.video_object_key,r.video_sha256,r.video_object_bytes
+            from universal_scene_render_receipt q join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
+            join universal_scene_package_origin o on o.stream_id=q.stream_id
+            join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
+            where r.id=:render and v.source_revision_id=:revision and v.run_id=:run and v.root_commit=:commit
+              and q.actor_id=:actor and q.actor_issuer=:issuer and q.actor_subject=:subject
+              and r.project_id=:project and r.status='SUCCEEDED' and r.profile='REVIEW' and r.media_type='video/mp4'
+              and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+              and r.video_object_key is not null and r.video_sha256=:hash and r.video_object_bytes>0
+              and universal_scene_package_render_admitted(r.id,r.input_props,true)
+            """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
+            .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
+            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3))).optional();
+        if(graph.isPresent())return graph.get();
         return jdbc.sql("""
             select r.video_object_key,r.video_sha256,r.video_object_bytes
             from director_scene_render q join director_scene_release e on e.id=q.release_id

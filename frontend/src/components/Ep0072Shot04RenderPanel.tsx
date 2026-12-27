@@ -1,14 +1,14 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 type Readiness={ready:boolean;episodeKey:string;shotKey:string;selectedTakeId:string|null;narrationSha256:string|null;durationInFrames:number;cueFrames:Record<string,number>;expectedSourceCommit:string|null;blockers:string[]};
-type Result={renderId?:string;status:string;compositionId?:string;progress?:number;error?:string;videoUrl?:string;currentSourceCommit?:boolean};
+type Result={renderId?:string;status:string;compositionId?:string;progress?:number;error?:string;videoUrl?:string;currentSourceCommit?:boolean;universalVersionId?:string;reviewRunId?:string;sourceRevisionId?:string;rootCommit?:string;artifactSha256?:string;reviewLocked?:boolean};
 type DirectorVoice={approvedCurrentRevision:boolean;selectedTakeId:string|null;narrationSha256:string};
-type Props={packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;lockedVideoUrl?:string;sourceRevisionId?:string|null;disabled?:boolean;quiet?:boolean};
+type Props={packageId:string;refreshVersion:number;directorVoice?:DirectorVoice|null;lockedVideoUrl?:string;sourceRevisionId?:string|null;universalVersionId?:string|null;disabled?:boolean;quiet?:boolean};
 const COMPOSITION='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL';
 async function checked<T>(response:Response):Promise<T>{if(!response.ok)throw Error('MediaOS '+response.status+': '+(await response.text()).slice(0,300));return response.json() as Promise<T>;}
-export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,lockedVideoUrl,sourceRevisionId,disabled=false,quiet=false}:Props){
+export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,lockedVideoUrl,sourceRevisionId,universalVersionId,disabled=false,quiet=false}:Props){
  const base='/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/shots/SHOT04';
- const query=sourceRevisionId?'?sourceRevisionId='+encodeURIComponent(sourceRevisionId):'';
+ const query=universalVersionId?'?universalVersionId='+encodeURIComponent(universalVersionId):sourceRevisionId?'?sourceRevisionId='+encodeURIComponent(sourceRevisionId):'';
  const [ready,setReady]=useState<Readiness|null>(null),[job,setJob]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[checking,setChecking]=useState(true),[consent,setConsent]=useState(false);
  const inFlight=useRef(false),requestVersion=useRef(0);
  const refresh=useCallback(async()=>{
@@ -28,17 +28,26 @@ export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,
  const voiceMatches=!quiet||!!directorVoice?.approvedCurrentRevision&&directorVoice.selectedTakeId===ready?.selectedTakeId&&directorVoice.narrationSha256===ready?.narrationSha256;
  const allowReview=!lockedVideoUrl||!!sourceRevisionId;
  const eligible=!!ready?.ready&&!!ready.selectedTakeId&&!!ready.expectedSourceCommit&&voiceMatches&&!checking&&!disabled&&!busy&&allowReview;
- const occupied=job?.status==='QUEUED'||job?.status==='RENDERING'||(job?.status==='READY'&&job.currentSourceCommit!==false);
+ const occupied=!!universalVersionId&&!!job?.renderId||job?.status==='QUEUED'||job?.status==='RENDERING'||(job?.status==='READY'&&job.currentSourceCommit!==false);
  async function queue(){
   if(!eligible||!ready||!consent||inFlight.current||occupied)return;
   if(!window.confirm('Render exactly one EP0072 SHOT04 candidate with the approved Take and verified provider cues? This uses bounded shared CPU and private object storage. No new voice generation.'))return;
   inFlight.current=true;setBusy(true);setError('');setConsent(false);
   try{
-   const output=await checked<Result>(await directorMutation(base+'/ep0072-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:window.crypto.randomUUID(),expectedNarrationSha256:ready.narrationSha256,expectedVoiceTakeId:ready.selectedTakeId,expectedSourceCommit:ready.expectedSourceCommit,maximumFrames:ready.durationInFrames,confirmCpuRender:true,sourceRevisionId})}));
+   const output=await checked<Result>(await directorMutation(base+'/ep0072-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:window.crypto.randomUUID(),expectedNarrationSha256:ready.narrationSha256,expectedVoiceTakeId:ready.selectedTakeId,expectedSourceCommit:ready.expectedSourceCommit,maximumFrames:ready.durationInFrames,confirmCpuRender:true,sourceRevisionId:universalVersionId?null:sourceRevisionId,universalVersionId})}));
    if(output.compositionId!==COMPOSITION)throw Error('Unexpected render composition');
    setJob(output);
   }catch(e){const failure=String(e)+' Inspect latest render before retrying.';await refresh();setError(failure);}
   finally{inFlight.current=false;setBusy(false);}
+ }
+ async function lockGraph(){
+  if(!universalVersionId||!job?.renderId||job.universalVersionId!==universalVersionId||job.status!=='READY'||!job.reviewRunId||!job.sourceRevisionId||!job.rootCommit||!job.artifactSha256||job.reviewLocked||busy||disabled||inFlight.current)return;
+  if(!window.confirm('LOCK this exact reviewed visual revision? Existing SHOT LOCKs and original artifacts remain unchanged.'))return;
+  inFlight.current=true;setBusy(true);setError('');
+  try{
+   await checked(await directorMutation('/api/v1/control/development/runs/'+encodeURIComponent(job.reviewRunId)+'/scene-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revisionId:job.sourceRevisionId,commitSha:job.rootCommit,confirmVisualLock:true,lockRenderId:job.renderId,artifactSha256:job.artifactSha256})}));
+   await refresh();
+  }catch(e){setError(String(e));}finally{inFlight.current=false;setBusy(false);}
  }
  return <div className={quiet?'director-minimal-render director-minimal-new-render':'episode-package-voice-paid'}>
   {!quiet&&<h3>SHOT04 · Production render</h3>}
@@ -51,6 +60,7 @@ export function Ep0072Shot04RenderPanel({packageId,refreshVersion,directorVoice,
   {job&&job.status!=='EMPTY'&&<p role="status">{job.status}{typeof job.progress==='number'?' · '+job.progress+'%':''}{job.error?' · '+job.error:''}</p>}
   {lockedVideoUrl?<video key={lockedVideoUrl} controls playsInline preload="metadata" className={quiet?'director-minimal-video':undefined} style={{width:'100%'}} src={lockedVideoUrl} aria-label="Original locked SHOT04 video"/>:null}
   {allowReview&&job?.status==='READY'&&job.videoUrl&&<video key={job.videoUrl} controls playsInline preload="metadata" className={quiet?'director-minimal-video':undefined} style={{width:'100%'}} src={job.videoUrl} aria-label="SHOT04 review video"/>}
+  {universalVersionId&&job?.status==='READY'&&job.universalVersionId===universalVersionId&&(job.reviewLocked?<p>Reviewed visual revision LOCKED.</p>:<button type="button" disabled={busy||disabled||!job.artifactSha256} onClick={()=>void lockGraph()}>LOCK visual revision</button>)}
   {error&&<p role="alert">{error}</p>}
  </div>;
 }

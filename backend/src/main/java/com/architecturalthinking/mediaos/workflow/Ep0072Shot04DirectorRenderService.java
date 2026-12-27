@@ -286,7 +286,19 @@ public class Ep0072Shot04DirectorRenderService {
                 select q.render_id from universal_scene_render_receipt q join universal_scene_stream s on s.id=q.stream_id
                 where s.shot_id=:shot and q.actor_id=:actor and q.version_id=:version order by q.created_at desc limit 1
                 """).param("shot",shotId).param("actor",DirectorIdentity.requireDirector().auditName()).param("version",version).query(UUID.class).optional();
-            return id.map(renders::render).orElseGet(()->Map.of("status","EMPTY","compositionId",COMPOSITION));
+            if(id.isEmpty())return Map.of("status","EMPTY","compositionId",COMPOSITION);
+            var out=new LinkedHashMap<>(renders.render(id.get()));
+            jdbc.sql("""
+                select v.id,v.run_id,v.source_revision_id,v.root_commit,r.video_sha256,l.render_id is not null
+                from universal_scene_render_receipt q join universal_scene_version v on v.id=q.version_id and v.stream_id=q.stream_id
+                join remotion_render r on r.id=q.render_id left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
+                where q.render_id=:id and q.actor_id=:actor
+                """).param("id",id.get()).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,i)->{
+                    out.put("universalVersionId",r.getObject(1));out.put("reviewRunId",r.getObject(2));
+                    out.put("sourceRevisionId",r.getObject(3));out.put("rootCommit",r.getString(4));
+                    out.put("artifactSha256",r.getString(5));out.put("reviewLocked",r.getBoolean(6));return true;
+                }).single();
+            return out;
         }
         if(revision!=null){
             var id=jdbc.sql("""
@@ -365,6 +377,7 @@ public class Ep0072Shot04DirectorRenderService {
             if(inserted!=1||!jdbc.sql("select universal_scene_package_render_admitted(id,input_props,false) from remotion_render where id=:id")
                 .param("id",id).query(Boolean.class).single())throw blocked("Exact package graph render receipt was not admitted.");
         }
+        if(graph!=null)return latest(packageId,null,request.universalVersionId());
         receipt.put("currentSourceCommit",true);
         return receipt;
     }
