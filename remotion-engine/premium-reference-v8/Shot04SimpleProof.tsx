@@ -4,7 +4,7 @@ import {ATPremiumTypographyGate} from '../src/components/architectural-thinking/
 import type {shot04State} from '../src/episodes/ep0072/shot04Timing';
 import type {SimpleProofScenePlan} from '../scene-plan-schema.mjs';
 import {architectureState} from '../premium-architecture-v3/choreography.mjs';
-import type {V8Projection} from '../package-v8-graph.mjs';
+import {v8PacketPoint,type V8Projection} from '../package-v8-graph.mjs';
 
 // Native editable vector geometry measured from the Director's 1536 x 864 reference.
 // Only frame-derived state; no image files, remote requests, fonts or timers.
@@ -15,12 +15,6 @@ type Point=[number,number];
 const positions=[476,768,1060];
 const paths:Point[][]=positions.map(x=>[[x,554],[x,465],[x,453],[x+(768-x)*.04,444],[x+(768-x)*.10,437],[768+(x-768)*.09,437],[768+(x-768)*.03,431],[768,410]]);
 paths[1]=[[768,554],[768,410]];
-function along(points:Point[],t:number):Point{
- const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
- let d=clamp(t)*lengths.reduce((a,b)=>a+b,0);
- for(let i=0;i<lengths.length;i++){if(d<=lengths[i]||i===lengths.length-1){const f=lengths[i]?clamp(d/lengths[i]):0;return [points[i][0]+(points[i+1][0]-points[i][0])*f,points[i][1]+(points[i+1][1]-points[i][1])*f];}d-=lengths[i];}
- return points[points.length-1];
-}
 function Text({x,y,children,size=30,color=W,weight=750,center=false}:{x:number;y:number;children:React.ReactNode;size?:number;color?:string;weight?:number;center?:boolean}){
  return <text x={x} y={y} fontSize={size} fill={color} fontWeight={weight} textAnchor={center?'middle':'start'}>{children}</text>;
 }
@@ -47,8 +41,8 @@ function Card({x,index,active,border}:{x:number;index:number;active:boolean;bord
  {[x-51,x-32,x-13,x+6].map(cx=><circle key={cx} cx={cx} cy="637" r="3.4" fill={W}/>)}
  </g>;
 }
-function Packet({points,t,label,color=C}:{points:Point[];t:number;label:string;color?:string}){
- const p=along(points,smooth(t));const tail=along(points,smooth(Math.max(0,t-.11)));
+function Packet({points,t,label,color=C,warp}:{points:Point[];t:number;label:string;color?:string;warp?:(x:number,y:number)=>Point}){
+ const p=v8PacketPoint(points,smooth(t),warp);const tail=v8PacketPoint(points,smooth(Math.max(0,t-.11)),warp);
  // A short luminous trail and a readable moving message, not a tiny particle.
  const opacity=Math.min(1,.45+Math.sin(Math.PI*clamp(t))*.55);
  return <g opacity={opacity}>
@@ -106,12 +100,11 @@ export function SimpleProofSceneV8({p,s,projection}:{p:SimpleProofScenePlan;fram
   </g>;
  };
  const warped=(i:number,commands:[string,...number[]][],original:string)=>projection?.path(i,commands,original)??original;
- const packetPoints=(i:number):Point[]=>projection?paths[i].map(([x,y])=>projection.warp(i+1,x,y)):paths[i];
  const packet=(i:number,t:number,packetLabel:string,fallback=C,reverse=false)=>{
   const pose=line('v8-link-'+(i+1),fallback);
   if(!pose.visible)return null;
-  const points=packetPoints(i);
-  const child=<Packet points={reverse?[...points].reverse():points} t={t} label={packetLabel} color={pose.color}/>;
+  const points=paths[i];
+  const child=<Packet points={reverse?[...points].reverse():points} t={t} label={packetLabel} color={pose.color} warp={projection?(x,y)=>projection.warp(i+1,x,y):undefined}/>;
   return pose.opacity===1?child:<g opacity={pose.opacity}>{child}</g>;
  };
  const scene=(children:React.ReactNode)=>projection?.cameraTransform?<g transform={projection.cameraTransform}>{children}</g>:children;

@@ -54,6 +54,15 @@ export function validatePackageV8Graph(graph,plan,cueFrames,frames){
  projectUniversalFrame(g,0,cues,EP003_DATABASE.id,EP003_DATABASE.blobSha,approvedNativeProfiles,approvedFlatProfiles);
  return {graph:g,cues};
 }
+// Keep packet timing on the original arc, then deform only the sampled position.
+export function v8PacketPoint(points,t,warp){
+ const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ const project=p=>warp?warp(p[0],p[1]):p;
+ let d=clamp(t)*lengths.reduce((a,b)=>a+b,0);
+ for(let i=0;i<lengths.length;i++){if(d<=lengths[i]||i===lengths.length-1){const f=lengths[i]?clamp(d/lengths[i]):0;return project([points[i][0]+(points[i+1][0]-points[i][0])*f,points[i][1]+(points[i+1][1]-points[i][1])*f]);}d-=lengths[i];}
+ return project(points[points.length-1]);
+}
 export function projectPackageV8Frame(graph,plan,cueFrames,frames,frame){
  const {graph:g,cues}=validatePackageV8Graph(graph,plan,cueFrames,frames);
  const base=new Map(v8BaseNodes(plan).map(n=>[n.id,n.properties]));

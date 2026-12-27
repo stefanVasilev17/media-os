@@ -5,3 +5,4 @@ export function v8BaseNodes(plan:unknown):{id:string;kind:string;properties:Reco
 export function v8Cues(cueFrames:Record<string,number>,frames:number):{id:string;startFrame:number;endFrame:number}[];
 export function validatePackageV8Graph(graph:unknown,plan:unknown,cueFrames:Record<string,number>,frames:number):{graph:unknown;cues:ReturnType<typeof v8Cues>};
 export function projectPackageV8Frame(graph:unknown,plan:unknown,cueFrames:Record<string,number>,frames:number,frame:number):V8Projection;
+export function v8PacketPoint(points:[number,number][],t:number,warp?:(x:number,y:number)=>[number,number]):[number,number];
