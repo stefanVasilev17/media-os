@@ -23,7 +23,8 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("179",flyway.info().current().getVersion().toString());
+        assertEquals("180",flyway.info().current().getVersion().toString());
+        assertEquals(2,jdbc.sql("select count(*) from pg_constraint where conrelid='director_scene_review_lock'::regclass and contype='f' and convalidated and conname in ('director_scene_review_lock_render_id_fkey','director_scene_review_lock_universal_receipt_fkey')").query(Integer.class).single());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_origin')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_origin").query(Integer.class).single());
         assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_origin_candidate").query(Integer.class).single());
@@ -213,6 +214,7 @@ class PackageSceneMigrationPostgresTest {
         assertFalse(admitted(jdbc,render,manifest));
         jdbc.sql("update ai_engineering_run set state='CANCELLED',cancel_requested=true where id=:run").param("run",pending).update();
         assertTrue(admitted(jdbc,render,manifest));
+        verifyTypedVisualLock(jdbc,nested,project,ep,run,source,render,rootCommit);
         assertFalse(admitted(jdbc,render,"{}"));
         assertTrue(jdbc.sql("select universal_scene_render_required(:render,'{}'::jsonb)").param("render",render).query(Boolean.class).single());
         assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
@@ -230,6 +232,89 @@ class PackageSceneMigrationPostgresTest {
         assertEquals(1,retire(jdbc,project));
         assertEquals("FAILED",jdbc.sql("select status from remotion_render where id=:render").param("render",render).query(String.class).single());
         assertEquals(0,retire(jdbc,project));
+    }
+    // Exercise the real V180 storage boundary on the independently reviewed
+    // Universal receipt fixture above. Roll back this entire branch so the
+    // original render lifecycle tests remain independent.
+    private static void verifyTypedVisualLock(JdbcClient jdbc,TransactionTemplate nested,UUID project,
+            UUID ep,UUID run,UUID source,UUID render,String rootCommit){
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            UUID lockAudit=UUID.randomUUID(),legacyAudit=UUID.randomUUID(),releaseAudit=UUID.randomUUID();
+            for(UUID id:java.util.List.of(lockAudit,legacyAudit,releaseAudit))
+                jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,'director')").param("id",id).update();
+            String hash="b".repeat(64);
+            // The incident: a valid Universal receipt is not a legacy release receipt.
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,source,"director",lockAudit,hash,"LEGACY")));
+            // A queued receipt cannot be approved by merely knowing its ID.
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,source,"director",lockAudit,hash,"UNIVERSAL")));
+            jdbc.sql("""
+                update remotion_render set status='SUCCEEDED',progress=100,finished_at=now(),
+                    media_type='video/mp4',video_object_key=:key,video_sha256=:hash,video_object_bytes=2048
+                where id=:render
+                """).param("render",render).param("key","fixture/"+render+".mp4").param("hash",hash).update();
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,UUID.randomUUID(),"director",lockAudit,hash,"UNIVERSAL")));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,source,"other",lockAudit,hash,"UNIVERSAL")));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,source,"director",lockAudit,"c".repeat(64),"UNIVERSAL")));
+            assertEquals(1,insertVisualLock(jdbc,render,source,"director",lockAudit,hash,"UNIVERSAL"));
+            assertFalse(jdbc.sql("select universal_scene_render_admitted(id,input_props,false) from remotion_render where id=:render")
+                .param("render",render).query(Boolean.class).single());
+            assertEquals(0,insertVisualLock(jdbc,render,source,"director",lockAudit,hash,"UNIVERSAL"));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,render,source,"director",lockAudit,"c".repeat(64),"UNIVERSAL")));
+            assertEquals(render,jdbc.sql("""
+                select universal_receipt_id from director_scene_review_lock
+                where render_id=:render and legacy_receipt_id is null and receipt_kind='UNIVERSAL'
+                """).param("render",render).query(UUID.class).single());
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                jdbc.sql("update director_scene_review_lock set artifact_sha256=:hash where render_id=:render")
+                    .param("hash","c".repeat(64)).param("render",render).update()));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                jdbc.sql("delete from director_scene_review_lock where render_id=:render").param("render",render).update()));
+            // The original FK/default still admits an actual legacy receipt,
+            // without synthesizing a director_scene_render for the graph job.
+            UUID legacy=UUID.randomUUID(),legacyRevision=UUID.randomUUID(),release=UUID.randomUUID();
+            insertRender(jdbc,legacy,project,ep,"{}","QUEUED");
+            jdbc.sql("""
+                update remotion_render set status='SUCCEEDED',progress=100,finished_at=now(),
+                    media_type='video/mp4',video_object_key=:key,video_sha256=:hash,video_object_bytes=2048
+                where id=:render
+                """).param("render",legacy).param("key","fixture/"+legacy+".mp4").param("hash",hash).update();
+            jdbc.sql("""
+                insert into director_scene_release(id,revision_id,run_id,actor_id,audit_id,commit_sha,previous_deployment_id,previous_commit,state)
+                values(:id,:revision,:run,'director',:audit,:commit,gen_random_uuid(),:commit,'HEALTHY')
+                """).param("id",release).param("revision",legacyRevision).param("run",run)
+                .param("audit",releaseAudit).param("commit",rootCommit).update();
+            jdbc.sql("""
+                insert into director_scene_render(render_id,release_id,revision_id,actor_id,audit_id,manifest)
+                values(:render,:release,:revision,'director',:audit,'{}'::jsonb)
+                """).param("render",legacy).param("release",release).param("revision",legacyRevision)
+                .param("audit",releaseAudit).update();
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(t->
+                insertVisualLock(jdbc,legacy,legacyRevision,"director",legacyAudit,hash,"UNIVERSAL")));
+            assertEquals(1,jdbc.sql("""
+                insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256)
+                values(:render,:revision,'director',:audit,:hash)
+                """).param("render",legacy).param("revision",legacyRevision).param("audit",legacyAudit).param("hash",hash).update());
+            assertEquals(legacy,jdbc.sql("""
+                select legacy_receipt_id from director_scene_review_lock
+                where render_id=:render and universal_receipt_id is null and receipt_kind='LEGACY'
+                """).param("render",legacy).query(UUID.class).single());
+            assertFalse(jdbc.sql("select exists(select 1 from director_scene_render where render_id=:render)")
+                .param("render",render).query(Boolean.class).single());
+        });
+    }
+    private static int insertVisualLock(JdbcClient jdbc,UUID render,UUID revision,String actor,UUID audit,String hash,String kind){
+        return jdbc.sql("""
+            insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256,receipt_kind)
+            values(:render,:revision,:actor,:audit,:hash,:kind) on conflict do nothing
+            """).param("render",render).param("revision",revision).param("actor",actor).param("audit",audit)
+            .param("hash",hash).param("kind",kind).update();
     }
     private static boolean admitted(JdbcClient jdbc,UUID render,String manifest){
         return jdbc.sql("select universal_scene_render_admitted(:render,cast(:manifest as jsonb),false)")

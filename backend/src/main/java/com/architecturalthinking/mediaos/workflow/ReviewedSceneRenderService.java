@@ -77,7 +77,7 @@ public class ReviewedSceneRenderService {
                 return out;
             }).optional().orElse(Map.of("state","NOT_QUEUED"));
     }
-    private record ReviewArtifact(String key,String sha,long bytes){}
+    private record ReviewArtifact(String key,String sha,long bytes,String receiptKind){}
     private ReviewArtifact lockArtifact(UUID run,UUID revision,UUID render,String commit,String hash,String actor){
         var graph=jdbc.sql("""
             select r.video_object_key,r.video_sha256,r.video_object_bytes
@@ -92,7 +92,7 @@ public class ReviewedSceneRenderService {
               and universal_scene_package_render_admitted(r.id,r.input_props,true)
             """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
             .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
-            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3))).optional();
+            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3),"UNIVERSAL")).optional();
         if(graph.isPresent())return graph.get();
         return jdbc.sql("""
             select r.video_object_key,r.video_sha256,r.video_object_bytes
@@ -115,7 +115,7 @@ public class ReviewedSceneRenderService {
               and r.video_object_key is not null and r.video_sha256=:hash and r.video_object_bytes>0
             """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
             .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
-            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3)))
+            .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3),"LEGACY"))
             .optional().orElseThrow(()->denied("Exact current reviewed SHOT04 MP4 required."));
     }
     /** Append-only visual revision LOCK; the pre-existing canonical shot LOCK is never replaced. */
@@ -129,11 +129,12 @@ public class ReviewedSceneRenderService {
         objects.downloadVideoVerified(artifact.key(),artifact.sha(),artifact.bytes());
         if(!artifact.equals(lockArtifact(run,revision,render,commit,hash,actor)))throw denied("Reviewed artifact or approved inputs changed.");
         jdbc.sql("""
-            insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256)
-            values(:render,:revision,:actor,:audit,:hash) on conflict do nothing
-            """).param("render",render).param("revision",revision).param("actor",actor).param("audit",audit).param("hash",hash).update();
-        if(!jdbc.sql("select exists(select 1 from director_scene_review_lock where render_id=:render and revision_id=:revision and actor_id=:actor and artifact_sha256=:hash)")
-                .param("render",render).param("revision",revision).param("actor",actor).param("hash",hash).query(Boolean.class).single())throw denied("Another immutable visual review lock exists.");
+            insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256,receipt_kind)
+            values(:render,:revision,:actor,:audit,:hash,:kind) on conflict do nothing
+            """).param("render",render).param("revision",revision).param("actor",actor).param("audit",audit)
+            .param("hash",hash).param("kind",artifact.receiptKind()).update();
+        if(!jdbc.sql("select exists(select 1 from director_scene_review_lock where render_id=:render and revision_id=:revision and actor_id=:actor and artifact_sha256=:hash and receipt_kind=:kind)")
+                .param("render",render).param("revision",revision).param("actor",actor).param("hash",hash).param("kind",artifact.receiptKind()).query(Boolean.class).single())throw denied("Another immutable visual review lock exists.");
         return status(run);
     }
     record Manifest(UUID original,UUID episode,String composition,String engine,String key,int frames,Map<String,Object> props){}
