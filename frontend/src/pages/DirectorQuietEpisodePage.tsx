@@ -1,3 +1,4 @@
+import {directorMutation} from '../auth/localSession';
 import {DirectorShotChat} from '../components/DirectorShotChat';
 import {PackageShotSceneHistory} from '../components/PackageShotSceneChat';
 import {importedEpisodeRoute} from '../api/episodePackageApi';
@@ -377,7 +378,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
     if(!window.confirm('Approve one bounded final assembly of '+film.locks.length+' locked SHOTs ('+film.assemblyFrames+' frames)? Original MP4s remain immutable.'))return;
     setBusy('film');setFilmError('');
     try{
-      const response=await fetch(root+'/film/assemble',{method:'POST',headers:{'Content-Type':'application/json'},
+      const response=await directorMutation(root+'/film/assemble',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({confirmAssembly:true,maximumFrames:film.assemblyFrames})});
       setFilm(await result<FilmState>(response));
     }catch(e){setFilmError(errorText(e));}finally{setBusy('');}
@@ -402,7 +403,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
   const locked=film?.locks.find(s=>s.shotKey===activeShot);
   const fullUrl=film?.videoUrl??null;
   const exportReady=film?.state==='READY'&&!!film.filmId&&!!fullUrl&&!film.preferOriginalPlayback
-    &&!!episode&&episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
+    &&!!episode&&!film.firstPassProduction&&episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
   const exportUrl=(kind:string)=>root+'/film/'+kind+'?v='+encodeURIComponent(film?.filmId??'');
   async function exportText(kind:'transcript'|'subtitles'){
     if(!exportReady||!episode||exporting)return;
@@ -523,6 +524,9 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
             {fullUrl&&<p role="status" className="director-minimal-muted">
               {film?.preferOriginalPlayback?'The combined MP4 is under repair. Review the original locked SHOTs below.':'Full Video is ready. Watch the complete continuous MP4 below.'}
             </p>}
+            {film?.firstPassProduction&&film.state==='READY'&&film.filmId&&fullUrl&&!film.preferOriginalPlayback&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length&&<a className="director-minimal-subtle" href={exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
+              <Download size={16}/> Download Full Video (MP4)
+            </a>}
             {exportReady&&<div role="group" aria-label="Full Video downloads" style={{display:'flex',flexWrap:'wrap',gap:12,margin:'12px 0'}}>
               <a className="director-minimal-subtle" href={exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
                 <Download size={16}/> Download Full Video (MP4)
