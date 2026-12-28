@@ -166,6 +166,16 @@ public class Ep004DirectorSimpleFilmController {
         return String.join(",",locks.stream().map(s->s.renderId().toString()).toList());
     }
 
+    private Film firstPassFilm(UUID packageId){
+        return jdbc.sql("""
+            select film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames
+            from episode_director_first_pass_film where package_id=:package
+            """).param("package",packageId).query((r,i)->new Film(r.getObject(1,UUID.class),r.getString(2),r.getString(3),
+                r.getLong(4),r.getInt(5),r.getString(6),r.getInt(7))).optional().orElse(null);
+    }
+    private Film playbackFilm(UUID packageId){
+        return firstPassPackage(packageId)?firstPassFilm(packageId):currentFilm(packageId);
+    }
     private Film currentFilm(UUID packageId){
         return jdbc.sql("""
             select film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames
@@ -197,16 +207,22 @@ public class Ep004DirectorSimpleFilmController {
 
     private Map<String,Object> snapshot(UUID packageId){
         List<ShotLock> all=locks(packageId),prefix=consecutive(all);
-        Film film=currentFilm(packageId);
+        Film film=playbackFilm(packageId);
         boolean ready=current(film,prefix);
         Map<String,Object> response=new LinkedHashMap<>();
         response.put("locks",all.stream().map(x->Map.of(
             "shotKey",x.shotKey(),"renderId",x.renderId().toString(),
             "lockedAt",x.lockedAt().toString())).toList());
         AssemblyState job=assemblyState(packageId);
-        boolean ep0072AwaitingAssembly="EP0072".equals(episodeKey(packageId))&&prefix.size()>1;
+        boolean generic=firstPassPackage(packageId);
+        boolean ep0072AwaitingAssembly=!generic&&"EP0072".equals(episodeKey(packageId))&&prefix.size()>1;
         if(ep0072AwaitingAssembly)ready=false;
         String state=ep0072AwaitingAssembly?"ASSEMBLY_REQUIRED":filmState(ready,prefix.size(),job,identity(prefix));
+        response.put("firstPassProduction",generic);
+        int assemblyFrames=generic?jdbc.sql("select frames from universal_first_pass_assembly_inputs where package_id=:package")
+            .param("package",packageId).query(Integer.class).optional().orElse(0):0;
+        response.put("assemblyAvailable",generic&&!ready&&job==null&&assemblyFrames>0&&assemblyFrames<=180000);
+        response.put("assemblyFrames",assemblyFrames);
         response.put("shotCount",ready?film.count():prefix.size());
         response.put("renderIds",ready?List.of(film.renderIds().split(",")):List.of());
         response.put("durationInFrames",ready?film.frames():0);
@@ -550,7 +566,17 @@ public class Ep004DirectorSimpleFilmController {
                 r.getInt(5),r.getString(6),r.getString(7),r.getInt(8))).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Exact Director-reviewed first-pass visual LOCK required."));
     }
+    private VideoSource firstPassLockedSource(UUID packageId,String shotKey,UUID renderId){
+        return jdbc.sql("""
+            select render_id,video_object_key,video_sha256,video_object_bytes,duration_in_frames,source_commit,voice_take_id,script_revision
+            from universal_first_pass_locked_film_source where package_id=:package and shot_key=:shot and render_id=:render
+            """).param("package",packageId).param("shot",shotKey).param("render",renderId)
+            .query((r,i)->new VideoSource(shotKey,r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getLong(4),
+                r.getInt(5),r.getString(6),r.getString(7),r.getInt(8))).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Exact canonical package MP4 receipt required."));
+    }
     private VideoSource verifiedRender(UUID packageId,String shotKey,UUID renderId){
+        if(firstPassPackage(packageId))return firstPassLockedSource(packageId,shotKey,renderId);
         String episodeKey=episodeKey(packageId);
         if("EP0072".equals(episodeKey))return verifiedEp0072Render(packageId,shotKey,renderId);
         return jdbc.sql("""
@@ -1008,6 +1034,52 @@ public class Ep004DirectorSimpleFilmController {
             packageId,prefix.size());
     }
 
+    public record AssemblyRequest(Boolean confirmAssembly,Integer maximumFrames){}
+    @PostMapping("/assemble")
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String,Object> approveFirstPassAssembly(@PathVariable UUID packageId,@RequestBody AssemblyRequest request,HttpServletRequest http){
+        requireEpisode(packageId);
+        if(!firstPassPackage(packageId)||request==null||!Boolean.TRUE.equals(request.confirmAssembly())
+            ||request.maximumFrames()==null||request.maximumFrames()<1||request.maximumFrames()>180000)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Bounded final film assembly confirmation required.");
+        Object audit=http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT");
+        if(!(audit instanceof Map<?,?> receipt)||!(receipt.get("auditId") instanceof UUID auditId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Audited final assembly required.");
+        jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
+        var all=locks(packageId);var prefix=consecutive(all);
+        if(prefix.size()!=all.size()||prefix.isEmpty()||!store.writable())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Every imported SHOT must be canonically locked before assembly.");
+        if(current(firstPassFilm(packageId),prefix))return snapshot(packageId);
+        if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING')) or exists(select 1 from episode_director_film_job where status in ('QUEUED','RUNNING'))")
+            .query(Boolean.class).single())throw new ResponseStatusException(HttpStatus.CONFLICT,"Another production job is active.");
+        int frames=0;long bytes=0;
+        for(var item:prefix){
+            var source=firstPassLockedSource(packageId,item.shotKey(),item.renderId());
+            frames=Math.addExact(frames,source.frames());bytes=Math.addExact(bytes,source.bytes());
+            store.verifyVideoManifest(source.objectKey(),source.sha256(),source.bytes());
+        }
+        if(frames>request.maximumFrames()||bytes>MAX_INPUT_BYTES)throw new ResponseStatusException(HttpStatus.CONFLICT,"Assembly exceeds approved bounds.");
+        if(assemblyState(packageId)!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing assembly job must not be replaced.");
+        jdbc.sql("""
+            insert into episode_director_first_pass_assembly_approval(package_id,audit_id,render_ids,maximum_frames)
+            values(:package,:audit,:sequence,:maximum)
+            """).param("package",packageId).param("audit",auditId).param("sequence",identity(prefix)).param("maximum",request.maximumFrames()).update();
+        if(prefix.size()==1){
+            var only=firstPassLockedSource(packageId,prefix.getFirst().shotKey(),prefix.getFirst().renderId());
+            saveFirstPassFilm(packageId,UUID.randomUUID(),only.objectKey(),only.sha256(),only.bytes(),1,identity(prefix),only.frames());
+        }else{
+            jdbc.sql("insert into episode_director_film_job(package_id,render_ids,status) values(:package,:sequence,'QUEUED')")
+                .param("package",packageId).param("sequence",identity(prefix)).update();
+        }
+        return snapshot(packageId);
+    }
+    private void saveFirstPassFilm(UUID packageId,UUID filmId,String key,String sha,long bytes,int count,String sequence,int frames){
+        jdbc.sql("""
+            insert into episode_director_first_pass_film(package_id,film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames)
+            values(:package,:film,:key,:sha,:bytes,:count,:sequence,:frames)
+            """).param("package",packageId).param("film",filmId).param("key",key).param("sha",sha).param("bytes",bytes)
+            .param("count",count).param("sequence",sequence).param("frames",frames).update();
+    }
     public record RetryRequest(Boolean confirmRetry) {}
 
     @PostMapping("/retry")
@@ -1020,7 +1092,7 @@ public class Ep004DirectorSimpleFilmController {
                 ||request==null||!Boolean.TRUE.equals(request.confirmRetry()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "An audited, explicit Director retry is required.");
-        if("EP0072".equals(episodeKey(packageId)))throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 original MP4s are preserved; separate assembly approval is required.");
+        if(firstPassPackage(packageId)||"EP0072".equals(episodeKey(packageId)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Original MP4s are preserved; no automatic first-pass assembly retry.");
         List<ShotLock> prefix=consecutive(locks(packageId));
         if(prefix.size()<2)throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "There is no consecutive multi-SHOT film to retry.");
@@ -1043,13 +1115,13 @@ public class Ep004DirectorSimpleFilmController {
             jdbc.sql("""
                 update episode_director_film_job
                    set status='QUEUED',lease_until=null,updated_at=now()
-                 where status='RUNNING' and lease_until<now() and attempts<3
+                 where status='RUNNING' and lease_until<now() and attempts<3 and not universal_first_pass_package(package_id)
                 """).update();
             jdbc.sql("""
                 update episode_director_film_job
                    set status='ERROR',error='Full Video assembly timed out. Safe retry available.',
                        lease_until=null,updated_at=now()
-                 where status='RUNNING' and lease_until<now() and attempts>=3
+                 where status='RUNNING' and lease_until<now() and (attempts>=3 or universal_first_pass_package(package_id))
                 """).update();
             AssemblyJob job=jdbc.sql("""
                 with available as (
@@ -1269,7 +1341,14 @@ public class Ep004DirectorSimpleFilmController {
         List<ShotLock> prefix=consecutive(locks(packageId));
         if(prefix.size()<2||!expectedSequence.equals(identity(prefix)))
             throw new IllegalStateException("Locked SHOT sequence changed before assembly.");
-        Film existing=currentFilm(packageId);
+        boolean generic=firstPassPackage(packageId);
+        if(generic&&(replaceFilmId!=null||!jdbc.sql("""
+            select exists(select 1 from universal_first_pass_assembly_inputs i
+              join episode_director_first_pass_assembly_approval a on a.package_id=i.package_id and a.render_ids=i.render_ids
+              where i.package_id=:package and i.render_ids=:sequence and i.frames<=a.maximum_frames)
+            """).param("package",packageId).param("sequence",expectedSequence).query(Boolean.class).single()))
+            throw new IllegalStateException("Exact final assembly approval required.");
+        Film existing=playbackFilm(packageId);
         if(replaceFilmId==null&&current(existing,prefix))return;
         if(replaceFilmId!=null&&(!current(existing,prefix)||!replaceFilmId.equals(existing.id())))
             throw new IllegalStateException("Full Video changed before the targeted repair.");
@@ -1315,8 +1394,8 @@ public class Ep004DirectorSimpleFilmController {
                 if(stillCurrent==null||!replaceFilmId.equals(stillCurrent.id()))
                     throw new IllegalStateException("Full Video pointer changed during targeted repair.");
             }
-            saveFilm(packageId,id,saved.key(),saved.sha256(),saved.byteCount(),
-                prefix.size(),sequence,frames);
+            if(generic)saveFirstPassFilm(packageId,id,saved.key(),saved.sha256(),saved.byteCount(),prefix.size(),sequence,frames);
+            else saveFilm(packageId,id,saved.key(),saved.sha256(),saved.byteCount(),prefix.size(),sequence,frames);
         }catch(InterruptedException interrupted){
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -1343,10 +1422,10 @@ public class Ep004DirectorSimpleFilmController {
     private ExportFilm exportFilm(UUID packageId, UUID version) {
         requireEpisode(packageId);
         List<ShotLock> prefix=consecutive(locks(packageId));
-        Film film=currentFilm(packageId);
+        Film film=playbackFilm(packageId);
         if (!current(film,prefix) || version==null || !version.equals(film.id()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Full Video changed or is not ready. Refresh and retry.");
-        if("EP0072".equals(episodeKey(packageId)))
+        if(!firstPassPackage(packageId)&&"EP0072".equals(episodeKey(packageId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 SHOT01 approval is private review only; complete episode export is not authorized.");
         int count=jdbc.sql("select count(*) from episode_package_shot where package_id=:package")
             .param("package",packageId).query(Integer.class).single();
@@ -1427,10 +1506,10 @@ public class Ep004DirectorSimpleFilmController {
             @RequestHeader(value=HttpHeaders.RANGE,required=false) String range){
         requireEpisode(packageId);
         List<ShotLock> prefix=consecutive(locks(packageId));
-        Film film=currentFilm(packageId);
+        Film film=playbackFilm(packageId);
         if(!current(film,prefix))throw new ResponseStatusException(HttpStatus.NOT_FOUND,
             "No up-to-date, consecutive Director-LOCKED full film exists.");
-        if("EP0072".equals(episodeKey(packageId))){
+        if(!firstPassPackage(packageId)&&"EP0072".equals(episodeKey(packageId))){
             if(prefix.size()!=1)throw new ResponseStatusException(HttpStatus.CONFLICT,"Only the exact EP0072 SHOT01 lock is supported.");
             VideoSource source=verifiedEp0072Render(packageId,prefix.getFirst().shotKey(),prefix.getFirst().renderId());
             if(!matchesEp0072Film(film,source))
