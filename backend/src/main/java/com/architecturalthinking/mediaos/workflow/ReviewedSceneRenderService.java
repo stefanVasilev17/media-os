@@ -60,6 +60,17 @@ public class ReviewedSceneRenderService {
                 return out;
             }).optional();
         if(graph.isPresent())return graph.get();
+        var firstPass=jdbc.sql("""
+            select h.package_id,h.shot_key,h.source_revision_id,h.version_id,h.root_commit,h.frames,
+               exists(select 1 from episode_factory_worker_capability cap where cap.source_commit=h.root_commit
+                 and cap.build_checked and cap.universal_scene_build_checked and cap.reviewed_release_protocol
+                 and cap.reviewed_baseline and cap.last_heartbeat_at>now()-interval '120 seconds')
+            from universal_scene_first_pass_reviewed_head h where h.run_id=:run and h.actor_id=:actor
+            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName())
+            .query((r,n)->Map.<String,Object>of("state","NOT_QUEUED","firstPass",true,"packageId",r.getString(1),"shotKey",r.getString(2),
+                "sourceRevisionId",r.getString(3),"versionId",r.getString(4),"commitSha",r.getString(5),"maximumFrames",r.getInt(6),
+                "ready",enabled&&r.getBoolean(7)&&r.getInt(6)<=9054&&objects.writable())).optional();
+        if(firstPass.isPresent())return firstPass.get();
         return jdbc.sql("""
             select r.id,r.status,r.progress,e.commit_sha,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id

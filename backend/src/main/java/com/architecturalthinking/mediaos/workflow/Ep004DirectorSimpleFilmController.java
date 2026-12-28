@@ -52,12 +52,21 @@ public class Ep004DirectorSimpleFilmController {
     record AssemblyJob(UUID packageId,String sequence) {}
     record AssemblyState(String sequence,String status,String error) {}
 
+    private boolean firstPassPackage(UUID packageId){
+        return jdbc.sql("select universal_first_pass_package(:package)").param("package",packageId).query(Boolean.class).single();
+    }
+    private boolean firstPassShot(UUID packageId,String shotKey){
+        return jdbc.sql("""
+            select exists(select 1 from universal_scene_package_first_pass_origin o join universal_scene_stream s on s.id=o.stream_id
+              join episode_package_shot sh on sh.id=s.shot_id where sh.package_id=:package and sh.shot_key=:shot)
+            """).param("package",packageId).param("shot",shotKey).query(Boolean.class).single();
+    }
     private void requireEpisode(UUID packageId){
         var actor=DirectorIdentity.requireDirector();
         boolean owns=jdbc.sql("""
             select exists(select 1 from episode_package_import
               where id=:id and (episode_key in ('EP004','EP005') or
-                  (episode_key='EP0072' and id::text=:ep0072Package and source_sha256=:ep0072Source))
+                  (episode_key='EP0072' and id::text=:ep0072Package and source_sha256=:ep0072Source) or universal_first_pass_package(id))
                 and director_issuer=:issuer and director_subject=:subject)
             """).param("id",packageId).param("issuer",actor.issuer())
             .param("subject",actor.subject()).param("ep0072Package",Ep0072Shot01Timing.PACKAGE)
@@ -70,7 +79,7 @@ public class Ep004DirectorSimpleFilmController {
         return jdbc.sql("""
             select episode_key from episode_package_import where id=:id and
               (episode_key in ('EP004','EP005') or
-               (episode_key='EP0072' and id::text=:ep0072Package and source_sha256=:ep0072Source))
+               (episode_key='EP0072' and id::text=:ep0072Package and source_sha256=:ep0072Source) or universal_first_pass_package(id))
             """).param("id",packageId).param("ep0072Package",Ep0072Shot01Timing.PACKAGE)
             .param("ep0072Source",Ep0072Shot01Timing.SOURCE_SHA).query(String.class).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Unsupported production package."));
@@ -529,6 +538,18 @@ public class Ep004DirectorSimpleFilmController {
         return result;
     }
 
+    private VideoSource firstPassLockCandidate(UUID packageId,String shotKey,UUID renderId){
+        var actor=DirectorIdentity.requireDirector();
+        return jdbc.sql("""
+            select render_id,video_object_key,video_sha256,video_object_bytes,duration_in_frames,source_commit,voice_take_id::text,script_revision
+            from universal_scene_first_pass_visual_lock_candidate where package_id=:package and shot_key=:shot and render_id=:render
+              and actor_id=:actor and director_issuer=:issuer and director_subject=:subject
+            """).param("package",packageId).param("shot",shotKey).param("render",renderId).param("actor",actor.auditName())
+            .param("issuer",actor.issuer()).param("subject",actor.subject())
+            .query((r,i)->new VideoSource(shotKey,r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getLong(4),
+                r.getInt(5),r.getString(6),r.getString(7),r.getInt(8))).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Exact Director-reviewed first-pass visual LOCK required."));
+    }
     private VideoSource verifiedRender(UUID packageId,String shotKey,UUID renderId){
         String episodeKey=episodeKey(packageId);
         if("EP0072".equals(episodeKey))return verifiedEp0072Render(packageId,shotKey,renderId);
@@ -598,6 +619,18 @@ public class Ep004DirectorSimpleFilmController {
             @PathVariable String shotKey){
         requireEpisode(packageId);
         String episodeKey=episodeKey(packageId);
+        if(firstPassShot(packageId,shotKey)){
+            var actor=DirectorIdentity.requireDirector();
+            return jdbc.sql("""
+                select render_id,duration_in_frames,source_commit,script_revision from universal_scene_first_pass_visual_lock_candidate
+                where package_id=:package and shot_key=:shot and actor_id=:actor and director_issuer=:issuer and director_subject=:subject
+                """).param("package",packageId).param("shot",shotKey).param("actor",actor.auditName()).param("issuer",actor.issuer())
+                .param("subject",actor.subject()).query((r,i)->{
+                    String id=r.getString(1);boolean locked=locks(packageId).stream().anyMatch(x->x.shotKey().equals(shotKey)&&x.renderId().toString().equals(id));
+                    return Map.<String,Object>of("renderId",id,"status","READY","shotKey",shotKey,"videoUrl","/api/v1/remotion/renders/"+id+"/video",
+                        "durationInFrames",r.getInt(2),"sourceCommit",r.getString(3),"scriptRevision",r.getInt(4),"finishedAt","","canLock",!locked,"locked",locked);
+                }).list();
+        }
         String composition=composition(episodeKey,shotKey);
         if("EP0072".equals(episodeKey)){
             UUID approved;
@@ -716,6 +749,28 @@ public class Ep004DirectorSimpleFilmController {
                 ||request.renderId()==null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "An exact reviewed render ID and explicit Director LOCK approval are required.");
+        if(firstPassShot(packageId,shotKey)){
+            String action=("POST_"+("/api/v1/episode-packages/"+packageId+"/film/locks/"+shotKey)
+                .replaceAll("[^A-Za-z0-9]+","_")).toUpperCase(java.util.Locale.ROOT);
+            if(!jdbc.sql("select exists(select 1 from production_preflight_audit where id=:audit and passed and action_key=:action)")
+                .param("audit",(UUID)receipt.get("auditId")).param("action",action).query(Boolean.class).single())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Exact canonical LOCK audit required.");
+            jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
+            jdbc.sql("select id from episode_package_shot where package_id=:package and shot_key=:shot for update")
+                .param("package",packageId).param("shot",shotKey).query(UUID.class).single();
+            VideoSource source=firstPassLockCandidate(packageId,shotKey,request.renderId());
+            store.downloadVideoVerified(source.objectKey(),source.sha256(),source.bytes());
+            if(!source.equals(firstPassLockCandidate(packageId,shotKey,request.renderId())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Reviewed first-pass receipt changed.");
+            jdbc.sql("""
+                insert into episode_director_shot_lock(package_id,shot_key,render_id)
+                values(:package,:shot,:render) on conflict do nothing
+                """).param("package",packageId).param("shot",shotKey).param("render",request.renderId()).update();
+            if(!locks(packageId).stream().anyMatch(k->k.shotKey().equals(shotKey)&&k.renderId().equals(request.renderId())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Another canonical LOCK exists.");
+            return snapshot(packageId);
+        }
+        if(firstPassPackage(packageId))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only exact first-pass visual LOCKs may extend this package.");
         if("EP0072".equals(episodeKey(packageId))){
             String action=("POST_"+("/api/v1/episode-packages/"+packageId+"/film/locks/"+shotKey)
                 .replaceAll("[^A-Za-z0-9]+","_")).toUpperCase(java.util.Locale.ROOT);

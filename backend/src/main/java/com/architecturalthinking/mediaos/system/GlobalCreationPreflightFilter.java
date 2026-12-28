@@ -1920,7 +1920,8 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
                     and r.composition_id='AT-FACTORY-REVISION-SHOT'
                     and r.engine_version='AT_FACTORY_REVISION_SHOT_V1'
                     and r.input_props->>'expectedSourceCommit'=:source
-                    and (exists(select 1 from episode_workspace_event e where e.episode_id=r.episode_id
+                    and (universal_scene_first_pass_render_admitted(r.id,r.input_props,false)
+                      or exists(select 1 from episode_workspace_event e where e.episode_id=r.episode_id
                         and e.event_type='REVISION_VIDEO_RENDER_QUEUED' and e.revision::text=r.input_props->>'shotRevision'
                         and left(e.note,38)=r.id::text || ': ' and e.actor_subject is not null)
                       or (r.episode_id is null and exists(select 1 from episode_package_scene_render q
