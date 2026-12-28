@@ -23,7 +23,8 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("180",flyway.info().current().getVersion().toString());
+        assertEquals("181",flyway.info().current().getVersion().toString());
+        assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
         assertEquals(2,jdbc.sql("select count(*) from pg_constraint where conrelid='director_scene_review_lock'::regclass and contype='f' and convalidated and conname in ('director_scene_review_lock_render_id_fkey','director_scene_review_lock_universal_receipt_fkey')").query(Integer.class).single());
@@ -120,11 +121,110 @@ class PackageSceneMigrationPostgresTest {
             assertEquals(root,jdbc.sql("select head_version from universal_scene_stream where id=:stream")
                 .param("stream",stream).query(UUID.class).single());
             verifyUniversalRenderLifecycle(jdbc,nested,project,ep,newShot,newTake,audit,anchor,stream,root);
+            verifyImportedFirstPass(jdbc,nested,project,ep);
             jdbc.sql("update production_stage set current_revision=2 where episode_id=:ep and stage_key='SCRIPT'")
                 .param("ep",ep).update();
             assertEquals(Boolean.FALSE,jdbc.sql("select input_snapshot=director_scene_current_snapshot(r) from director_scene_revision r where id=:id")
                 .param("id",revision).query(Boolean.class).single());
         });
+    }
+
+    /** V181: two imported shots; no real media, provider calls or production rows. */
+    private static void verifyImportedFirstPass(JdbcClient jdbc,TransactionTemplate nested,UUID project,UUID ep){
+        UUID pkg=UUID.randomUUID(),s1=UUID.randomUUID(),s2=UUID.randomUUID(),t1=UUID.randomUUID(),t2=UUID.randomUUID();
+        UUID audit=UUID.randomUUID(),rev=UUID.randomUUID(),stream=UUID.randomUUID(),version=UUID.randomUUID();
+        String narration="The approved narration begins now.";
+        String story1="{\"shotKey\":\"SHOT01\",\"visualBeats\":[{\"beatId\":\"B1\",\"cueAnchor\":\"The approved narration\"}]}";
+        String story2=story1.replace("SHOT01","SHOT02");
+        String source="{\"sourceApproval\":{\"script\":\"DIRECTOR_APPROVED\",\"visualStoryline\":\"DIRECTOR_APPROVED\"},\"shots\":["+story1+","+story2+"]}";
+        String hash=EpisodePackageValidator.sha256(source);
+        String spoken=EpisodePackageValidator.sha256(narration);
+        String actor="director:"+java.util.HexFormat.of().formatHex(assertDoesNotThrow(()->java.security.MessageDigest.getInstance("SHA-256"))
+            .digest(("fixture-issuer"+(char)0+"fixture-subject").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        jdbc.sql("""
+            insert into episode_package_import(id,request_id,episode_key,title,schema_version,source_file_name,
+                source_sha256,original_source_text,source_document,shot_count,beat_count,director_issuer,director_subject,preflight_audit_id)
+            values(:id,gen_random_uuid(),'EP995','First pass test','mediaos.episode-package.v1','fixture.json',
+                :hash,:source,cast(:source as jsonb),2,2,'fixture-issuer','fixture-subject',:audit)
+            """).param("id",pkg).param("hash",hash).param("source",source).param("audit",audit).update();
+        for(int i=1;i<=2;i++){
+            UUID shot=i==1?s1:s2,take=i==1?t1:t2;
+            String key="SHOT0"+i,story=i==1?story1:story2;
+            jdbc.sql("""
+                insert into episode_package_shot(id,package_id,shot_key,shot_index,title,original_narration,
+                    original_voice_direction,original_visual_story,editorial_seconds)
+                values(:shot,:pkg,:key,:idx,'Test shot',:narration,'Natural documentary voice',cast(:story as jsonb),5)
+                """).param("shot",shot).param("pkg",pkg).param("key",key).param("idx",i)
+                .param("narration",narration).param("story",story).update();
+            jdbc.sql("""
+                insert into episode_package_shot_revision(id,shot_id,revision,narration,voice_direction,actor_issuer,actor_subject)
+                values(gen_random_uuid(),:shot,1,:narration,'Natural documentary voice','fixture-issuer','fixture-subject')
+                """).param("shot",shot).param("narration",narration).update();
+            jdbc.sql("""
+                insert into episode_package_voice_take(id,shot_id,revision,take_number,content_type,file_name,model_id,
+                    voice_id,output_format,generated_alignment,duration_seconds,audio_object_key,audio_sha256,audio_size_bytes,storage_status)
+                values(:take,:shot,1,1,'audio/mpeg','fixture.mp3','eleven_v4','fixture','mp3_44100_128',
+                    jsonb_build_object('mediaos_spoken_script_sha256',:spoken),5,:object,repeat('b',64),1024,'OBJECT_VERIFIED')
+                """).param("take",take).param("shot",shot).param("spoken",spoken)
+                .param("object","mediaos/media/voice/v1/EP995/"+key+"/"+take+".mp3").update();
+            jdbc.sql("""
+                insert into episode_package_voice_choice(id,shot_id,revision,take_id,actor_issuer,actor_subject)
+                values(gen_random_uuid(),:shot,1,:take,'fixture-issuer','fixture-subject')
+                """).param("shot",shot).param("take",take).update();
+        }
+        assertEquals(1,jdbc.sql("select count(*) from universal_scene_package_first_pass_inputs where package_id=:pkg and actor_id=:actor")
+            .param("pkg",pkg).param("actor",actor).query(Integer.class).single());
+        assertEquals(s1,jdbc.sql("select shot_id from universal_scene_package_first_pass_inputs where package_id=:pkg")
+            .param("pkg",pkg).query(UUID.class).single());
+        assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_first_pass_inputs where package_id=:pkg and actor_id='wrong'")
+            .param("pkg",pkg).query(Integer.class).single());
+        String action=("POST__API_V1_EPISODE_PACKAGES_"+pkg.toString().replace('-','_')+"_SHOTS_SHOT01_SCENE_CHAT_CODING_REVISIONS")
+            .toUpperCase(java.util.Locale.ROOT);
+        jdbc.sql("""
+            insert into production_preflight_audit(id,episode_id,scope,action_key,rule_count,rule_ids,passed)
+            values(:audit,:ep,'ALL',:action,0,'[]',true)
+            """).param("audit",audit).param("ep",ep).param("action",action).update();
+        jdbc.sql("""
+            insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,input_snapshot)
+            values(:rev,:shot,:actor,:audit,repeat('a',40),repeat('a',40),director_scene_snapshot(:shot))
+            """).param("rev",rev).param("shot",s1).param("actor",actor).param("audit",audit).update();
+        jdbc.sql("insert into universal_scene_stream(id,actor_id,shot_id) values(:stream,:actor,:shot)")
+            .param("stream",stream).param("actor",actor).param("shot",s1).update();
+        String cues="[{\"beatId\":\"beat-1\",\"anchor\":\"The approved narration\",\"startFrame\":1,\"endFrame\":150}]";
+        String sourceCues=cues.replace("\"beatId\"","\"sourceId\":\"B1\",\"beatId\"");
+        java.util.function.Consumer<String> insertOrigin=sc->jdbc.sql("""
+            insert into universal_scene_package_first_pass_origin(stream_id,seed_source_revision_id,voice_take_id,voice_sha256,
+                frames,audio_offset_frames,cues_json,cues_sha256,source_cues,input_snapshot,input_manifest)
+            select :stream,:rev,c.voice_take_id,c.voice_sha256,150,0,:cues,encode(sha256(convert_to(:cues,'UTF8')),'hex'),
+                cast(:sc as jsonb),c.input_snapshot,c.input_manifest
+            from universal_scene_package_first_pass_inputs c where c.shot_id=:shot
+            """).param("stream",stream).param("rev",rev).param("cues",cues).param("sc",sc).param("shot",s1).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            insertOrigin.accept(sourceCues.replace("\"B1\"","\"forged\""))));
+        insertOrigin.accept(sourceCues);
+        String graph="{\"version\":\""+version+"\",\"parentVersion\":null,\"shot\":\""+stream+
+            "\",\"voiceSha256\":\""+"b".repeat(64)+"\",\"frames\":150,\"cueIds\":[\"beat-1\"],\"nodes\":[]}";
+        jdbc.sql("""
+            insert into universal_scene_version(id,stream_id,source_revision_id,root_commit,input_snapshot,graph_json,graph_sha256)
+            select :version,:stream,id,root_commit,input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
+            from director_scene_revision where id=:rev
+            """).param("version",version).param("stream",stream).param("rev",rev).param("graph",graph).update();
+        assertEquals(1,jdbc.sql("update universal_scene_stream set head_version=:version where id=:stream")
+            .param("version",version).param("stream",stream).update());
+        assertTrue(jdbc.sql("select universal_scene_package_first_pass_current(:stream)").param("stream",stream).query(Boolean.class).single());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            jdbc.sql("update universal_scene_package_first_pass_origin set frames=151 where stream_id=:stream").param("stream",stream).update()));
+        // A canonical predecessor is necessary for SHOT02. A synthetic exact MP4 receipt suffices for this SQL-only test.
+        UUID render=UUID.randomUUID();
+        insertRender(jdbc,render,project,null,"{\"packageId\":\""+pkg+"\",\"shotKey\":\"SHOT01\",\"sourceSha256\":\""+hash+"\"}","QUEUED");
+        completeFixtureRender(jdbc,render,"c".repeat(64));
+        jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:pkg,'SHOT01',:render)")
+            .param("pkg",pkg).param("render",render).update();
+        assertFalse(jdbc.sql("select universal_scene_package_first_pass_current(:stream)").param("stream",stream).query(Boolean.class).single());
+        assertEquals(s2,jdbc.sql("select shot_id from universal_scene_package_first_pass_inputs where package_id=:pkg")
+            .param("pkg",pkg).query(UUID.class).single());
+        assertEquals(render,jdbc.sql("select previous_render_id from universal_scene_package_first_pass_inputs where shot_id=:shot")
+            .param("shot",s2).query(UUID.class).single());
     }
 
     /** Actual V178 SQL contract, synthetic rows in the rollback-only fixture. */

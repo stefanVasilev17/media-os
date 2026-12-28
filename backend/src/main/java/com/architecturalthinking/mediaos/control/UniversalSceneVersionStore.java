@@ -222,7 +222,7 @@ final class UniversalSceneVersionStore {
             """).param("root",root).query(Boolean.class).single();
     }
     boolean canInitializeFirstPass(UUID shot,String actor,String root){
-        if(shot==null||packageCueVerifier==null||packageMedia==null||!firstPassCapability(root))return false;
+        if(shot==null||packageCueVerifier==null||packageMedia==null||!packageMedia.readable()||!firstPassCapability(root))return false;
         return jdbc.sql("""
             select exists(select 1 from universal_scene_package_first_pass_inputs c where c.shot_id=:shot and c.actor_id=:actor
               and not exists(select 1 from universal_scene_stream s where s.shot_id=c.shot_id)
@@ -264,7 +264,7 @@ final class UniversalSceneVersionStore {
                 if(in.previous()==null)throw blocked();
                 packageMedia.downloadVideoVerified(in.previousKey(),in.previousSha(),in.previousBytes());
             }
-            var timing=UniversalSceneTiming.fromFactory(timeline.durationInFrames(),timeline.factoryCues());
+            var timing=UniversalSceneTiming.fromPackage(timeline.durationInFrames(),timeline.factoryCues());
             String raw=ControlAutonomousPolicy.json(timeline.factoryCues());
             Stream stream=stream(s,actor,true);
             if(stream.head()!=null)throw blocked();
@@ -304,7 +304,7 @@ final class UniversalSceneVersionStore {
             .query((row,i)->{
                 String raw=row.getString(2);
                 if(!UniversalSceneGraphJson.digest(raw).equals(row.getString(3)))throw blocked();
-                try{return UniversalSceneTiming.fromFactory(row.getInt(1),ControlAutonomousPolicy.JSON.readValue(raw,Object.class));}
+                try{return UniversalSceneTiming.fromPackage(row.getInt(1),ControlAutonomousPolicy.JSON.readValue(raw,Object.class));}
                 catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw blocked();}
             }).optional().orElseThrow(UniversalSceneVersionStore::blocked);
         if(s.shot()!=null)return jdbc.sql("""

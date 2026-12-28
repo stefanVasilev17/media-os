@@ -27,17 +27,17 @@ public final class PackageFirstPassTiming {
         return seconds.multiply(BigDecimal.valueOf(30)).setScale(0,RoundingMode.CEILING).intValueExact();
     }
     public static Timeline compile(BigDecimal measured,int leadFrames,List<Anchor> source,List<AlignedCue> aligned){
-        require(measured!=null&&measured.signum()>0&&measured.compareTo(BigDecimal.valueOf(300))<=0);
+        require(measured!=null&&measured.signum()>0&&measured.compareTo(BigDecimal.valueOf(3600))<=0);
         require(leadFrames>=0&&leadFrames<=120&&source!=null&&aligned!=null&&source.size()==aligned.size()
-                &&!source.isEmpty()&&source.size()<=24);
+                &&!source.isEmpty()&&source.size()<=40);
         int audioFrames=frame(measured),total=Math.addExact(leadFrames,audioFrames);
-        require(total>=2);
+        require(total>=2&&total<=108000);
         var starts=new ArrayList<Integer>();var seen=new HashSet<String>();
         BigDecimal previousEnd=BigDecimal.ZERO;
         for(int i=0;i<source.size();i++){
             Anchor a=source.get(i);AlignedCue c=aligned.get(i);
-            require(a!=null&&c!=null&&a.sourceId()!=null&&a.sourceId().matches("[A-Za-z][A-Za-z0-9_-]{0,63}")
-                    &&seen.add(a.sourceId())&&a.text()!=null&&!a.text().isBlank()&&a.text().length()<=200
+            require(a!=null&&c!=null&&a.sourceId()!=null&&!a.sourceId().isBlank()&&a.sourceId().length()<=50&&a.sourceId().codePoints().noneMatch(Character::isISOControl)
+                    &&seen.add(a.sourceId())&&a.text()!=null&&!a.text().isBlank()&&a.text().length()<=400
                     &&a.sourceId().equals(c.sourceId())&&a.text().equals(c.anchor())
                     &&c.startSeconds()!=null&&c.endSeconds()!=null&&c.startSeconds().compareTo(previousEnd)>=0
                     &&c.endSeconds().compareTo(c.startSeconds())>0&&c.endSeconds().compareTo(measured)<=0);
