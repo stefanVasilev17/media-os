@@ -72,7 +72,7 @@ function reviewedPackageProps(first=false){
  const props={packageFirstPass:true,packageId:uid(8),episodeKey:first?'EP100':'EP0072',shotKey:first?'SHOT01':'SHOT05',workspaceShotKey:first?'SHOT 01':'SHOT 05',
  sourceSha256:'d'.repeat(64),narrationSha256:'e'.repeat(64),scriptRevision:1,voiceBytes:461887,
  voiceTakeId:uid(7),audioSha256:g.voiceSha256,durationInFrames:g.frames,audioFrames:first?918:864,audioOffsetFrames:first?0:54,
- expectedSourceCommit:sourceCommit,directorCpuApproved:true,previewOnly:false,nativeBeats:[],verifiedCues,
+ expectedSourceCommit:sourceCommit,maximumFrames:g.frames,directorCpuApproved:true,previewOnly:false,nativeBeats:[],verifiedCues,
  universalVersionId:g.version,universalStreamId:g.shot,universalReviewRunId:uid(4),universalGraphJson:JSON.stringify(g),
  universalTimingJson:JSON.stringify(verifiedCues),universalCpuApproved:true};
  const digest=raw=>createHash('sha256').update(raw,'utf8').digest('hex');
@@ -85,7 +85,7 @@ test('explicit generic package contract accepts independent synthetic package id
  for(const first of [false,true]){const props=reviewedPackageProps(first);assert.equal(decodeUniversalRender(props).graph.frames,918);assert.equal(validateRevisionRenderJob(job(props),sourceCommit),true);}
 });
 test('first-pass worker rejects missing review, wrong predecessor, wrong audio offset, injected image and graph digest',()=>{
- for(const mutate of [p=>delete p.universalReviewRunId,p=>p.previousLastEncodedFrame--,p=>p.audioOffsetFrames=0,p=>p.previousLastFrameDataUri='data:image/png;base64,abc',p=>p.universalGraphSha256='0'.repeat(64),p=>delete p.packageFirstPass,p=>p.previewOnly=true,p=>p.nativeBeats=[{}]]){
+ for(const mutate of [p=>delete p.universalReviewRunId,p=>p.previousLastEncodedFrame--,p=>p.audioOffsetFrames=0,p=>p.previousLastFrameDataUri='data:image/png;base64,abc',p=>p.universalGraphSha256='0'.repeat(64),p=>delete p.packageFirstPass,p=>p.previewOnly=true,p=>p.nativeBeats=[{}],p=>p.maximumFrames=917]){
   const props=reviewedPackageProps();mutate(props);assert.throws(()=>validateRevisionRenderJob(job(props),sourceCommit));
  }
 });

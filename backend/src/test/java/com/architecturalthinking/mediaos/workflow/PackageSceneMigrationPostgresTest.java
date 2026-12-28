@@ -23,7 +23,7 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("181",flyway.info().current().getVersion().toString());
+        assertEquals("184",flyway.info().current().getVersion().toString());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
@@ -214,12 +214,78 @@ class PackageSceneMigrationPostgresTest {
         assertTrue(jdbc.sql("select universal_scene_package_first_pass_current(:stream)").param("stream",stream).query(Boolean.class).single());
         assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
             jdbc.sql("update universal_scene_package_first_pass_origin set frames=151 where stream_id=:stream").param("stream",stream).update()));
-        // A canonical predecessor is necessary for SHOT02. A synthetic exact MP4 receipt suffices for this SQL-only test.
-        UUID render=UUID.randomUUID();
-        insertRender(jdbc,render,project,null,"{\"packageId\":\""+pkg+"\",\"shotKey\":\"SHOT01\",\"sourceSha256\":\""+hash+"\"}","QUEUED");
-        completeFixtureRender(jdbc,render,"c".repeat(64));
-        jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:pkg,'SHOT01',:render)")
+        // Full V182/V183 lifecycle, synthetic receipts only in rollback-only PostgreSQL CI.
+        UUID run=UUID.randomUUID(),runAudit=UUID.randomUUID(),sourceRevision=UUID.randomUUID(),candidate=UUID.randomUUID();
+        UUID cpuAudit=UUID.randomUUID(),lockAudit=UUID.randomUUID(),render=UUID.randomUUID();
+        for(UUID id:java.util.List.of(runAudit,cpuAudit,lockAudit))
+            jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,:actor)")
+                .param("id",id).param("actor",actor).update();
+        jdbc.sql("""
+            insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                used_calls,committed_micros,state,phase,expires_at)
+            values(:id,:actor,:audit,gen_random_uuid(),'fixture package edit',repeat('a',40),3,1000000,2,2000,
+                'RUNNING','UNIVERSAL_SCENE_REVIEWED',now()+interval '30 minutes')
+            """).param("id",run).param("actor",actor).param("audit",runAudit).update();
+        jdbc.sql("""
+            insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,run_id,input_snapshot)
+            select :id,shot_id,actor_id,audit_id,root_commit,base_commit,:run,input_snapshot
+            from director_scene_revision where id=:seed
+            """).param("id",sourceRevision).param("run",run).param("seed",rev).update();
+        String candidateGraph="{\"version\":\""+candidate+"\",\"parentVersion\":\""+version+"\",\"shot\":\""+stream+
+            "\",\"voiceSha256\":\""+"b".repeat(64)+"\",\"frames\":150,\"cueIds\":[\"beat-1\"],\"nodes\":[{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"text\":\"Approved\"}}]}";
+        jdbc.sql("""
+            insert into universal_scene_version(id,stream_id,parent_version,source_revision_id,run_id,root_commit,input_snapshot,graph_json,graph_sha256)
+            select :id,:stream,:parent,d.id,:run,d.root_commit,d.input_snapshot,:graph,encode(sha256(convert_to(:graph,'UTF8')),'hex')
+            from director_scene_revision d where d.id=:source
+            """).param("id",candidate).param("stream",stream).param("parent",version).param("run",run)
+            .param("graph",candidateGraph).param("source",sourceRevision).update();
+        jdbc.sql("""
+            update ai_engineering_run set candidate_sha=(select graph_sha256 from universal_scene_version where id=:candidate),
+              reviewed_sha=(select graph_sha256 from universal_scene_version where id=:candidate) where id=:run
+            """).param("candidate",candidate).param("run",run).update();
+        Runnable promote=()->jdbc.sql("update universal_scene_stream set head_version=:next where id=:stream")
+            .param("next",candidate).param("stream",stream).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->promote.run()));
+        jdbc.sql("""
+            insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+            values(:run,:source,:stream,:version)
+            """).param("run",run).param("source",sourceRevision).param("stream",stream).param("version",version).update();
+        insertStep(jdbc,run,1,"universal_scene_edit","{\"baseVersion\":\""+version+"\",\"edits\":[]}");
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->promote.run()));
+        insertStep(jdbc,run,2,"review","{\"approved\":true,\"summary\":\"fixture review\"}");
+        promote.run();
+        jdbc.sql("update ai_engineering_run set state='READY',phase='UNIVERSAL_SCENE_READY' where id=:run").param("run",run).update();
+        String manifest=jdbc.sql("""
+            select (graph_inputs||jsonb_build_object('maximumFrames',150))::text
+            from universal_scene_first_pass_reviewed_head where version_id=:candidate
+            """).param("candidate",candidate).query(String.class).single();
+        UUID packageProject=UUID.fromString("11111111-1111-1111-1111-111111111111");
+        insertRender(jdbc,render,packageProject,null,manifest,"QUEUED");
+        jdbc.sql("update remotion_render set duration_in_frames=150 where id=:render").param("render",render).update();
+        assertFalse(admitted(jdbc,render,manifest));
+        jdbc.sql("""
+            insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
+            values(:render,:stream,:version,:actor,'fixture-issuer','fixture-subject',cast(:manifest as jsonb))
+            """).param("render",render).param("stream",stream).param("version",candidate).param("actor",actor).param("manifest",manifest).update();
+        assertFalse(admitted(jdbc,render,manifest));
+        jdbc.sql("""
+            insert into universal_scene_first_pass_cpu_approval(render_id,version_id,audit_id,maximum_frames)
+            values(:render,:version,:audit,150)
+            """).param("render",render).param("version",candidate).param("audit",cpuAudit).update();
+        assertTrue(admitted(jdbc,render,manifest));
+        assertFalse(admitted(jdbc,render,"{}"));
+        String artifactHash="c".repeat(64);
+        completeFixtureRender(jdbc,render,artifactHash);
+        Runnable canonical=()->jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:pkg,'SHOT01',:render)")
             .param("pkg",pkg).param("render",render).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->canonical.run()));
+        assertEquals(1,insertVisualLock(jdbc,render,sourceRevision,actor,lockAudit,artifactHash,"UNIVERSAL"));
+        assertFalse(admitted(jdbc,render,manifest));
+        assertTrue(jdbc.sql("select universal_scene_render_admitted(:render,cast(:manifest as jsonb),true)")
+            .param("render",render).param("manifest",manifest).query(Boolean.class).single());
+        canonical.run();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            jdbc.sql("delete from episode_director_shot_lock where package_id=:pkg").param("pkg",pkg).update()));
         assertFalse(jdbc.sql("select universal_scene_package_first_pass_current(:stream)").param("stream",stream).query(Boolean.class).single());
         assertEquals(s2,jdbc.sql("select shot_id from universal_scene_package_first_pass_inputs where package_id=:pkg")
             .param("pkg",pkg).query(UUID.class).single());
