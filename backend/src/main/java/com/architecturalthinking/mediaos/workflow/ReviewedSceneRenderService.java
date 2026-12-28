@@ -43,10 +43,11 @@ public class ReviewedSceneRenderService {
         var graph=jdbc.sql("""
             select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
             from universal_scene_render_receipt q join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
-            join universal_scene_package_origin o on o.stream_id=q.stream_id
+            left join universal_scene_package_origin o on o.stream_id=q.stream_id
+            left join universal_scene_package_first_pass_origin fp on fp.stream_id=q.stream_id
             join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
             left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
-            where v.run_id=:run and q.actor_id=:actor order by q.created_at desc limit 1
+            where v.run_id=:run and q.actor_id=:actor and (o.stream_id is not null or fp.stream_id is not null) order by q.created_at desc limit 1
             """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
                 Map<String,Object> out=new LinkedHashMap<>();
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
@@ -82,14 +83,16 @@ public class ReviewedSceneRenderService {
         var graph=jdbc.sql("""
             select r.video_object_key,r.video_sha256,r.video_object_bytes
             from universal_scene_render_receipt q join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
-            join universal_scene_package_origin o on o.stream_id=q.stream_id
+            left join universal_scene_package_origin o on o.stream_id=q.stream_id
+            left join universal_scene_package_first_pass_origin fp on fp.stream_id=q.stream_id
             join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
             where r.id=:render and v.source_revision_id=:revision and v.run_id=:run and v.root_commit=:commit
               and q.actor_id=:actor and q.actor_issuer=:issuer and q.actor_subject=:subject
               and r.project_id=:project and r.status='SUCCEEDED' and r.profile='REVIEW' and r.media_type='video/mp4'
-              and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
               and r.video_object_key is not null and r.video_sha256=:hash and r.video_object_bytes>0
-              and universal_scene_package_render_admitted(r.id,r.input_props,true)
+              and ((o.stream_id is not null and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                   and universal_scene_package_render_admitted(r.id,r.input_props,true))
+                or (fp.stream_id is not null and universal_scene_first_pass_render_admitted(r.id,r.input_props,true)))
             """).param("run",run).param("revision",revision).param("render",render).param("commit",commit).param("hash",hash)
             .param("actor",actor).param("issuer",DirectorIdentity.requireDirector().issuer()).param("subject",DirectorIdentity.requireDirector().subject())
             .param("project",PROJECT_ID).query((r,n)->new ReviewArtifact(r.getString(1),r.getString(2),r.getLong(3),"UNIVERSAL")).optional();
@@ -187,11 +190,20 @@ public class ReviewedSceneRenderService {
     }
     @Transactional
     public Map<String,Object> queue(UUID run,UUID revision,String commit,boolean confirmed,UUID audit){
+        return queue(run,revision,commit,confirmed,audit,null);
+    }
+    @Transactional
+    public Map<String,Object> queue(UUID run,UUID revision,String commit,boolean confirmed,UUID audit,Integer maximumFrames){
         String actor=DirectorIdentity.requireDirector().auditName();
         if(!enabled||!confirmed||revision==null||commit==null||!objects.writable()
                 ||!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)")
                 .param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Audited CPU approval and private storage required.");
         jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,n)->true).single();
+        if(jdbc.sql("""
+            select exists(select 1 from universal_scene_version v join universal_scene_package_first_pass_origin o on o.stream_id=v.stream_id
+                join universal_scene_stream s on s.id=v.stream_id where v.run_id=:run and s.actor_id=:actor)
+            """).param("run",run).param("actor",actor).query(Boolean.class).single())
+            return queueFirstPass(run,revision,commit,audit,maximumFrames);
         var release=ready(run,actor);
         if(!release.revision().equals(revision)||!release.sha().equals(commit))throw denied("Render selection changed.");
         var existing=jdbc.sql("select render_id from director_scene_render where release_id=:id").param("id",release.id()).query(UUID.class).optional();
@@ -226,6 +238,57 @@ public class ReviewedSceneRenderService {
             values(:id,:release,:revision,:actor,:audit,:original,cast(:manifest as jsonb))
             """).param("id",id).param("release",release.id()).param("revision",revision).param("actor",actor).param("audit",audit)
             .param("original",input.original()).param("manifest",manifest).update();
+        return status(run);
+    }
+
+    private record FirstPassRender(UUID stream,UUID version,UUID shot,int frames,String manifest){}
+    private Map<String,Object> queueFirstPass(UUID run,UUID revision,String commit,UUID audit,Integer maximumFrames){
+        var actor=DirectorIdentity.requireDirector();
+        if(maximumFrames==null||maximumFrames<2||maximumFrames>9054||!commit.matches("[a-f0-9]{40}"))
+            throw denied("Explicit bounded first-pass CPU approval required.");
+        var existing=jdbc.sql("""
+            select q.render_id from universal_scene_render_receipt q join universal_scene_version v
+              on v.id=q.version_id and v.stream_id=q.stream_id
+            join universal_scene_first_pass_cpu_approval a on a.render_id=q.render_id
+            where v.run_id=:run and v.source_revision_id=:revision and v.root_commit=:commit and q.actor_id=:actor
+            """).param("run",run).param("revision",revision).param("commit",commit).param("actor",actor.auditName())
+            .query(UUID.class).optional();
+        if(existing.isPresent())return status(run);
+        if(jdbc.sql("select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING')) or exists(select 1 from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')) or exists(select 1 from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))")
+                .query(Boolean.class).single())throw denied("Another production job is active.");
+        var h=jdbc.sql("""
+            select h.stream_id,h.version_id,h.shot_id,h.frames,(h.graph_inputs||jsonb_build_object('maximumFrames',:maximum))::text
+            from universal_scene_first_pass_reviewed_head h where h.run_id=:run and h.source_revision_id=:revision
+              and h.root_commit=:commit and h.actor_id=:actor and h.director_issuer=:issuer and h.director_subject=:subject
+              and h.frames<=:maximum and exists(select 1 from episode_factory_worker_capability cap
+                where cap.source_commit=h.root_commit and cap.build_checked and cap.universal_scene_build_checked
+                  and cap.reviewed_release_protocol and cap.reviewed_baseline and cap.last_heartbeat_at>now()-interval '120 seconds')
+            """).param("run",run).param("revision",revision).param("commit",commit).param("actor",actor.auditName())
+            .param("issuer",actor.issuer()).param("subject",actor.subject()).param("maximum",maximumFrames)
+            .query((r,i)->new FirstPassRender(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),r.getInt(4),r.getString(5)))
+            .optional().orElseThrow(()->denied("Current independently reviewed first-pass head required."));
+        jdbc.sql("select id from episode_package_shot where id=:shot for update").param("shot",h.shot()).query(UUID.class).single();
+        storage.requireRenderHeadroom();
+        UUID id=UUID.randomUUID();
+        String hash=FactoryShotSceneCompiler.sha256(("AT_FACTORY_REVISION_SHOT_V1\n"+h.version()+"\n"+h.manifest()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        jdbc.sql("""
+            insert into remotion_render(id,project_id,composition_id,render_key,engine_version,input_props,render_hash,
+                profile,status,width,height,fps,duration_in_frames,progress)
+            values(:id,:project,'AT-FACTORY-REVISION-SHOT',:key,'AT_FACTORY_REVISION_SHOT_V1',cast(:manifest as jsonb),:hash,
+                'REVIEW','QUEUED',1920,1080,30,:frames,0)
+            """).param("id",id).param("project",PROJECT_ID).param("key",h.version().toString()).param("manifest",h.manifest())
+            .param("hash",hash).param("frames",h.frames()).update();
+        jdbc.sql("""
+            insert into universal_scene_render_receipt(render_id,stream_id,version_id,actor_id,actor_issuer,actor_subject,manifest)
+            values(:id,:stream,:version,:actor,:issuer,:subject,cast(:manifest as jsonb))
+            """).param("id",id).param("stream",h.stream()).param("version",h.version()).param("actor",actor.auditName())
+            .param("issuer",actor.issuer()).param("subject",actor.subject()).param("manifest",h.manifest()).update();
+        jdbc.sql("""
+            insert into universal_scene_first_pass_cpu_approval(render_id,version_id,audit_id,maximum_frames)
+            values(:id,:version,:audit,:maximum)
+            """).param("id",id).param("version",h.version()).param("audit",audit).param("maximum",maximumFrames).update();
+        if(!jdbc.sql("select universal_scene_first_pass_render_admitted(:id,cast(:manifest as jsonb),false)")
+                .param("id",id).param("manifest",h.manifest()).query(Boolean.class).single())throw denied("Exact first-pass admission failed.");
         return status(run);
     }
 }

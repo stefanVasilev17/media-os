@@ -38,7 +38,8 @@ public class ControlAutonomousController {
     record ReviewedApproval(String commitSha,boolean confirmReviewedBuild,boolean confirmDynamicScene){
         ReviewedApproval(String commitSha,boolean confirmReviewedBuild){this(commitSha,confirmReviewedBuild,false);}
     }
-    record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender,boolean confirmVisualLock,UUID lockRenderId,String artifactSha256){
+    record SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender,boolean confirmVisualLock,UUID lockRenderId,String artifactSha256,Integer maximumFrames){
+        SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender,boolean confirmVisualLock,UUID lockRenderId,String artifactSha256){this(revisionId,commitSha,confirmCpuRender,confirmVisualLock,lockRenderId,artifactSha256,null);}
         SceneRenderApproval(UUID revisionId,String commitSha,boolean confirmCpuRender){this(revisionId,commitSha,confirmCpuRender,false,null,null);}
     }
     @GetMapping("/{run}/scene-release") public Object sceneRelease(@PathVariable UUID run,
@@ -56,7 +57,7 @@ public class ControlAutonomousController {
     @PostMapping("/{run}/scene-render") public Object sceneRender(@PathVariable UUID run,@RequestBody SceneRenderApproval body,HttpServletRequest request){
         if(body.confirmVisualLock()&&body.confirmCpuRender())throw new ResponseStatusException(HttpStatus.CONFLICT,"Choose exactly one visual operation.");
         if(body.confirmVisualLock())return sceneRenders.lock(run,body.revisionId(),body.lockRenderId(),body.commitSha(),body.artifactSha256(),true,audit(request));
-        return sceneRenders.queue(run,body.revisionId(),body.commitSha(),body.confirmCpuRender(),audit(request));
+        return sceneRenders.queue(run,body.revisionId(),body.commitSha(),body.confirmCpuRender(),audit(request),body.maximumFrames());
     }
     private UUID audit(HttpServletRequest request){
         if(request.getAttribute("MEDIA_OS_CREATION_PREFLIGHT") instanceof Map<?,?> m&&m.get("auditId") instanceof UUID id)return id;

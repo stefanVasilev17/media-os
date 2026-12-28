@@ -328,7 +328,7 @@ public class RemotionCpuWorkerController {
                   and (composition_id<>'AT-FACTORY-REVISION-SHOT' or
                        ((:targetComposition='AT-FACTORY-REVISION-SHOT' or (:targetComposition='REVIEWED-SCENE' and composition_id='AT-FACTORY-REVISION-SHOT')) and engine_version='AT_FACTORY_REVISION_SHOT_V1'
                          and input_props->>'expectedSourceCommit'=:sourceSha
-                         and (director_scene_render_admitted(remotion_render.id,remotion_render.input_props) or exists(select 1 from episode_workspace_event e
+                         and (director_scene_render_admitted(remotion_render.id,remotion_render.input_props) or universal_scene_first_pass_render_admitted(remotion_render.id,remotion_render.input_props,false) or exists(select 1 from episode_workspace_event e
                             where e.episode_id=remotion_render.episode_id and e.event_type='REVISION_VIDEO_RENDER_QUEUED'
                               and e.revision::text=remotion_render.input_props->>'shotRevision'
                               and left(e.note,38)=remotion_render.id::text || ': '
