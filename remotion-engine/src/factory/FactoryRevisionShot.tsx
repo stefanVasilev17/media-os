@@ -101,6 +101,13 @@ const LegacyRevisionShot: React.FC<RevisionShotProps> = (props) => {
 // Same factory composition and audio path. Explicit reviewed graph data never falls back to native beats.
 const UniversalRevisionShot:React.FC<RevisionShotProps>=(props)=>{
  const inputs=useMemo(()=>decodeUniversalRender(props),[props]);
- return <UniversalSceneVisual graph={inputs.graph} cues={inputs.cues}/>;
+ const frame=useCurrentFrame();
+ const seam=props.packageFirstPass===true&&props.audioOffsetFrames===54;
+ if(seam&&(!props.previousLastFrameDataUri||!props.previousLastFrameDataUri.startsWith('data:image/png;base64,')))throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_REQUIRED');
+ return <AbsoluteFill>
+   <UniversalSceneVisual graph={inputs.graph} cues={inputs.cues}/>
+   {seam&&frame<54&&<Img src={props.previousLastFrameDataUri!}
+     style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:Math.min(1,(54-frame)/36)}}/>}
+ </AbsoluteFill>;
 };
-export const FactoryRevisionShot:React.FC<RevisionShotProps>=(props)=>hasUniversalRender(props)?<UniversalRevisionShot {...props}/>:<LegacyRevisionShot {...props}/>;
+export const FactoryRevisionShot:React.FC<RevisionShotProps>=(props)=>(hasUniversalRender(props)||props.packageFirstPass===true)?<UniversalRevisionShot {...props}/>:<LegacyRevisionShot {...props}/>;

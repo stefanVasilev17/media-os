@@ -5,6 +5,8 @@ import {validateUniversalGraph,parseUniversalGraph} from './universal-scene-grap
 import {projectUniversalFrame} from './universal-scene-projection.mjs';
 import {approvedAsset,approvedNativeProfiles,approvedFlatProfiles,EP003_DATABASE} from './universal-scene-assets.mjs';
 import {decodeUniversalRender} from './universal-scene-render-contract.mjs';
+import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
+import {createHash} from 'node:crypto';
 
 const draft=JSON.parse(readFileSync(new URL('./fixtures/ep0072-shot05-first-pass.json',import.meta.url),'utf8'));
 // Synthetic IDs ONLY for renderer unit tests. Do not copy these to production receipts.
@@ -61,4 +63,29 @@ test('draft cannot bypass existing native render admission for imported EP0072',
   universalVersionId:g.version,universalStreamId:g.shot,universalReviewRunId:uid(4),universalGraphJson:JSON.stringify(g),
   universalGraphSha256:'a'.repeat(64),universalTimingJson:JSON.stringify(verifiedCues),universalTimingSha256:'b'.repeat(64),universalCpuApproved:true}),
  /UNIVERSAL_REVIEWED_RENDER_CONTRACT_INVALID/);
+});
+
+// Synthetic reviewed identities exercise the render contract, never database admission.
+const sourceCommit='c'.repeat(40);
+function reviewedPackageProps(first=false){
+ const g=graph(),verifiedCues=draft.sourceCues.map(({beatId,anchor,startFrame,endFrame})=>({beatId,anchor,startFrame,endFrame}));
+ const props={packageFirstPass:true,packageId:uid(8),episodeKey:first?'EP100':'EP0072',shotKey:first?'SHOT01':'SHOT05',workspaceShotKey:first?'SHOT 01':'SHOT 05',
+ sourceSha256:'d'.repeat(64),narrationSha256:'e'.repeat(64),scriptRevision:1,voiceBytes:461887,
+ voiceTakeId:uid(7),audioSha256:g.voiceSha256,durationInFrames:g.frames,audioFrames:first?918:864,audioOffsetFrames:first?0:54,
+ expectedSourceCommit:sourceCommit,directorCpuApproved:true,previewOnly:false,nativeBeats:[],verifiedCues,
+ universalVersionId:g.version,universalStreamId:g.shot,universalReviewRunId:uid(4),universalGraphJson:JSON.stringify(g),
+ universalTimingJson:JSON.stringify(verifiedCues),universalCpuApproved:true};
+ const digest=raw=>createHash('sha256').update(raw,'utf8').digest('hex');
+ props.universalGraphSha256=digest(props.universalGraphJson);props.universalTimingSha256=digest(props.universalTimingJson);
+ if(!first)Object.assign(props,{previousRenderId:uid(6),previousVideoSha256:'f'.repeat(64),previousVideoBytes:3836303,previousFrameCount:1593,previousLastEncodedFrame:1592});
+ return props;
+}
+const job=props=>({compositionId:'AT-FACTORY-REVISION-SHOT',width:1920,height:1080,fps:30,durationInFrames:props.durationInFrames,inputProps:props});
+test('explicit generic package contract accepts independent synthetic package identities and successor seam',()=>{
+ for(const first of [false,true]){const props=reviewedPackageProps(first);assert.equal(decodeUniversalRender(props).graph.frames,918);assert.equal(validateRevisionRenderJob(job(props),sourceCommit),true);}
+});
+test('first-pass worker rejects missing review, wrong predecessor, wrong audio offset, injected image and graph digest',()=>{
+ for(const mutate of [p=>delete p.universalReviewRunId,p=>p.previousLastEncodedFrame--,p=>p.audioOffsetFrames=0,p=>p.previousLastFrameDataUri='data:image/png;base64,abc',p=>p.universalGraphSha256='0'.repeat(64),p=>delete p.packageFirstPass,p=>p.previewOnly=true,p=>p.nativeBeats=[{}]]){
+  const props=reviewedPackageProps();mutate(props);assert.throws(()=>validateRevisionRenderJob(job(props),sourceCommit));
+ }
 });

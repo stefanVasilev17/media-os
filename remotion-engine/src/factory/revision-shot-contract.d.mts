@@ -19,6 +19,8 @@ export type NativeBeat = {anchor: string; objects: RevisionObject[]; cameraZoom?
 export type RevisionShotProps = {
   episodeKey: string;
   packageSceneRevision?: boolean;
+  packageFirstPass?: boolean;
+  audioOffsetFrames?: number;
   packageId?: string;
   sourceSha256?: string;
   previousLastFrameDataUri?: string;
