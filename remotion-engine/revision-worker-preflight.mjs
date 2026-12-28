@@ -26,6 +26,7 @@ export function validateRevisionRenderJob(job, sourceCommit) {
   if(isPackageFirstPass(props)){
     if(Object.hasOwn(props,'previousLastFrameDataUri'))throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_MUST_BE_WORKER_DERIVED');
     if(!hasUniversalRender(props))throw Error('PACKAGE_FIRST_PASS_REVIEWED_GRAPH_REQUIRED');
+    if(!Number.isInteger(props.maximumFrames)||props.maximumFrames<job.durationInFrames||props.maximumFrames>9054)throw Error('PACKAGE_FIRST_PASS_CPU_BOUND_REQUIRED');
   }else revisionTimeline(props);
   if(hasUniversalRender(props)){
     decodeUniversalRender(props);

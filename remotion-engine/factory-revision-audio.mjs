@@ -75,3 +75,27 @@ export async function decodeLockedRsaVoice(responseType,audio,props,output) {
     if ((await stat(output)).size >= MAX_REVISION_AUDIO_BYTES) throw Error('FACTORY_REVISION_AUDIO_TOO_LARGE');
   } finally { await rm(dir,{recursive:true,force:true}); }
 }
+
+/** Decode only the exact admitted imported voice. The original stored object is never changed. */
+export async function decodeFirstPassVoice(responseType,audio,props,output){
+  if(props?.packageFirstPass!==true||audio.length!==props.voiceBytes)throw Error('PACKAGE_FIRST_PASS_VOICE_BYTES_CHANGED');
+  validateRevisionAudioHash(props.audioSha256);
+  if(audio.length<44||audio.length>MAX_REVISION_AUDIO_BYTES||createHash('sha256').update(audio).digest('hex')!==props.audioSha256)
+    throw Error('PACKAGE_FIRST_PASS_VOICE_SHA_CHANGED');
+  const type=String(responseType??'').split(';',1)[0].trim().toLowerCase();
+  if(type==='audio/wav'){
+    verifyRevisionVoiceBytes(type,audio,props.audioSha256);
+    await writeFile(output,audio,{flag:'wx'});
+    return;
+  }
+  if(type!=='audio/mpeg')throw Error('PACKAGE_FIRST_PASS_VOICE_FORMAT_INVALID');
+  const dir=await mkdtemp(join(tmpdir(),'package-approved-voice-'));
+  const input=join(dir,'approved.mp3');
+  try{
+    await writeFile(input,audio,{flag:'wx'});
+    await exec('ffmpeg',['-v','error','-xerror','-nostdin','-protocol_whitelist','file,pipe',
+      '-f','mp3','-i',input,'-map','0:a:0','-vn','-sn','-dn','-c:a','pcm_s16le',
+      '-fs',String(MAX_REVISION_AUDIO_BYTES),'-f','wav','-n',output],{timeout:20000,maxBuffer:64000});
+    if((await stat(output)).size>=MAX_REVISION_AUDIO_BYTES)throw Error('PACKAGE_FIRST_PASS_DECODED_VOICE_TOO_LARGE');
+  }finally{await rm(dir,{recursive:true,force:true});}
+}

@@ -1,5 +1,5 @@
 import {hasPackageGraph,validatePackageGraphJob} from './package-v8-render-contract.mjs';
-import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
+import {MAX_REVISION_AUDIO_BYTES,decodeLockedRsaVoice,decodeFirstPassVoice,verifyRevisionVoiceProbe} from './factory-revision-audio.mjs';
 import {validateRevisionRenderJob} from './revision-worker-preflight.mjs';
 import {requireReviewedScene,renderReviewedScene} from './reviewed-scene-render.mjs';
 import {validateDynamicJob} from './dynamic-scene-runtime.mjs';
@@ -4564,6 +4564,38 @@ async function verifyEp004Shot15SeamAndMotion(job,outputPath,lastPNG,directory){
       ' animatedFrames='+new Set(hashes).size+' renderId='+job.renderId);
 }
 
+async function prepareFirstPassPredecessor(job,props,directory){
+  if(props.packageFirstPass!==true||props.audioOffsetFrames!==54)throw Error('PACKAGE_FIRST_PASS_SEAM_REQUIRED');
+  await leaseClient.refresh();
+  const response=await workloadTokens.request(
+    BACKEND_URL+'/api/v1/remotion/renders/worker/'+job.renderId+'/factory-source/'+props.previousRenderId,
+    {method:'GET',headers:headers()});
+  if(!response.ok||!response.body)throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_NOT_AVAILABLE');
+  const chunks=[];let size=0;
+  for await(const chunk of response.body){
+    size+=chunk.length;
+    if(size>props.previousVideoBytes||size>268435456)throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_BYTES_CHANGED');
+    chunks.push(Buffer.from(chunk));
+  }
+  const bytes=Buffer.concat(chunks,size);
+  if(size!==props.previousVideoBytes||createHash('sha256').update(bytes).digest('hex')!==props.previousVideoSha256)
+    throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_SHA_CHANGED');
+  const source=path.join(directory,'verified-predecessor.mp4'),last=path.join(directory,'verified-last-frame.png');
+  await fs.writeFile(source,bytes,{flag:'wx'});
+  const checked=await captureNative('ffprobe',['-v','error','-select_streams','v:0','-count_frames',
+    '-show_entries','stream=codec_name,nb_read_frames,width,height,r_frame_rate','-of','json',source]);
+  const stream=JSON.parse(checked.stdout).streams?.[0];
+  if(!stream||stream.codec_name!=='h264'||stream.width!==1920||stream.height!==1080
+    ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==props.previousFrameCount)
+    throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_FORMAT_CHANGED');
+  await runProcess('ffmpeg',ep007Shot03FrameArgs(source,props.previousLastEncodedFrame,last));
+  const png=await fs.readFile(last);
+  if(png.length<24||png.length>9000000||png.toString('hex',0,8)!=='89504e470d0a1a0a'
+    ||png.toString('ascii',12,16)!=='IHDR'||png.readUInt32BE(16)!==1920||png.readUInt32BE(20)!==1080)
+    throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_FRAME_INVALID');
+  props.previousLastFrameDataUri='data:image/png;base64,'+png.toString('base64');
+  return last;
+}
 async function prepareRevisionVoice(job,inputProps,audioPath) {
   validateRevisionRenderJob(job,FACTORY_SOURCE_SHA);
   if(Object.keys(inputProps).some(k=>k.startsWith('universal'))&&!(await universalSceneBuildChecked()))
@@ -4579,17 +4611,18 @@ async function prepareRevisionVoice(job,inputProps,audioPath) {
     chunks.push(Buffer.from(chunk));
   }
   const bytes=Buffer.concat(chunks,size);
-  await decodeLockedRsaVoice(response.headers.get('content-type'),bytes,inputProps,audioPath);
+  if(inputProps.packageFirstPass===true)await decodeFirstPassVoice(response.headers.get('content-type'),bytes,inputProps,audioPath);
+  else await decodeLockedRsaVoice(response.headers.get('content-type'),bytes,inputProps,audioPath);
   const probe=await captureNative('ffprobe',['-v','error','-show_streams','-show_format','-of','json',audioPath]);
-  verifyRevisionVoiceProbe(JSON.parse(probe.stdout),job.durationInFrames);
+  verifyRevisionVoiceProbe(JSON.parse(probe.stdout),inputProps.packageFirstPass===true?inputProps.audioFrames:job.durationInFrames);
 }
 
-async function muxRevisionVoice(job,videoPath,audioPath) {
+async function muxRevisionVoice(job,videoPath,audioPath,inputProps) {
   const muxed=videoPath+'.revision-mux.mp4';
   try {
     await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-nostdin',
         '-i',videoPath,'-i',audioPath,'-map','0:v:0','-map','1:a:0','-c:v','copy',
-        '-c:a','aac','-b:a','160k','-ar','48000','-af','apad','-t',String(job.durationInFrames/30),
+        '-c:a','aac','-b:a','160k','-ar','48000','-af',inputProps?.packageFirstPass===true&&inputProps.audioOffsetFrames===54?'adelay=1800:all=1,apad':'apad','-t',String(job.durationInFrames/30),
         '-movflags','+faststart','-y',muxed]);
     const probe=await probeFactoryMedia(muxed);
     if(probe.width!==job.width||probe.height!==job.height||Math.abs(probe.duration-job.durationInFrames/30)>1/30+0.002)
@@ -4986,6 +5019,7 @@ async function render(job) {
   let ep007Shot05Scratch=null;
   let ep007Shot05Source=null;
   let ep007Shot06Scratch=null;
+  let firstPassScratch=null,firstPassLast=null;
   let ep007Shot06Source=null;
   let ep005Shot12Source=null;
   let ep005Shot11Source=null;
@@ -5306,6 +5340,10 @@ async function render(job) {
     if(job.compositionId==='EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL')await muxEp005Shot01ApprovedVoice(job,null,inputProps);
     if(revisionAudioPath){
       await prepareRevisionVoice(job,inputProps,revisionAudioPath);
+      if(inputProps.packageFirstPass===true&&inputProps.audioOffsetFrames===54){
+        firstPassScratch=await fs.mkdtemp(path.join(os.tmpdir(),'package-seam-'+job.renderId+'-'));
+        firstPassLast=await prepareFirstPassPredecessor(job,inputProps,firstPassScratch);
+      }
       if(inputProps.packageSceneRevision===true){
         ep007Shot06Scratch=await fs.mkdtemp(path.join(os.tmpdir(),'ep007-shot06-chat-seam-'+job.renderId+'-'));
         ep007Shot06Source=await preflightEp007Shot06PreviousVideo(job,inputProps,ep007Shot06Scratch);
@@ -5400,7 +5438,8 @@ async function render(job) {
           'EP002-SHOT03-CANDIDATE','EP002-SHOT04-CANDIDATE','EP002-SHOT05-CANDIDATE','EP002-SHOT06-CANDIDATE','EP002-SHOT07-CANDIDATE','EP002-SHOT08-CANDIDATE','EP002-SHOT09-CANDIDATE','EP002-SHOT10-CANDIDATE','EP002-SHOT11-CANDIDATE'].includes(job.compositionId)) {
       await muxEp002SelectedVoice(job, outputPath, inputProps);
     }
-    if(revisionAudioPath)await muxRevisionVoice(job,outputPath,revisionAudioPath);
+    if(revisionAudioPath)await muxRevisionVoice(job,outputPath,revisionAudioPath,inputProps);
+    if(firstPassLast)await verifyShot12EncodedSeam({outputPath,sourcePNG:firstPassLast,directory:firstPassScratch},{captureNative,runProcess});
     if (job.compositionId === 'AT-FACTORY-SHOT') {
       await muxFactorySelectedVoice(job,outputPath,inputProps);
     }
@@ -5585,6 +5624,7 @@ async function render(job) {
     if(ep007Shot04Scratch)await fs.rm(ep007Shot04Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep007Shot05Scratch)await fs.rm(ep007Shot05Scratch,{recursive:true,force:true}).catch(()=>undefined);
     if(ep007Shot06Scratch)await fs.rm(ep007Shot06Scratch,{recursive:true,force:true}).catch(()=>undefined);
+    if(firstPassScratch)await fs.rm(firstPassScratch,{recursive:true,force:true}).catch(()=>undefined);
     if(shot03SourceScratch)await fs.rm(shot03SourceScratch,
       {recursive:true,force:true}).catch(()=>undefined);
     if(shot04SourceScratch)await fs.rm(shot04SourceScratch,
