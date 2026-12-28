@@ -42,3 +42,19 @@ Actual start/end frame boundaries must be derived from approved audio via Episod
 V180.1 package graph initialization uses originalRenderPath in PackageShotSceneController, UniversalSceneVersionStore.canInitializePackage/seedPackage, V179 universal_scene_package_origin_candidate restricted to historical SHOT04. Native factory can seed a blank graph from approved inputs, but its timing has a native voice FK and native episode admission. PackageShotSceneService (V163) has existing package voice/worker/render adapter limited to EP007 SHOT06, not an authorized EP0072 replacement. DirectorQuietEpisodePage has no EP0072 SHOT05+ render panel. Ep004DirectorSimpleFilmController composition and canonical selection support only EP0072 SHOT01–04 and explicitly block automatic assembly. These are confirmed production blockers, not just flags.
 Reuse native first-pass scene kernel, package voice selection and cue verifier, typed immutable receipts, reviewed graph pipeline and existing Remotion composition infrastructure; do not broaden historical admission or copy native voice records. Build one consolidated candidate for generic package first-pass scene creation, renderer admission, worker media access, canonical locks and final assembly. Keep existing protected package V8 continuity unchanged. Require exact owner, current approved inputs, full predecessor chain, bounded AI/render approvals and independent review.
 Immediate production prerequisite: no approved or saved SHOT05 take. Existing authenticated MediaOS Voice UI offers one Slow Natural generation for exact saved script, followed by Director listen/approve. Existing endpoint accepts one paid consent and request ID, but no confirmed hard USD cap. Do not generate without explicit financial approval, do not retry an uncertain call. No paid operation or deployment performed for this checkpoint. No production code change; mandatory regression gates have not been executed for EX02.
+
+## SHOT05 approved voice — 2026-12-28 (supersedes earlier missing voice state)
+Authenticated generation and approval returned HTTP 200 at 21:12:33 and 21:12:36 UTC. Read-only evidence 0db4928c-7631-4a04-b1fe-1972fffb6ff9 and 58c0548f-5d57-4a75-97ad-7a809f64e68f VERIFIED.
+- Shot ID cf452f72-2067-4e80-bc77-94b08e9cd4b9; selected take 0a9333a1-f9d1-4a63-995f-2d9f9dbde098; revision 1. Original narration SHA matches above.
+- Voice SHA-256 dbe32fab1ca3b346378a750e004fc87ea81b66735c533a4f8231764b2b2f17ca; OBJECT_VERIFIED; audio/mpeg; 461887 bytes; 28.8 measured seconds, 864 audio-only frames at 30 fps. Delivery mode ELEVEN_V4_AUTO_SLOW_NATURAL_PAUSES_V1. Spoken hash matches original. Preserve exact stored audio; no regeneration.
+- All five cue anchors verified in actual provider character alignment, with the deployed 0.75 s tolerance and exact Slow Natural pause-tag normalization. First diagnostic script used incorrect delivery-mode name; corrected verifier passed. These are audio-relative cue starts (ceil at 30 fps), not final scene timestamps. Final predecessor seam offset requires a verified generic package contract.
+
+| Cue | Start s | End s | Audio-relative start frame |
+|---|---:|---:|---:|
+| SHOT05-B01 | 1.441 | 3.041 | 44 |
+| SHOT05-B02 | 4.801 | 6.321 | 145 |
+| SHOT05-B03 | 10.161 | 12.961 | 305 |
+| SHOT05-B04 | 13.361 | 16.001 | 401 |
+| SHOT05-B05 | 25.569 | 28.641 | 768 |
+
+Next: implement and verify the demonstrated generic package first-pass production blocker. Existing voice can be reused exactly; no paid AI or CPU render authorized in this step. Production remains V180.1. No claim of render readiness.
