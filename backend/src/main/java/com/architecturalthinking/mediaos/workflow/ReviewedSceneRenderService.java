@@ -41,7 +41,8 @@ public class ReviewedSceneRenderService {
     }
     public Map<String,Object> status(UUID run){
         var graph=jdbc.sql("""
-            select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at
+            select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at,
+                   fp.stream_id is not null,r.input_props->>'packageId',v.id,v.source_revision_id
             from universal_scene_render_receipt q join universal_scene_version v on v.stream_id=q.stream_id and v.id=q.version_id
             left join universal_scene_package_origin o on o.stream_id=q.stream_id
             left join universal_scene_package_first_pass_origin fp on fp.stream_id=q.stream_id
@@ -53,6 +54,10 @@ public class ReviewedSceneRenderService {
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
                 out.put("reviewLocked",r.getBoolean(7));out.put("compositionId",r.getString(8));out.put("shotKey",r.getString(9));
                 out.put("updatedAt",r.getTimestamp(10).toInstant().toString());
+                if(r.getBoolean(11)){
+                    out.put("firstPass",true);out.put("packageId",r.getString(12));out.put("versionId",r.getString(13));
+                    out.put("sourceRevisionId",r.getString(14));
+                }
                 if("SUCCEEDED".equals(r.getString(2))&&r.getString(5)!=null){
                     out.put("videoUrl","/api/v1/remotion/renders/"+r.getObject(1)+"/video");
                     if(r.getString(6)!=null&&r.getString(6).matches("[a-f0-9]{64}"))out.put("artifactSha256",r.getString(6));

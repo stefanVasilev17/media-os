@@ -42,7 +42,7 @@ type SavedRender={renderId:string;shotKey:string;status:'READY';videoUrl:string;
   finishedAt:string;canLock:boolean;locked:boolean};
 type ShotLock={shotKey:string;renderId:string;lockedAt:string};
 type FilmState={locks:ShotLock[];shotCount:number;videoUrl:string|null;
-  state:string;renderIds:string[];durationInFrames:number;error?:string;preferOriginalPlayback?:boolean;filmId?:string|null};
+  state:string;renderIds:string[];durationInFrames:number;error?:string;preferOriginalPlayback?:boolean;filmId?:string|null;firstPassProduction?:boolean;assemblyAvailable?:boolean;assemblyFrames?:number};
 
 const base='/api/v1/episode-packages';
 const compositions:Record<string,string>={
@@ -152,8 +152,10 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
         durationInFrames:legacy.durationInFrames??0});
       return;
     }
-    if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'){setFilm(null);return;}
-    const data=await result<FilmState>(await fetch(root+'/film',{cache:'no-store'}));
+    if(!episode)return;
+    const response=await fetch(root+'/film',{cache:'no-store'});
+    if(response.status===404){setFilm(null);return;}
+    const data=await result<FilmState>(response);
     setFilm(data);
   },[root,episode?.episodeKey]);
 
@@ -243,7 +245,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
   useEffect(()=>{
     let active=true;
     setFilm(null);setFilmError('');
-    if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072')return;
+    if(!episode)return;
     const filmRequest=episode.episodeKey==='EP003'
       ?fetch('/api/v1/remotion/renders/ep003/cumulative/latest-successful',
         {cache:'no-store'}).then(result<{status:string;videoUrl?:string;durationInFrames?:number}>)
@@ -251,21 +253,21 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
           videoUrl:legacy.status==='READY'?legacy.videoUrl??null:null,
           state:legacy.status==='READY'?'READY':'EMPTY',renderIds:[],
           durationInFrames:legacy.durationInFrames??0} as FilmState))
-      :fetch(root+'/film',{cache:'no-store'}).then(result<FilmState>);
+      :fetch(root+'/film',{cache:'no-store'}).then(r=>r.status===404?null:result<FilmState>(r));
     void filmRequest.then(f=>{if(active)setFilm(f);})
       .catch(e=>{if(active)setFilmError(errorText(e));});
     return()=>{active=false;};
   },[root,episode?.episodeKey]);
 
   useEffect(()=>{
-    if(tab!=='FULL'||(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')
+    if(tab!=='FULL'||(!film?.firstPassProduction&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')
         ||film?.state==='READY'||film?.state==='ASSEMBLY_FAILED'
         ||(film?.locks.length??0)<2)return;
     const timer=window.setInterval(()=>{
       void refreshFilm().catch(reason=>setFilmError(errorText(reason)));
     },4000);
     return()=>window.clearInterval(timer);
-  },[tab,episode?.episodeKey,film?.state,film?.locks.length,refreshFilm]);
+  },[tab,episode?.episodeKey,film?.state,film?.locks.length,film?.firstPassProduction,refreshFilm]);
 
   useEffect(()=>{
     if(!voice?.approvedCurrentRevision||!target)return;
@@ -370,6 +372,16 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
     finally{setBusy('');}
   }
 
+  async function assembleFirstPass(){
+    if(!film?.assemblyAvailable||!film.assemblyFrames||busy)return;
+    if(!window.confirm('Approve one bounded final assembly of '+film.locks.length+' locked SHOTs ('+film.assemblyFrames+' frames)? Original MP4s remain immutable.'))return;
+    setBusy('film');setFilmError('');
+    try{
+      const response=await fetch(root+'/film/assemble',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({confirmAssembly:true,maximumFrames:film.assemblyFrames})});
+      setFilm(await result<FilmState>(response));
+    }catch(e){setFilmError(errorText(e));}finally{setBusy('');}
+  }
   async function retryFilm(){
     if(!film||film.state!=='ASSEMBLY_FAILED'||busy)return;
     if(!window.confirm('Retry joining the already locked SHOT MP4s? '
@@ -496,11 +508,13 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
                 :(film?.locks.length??0)+' locked SHOTs. Only the combined MP4 of the currently locked sequence is shown.'}
             </p>
             {filmError&&<p role="alert" className="director-minimal-error">Full Video could not be loaded: {filmError}</p>}
-            {episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&episode.episodeKey!=='EP0072'&&
+            {!film?.firstPassProduction&&episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&episode.episodeKey!=='EP0072'&&
               <p className="director-minimal-muted">Full Video production is not configured for this episode yet. Script and voice remain available.</p>}
-            {!fullUrl&&episode.episodeKey==='EP0072'&&(film?.locks.length??0)>=2&&
+            {film?.assemblyAvailable&&<button type="button" className="director-minimal-primary" disabled={!!busy} onClick={()=>void assembleFirstPass()}>Approve final film assembly · {film.assemblyFrames} frames</button>}
+            {!fullUrl&&film?.firstPassProduction&&!film.assemblyAvailable&&film.state==='ASSEMBLING'&&<p role="status">Assembling the complete locked sequence…</p>}
+            {!fullUrl&&!film?.firstPassProduction&&episode.episodeKey==='EP0072'&&(film?.locks.length??0)>=2&&
               <p role="status" className="director-minimal-muted">Both original locked MP4s are preserved. No combined MP4 has been assembled. Separate Director assembly approval is required.</p>}
-            {!fullUrl&&episode.episodeKey!=='EP0072'&&(film?.locks.length??0)>=2
+            {!fullUrl&&!film?.firstPassProduction&&episode.episodeKey!=='EP0072'&&(film?.locks.length??0)>=2
               &&film?.state!=='ASSEMBLY_FAILED'&&
               <p role="status" className="director-minimal-muted">
                 Preparing one continuous Full Video from the locked SHOTs.
@@ -561,10 +575,10 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
             {film?.state==='ASSEMBLY_FAILED'&&<>
               <p role="alert" className="director-minimal-error">
                 Assembly needs attention. Locked SHOT MP4s are preserved. {film.error}</p>
-              <button type="button" className="director-minimal-subtle"
+              {!film?.firstPassProduction&&<button type="button" className="director-minimal-subtle"
                 disabled={!!busy} onClick={()=>void retryFilm()}>
                 <RefreshCw size={15}/> Retry joining Full Video
-              </button>
+              </button>}
             </>}
           </section>:<div className="director-minimal-sections">
             <div className="director-minimal-shot-heading">
@@ -648,11 +662,10 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
                   }}><RefreshCw size={15}/> Refresh videos</button>}
               </div>
               <DirectorShotChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
-                locked={!!locked} onSelection={(id,legacy,graph)=>setCodingSelection({scope:codingScope,id,legacy,graph})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>
+                locked={!!locked} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} onSelection={(id,legacy,graph)=>setCodingSelection({scope:codingScope,id,legacy,graph})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>
               {!selectedUnadmitted&&ep007Shot06&&<PackageShotSceneHistory key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} disabled={editing||!!busy}/>}
               {selectedUnadmitted||ep0072Shot04&&codingSelection?.scope!==codingScope?null:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
-                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot+':'+(graphSelection?.versionId??sourceRevisionId??'original')} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} lockedVideoUrl={locked?lockedVideoUrl(locked.renderId):undefined} sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId} universalVersionId={graphSelection?.versionId} disabled={editing||!!busy||!!graphSelection?.busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">The visual scene is not
-                ready yet. Script and voice editing remain available.</p>:<>
+                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot+':'+(graphSelection?.versionId??sourceRevisionId??'original')} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} lockedVideoUrl={locked?lockedVideoUrl(locked.renderId):undefined} sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId} universalVersionId={graphSelection?.versionId} disabled={editing||!!busy||!!graphSelection?.busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?<p className="director-minimal-muted">Use Director Chat above to develop the approved package scene and render the reviewed graph.</p>:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">
                   Finding previously rendered videos. No new rendering is needed.
                 </p>}

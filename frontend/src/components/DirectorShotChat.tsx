@@ -7,6 +7,7 @@ type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:stri
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
 type ReleasePreflight={admissionReady:boolean;commitSha:string;requiresBuildConsent:boolean;mode?:'DYNAMIC';runtimeCommit?:string};
 type Render={renderId?:string;state:string;commitSha?:string;compositionId?:string;shotKey?:string;updatedAt?:string;progress?:number;videoUrl?:string;artifactSha256?:string;reviewLocked?:boolean};
+type FirstPassRender=Render&{firstPass?:boolean;packageId?:string;versionId?:string;sourceRevisionId?:string;maximumFrames?:number;ready?:boolean};
 type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null;universalCreationAvailable?:boolean;approvedSceneAssets?:string[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string;sceneVersionId?:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string;sceneVersionId?:string|null};
@@ -35,7 +36,7 @@ function post<T>(path:string,body:object,cap?:number){
  return directorMutation(path,{method:'POST',headers:{'Content-Type':'application/json',...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},body:JSON.stringify(body)}).then(read<T>);
 }
 type Scope={packageId:string;episodeId?:never}|{episodeId:string;packageId?:never};
-export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection}:Scope&{shotKey:string;locked:boolean;disabled:boolean;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean,graph?:GraphRenderSelection)=>void}){
+export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection,onLocked}:Scope&{shotKey:string;locked:boolean;disabled:boolean;onLocked?:()=>void;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean,graph?:GraphRenderSelection)=>void}){
  const shot='/shots/'+encodeURIComponent(shotKey)+'/scene-chat/';
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
@@ -43,6 +44,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const [recovery,setRecovery]=useState<{run:string;task:RecoveryTask;preview:Preview}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[pollError,setPollError]=useState(false);
  const [production,setProduction]=useState<{run:string;release:Release;render:Render}>();
+ const [firstPass,setFirstPass]=useState<FirstPassRender>();
  const mutating=useRef(false),mutationEpoch=useRef(0),reading=useRef<AbortController|null>(null);
  const refresh=useCallback(async()=>{
   if(reading.current)return;
@@ -56,6 +58,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const revisions=scene?.revisions??[];
  const graphHead=scene?.universal??null;
  const graphMode=!!graphHead;
+ const firstPassRun=packageId&&graphHead?.reviewRunId?graphHead.reviewRunId:null;
+ const firstPassRendering=firstPass?.state==='QUEUED'||firstPass?.state==='RUNNING';
  const active=revisions.find(r=>r.status==='QUEUED'||r.status==='RUNNING');
  const uncertain=revisions.find(r=>r.status==='UNCERTAIN');
  const current=revisions.find(r=>r.status==='READY'&&r.phase==='DRAFT_PR'&&r.commitSha&&r.prNumber);
@@ -65,6 +69,31 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const selectedRun=graphMode?null:current?.runId??null;
  const selectedProduction=production?.run===selectedRun?production:undefined;
  const isPlanShot=packageId==='9dac04aa-6177-4a24-8f82-3b76d9242c68'&&shotKey==='SHOT04';
+ const checkedFirstPass=useCallback((value:FirstPassRender)=>{
+   if(!value.firstPass)return undefined;
+   if(!graphHead||value.packageId!==packageId||value.shotKey!==shotKey||value.versionId!==graphHead.versionId||
+      value.sourceRevisionId!==graphHead.sourceRevisionId||value.commitSha!==graphHead.rootCommit||
+      (value.videoUrl&&value.videoUrl!=='/api/v1/remotion/renders/'+value.renderId+'/video')||
+      (value.renderId&&value.compositionId!=='AT-FACTORY-REVISION-SHOT'))
+     throw Error('First-pass render identity mismatch.');
+   return value;
+ },[packageId,shotKey,graphHead?.versionId,graphHead?.sourceRevisionId,graphHead?.rootCommit]);
+ useEffect(()=>{
+   setFirstPass(undefined);
+   if(!firstPassRun||isPlanShot)return;
+   let alive=true,reading=false;const controller=new AbortController();
+   const poll=async()=>{
+     if(reading||mutating.current)return;
+     reading=true;const epoch=mutationEpoch.current;
+     try{
+       const value=checkedFirstPass(await fetch(runs+'/'+firstPassRun+'/scene-render',{cache:'no-store',signal:controller.signal}).then(read<FirstPassRender>));
+       if(alive&&!mutating.current&&epoch===mutationEpoch.current)setFirstPass(value);
+     }catch(e){if(alive&&!controller.signal.aborted)setError(String(e));}
+     finally{reading=false;}
+   };
+   void poll();const timer=window.setInterval(()=>void poll(),5000);
+   return()=>{alive=false;controller.abort();window.clearInterval(timer);};
+ },[firstPassRun,isPlanShot,checkedFirstPass]);
  useEffect(()=>{if(!active&&!pending)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active?.id,pending,refresh]);
  useEffect(()=>{
   if(!selectedRun)return;
@@ -96,14 +125,14 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const callbacks=useRef({onRevision,onSelection});
  useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
  const graphVersion=graphHead?.versionId??null;
- const graphBusy=!!graphHead&&(!!active||!!uncertain||busy||!!pending);
+ const graphBusy=!!graphHead&&(!!active||!!uncertain||busy||!!pending||firstPassRendering);
  useEffect(()=>{
   callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);
   callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender,
    scene?{versionId:graphVersion,busy:graphBusy}:undefined);
  },[selected?.id,selected?.legacyRender,!!scene,graphVersion,graphBusy]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
- const editable=!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering;
+ const editable=!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering&&!firstPassRendering;
  const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
@@ -115,7 +144,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  async function send(){
   if(!editable||!message.trim()||pending||recovery)return;
   let effectiveGraph=graphHead;
-  const initialize=(!!episodeId||isPlanShot)&&!locked&&!graphHead&&scene?.universalCreationAvailable===true;
+  const initialize=!locked&&!graphHead&&scene?.universalCreationAvailable===true;
   let target=initialize?undefined:unused;
   if(!target){
    const created=await post<{id:string}>(base,{parentRevisionId:initialize||graphMode?null:current?.id??null,...(initialize?{initializeUniversal:true}:{})});
@@ -172,6 +201,33 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
   {locked&&<p>The original locked video remains unchanged.</p>}
+  {firstPass&&firstPassRun&&graphHead&&packageId&&!isPlanShot&&<div className="shot-revision-message agent">
+   <p>Reviewed package scene · {firstPass.state==='NOT_QUEUED'?(firstPass.ready?'Ready for one bounded review render':'Waiting for verified Worker readiness'):firstPass.state}</p>
+   {firstPass.state==='NOT_QUEUED'&&firstPass.ready&&firstPass.maximumFrames&&
+    <button type="button" disabled={busy||disabled||locked||!!active||!!uncertain||!!pending} onClick={()=>void perform(async()=>{
+      if(!window.confirm('Approve one CPU review render of '+shotKey+' with a maximum of '+firstPass.maximumFrames+' frames? Original voice remains unchanged.'))return;
+      const value=checkedFirstPass(await post<FirstPassRender>(runs+'/'+firstPassRun+'/scene-render',{revisionId:graphHead.sourceRevisionId,
+        commitSha:graphHead.rootCommit,confirmCpuRender:true,maximumFrames:firstPass.maximumFrames}));
+      if(!value)throw Error('First-pass render was not confirmed.');setFirstPass(value);
+    })}>Render SHOT · {firstPass.maximumFrames} frames</button>}
+   {firstPassRendering&&<progress max={100} value={firstPass.progress??0} aria-label="SHOT render progress"/>}
+   {firstPass.state==='FAILED'&&<p>No automatic retry. Previous locked scenes remain unchanged.</p>}
+   {firstPass.state==='SUCCEEDED'&&firstPass.videoUrl&&<video controls playsInline preload="metadata" style={{width:'100%'}} src={firstPass.videoUrl}/>}
+   {firstPass.state==='SUCCEEDED'&&firstPass.renderId&&firstPass.artifactSha256&&!firstPass.reviewLocked&&!locked&&
+     <button type="button" disabled={busy||disabled||!!active||!!uncertain||!!pending} onClick={()=>void perform(async()=>{
+       if(!window.confirm('LOCK the exact reviewed visual MP4 permanently?'))return;
+       const value=checkedFirstPass(await post<FirstPassRender>(runs+'/'+firstPassRun+'/scene-render',{revisionId:graphHead.sourceRevisionId,
+         commitSha:graphHead.rootCommit,confirmVisualLock:true,lockRenderId:firstPass.renderId,artifactSha256:firstPass.artifactSha256}));
+       if(!value?.reviewLocked)throw Error('Visual LOCK was not confirmed.');setFirstPass(value);await refresh();
+     })}>LOCK visual revision</button>}
+   {firstPass.reviewLocked&&firstPass.renderId&&!locked&&
+     <button type="button" disabled={busy||disabled} onClick={()=>void perform(async()=>{
+       if(!window.confirm('Select this exact reviewed MP4 as the canonical SHOT and continue production?'))return;
+       await post('/api/v1/episode-packages/'+encodeURIComponent(packageId)+'/film/locks/'+encodeURIComponent(shotKey),
+         {renderId:firstPass.renderId,confirmLock:true});onLocked?.();await refresh();
+     })}>LOCK SHOT</button>}
+   {locked&&<p>Canonical SHOT LOCK · immutable.</p>}
+  </div>}
   {graphHead&&<div className="shot-revision-graph-head" role="status"><strong>Universal scene · {graphHead.versionId.slice(0,8)}</strong><p>{graphHead.reviewRunId?'Independently reviewed graph version.':'Initial scene graph.'} Original voice and timing are preserved. Use Revision video for the exact reviewed graph when its renderer is verified.</p>{!graphHead.editable&&<p>Editing is paused until the current scene and supported capabilities are verified.</p>}</div>}
   {(graphHead||scene?.universalCreationAvailable)&&!!scene?.approvedSceneAssets?.length&&<details className="shot-revision-graph-head"><summary>Approved Premium Asset Library ({scene.approvedSceneAssets.length})</summary><p>Request these original components by name in your correction.</p><ul>{scene.approvedSceneAssets.map(name=><li key={name}>{name}</li>)}</ul></details>}
   <div className="shot-revision-messages" aria-live="polite">
