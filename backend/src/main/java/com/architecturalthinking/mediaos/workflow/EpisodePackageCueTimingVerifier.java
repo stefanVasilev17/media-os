@@ -64,6 +64,20 @@ public class EpisodePackageCueTimingVerifier {
         return last;
     }
 
+    /** Convert the existing verified provider result into the generic factory clock.
+     * Owner, selected audio bytes and predecessor admission remain the caller's responsibility. */
+    public com.architecturalthinking.mediaos.control.PackageFirstPassTiming.Timeline firstPassTimeline(
+            String narration,String visualStoryJson,String providerAlignmentJson,
+            BigDecimal measuredDuration,int audioOffsetFrames) {
+        var result=verify(narration,visualStoryJson,providerAlignmentJson,measuredDuration);
+        if(!result.verified())throw new IllegalArgumentException(result.failureCode());
+        var source=result.cues().stream().map(c->new com.architecturalthinking.mediaos.control.PackageFirstPassTiming.Anchor(
+                c.beatId(),c.cueAnchor())).toList();
+        var aligned=result.cues().stream().map(c->new com.architecturalthinking.mediaos.control.PackageFirstPassTiming.AlignedCue(
+                c.beatId(),c.cueAnchor(),BigDecimal.valueOf(c.startSeconds()),BigDecimal.valueOf(c.endSeconds()))).toList();
+        return com.architecturalthinking.mediaos.control.PackageFirstPassTiming.compile(measuredDuration,audioOffsetFrames,source,aligned);
+    }
+
     public java.util.OptionalDouble firstSpokenTermStartSeconds(
             String narration,String providerAlignmentJson,
             BigDecimal measuredDuration,String term) {

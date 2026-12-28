@@ -25,6 +25,7 @@ class UniversalSceneGraphTest {
         }
     }
     @Test void approvedFactoryCueBoundaryConversion(){assertEquals(10,UniversalSceneTimingChecks.run());}
+    @Test void importedPackageCueBoundaryConversion(){assertEquals(15,PackageFirstPassTimingChecks.run());}
     @Test void rawTransportRejectsAmbiguousAndOversizedJson() {
         var scene=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),
             List.of(new Node("card","container",null,null,Map.of("width",300))));

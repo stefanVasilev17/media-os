@@ -1,0 +1,797 @@
+{
+  "schema": "mediaos.ex02.first-pass-scene-draft.v1",
+  "status": "UNREVIEWED_DRAFT_NOT_ADMITTED",
+  "packageId": "9dac04aa-6177-4a24-8f82-3b76d9242c68",
+  "sourceSha256": "acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b",
+  "episodeKey": "EP0072",
+  "shotKey": "SHOT05",
+  "shotId": "cf452f72-2067-4e80-bc77-94b08e9cd4b9",
+  "narrationSha256": "3f9a5ce8fd60bdd346b42de930ef2bd2cce6822b8dbc7ca398ae1f2143151a01",
+  "voiceTakeId": "0a9333a1-f9d1-4a63-995f-2d9f9dbde098",
+  "voiceSha256": "dbe32fab1ca3b346378a750e004fc87ea81b66735c533a4f8231764b2b2f17ca",
+  "measuredSeconds": 28.8,
+  "audioFrames": 864,
+  "predecessor": {
+    "renderId": "0eb7a1b6-994c-47f7-93b3-3ab6d6dcbd10",
+    "videoSha256": "8cd114864533759255f5f3f0749f51620bcc01e36316eeb968df764e9298c6a7",
+    "bytes": 3836303,
+    "frames": 1593,
+    "lastEncodedFrame": 1592
+  },
+  "proposedSeam": {
+    "holdFrames": 18,
+    "leadFrames": 54,
+    "requiresExactDecodedPredecessor": true
+  },
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "durationInFrames": 918,
+  "sourceCues": [
+    {
+      "sourceId": "SHOT05-B01",
+      "beatId": "beat-1",
+      "anchor": "seventeen and twenty three",
+      "startSeconds": 1.441,
+      "endSeconds": 3.041,
+      "startFrame": 98,
+      "endFrame": 199
+    },
+    {
+      "sourceId": "SHOT05-B02",
+      "beatId": "beat-2",
+      "anchor": "three hundred and ninety one",
+      "startSeconds": 4.801,
+      "endSeconds": 6.321,
+      "startFrame": 199,
+      "endFrame": 359
+    },
+    {
+      "sourceId": "SHOT05-B03",
+      "beatId": "beat-3",
+      "anchor": "a two thousand and forty eight bit RSA modulus",
+      "startSeconds": 10.161,
+      "endSeconds": 12.961,
+      "startFrame": 359,
+      "endFrame": 455
+    },
+    {
+      "sourceId": "SHOT05-B04",
+      "beatId": "beat-4",
+      "anchor": "six hundred and seventeen decimal digits",
+      "startSeconds": 13.361,
+      "endSeconds": 16.001,
+      "startFrame": 455,
+      "endFrame": 822
+    },
+    {
+      "sourceId": "SHOT05-B05",
+      "beatId": "beat-5",
+      "anchor": "Recovering them would undermine the private key’s protection.",
+      "startSeconds": 25.569,
+      "endSeconds": 28.641,
+      "startFrame": 822,
+      "endFrame": 918
+    }
+  ],
+  "edits": [
+    {
+      "operation": "add",
+      "target": "eyebrow",
+      "node": {
+        "id": "eyebrow",
+        "kind": "text",
+        "properties": {
+          "text": "RSA · THE MATHEMATICS OF TRUST",
+          "x": 960,
+          "y": 104,
+          "width": 1550,
+          "height": 58,
+          "fontSize": 27,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#9CB6CE",
+          "startFrame": 54,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "title",
+      "node": {
+        "id": "title",
+        "kind": "text",
+        "properties": {
+          "text": "A number anyone can see",
+          "x": 960,
+          "y": 188,
+          "width": 1550,
+          "height": 92,
+          "fontSize": 59,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#EAF5FF",
+          "startFrame": 54,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-equation",
+      "node": {
+        "id": "toy-equation",
+        "kind": "group",
+        "properties": {
+          "x": 0,
+          "y": 0,
+          "opacity": 1,
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-17",
+      "node": {
+        "id": "prime-17",
+        "kind": "container",
+        "parent": "toy-equation",
+        "properties": {
+          "x": 410,
+          "y": 460,
+          "width": 340,
+          "height": 220,
+          "gradient": [
+            "#3B342A",
+            "#14263A"
+          ],
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-17-value",
+      "node": {
+        "id": "prime-17-value",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "17",
+          "x": 410,
+          "y": 460,
+          "width": 320,
+          "height": 178,
+          "fontSize": 116,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#F3D996",
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-17-label",
+      "node": {
+        "id": "prime-17-label",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "PRIME",
+          "x": 410,
+          "y": 620,
+          "width": 340,
+          "height": 52,
+          "fontSize": 26,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#F3D996",
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-23",
+      "node": {
+        "id": "prime-23",
+        "kind": "container",
+        "parent": "toy-equation",
+        "properties": {
+          "x": 960,
+          "y": 460,
+          "width": 340,
+          "height": 220,
+          "gradient": [
+            "#3B342A",
+            "#14263A"
+          ],
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-23-value",
+      "node": {
+        "id": "prime-23-value",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "23",
+          "x": 960,
+          "y": 460,
+          "width": 320,
+          "height": 178,
+          "fontSize": 116,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#F3D996",
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "prime-23-label",
+      "node": {
+        "id": "prime-23-label",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "PRIME",
+          "x": 960,
+          "y": 620,
+          "width": 340,
+          "height": 52,
+          "fontSize": 26,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#F3D996",
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "multiply-symbol",
+      "node": {
+        "id": "multiply-symbol",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "×",
+          "x": 685,
+          "y": 460,
+          "width": 140,
+          "height": 126,
+          "fontSize": 78,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#9CB6CE",
+          "startFrame": 98,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "equals-symbol",
+      "node": {
+        "id": "equals-symbol",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "=",
+          "x": 1235,
+          "y": 460,
+          "width": 140,
+          "height": 126,
+          "fontSize": 78,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#9CB6CE",
+          "startFrame": 199,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-product",
+      "node": {
+        "id": "toy-product",
+        "kind": "container",
+        "parent": "toy-equation",
+        "properties": {
+          "x": 1510,
+          "y": 460,
+          "width": 350,
+          "height": 220,
+          "gradient": [
+            "#193F58",
+            "#102438"
+          ],
+          "startFrame": 199,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-product-value",
+      "node": {
+        "id": "toy-product-value",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "391",
+          "x": 1510,
+          "y": 460,
+          "width": 330,
+          "height": 178,
+          "fontSize": 108,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#68E5FF",
+          "startFrame": 199,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-product-label",
+      "node": {
+        "id": "toy-product-label",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "PRODUCT",
+          "x": 1510,
+          "y": 620,
+          "width": 350,
+          "height": 52,
+          "fontSize": 26,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#68E5FF",
+          "startFrame": 199,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-fade-in",
+      "node": {
+        "id": "toy-fade-in",
+        "kind": "animation",
+        "properties": {
+          "target": "toy-equation",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "frame": 98,
+              "value": 0
+            },
+            {
+              "frame": 114,
+              "value": 1
+            },
+            {
+              "frame": 336,
+              "value": 1
+            },
+            {
+              "frame": 358,
+              "value": 0
+            }
+          ],
+          "easing": "easeInOut"
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "reverse-example",
+      "node": {
+        "id": "reverse-example",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "391 → 17 × 23",
+          "x": 960,
+          "y": 782,
+          "width": 1320,
+          "height": 96,
+          "fontSize": 60,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#EAF5FF",
+          "startFrame": 244,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "reverse-note",
+      "node": {
+        "id": "reverse-note",
+        "kind": "text",
+        "parent": "toy-equation",
+        "properties": {
+          "text": "Easy to reverse at this scale",
+          "x": 960,
+          "y": 870,
+          "width": 1450,
+          "height": 64,
+          "fontSize": 33,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#9CB6CE",
+          "startFrame": 244,
+          "endFrame": 358
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-context",
+      "node": {
+        "id": "public-context",
+        "kind": "group",
+        "properties": {
+          "x": 960,
+          "y": 500,
+          "scale": 1,
+          "opacity": 1,
+          "startFrame": 359,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-modulus",
+      "node": {
+        "id": "public-modulus",
+        "kind": "container",
+        "parent": "public-context",
+        "properties": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 350,
+          "gradient": [
+            "#17445E",
+            "#0E2238"
+          ],
+          "startFrame": 359,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-modulus-label",
+      "node": {
+        "id": "public-modulus-label",
+        "kind": "text",
+        "parent": "public-context",
+        "properties": {
+          "text": "PUBLIC MODULUS",
+          "x": 0,
+          "y": -114,
+          "width": 1180,
+          "height": 58,
+          "fontSize": 29,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#68E5FF",
+          "startFrame": 359,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "rsa-label",
+      "node": {
+        "id": "rsa-label",
+        "kind": "text",
+        "parent": "public-context",
+        "properties": {
+          "text": "RSA-2048",
+          "x": 0,
+          "y": -25,
+          "width": 1180,
+          "height": 132,
+          "fontSize": 100,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#EAF5FF",
+          "startFrame": 359,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "digit-scale",
+      "node": {
+        "id": "digit-scale",
+        "kind": "text",
+        "parent": "public-context",
+        "properties": {
+          "text": "617 decimal digits",
+          "x": 0,
+          "y": 82,
+          "width": 1180,
+          "height": 94,
+          "fontSize": 58,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#68E5FF",
+          "startFrame": 455,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "toy-reference",
+      "node": {
+        "id": "toy-reference",
+        "kind": "text",
+        "parent": "public-context",
+        "properties": {
+          "text": "Toy example: 17 × 23 = 391",
+          "x": 0,
+          "y": 240,
+          "width": 1260,
+          "height": 66,
+          "fontSize": 34,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#9CB6CE",
+          "startFrame": 359,
+          "endFrame": 821
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "digit-strip",
+      "node": {
+        "id": "digit-strip",
+        "kind": "text",
+        "parent": "public-context",
+        "properties": {
+          "text": "··········   ··········   ··········   ··········",
+          "x": 0,
+          "y": 135,
+          "width": 1180,
+          "height": 55,
+          "fontSize": 31,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#68E5FF",
+          "startFrame": 455,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-note",
+      "node": {
+        "id": "public-note",
+        "kind": "text",
+        "properties": {
+          "text": "This number can be public.",
+          "x": 960,
+          "y": 800,
+          "width": 1540,
+          "height": 70,
+          "fontSize": 42,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#EAF5FF",
+          "startFrame": 455,
+          "endFrame": 821
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-move",
+      "node": {
+        "id": "public-move",
+        "kind": "animation",
+        "properties": {
+          "target": "public-context",
+          "property": "x",
+          "keyframes": [
+            {
+              "frame": 822,
+              "value": 960
+            },
+            {
+              "frame": 846,
+              "value": 605
+            }
+          ],
+          "easing": "easeInOut",
+          "cue": "beat-5"
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-scale",
+      "node": {
+        "id": "public-scale",
+        "kind": "animation",
+        "properties": {
+          "target": "public-context",
+          "property": "scale",
+          "keyframes": [
+            {
+              "frame": 822,
+              "value": 1
+            },
+            {
+              "frame": 846,
+              "value": 0.76
+            }
+          ],
+          "easing": "easeInOut",
+          "cue": "beat-5"
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "public-fade-in",
+      "node": {
+        "id": "public-fade-in",
+        "kind": "animation",
+        "properties": {
+          "target": "public-context",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "frame": 359,
+              "value": 0
+            },
+            {
+              "frame": 378,
+              "value": 1
+            }
+          ],
+          "easing": "easeInOut",
+          "cue": "beat-3"
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "private-key",
+      "node": {
+        "id": "private-key",
+        "kind": "asset",
+        "asset": {
+          "id": "credential-vault@1",
+          "blobSha": "9ecc88a98954d9442e7cba3fcac25bb71624ec92"
+        },
+        "properties": {
+          "x": 1515,
+          "y": 500,
+          "z": 0,
+          "scale": 1.75,
+          "rotationY": 0.15,
+          "startFrame": 822,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "key-reveal",
+      "node": {
+        "id": "key-reveal",
+        "kind": "animation",
+        "properties": {
+          "target": "private-key",
+          "property": "scale",
+          "keyframes": [
+            {
+              "frame": 822,
+              "value": 0.35
+            },
+            {
+              "frame": 846,
+              "value": 1.75
+            }
+          ],
+          "easing": "easeInOut",
+          "cue": "beat-5"
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "private-key-label",
+      "node": {
+        "id": "private-key-label",
+        "kind": "text",
+        "properties": {
+          "text": "PROTECTED PRIVATE KEY",
+          "x": 1515,
+          "y": 735,
+          "width": 650,
+          "height": 65,
+          "fontSize": 31,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#F3D996",
+          "startFrame": 846,
+          "endFrame": 917
+        }
+      }
+    },
+    {
+      "operation": "add",
+      "target": "factoring-dependency",
+      "node": {
+        "id": "factoring-dependency",
+        "kind": "text",
+        "properties": {
+          "text": "Protection depends on factoring difficulty",
+          "x": 960,
+          "y": 925,
+          "width": 1680,
+          "height": 78,
+          "fontSize": 43,
+          "fontWeight": 700,
+          "fontFamily": "Manrope",
+          "alignment": "center",
+          "color": "#EAF5FF",
+          "startFrame": 846,
+          "endFrame": 917
+        }
+      }
+    }
+  ]
+}
