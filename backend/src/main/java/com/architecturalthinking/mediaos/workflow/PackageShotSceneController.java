@@ -55,17 +55,23 @@ public class PackageShotSceneController {
         var shot=scenes.shot(packageId,shotKey);
         boolean packageV8=originalRenderPath(shot)&&Ep0072Shot04Timing.PACKAGE.equals(packageId.toString());
         if(Boolean.TRUE.equals(request.initializeUniversal())){
-            if(!packageV8||request.parentRevisionId()!=null||!engineering.packageUniversalCreationAvailable(shot.id()))
-                throw conflict("Verified package graph creation unavailable.");
-            var inputs=originalRenderer.packageUniversalInputs(packageId);
-            return new Forked(engineering.initializePackageScene(shot.id(),auditId,inputs.inputs(),inputs.timeline()),false);
+            if(request.parentRevisionId()!=null)throw conflict("First-pass creation cannot select a source parent.");
+            if(packageV8){
+                if(!engineering.packageUniversalCreationAvailable(shot.id()))
+                    throw conflict("Verified package graph creation unavailable.");
+                var inputs=originalRenderer.packageUniversalInputs(packageId);
+                return new Forked(engineering.initializePackageScene(shot.id(),auditId,inputs.inputs(),inputs.timeline()),false);
+            }
+            if(!engineering.packageFirstPassCreationAvailable(shot.id()))
+                throw conflict("Verified first-pass package graph creation unavailable.");
+            return new Forked(engineering.initializeFirstPassPackageScene(shot.id(),auditId),false);
         }
         var state=engineering.sceneRevisions(shot.id());
         if(state.universal()!=null){
             if(request.parentRevisionId()!=null||!state.universal().editable())throw conflict("Current package graph is not editable.");
             return new Forked(engineering.forkScene(shot.id(),null,auditId),false);
         }
-        if(packageV8)throw conflict("Verified package graph initialization required. Legacy source coding is disabled.");
+        if(packageV8||engineering.packageFirstPassCreationAvailable(shot.id()))throw conflict("Verified package graph initialization required. Legacy source coding is disabled.");
         boolean legacy=false;
         UUID id=legacy?originalRenderer.fork(packageId,auditId,"/scene-chat/coding-revisions")
                 :engineering.forkScene(shot.id(),request.parentRevisionId(),auditId);

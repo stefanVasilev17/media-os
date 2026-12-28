@@ -141,7 +141,7 @@ public class ControlAutonomousService {
         String actor=DirectorIdentity.requireDirector().auditName();
         var head=universal==null?null:shot==null?universal.head(episode,shotKey,actor,sceneBaseCommit(),enabled&&universalEdits)
                 :universal.packageHead(shot,actor,sceneBaseCommit(),enabled&&universalEdits);
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):universal.canInitializePackage(shot,actor,sceneBaseCommit())),
+        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):(universal.canInitializePackage(shot,actor,sceneBaseCommit())||universal.canInitializeFirstPass(shot,actor,sceneBaseCommit()))),
             enabled&&universalEdits?UniversalSceneAssetCatalog.approvedProfiles().stream().map(UniversalSceneAssetCatalog.Profile::component).toList():List.of());
     }
     private record RenderedParent(UUID run,String root,String commit,String runtime,String payload,String digest){}
@@ -275,6 +275,20 @@ public class ControlAutonomousService {
     public boolean packageUniversalCreationAvailable(UUID shot){
         return universalEdits&&universal!=null&&sourceRevisionAvailable(sceneBaseCommit())
             &&universal.canInitializePackage(shot,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit());
+    }
+    public boolean packageFirstPassCreationAvailable(UUID shot){
+        return universalEdits&&universal!=null&&sourceRevisionAvailable(sceneBaseCommit())
+            &&universal.canInitializeFirstPass(shot,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit());
+    }
+    public UUID initializeFirstPassPackageScene(UUID shot,UUID audit){
+        String actor=DirectorIdentity.requireDirector().auditName();
+        return tx.execute(status->{
+            universal.lockForGrant();
+            if(!packageFirstPassCreationAvailable(shot))throw denied("Verified first-pass package creation unavailable.");
+            UUID revision=forkScene(shot,null,audit);
+            universal.seedFirstPass(revision,shot,actor);
+            return revision;
+        });
     }
     public UUID initializePackageScene(UUID shot,UUID audit,Map<String,Object> inputs,
             com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.Timeline timeline){
