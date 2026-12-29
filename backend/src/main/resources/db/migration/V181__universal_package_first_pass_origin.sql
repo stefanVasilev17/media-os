@@ -115,7 +115,7 @@ begin
           and not exists(select 1 from universal_scene_timing o where o.stream_id=s.id)
           and not exists(select 1 from remotion_render r where r.input_props->>'packageId'=c.package_id::text
                         and r.input_props->>'shotKey'=c.shot_key)
-          and not exists(select 1 from director_scene_revision old where old.shot_id=s.shot_id and old.run_id is not null)
+          and not exists(select 1 from director_scene_revision previous_revision where previous_revision.shot_id=s.shot_id and previous_revision.run_id is not null)
     ) then raise exception 'Current first-pass package source required' using errcode='23514'; end if;
     return new;
 end
