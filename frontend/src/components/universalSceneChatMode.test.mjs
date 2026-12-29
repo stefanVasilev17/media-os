@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,graphRenderBlocker} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,graphRenderBlocker} from './universalSceneChatMode.mjs';
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
 const head={versionId:a,parentVersionId:null,sourceRevisionId:b,rootCommit:'a'.repeat(40),graphSha256:'b'.repeat(64),reviewRunId:null,editable:true};
-const task={...GRAPH_BUDGET,sceneVersionId:a};
-const preview={...GRAPH_BUDGET,sceneVersionId:a,baseCommit:head.rootCommit};
+const request={...GRAPH_BUDGET,sceneVersionId:a};
+const task={...request,maxMicros:658984};
+const preview={...task,baseCommit:head.rootCommit};
 test('graph head validates identity without exposing raw graph content',()=>{
  assert.equal(checkedGraphHead(null),null);assert.equal(checkedGraphHead(head),head);
  assert.throws(()=>checkedGraphHead({...head,versionId:'newest'}));
@@ -30,7 +31,20 @@ test('preview must match exact version, source, calls and monetary cap',()=>{
  assert.equal(previewMatches({...preview,maxMicros:1},task,head.rootCommit),false);
  assert.equal(previewMatches({...preview,maxCalls:5},task,head.rootCommit),false);
  assert.equal(previewMatches(preview,task,'c'.repeat(40)),false);
- assert.equal(previewMatches({...preview,sceneVersionId:null},{...GRAPH_BUDGET},head.rootCommit),true);
+ assert.equal(previewMatches({...preview,sceneVersionId:null},{maxCalls:3,maxMicros:task.maxMicros},head.rootCommit),true);
+});
+
+test('automatic graph quote binds the returned positive monetary authorization to the exact task',()=>{
+ assert.equal(request.maxMicros,0);
+ assert.deepEqual(resolvePreviewTask(preview,request,head.rootCommit),task);
+ assert.deepEqual(resolvePreviewTask({...preview,maxMicros:2834644},request,head.rootCommit),{...request,maxMicros:2834644});
+ for(const maxMicros of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])
+  assert.equal(resolvePreviewTask({...preview,maxMicros},request,head.rootCommit),null);
+ assert.equal(resolvePreviewTask({...preview,sceneVersionId:b},request,head.rootCommit),null);
+ assert.equal(resolvePreviewTask({...preview,maxCalls:2},request,head.rootCommit),null);
+ assert.equal(resolvePreviewTask(preview,request,'c'.repeat(40)),null);
+ assert.equal(resolvePreviewTask({...preview,sceneVersionId:null},{...GRAPH_BUDGET},head.rootCommit),null);
+ assert.equal(resolvePreviewTask({...preview,maxMicros:task.maxMicros+1},task,head.rootCommit),null);
 });
 
 test('render controls follow the exact newly reviewed graph rather than task identity',()=>{

@@ -6,6 +6,20 @@ import java.util.*;
 import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 
 class UniversalSceneGraphTest {
+    @Test void graphAuthorizationQuotesActualModelAndIndependentReviewWithoutPackageCap(){
+        var flash=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","create");
+        var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","MODEL: PRO");
+        long low=ControlAutonomousService.universalCost(flash),high=ControlAutonomousService.universalCost(pro);
+        assertEquals(flash.cap()+com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.cap(flash.model(),
+            com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.MAX_OUTPUT),low);
+        assertTrue(low>0&&low<1_000_000L);
+        assertTrue(high>1_000_000L&&high<=ControlAutonomousService.maximumFor(3));
+        var request=new ControlAutonomousService.Input(UUID.randomUUID(),"create",3,0,UUID.randomUUID(),UUID.randomUUID());
+        assertTrue(ControlAutonomousService.automaticSceneBudget(request));
+        assertFalse(ControlAutonomousService.automaticSceneBudget(new ControlAutonomousService.Input(request.id(),"create",3,0,request.sourceRevisionId())));
+        assertFalse(ControlAutonomousService.automaticSceneBudget(new ControlAutonomousService.Input(request.id(),"create",3,low,request.sourceRevisionId(),request.sceneVersionId())));
+        assertFalse(ControlAutonomousService.automaticSceneBudget(new ControlAutonomousService.Input(request.id(),"create",4,0,request.sourceRevisionId(),request.sceneVersionId())));
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }

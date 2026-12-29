@@ -314,9 +314,8 @@ public class ControlAutonomousService {
               where r.actor_id=:actor and sh.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and sh.shot_key='SHOT04')
             """).param("revision",in.sourceRevisionId()).param("actor",actor).query(Boolean.class).single())
             throw denied("This package requires the exact reviewed universal graph; source coding fallback is not permitted.");
-        if(in.sceneVersionId()!=null&&universal!=null&&universal.packageRevision(in.sourceRevisionId(),actor)
-                &&!RenderedSceneContinuity.boundedGrant(in.maxCalls(),in.maxMicros()))
-            throw denied("Package graph editing requires a bounded USD 1.00 task authorization.");
+        // Universal graphs share the validated owner-approved task authorization.
+        // Historical non-graph source continuation retains its reviewed contract.
         if(in.sceneVersionId()==null&&universal!=null&&universal.hasHeadForRevision(in.sourceRevisionId(),actor))
             throw denied("This SHOT has a universal scene history; source coding fallback is not permitted.");
         var generic=jdbc.sql("""
@@ -356,15 +355,31 @@ public class ControlAutonomousService {
         if(in.sceneVersionId()!=null)return "Edit the exact current scene graph; one paid generation and one separate independent review within the authorized maximum. No source changes, deployment, render or LOCK.";
         return in.sourceRevisionId()==null?PERMISSIONS:"Search and read pinned source; edit, create or delete Remotion source and Premium Asset code; review and publish one draft PR. No command execution, merge, deployment or render.";
     }
+    /** Zero requests an automatic universal preview quote; it is never a dispatch grant. */
+    static boolean automaticSceneBudget(Input in){
+        return in!=null&&in.sceneVersionId()!=null&&in.sourceRevisionId()!=null&&in.maxCalls()==3&&in.maxMicros()==0;
+    }
+    private static Input withBudget(Input in,long micros){
+        return new Input(in.id(),in.instruction(),in.maxCalls(),micros,in.sourceRevisionId(),in.sceneVersionId());
+    }
+    static long universalCost(EngineeringDailyPolicy.Selection selection){
+        return Math.addExact(selection.cap(),EngineeringDailyPolicy.cap(selection.model(),EngineeringDailyPolicy.MAX_OUTPUT));
+    }
     public Preview preview(Input in,UUID audit){
         String stage="AUDIT";
         try{
-            String actor=actor(audit);stage="LIMITS";validate(in);
+            String actor=actor(audit);stage="LIMITS";
+            boolean automatic=automaticSceneBudget(in);
+            if(automatic)in=withBudget(in,maximumFor(in.maxCalls()));
+            validate(in);
             stage="REVISION";String base=requireSourceRevision(in,actor,false);
             stage="PAID_POLICY";policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
             stage="SOURCE";if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit);
             else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
-            if(in.sceneVersionId()!=null)prepareUniversal(in,actor);
+            if(in.sceneVersionId()!=null){
+                long required=prepareUniversal(in,actor);
+                if(automatic)in=withBudget(in,required);
+            }
             stage="AUTHORIZATION";var p=approvals.issue(OP,binding(in,base));
             return new Preview(p.token(),p.expiresAt(),RUN_MINUTES,in.maxCalls(),in.maxMicros(),base,permissions(in),in.sceneVersionId());
         }catch(ResponseStatusException ex){
@@ -1062,12 +1077,14 @@ public class ControlAutonomousService {
         if(containsCredential(prompt))throw denied("Sensitive context is not permitted in scene edits.");
         return prompt;
     }
-    private void prepareUniversal(Input in,String actor){
+    private long prepareUniversal(Input in,String actor){
         try{
             var context=universal.editContext(in.sourceRevisionId(),actor,in.sceneVersionId());
             var selection=EngineeringDailyPolicy.selectScene(universalPrompt(in.instruction(),context),in.instruction());
-            if(selection.cap()+EngineeringDailyPolicy.cap(selection.model(),EngineeringDailyPolicy.MAX_OUTPUT)>in.maxMicros())
+            long required=universalCost(selection);
+            if(required>in.maxMicros())
                 throw denied("Maximum cost must also reserve an independent review.");
+            return required;
         }catch(IllegalArgumentException ex){throw denied("Verified current universal scene context or renderer capability is unavailable.");}
     }
     private void processUniversal(Job job,UUID selected){
@@ -1079,7 +1096,7 @@ public class ControlAutonomousService {
             var context=universal.editContext(revision,job.actor(),selected);
             String prompt=universalPrompt(job.instruction(),context);
             var selection=EngineeringDailyPolicy.selectScene(prompt,job.instruction());
-            if(selection.cap()+EngineeringDailyPolicy.cap(selection.model(),EngineeringDailyPolicy.MAX_OUTPUT)>job.maxMicros())
+            if(universalCost(selection)>job.maxMicros())
                 throw new Stop("Authorized cost does not reserve a separate review.");
             phase(job,"UNIVERSAL_SCENE_EDIT");
             String response=call(job,"universal_scene_edit",prompt);

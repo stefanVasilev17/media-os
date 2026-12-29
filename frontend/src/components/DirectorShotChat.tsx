@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
@@ -158,10 +158,11 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
   if(effectiveGraph&&target.baseCommit!==effectiveGraph.rootCommit)throw Error('Scene root changed.');
-  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(isPlanShot?{maxCalls:3,maxMicros:1000000}:effectiveGraph?GRAPH_BUDGET:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
+  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
-  if(!previewMatches(preview,task,target.baseCommit))throw Error('The source, scene version or budget changed.');
-  setPending({task,preview});
+  const approvedTask=resolvePreviewTask(preview,task,target.baseCommit);
+  if(!approvedTask)throw Error('The source, scene version or quoted budget could not be confirmed.');
+  setPending({task:approvedTask,preview});
  }
  async function prepareRecovery(){
   const run=latestAttempt?.runId;
