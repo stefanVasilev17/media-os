@@ -50,6 +50,7 @@ public class ControlAutonomousService {
     // Off until trusted native seeding, runtime capability and end-to-end gates pass.
     @Value("${mediaos.control.universal-scene-edits.enabled:false}") private boolean universalEdits;
     @org.springframework.beans.factory.annotation.Autowired private UniversalSceneVersionStore universal;
+    @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.ProductionMemoryService productionMemory;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
     private final AtomicBoolean scheduled=new AtomicBoolean();
 
@@ -1515,6 +1516,29 @@ public class ControlAutonomousService {
                         case "timing" -> context.cues();
                         default -> throw new IllegalArgumentException();
                     };
+                }
+                case "production_memory" -> {
+                    if(productionMemory==null)throw new IllegalArgumentException();
+                    int offset=Integer.parseInt(args.path("offset").asText());
+                    if(offset<0||offset>10000)throw new IllegalArgumentException();
+                    List<Map<String,Object>> rows=switch(args.path("part").asText()){
+                        case "rules" -> productionMemory.projectRules(args.path("scope").asText()).stream()
+                            .map(row->Map.<String,Object>of("id",row.get("id"),"scope",row.get("scope"),"type",row.get("type"),
+                                "severity",row.get("severity"),"content",row.get("content"))).toList();
+                        case "assets" -> productionMemory.approvedAssets();
+                        default -> throw new IllegalArgumentException();
+                    };
+                    var page=new ArrayList<Map<String,Object>>();
+                    for(int i=offset;i<rows.size()&&page.size()<12;i++){
+                        if(json(rows.get(i)).length()>16000){
+                            if(page.isEmpty())yield Map.of("status","UNAVAILABLE","reason","Single memory entry exceeds the safe context bound.","nextOffset",i+1);
+                            break;
+                        }
+                        var prospective=new ArrayList<>(page);prospective.add(rows.get(i));
+                        if(json(prospective).length()>20000)break;
+                        page.add(rows.get(i));
+                    }
+                    yield Map.of("items",page,"offset",offset,"nextOffset",offset+page.size(),"total",rows.size());
                 }
                 case "project_history" -> jdbc.sql("""
                     select id,instruction,state,summary from ai_engineering_run
