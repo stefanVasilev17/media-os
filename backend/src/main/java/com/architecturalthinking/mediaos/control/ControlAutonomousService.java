@@ -755,9 +755,10 @@ public class ControlAutonomousService {
         catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw new IllegalArgumentException("Invalid recovered scene context");}
     }
     static EngineeringDailyPolicy.Selection selectSavedRecoveryReview(String prompt,String originalInstruction,UUID sourceRun){
-        // The original Pro generation directive is immutable evidence, not fresh review consent.
-        // This exact incident has owner-approved Flash-only review.
-        return EngineeringDailyPolicy.selectScene(prompt,UniversalSceneVersionStore.PRO_JSON_RUN.equals(sourceRun)?"":originalInstruction);
+        // The historic generation directive is not consent for a new paid review.
+        // Review-only recovery has a fresh Flash quote; Pro would require a separate explicit selection.
+        if(sourceRun==null)throw new IllegalArgumentException("Saved review source required");
+        return EngineeringDailyPolicy.selectScene(prompt,"");
     }
     private UniversalRecoveryPlan universalRecoveryPlan(UUID old,RecoveryReviewInput in,String actor,boolean fresh){
         if(in==null||in.id()==null||in.sceneVersionId()==null||in.candidateSha()!=null||old==null||old.equals(in.id())
@@ -1174,6 +1175,10 @@ public class ControlAutonomousService {
                 throw new Stop(compilerCode==null?
                     "AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.":
                     "AI result not confirmed: JSON_VALIDATION ["+compilerCode+"]. Charge settled; saved response retained; no new draft published.");
+            if("universal_scene_edit".equals(role)&&failureCode!=null&&
+                    Set.of("FINISH_REASON_LENGTH","FINISH_REASON_OTHER","EMPTY_RESPONSE","RESPONSE_TOO_LARGE","SENSITIVE_RESPONSE","UNEXPECTED_TOOLS").contains(failureCode)&&
+                    settledRejectedStep(job.id(),job.actor(),lease.seq()))
+                throw new Stop("AI result not confirmed: "+failureCode+". Charge settled; no new draft published. No automatic retry.");
             throw new IllegalStateException("AI result not confirmed: "+failureCode);
         }finally{ACTIVE.remove();}
     }
