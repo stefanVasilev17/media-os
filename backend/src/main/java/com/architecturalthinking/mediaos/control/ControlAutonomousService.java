@@ -72,7 +72,9 @@ public class ControlAutonomousService {
             this(token,expiresAt,runMinutes,maxCalls,maxMicros,baseCommit,permissions,null);
         }
     }
-    public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){}
+    public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState,List<String> tools){
+        public Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){this(seq,role,state,maxMicros,chargedOrHeldMicros,reservationState,List.of());}
+    }
     public record Verification(String state,String deploymentId,String maven,String frontend,String provider){}
     public record Release(int round,String state,String commitSha,int prNumber,String branch,String deploymentId,String previousDeploymentId,String diagnostics){}
     public record Run(UUID id,String instruction,String state,String phase,String baseCommit,int maxCalls,long maxMicros,int usedCalls,long committedMicros,
@@ -942,12 +944,12 @@ public class ControlAutonomousService {
     }
     private List<Step> steps(UUID id){
         return jdbc.sql("""
-            select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state
+            select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state,case when s.role='studio_agent' and s.state='COMPLETE' then s.result_json else null end
               from ai_engineering_step s join ai_engineering_run r on r.id=s.run_id
               left join ai_gateway_reservation b on b.id=s.call_id and b.principal_id=r.actor_id
                 and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek'
              where s.run_id=:id order by s.seq
-            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6))).list();
+            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6),StudioAgent.activity(r.getString(7)))).list();
     }
     private static List<String> fileNames(String candidate){
         if(candidate==null)return List.of();
@@ -1424,15 +1426,25 @@ public class ControlAutonomousService {
             phase(job,"STUDIO_THINKING");
             var turn=new java.util.concurrent.atomic.AtomicReference<StudioAgent.Turn>();
             call(job,"studio_agent",prompt,List.copyOf(history),result->{
-                var next=StudioAgent.accept(result,(name,args)->{
-                    ensure(job);
-                    phase(job,"STUDIO_"+name.toUpperCase(Locale.ROOT));
-                    return studioTool(job,tree,originals,proposed,name,args);
-                });
+                StudioAgent.Turn next;
+                try{
+                    next=StudioAgent.accept(result,(name,args)->{
+                        ensure(job);
+                        phase(job,"STUDIO_"+name.toUpperCase(Locale.ROOT));
+                        return studioTool(job,tree,originals,proposed,name,args);
+                    });
+                }catch(IllegalArgumentException rejected){
+                    // Provider returned and settled. Preserve a bounded rejection receipt,
+                    // not an unresolved financial hold, and do not replay invalid native calls.
+                    next=new StudioAgent.Turn("",null,json(Map.of("finishReason","REJECTED","code","STUDIO_TOOL_RESPONSE_INVALID")));
+                }catch(Stop cancelled){
+                    next=new StudioAgent.Turn("",null,json(Map.of("finishReason","STOPPED","code","STUDIO_AUTHORIZATION_ENDED")));
+                }
                 turn.set(next);
                 return next.receipt();
             });
             var next=Objects.requireNonNull(turn.get());
+            if(next.replay()==null&&next.text().isBlank())throw new Stop("Studio response or authorization did not permit safe continuation. Provider receipt retained; no automatic retry.");
             if(next.replay()!=null){
                 history.add(next.replay());
                 continue;
@@ -1480,7 +1492,7 @@ public class ControlAutonomousService {
                     if(!ControlGitHubScope.readablePath(path)||!normalBlob(tree.get(path)))throw new IllegalArgumentException();
                     var material=material(job,new Assignment("system-architect","Read exact pinned source",List.of(path),List.of()),tree);
                     var source=material.files().getFirst();
-                    if(containsCredential(source.content()))throw new IllegalArgumentException();
+                    if(containsCredential(source.content())||json(source).length()>24000)throw new IllegalArgumentException();
                     originals.put(path,source);
                     yield source;
                 }
