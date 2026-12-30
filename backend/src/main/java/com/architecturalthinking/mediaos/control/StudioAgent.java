@@ -23,7 +23,9 @@ final class StudioAgent {
     }
     static final List<Tool> TOOLS=List.of(
         tool("find_sources","Find relevant existing files in the exact pinned repository. Query by file name or topic.","query"),
-        tool("read_source","Read one verified allowed source file from the pinned commit, including its blob digest.","path"),
+        tool("read_source","Read one small verified allowed source file from the pinned commit, including its blob digest. For large files use read_source_lines.","path"),
+        tool("read_source_lines","Read a bounded line window of a verified pinned source file. Start is a positive decimal line number; use nextLine to continue. Read-only, not authorization to replace the file.","path","start"),
+        tool("read_staged_source","Inspect a bounded line window of an already staged source proposal, not production source. Start is a positive decimal line number.","path","start"),
         tool("list_scenes","List current universal scene heads belonging to this project owner."),
         tool("read_scene","Read current verified scene context. Part: creative, graph, assets or timing. Use the revision and version returned by list_scenes.","revision","version","part"),
         tool("production_memory","Read authoritative active project-wide visual/script/voice rules or the approved asset catalog. Part: rules or assets. Scope: ALL, SCRIPT, VOICE, VISUAL, VOICE_VISUAL. Offset is a nonnegative decimal string.","part","scope","offset"),
@@ -33,6 +35,29 @@ final class StudioAgent {
         tool("propose_source","Stage one complete replacement or new source file for independent review. Only existing role-scoped paths are allowed; read existing files first. Roles: java, frontend, test, devops, remotion-engineering.","role","path","content"),
         tool("discard_proposal","Remove a staged source proposal from this task.","path")
     );
+    private static final int WINDOW_LINES=120, WINDOW_CHARS=6000;
+    /** Whole-line windows preserve exact source characters; an oversized line is reported, not silently truncated. */
+    static Map<String,Object> sourceWindow(String path,String digest,String content,String start){
+        if(start==null||!start.matches("[1-9][0-9]{0,6}")||content==null)throw new IllegalArgumentException("Invalid source window");
+        int first=Integer.parseInt(start);
+        String[] lines=content.split("\\n",-1);
+        if(first>lines.length)throw new IllegalArgumentException("Source line out of range");
+        var selected=new ArrayList<String>();
+        int used=0, cursor=first-1;
+        while(cursor<lines.length&&selected.size()<WINDOW_LINES){
+            String line=lines[cursor];
+            if(line.length()>WINDOW_CHARS-used)break;
+            selected.add(line);used+=line.length()+1;cursor++;
+        }
+        var result=new LinkedHashMap<String,Object>();
+        result.put("path",path);result.put("digest",digest);result.put("totalLines",lines.length);
+        result.put("firstLine",first);result.put("lastLine",cursor);
+        result.put("lines",List.copyOf(selected));
+        result.put("status",selected.isEmpty()?"LINE_TOO_LONG":"RETURNED");
+        // Always make progress; signal the skipped line explicitly.
+        result.put("nextLine",cursor>=lines.length?0:selected.isEmpty()?(first<lines.length?first+1:0):cursor+1);
+        return Collections.unmodifiableMap(result);
+    }
     record Turn(String text,Replay replay,String receipt){}
     static List<String> activity(String receipt){
         if(receipt==null)return List.of();

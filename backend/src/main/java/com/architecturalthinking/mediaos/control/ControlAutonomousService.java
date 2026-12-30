@@ -1515,6 +1515,24 @@ public class ControlAutonomousService {
                     originals.put(path,source);
                     yield source;
                 }
+                case "read_source_lines" -> {
+                    String path=args.path("path").asText();
+                    if(!ControlGitHubScope.readablePath(path)||!normalBlob(tree.get(path)))throw new IllegalArgumentException();
+                    ensure(job);
+                    var source=github.readStudioSource(job.base(),path);
+                    if(!path.equals(source.path())||!Objects.equals(blob(tree.get(path)),source.blobSha())||
+                        !source.blobSha().equals(ControlGitHubScope.blobSha(source.content())))
+                        throw new Stop("Pinned source digest mismatch.");
+                    if(containsCredential(source.content()))throw new IllegalArgumentException();
+                    // A partial read must not populate originals: replacement still requires full verified read.
+                    yield StudioAgent.sourceWindow(path,source.blobSha(),source.content(),args.path("start").asText());
+                }
+                case "read_staged_source" -> {
+                    String path=args.path("path").asText();
+                    var staged=proposed.get(path);
+                    if(staged==null||containsCredential(staged.content()))throw new IllegalArgumentException();
+                    yield StudioAgent.sourceWindow(path,ControlFixture.sha(staged.content()),staged.content(),args.path("start").asText());
+                }
                 case "list_scenes" -> jdbc.sql("""
                     select v.id,v.source_revision_id,v.root_commit,v.graph_sha256,coalesce(sh.shot_key,u.native_shot_key),coalesce(p.episode_key,e.episode_number),v.run_id
                     from universal_scene_stream u join universal_scene_version v on v.stream_id=u.id and v.id=u.head_version

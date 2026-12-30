@@ -43,6 +43,26 @@ class StudioAgentTest {
         assertFalse(first.receipt().contains("reasoning-a"));
         assertEquals(List.of("find_sources"),StudioAgent.activity(first.receipt()));
     }
+    @Test void sourceWindowsAreBoundedExactAndPageWithoutLosingLines(){
+        String source=String.join("\\n",Collections.nCopies(250,"source"));
+        var first=StudioAgent.sourceWindow("A.java","digest",source,"1");
+        assertEquals(120,first.get("lastLine"));assertEquals(121,first.get("nextLine"));
+        assertEquals(Collections.nCopies(120,"source"),first.get("lines"));
+        var second=StudioAgent.sourceWindow("A.java","digest",source,"121");
+        assertEquals(240,second.get("lastLine"));assertEquals(241,second.get("nextLine"));
+        var last=StudioAgent.sourceWindow("A.java","digest",source,"241");
+        assertEquals(250,last.get("lastLine"));assertEquals(0,last.get("nextLine"));
+        assertEquals(Collections.nCopies(10,"source"),last.get("lines"));
+        assertEquals("digest",last.get("digest"));
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.sourceWindow("A.java","digest",source,"0"));
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.sourceWindow("A.java","digest",source,"251"));
+    }
+    @Test void oversizedLineIsExplicitAndDoesNotTrapPagination(){
+        var page=StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\\nnext","1");
+        assertEquals("LINE_TOO_LONG",page.get("status"));assertEquals(2,page.get("nextLine"));
+        assertEquals(List.of(),page.get("lines"));
+        assertEquals(List.of("next"),StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\\nnext","2").get("lines"));
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");

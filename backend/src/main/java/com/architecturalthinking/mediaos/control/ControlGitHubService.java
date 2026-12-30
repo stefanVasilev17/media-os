@@ -291,6 +291,10 @@ public class ControlGitHubService {
     List<SourceFile> readSources(String commit,List<String> paths) {
         return readSources(commit,paths,com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.MAX_FILE_BYTES);
     }
+    /** Larger read-only inspection; existing write and full-source review bounds are unchanged. */
+    SourceFile readStudioSource(String commit,String path) {
+        return readSources(commit,List.of(path),256*1024).getFirst();
+    }
     List<SourceFile> readSceneSources(String commit,List<String> paths) {
         return readSources(commit,paths,SceneCodingPolicy.MAX_SOURCE_BYTES);
     }
