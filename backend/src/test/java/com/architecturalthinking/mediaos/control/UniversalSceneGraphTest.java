@@ -37,7 +37,7 @@ class UniversalSceneGraphTest {
         String prefix="{\"baseVersion\":\""+graph.version()+"\",\"edits\":[{\"operation\":\"add\",\"target\":\"card\",\"node\":{\"id\":\"card\",\"kind\":\"container\",\"properties\":";
         for(var test:Map.of("{\"width\":0}","GRAPH_SCHEMA/PROPERTY_WIDTH_NUMERIC_TYPE_OR_RANGE",
                 "{\"fontWeight\":\"bold\"}","GRAPH_SCHEMA/PROPERTY_FONTWEIGHT_NUMERIC_TYPE_OR_RANGE",
-                "{\"shadow\":\"private arbitrary model value\"}","GRAPH_SCHEMA/PROPERTY_NOT_ALLOWED",
+                "{\"shadow\":\"private arbitrary model value\"}","GRAPH_SCHEMA/PROPERTY_NOT_ALLOWED; unsupported properties (1): container.shadow",
                 "{\"endFrame\":100}","GRAPH_SCHEMA/PROPERTY_ENDFRAME_NUMERIC_TYPE_OR_RANGE",
                 "{\"color\":\"#xyz\"}","GRAPH_SCHEMA/PROPERTY_COLOR_COLOR_FORMAT",
                 "{\"width\":300}","CORE_SCHEMA_VALID_NOW").entrySet()){
@@ -51,6 +51,23 @@ class UniversalSceneGraphTest {
         }
         assertEquals(raw,UniversalSceneGraphJson.write(graph,x->false));
         assertTrue(graph.nodes().isEmpty());
+    }
+    @Test void savedReplayListsAllUnsupportedKindPropertyPairsWithoutValuesOrMutation(){
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),List.of());
+        String raw=UniversalSceneGraphJson.write(graph,x->false),digest=UniversalSceneGraphJson.digest(raw);
+        String patch="""
+            {"baseVersion":"%s","edits":[
+             {"operation":"add","target":"one","node":{"id":"one","kind":"container","properties":{"shadow":"private value","borderRadius":8}}},
+             {"operation":"add","target":"two","node":{"id":"two","kind":"text","properties":{"text":"Private text","shadow":"another value"}}},
+             {"operation":"add","target":"three","node":{"id":"three","kind":"container","properties":{"shadow":"third value"}}},
+             {"operation":"add","target":"four","node":{"id":"four","kind":"camera","properties":{"opacity":1}}}
+            ]}
+            """.formatted(graph.version());
+        var stored=new UniversalScenePatchDiagnostics.Stored(graph.version(),graph.shot(),raw,digest,patch,UniversalSceneGraphJson.digest(patch));
+        assertEquals("GRAPH_SCHEMA/PROPERTY_NOT_ALLOWED; unsupported properties (4): camera.opacity, container.borderRadius, container.shadow, text.shadow",
+            UniversalScenePatchDiagnostics.replay(stored,x->false));
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.apply(graph,graph.version(),UUID.randomUUID(),patch,x->false));
+        assertEquals(raw,UniversalSceneGraphJson.write(graph,x->false));
     }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());

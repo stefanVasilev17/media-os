@@ -36,8 +36,13 @@ public final class UniversalSceneGraph {
     /** A fixed rule code; exception messages and admission predicates remain unchanged. */
     static final class SchemaViolation extends IllegalArgumentException {
         private final String rule;
-        SchemaViolation(String rule,String message){super(message);this.rule=rule;}
+        private final List<String> unsupportedProperties;
+        SchemaViolation(String rule,String message){this(rule,message,List.of());}
+        SchemaViolation(String rule,String message,List<String> unsupportedProperties){
+            super(message);this.rule=rule;this.unsupportedProperties=List.copyOf(unsupportedProperties);
+        }
         String rule(){return rule;}
+        List<String> unsupportedProperties(){return unsupportedProperties;}
     }
     private static void require(boolean valid,String rule) {
         if(!valid)throw new SchemaViolation(rule,"Invalid universal scene graph or edit");
@@ -79,10 +84,25 @@ public final class UniversalSceneGraph {
             default -> false;
         };
     }
+    /** Report unique kind/property pairs in the final in-memory graph, not model values or IDs.
+     * This detail is used by owner-scoped saved-patch replay only; the rule and message stay fixed.
+     */
+    private static List<String> unsupportedProperties(Scene scene) {
+        var result=new TreeSet<String>();
+        for(Node node:scene.nodes()){
+            if(node.kind()==null||!KINDS.contains(node.kind()))continue;
+            for(String key:node.properties().keySet()){
+                if(!allowed(node.kind(),key))result.add(node.kind()+"."+key);
+            }
+        }
+        return List.copyOf(result);
+    }
     private static void validateProperties(Node n, Scene scene) {
         var p=n.properties();
         for(var e:p.entrySet()) {
-            var k=e.getKey(); var v=e.getValue(); require(allowed(n.kind(),k), "PROPERTY_NOT_ALLOWED");
+            var k=e.getKey(); var v=e.getValue();
+            if(!allowed(n.kind(),k))throw new SchemaViolation("PROPERTY_NOT_ALLOWED",
+                "Invalid universal scene graph or edit",unsupportedProperties(scene));
             try { switch(k) {
                 case "x","y","z" -> number(v,-4096,4096);
                 case "width","height" -> number(v,1,4096);

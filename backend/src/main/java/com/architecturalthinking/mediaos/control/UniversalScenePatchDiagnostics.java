@@ -56,7 +56,13 @@ public final class UniversalScenePatchDiagnostics {
             UniversalSceneGraphJson.apply(current,v.selected(),UUID.randomUUID(),v.patch(),assets);
             return "CORE_SCHEMA_VALID_NOW";
         }catch(SchemaViolation invalid){
-            return "GRAPH_SCHEMA/"+invalid.rule();
+            // Only the authenticated owner receives bounded property identifiers, never their values.
+            // Core admission remains unchanged, and runtime logs still use only the fixed rule code.
+            String code="GRAPH_SCHEMA/"+invalid.rule();
+            if("PROPERTY_NOT_ALLOWED".equals(invalid.rule())&&!invalid.unsupportedProperties().isEmpty())
+                return code+"; unsupported properties ("+invalid.unsupportedProperties().size()+"): "+
+                    String.join(", ",invalid.unsupportedProperties());
+            return code;
         }catch(IllegalArgumentException invalid){
             return "OTHER_VALIDATION_REJECTED";
         }
