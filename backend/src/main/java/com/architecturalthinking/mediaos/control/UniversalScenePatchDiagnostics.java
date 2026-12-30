@@ -14,11 +14,23 @@ public final class UniversalScenePatchDiagnostics {
     public static final String ORIGINAL_SUMMARY="Universal scene PATCH_VALIDATION rejected [GRAPH_SCHEMA]; no source fallback or automatic retry.";
     private static final String SCHEMA_REJECTION="^Universal scene PATCH_VALIDATION rejected \\[GRAPH_SCHEMA(/[A-Z0-9_]+)?\\]; no source fallback or automatic retry\\.$";
     private static final String JSON_REJECTION="Universal scene PATCH_VALIDATION rejected [GRAPH_JSON]; no source fallback or automatic retry.";
-    public static boolean isSchemaRejection(String summary){return summary!=null&&(summary.matches(SCHEMA_REJECTION)||JSON_REJECTION.equals(summary));}
+    private static final String COMPILER_REJECTION="^AI result not confirmed: JSON_VALIDATION \\[[A-Z_]+\\]\\. Charge settled; saved response retained; no new draft published\\.$";
+    public static boolean isSchemaRejection(String summary){return summary!=null&&(summary.matches(SCHEMA_REJECTION)||JSON_REJECTION.equals(summary)||summary.matches(COMPILER_REJECTION));}
     record Stored(UUID selected,UUID stream,String graph,String graphSha,String patch,String patchSha){}
     public static String diagnose(JdbcClient jdbc,UUID run,String actor){
         if(run==null||actor==null||actor.isBlank())return "EVIDENCE_UNAVAILABLE";
         try{
+            var raw=jdbc.sql("""
+                select p.selected_version,p.stream_id,v.graph_json,p.graph_sha256,p.patch,p.patch_sha
+                from universal_scene_saved_patch p
+                join universal_scene_version v on v.stream_id=p.stream_id and v.id=p.selected_version
+                join universal_scene_provider_evidence e on e.run_id=p.run_id and e.response_sha=p.patch_sha and e.replayable
+                join ai_engineering_step step on step.run_id=e.run_id and step.seq=e.seq and step.call_id=e.call_id and step.state='UNCERTAIN'
+                where p.run_id=:run and p.actor_id=:actor
+                """).param("run",run).param("actor",actor)
+                .query((row,i)->new Stored(row.getObject(1,UUID.class),row.getObject(2,UUID.class),
+                    row.getString(3),row.getString(4),row.getString(5),row.getString(6))).optional();
+            if(raw.isPresent())return replay(raw.get(),UniversalSceneAssetCatalog::approved,false,true);
             var stored=jdbc.sql("""
                 select g.selected_version,g.stream_id,v.graph_json,v.graph_sha256,p.result_json,p.result_sha
                 from ai_engineering_run r
@@ -48,7 +60,8 @@ public final class UniversalScenePatchDiagnostics {
         }
     }
     static String replay(Stored v,Predicate<Asset> assets){return replay(v,assets,false);}
-    private static String replay(Stored v,Predicate<Asset> assets,boolean exactJson){
+    private static String replay(Stored v,Predicate<Asset> assets,boolean exactJson){return replay(v,assets,exactJson,false);}
+    private static String replay(Stored v,Predicate<Asset> assets,boolean exactJson,boolean rawEvidence){
         if(v==null||v.selected()==null||v.stream()==null||v.graph()==null||v.patch()==null||
                 !UniversalSceneGraphJson.digest(v.graph()).equals(v.graphSha())||
                 !UniversalSceneGraphJson.digest(v.patch()).equals(v.patchSha()))
@@ -62,12 +75,15 @@ public final class UniversalScenePatchDiagnostics {
         try{
             // The UUID is in-memory only, never persisted or authorized.
             String patch=v.patch();
-            if(exactJson){
+            if(rawEvidence)patch=UniversalSceneResponseCompiler.compile(patch);
+            else if(exactJson){
                 if(!UniversalSceneVersionStore.PRO_JSON_SHA.equals(v.patchSha()))return "EVIDENCE_DIGEST_MISMATCH";
                 patch=UniversalSceneGraphJson.recoverEncodedStructures(patch).json();
             }
             UniversalSceneGraphJson.apply(current,v.selected(),UUID.randomUUID(),patch,assets);
             return "CORE_SCHEMA_VALID_NOW";
+        }catch(UniversalSceneResponseCompiler.Rejected invalid){
+            return "COMPILER_"+invalid.code();
         }catch(SchemaViolation invalid){
             // Only the authenticated owner receives bounded property identifiers, never their values.
             // Core admission remains unchanged, and runtime logs still use only the fixed rule code.
