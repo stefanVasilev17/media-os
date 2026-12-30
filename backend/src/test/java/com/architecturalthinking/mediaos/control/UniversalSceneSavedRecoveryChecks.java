@@ -11,6 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class UniversalSceneSavedRecoveryChecks {
     private UniversalSceneSavedRecoveryChecks(){}
     public static void verify(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor){
+        verifyMode(jdbc,nested,seed,stream,selected,actor,false);
+        verifyMode(jdbc,nested,seed,stream,selected,actor,true);
+    }
+    private static void verifyMode(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor,boolean rawEvidence){
         nested.executeWithoutResult(tx->{
             tx.setRollbackOnly();
             var store=new UniversalSceneVersionStore(jdbc,nested.getTransactionManager());
@@ -27,9 +31,10 @@ public final class UniversalSceneSavedRecoveryChecks {
                 insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
                     used_calls,committed_micros,state,phase,summary,expires_at)
                 values(:id,:actor,:audit,gen_random_uuid(),:instruction,:root,3,1000000,1,:cap,
-                    'BLOCKED','UNIVERSAL_SCENE_EDIT',:summary,now()-interval '1 minute')
+                    :state,'UNIVERSAL_SCENE_EDIT',:summary,now()+interval '30 minutes')
                 """).param("id",old).param("actor",actor).param("audit",originalAudit).param("instruction",instruction)
-                .param("root",root).param("cap",cap).param("summary",UniversalScenePatchDiagnostics.ORIGINAL_SUMMARY).update();
+                .param("root",root).param("cap",cap).param("state",rawEvidence?"RUNNING":"BLOCKED")
+                .param("summary",rawEvidence?null:UniversalScenePatchDiagnostics.ORIGINAL_SUMMARY,java.sql.Types.VARCHAR).update();
             cloneRevision(jdbc,seed,origin,old);
             jdbc.sql("""
                 insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
@@ -45,19 +50,81 @@ public final class UniversalSceneSavedRecoveryChecks {
                 """.formatted(selected);
             String originalGraph=jdbc.sql("select graph_json from universal_scene_version where id=:id")
                 .param("id",selected).query(String.class).single();
-            UUID generationCall=step(jdbc,old,1,"universal_scene_edit",patch,cap);
-            assertEquals(0,eligible(jdbc,old,actor)); // completed JSON alone is not financial evidence
-            settle(jdbc,generationCall,actor,cap);
+            UUID generationCall;
+            String saved;
+            if(rawEvidence){
+                // Simulate a previously rejected response whose structure the current compiler
+                // can now decode. No historical run or real provider is used by this fixture.
+                generationCall=UUID.randomUUID();
+                var canonical=ControlAutonomousPolicy.parse(patch.replace("\"frame\":0","\"frame\":1"));
+                saved=ControlAutonomousPolicy.json(java.util.Map.of("baseVersion",selected.toString(),
+                    "edits",ControlAutonomousPolicy.json(canonical.get("edits"))));
+                jdbc.sql("""
+                    insert into ai_engineering_step(run_id,seq,role,call_id,max_micros,state)
+                    values(:run,1,'universal_scene_edit',:call,:cap,'STARTED')
+                    """).param("run",old).param("call",generationCall).param("cap",cap).update();
+                assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->
+                    UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true)));
+                nested.executeWithoutResult(t->{
+                    t.setRollbackOnly();
+                    settle(jdbc,generationCall,"wrong-owner",cap);
+                    assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t2->
+                        UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true)));
+                });
+                settle(jdbc,generationCall,actor,cap);
+                nested.executeWithoutResult(t->{
+                    t.setRollbackOnly();
+                    UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,"{\"edits\":[",true);
+                    rejectRaw(jdbc,old,generationCall);
+                    assertEquals(1,eligible(jdbc,old,actor)); // evidence only, not a render grant
+                    assertEquals("COMPILER_INCOMPLETE_JSON",UniversalScenePatchDiagnostics.diagnose(jdbc,old,actor));
+                    assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
+                        store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved));
+                    assertEquals(selected,head(jdbc,stream));
+                });
+                nested.executeWithoutResult(t->{
+                    t.setRollbackOnly();
+                    UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,false);
+                    rejectRaw(jdbc,old,generationCall);
+                    assertEquals(0,eligible(jdbc,old,actor)); // incomplete provider completion cannot recover
+                });
+                UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true);
+                assertEquals(0,eligible(jdbc,old,actor)); // still STARTED; no rejected settled evidence view
+                assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->
+                    UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true)));
+                assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->
+                    jdbc.sql("update universal_scene_provider_evidence set response_text='rewritten' where run_id=:run")
+                        .param("run",old).update()));
+                assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->
+                    jdbc.sql("delete from universal_scene_provider_evidence where run_id=:run").param("run",old).update()));
+                rejectRaw(jdbc,old,generationCall);
+                assertEquals(saved,jdbc.sql("select response_text from universal_scene_provider_evidence where run_id=:run")
+                    .param("run",old).query(String.class).single());
+                assertEquals(0,jdbc.sql("select count(*) from ai_engineering_step where run_id=:run and result_json is not null")
+                    .param("run",old).query(Integer.class).single());
+            }else{
+                generationCall=step(jdbc,old,1,"universal_scene_edit",patch,cap);
+                saved=patch;
+                assertEquals(0,eligible(jdbc,old,actor)); // completed JSON alone is not financial evidence
+                settle(jdbc,generationCall,actor,cap);
+            }
             assertEquals(1,eligible(jdbc,old,actor));
             assertEquals(0,eligible(jdbc,old,"another-director"));
             assertEquals("CORE_SCHEMA_VALID_NOW",UniversalScenePatchDiagnostics.diagnose(jdbc,old,actor));
             var draft=store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved);
             assertEquals("#24A6EF",draft.candidate().nodes().getFirst().properties().get("secondaryColor"));
-            assertEquals(1,draft.cueRepairs().size());
-            assertEquals(java.util.List.of(0,10,20),draft.cueRepairs().getFirst().before());
-            assertEquals(java.util.List.of(1,10,20),draft.cueRepairs().getFirst().after());
+            if(rawEvidence){
+                assertTrue(draft.cueRepairs().isEmpty());
+                assertEquals(java.util.List.of("$.edits"),draft.transportRepairs());
+                assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
+                    store.recoveryDraft(old,next,selected,"another-director",UniversalSceneAssetCatalog::approved));
+            }else{
+                assertEquals(1,draft.cueRepairs().size());
+                assertEquals(java.util.List.of(0,10,20),draft.cueRepairs().getFirst().before());
+                assertEquals(java.util.List.of(1,10,20),draft.cueRepairs().getFirst().after());
+            }
             assertEquals(draft,store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved));
-            assertEquals(UniversalSceneGraphJson.digest(patch),draft.patchDigest());
+            assertEquals(UniversalSceneGraphJson.digest(saved),draft.patchDigest());
             assertEquals(selected,head(jdbc,stream));
             String prompt="independent fixture review";
             jdbc.sql("""
@@ -125,11 +192,31 @@ public final class UniversalSceneSavedRecoveryChecks {
             assertEquals(1,countSteps(jdbc,next));
             assertEquals("review",jdbc.sql("select role from ai_engineering_step where run_id=:run").param("run",next).query(String.class).single());
             assertEquals("BLOCKED",jdbc.sql("select state from ai_engineering_run where id=:run").param("run",old).query(String.class).single());
-            assertEquals(patch,jdbc.sql("select result_json from ai_engineering_step where run_id=:run and seq=1").param("run",old).query(String.class).single());
+            if(rawEvidence){
+                assertEquals(saved,jdbc.sql("select response_text from universal_scene_provider_evidence where run_id=:run")
+                    .param("run",old).query(String.class).single());
+                assertEquals(0,jdbc.sql("select count(*) from ai_engineering_step where run_id=:run and result_json is not null")
+                    .param("run",old).query(Integer.class).single());
+            }else assertEquals(saved,jdbc.sql("select result_json from ai_engineering_step where run_id=:run and seq=1")
+                .param("run",old).query(String.class).single());
             assertEquals(originalGraph,jdbc.sql("select graph_json from universal_scene_version where id=:id").param("id",selected).query(String.class).single());
             assertEquals(2,jdbc.sql("select count(*) from ai_gateway_reservation where id in (:generation,:review) and state='SETTLED'")
                 .param("generation",generationCall).param("review",reviewCall).query(Integer.class).single());
         });
+    }
+    private static void rejectRaw(JdbcClient jdbc,UUID run,UUID call){
+        jdbc.sql("""
+            update ai_engineering_step set state='UNCERTAIN' where run_id=:run and seq=1 and call_id=:call
+            """).param("run",run).param("call",call).update();
+        jdbc.sql("""
+            update ai_call_ledger set status='FAILED',failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED',
+                input_tokens=100,output_tokens=200,total_tokens=300 where id=:call
+            """).param("call",call).update();
+        jdbc.sql("""
+            update ai_engineering_run set state='BLOCKED',
+                summary='AI result not confirmed: JSON_VALIDATION [JSON_SYNTAX]. Charge settled; saved response retained; no new draft published.'
+            where id=:run
+            """).param("run",run).update();
     }
     private static UUID audit(JdbcClient jdbc,String actor){
         UUID id=UUID.randomUUID();
