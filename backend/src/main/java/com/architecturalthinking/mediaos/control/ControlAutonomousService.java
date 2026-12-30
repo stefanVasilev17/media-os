@@ -389,7 +389,7 @@ public class ControlAutonomousService {
             validate(in);
             stage="REVISION";String base=requireSourceRevision(in,actor,false);
             stage="PAID_POLICY";policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
-            stage="SOURCE";if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit);
+            stage="SOURCE";if(in.sourceRevisionId()==null)verifyProductionBase(runningCommit,StudioAgent.selected(in.instruction()));
             else github.requireSceneBase(base,sceneBaseCommit(),in.sourceRevisionId());
             if(in.sceneVersionId()!=null){
                 long required=prepareUniversal(in,actor);
@@ -424,9 +424,10 @@ public class ControlAutonomousService {
         });
         return get(in.id(),actor);
     }
-    private ControlRailwayProduction.Live verifyProductionBase(String base){
+    private ControlRailwayProduction.Live verifyProductionBase(String base){return verifyProductionBase(base,false);}
+    private ControlRailwayProduction.Live verifyProductionBase(String base,boolean studio){
         if(!available()||!runningCommit.equals(base)||!recognizedBase())throw denied("Running source is not an approved production base.");
-        try{github.requireAutonomousBase(base);return production.preflight(base);}
+        try{github.requireAutonomousBase(base);return studio?production.studioPreflight(base):production.preflight(base);}
         catch(RuntimeException failure){throw denied("Production target or pinned base could not be confirmed.");}
     }
     public View view(){
@@ -1039,7 +1040,7 @@ public class ControlAutonomousService {
         });}catch(DataIntegrityViolationException conflict){return;}
         if(job==null)return;
         try{
-            try{if(isScene(job.id()))github.requireSceneBase(job.base(),sceneBaseCommit(),sceneRevisionId(job.id()));else verifyProductionBase(job.base());}
+            try{if(isScene(job.id()))github.requireSceneBase(job.base(),sceneBaseCommit(),sceneRevisionId(job.id()));else verifyProductionBase(job.base(),StudioAgent.selected(job.instruction()));}
             catch(ResponseStatusException failure){throw new Stop(failure.getReason());}
             if(job.maxCalls()==1&&universal!=null&&universal.selectedForRun(job.id())!=null)reviewRecoveredUniversal(job);
             else if(job.maxCalls()==1)reviewRecovered(job);else if(job.round()==0)process(job);else correctBuild(job);
@@ -1832,7 +1833,7 @@ public class ControlAutonomousService {
                 where id=:id and state='RUNNING' and publication_started and pr_number=:pr and commit_sha=:sha and branch=:branch
                 """).param("pr",pub.prNumber()).param("sha",pub.commitSha()).param("branch",pub.branch()).param("id",job.id()).update()!=1)
                 throw new IllegalStateException("Publication receipt was not confirmed.");
-            if(candidate.stream().allMatch(c->c.path().startsWith("backend/src/")||c.path().startsWith("frontend/src/")))jdbc.sql("""
+            if(!StudioAgent.selected(job.instruction())&&candidate.stream().allMatch(c->c.path().startsWith("backend/src/")||c.path().startsWith("frontend/src/")))jdbc.sql("""
                 insert into ai_engineering_release(run_id,round,target,commit_sha,pr_number,branch,candidate_json,state)
                 select id,correction_round,production_target,commit_sha,pr_number,branch,candidate_json,
                         case when cancel_requested then 'CANCELLED' when expires_at<=now() then 'EXPIRED' else 'AWAITING_APPROVAL' end
