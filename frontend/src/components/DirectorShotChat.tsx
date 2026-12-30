@@ -213,6 +213,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  }
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
   <h3>{shotKey} · Director Chat</h3>
+  {graphHead&&<p><a href={'#/control/development?'+new URLSearchParams({shot:shotKey,revision:graphHead.sourceRevisionId,version:graphHead.versionId}).toString()}>Open in DeepSeek Studio · explore this scene and its source</a></p>}
   {locked&&<p>The original locked video remains unchanged.</p>}
   {firstPass&&firstPassRun&&graphHead&&packageId&&!isPlanShot&&<div className="shot-revision-message agent">
    <p>Reviewed package scene · {firstPass.state==='NOT_QUEUED'?(firstPass.ready?'Ready for one bounded review render':'Waiting for verified Worker readiness'):firstPass.state}</p>
