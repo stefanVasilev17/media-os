@@ -22,7 +22,7 @@ final class UniversalSceneResponseCompiler {
         if(raw==null||raw.isBlank())throw new Rejected("EMPTY_RESPONSE");
         if(raw.length()>48000||raw.getBytes(StandardCharsets.UTF_8).length>UniversalSceneGraphWire.MAX_RESPONSE_BYTES)
             throw new Rejected("RESPONSE_TOO_LARGE");
-        if(ControlAutonomousService.containsCredential(raw)||raw.indexOf(0)>=0)
+        if(ControlAutonomousService.containsCredential(raw)||raw.indexOf(0)>=0||!StandardCharsets.UTF_8.newEncoder().canEncode(raw))
             throw new Rejected("SENSITIVE_RESPONSE");
         String body=raw.strip();
         boolean fence=false;
@@ -39,6 +39,7 @@ final class UniversalSceneResponseCompiler {
         try{normalized=UniversalSceneGraphJson.normalizeSceneTransport(body,false);}
         catch(IllegalArgumentException ex){throw new Rejected("STRING_LIMIT".equals(transport)?"STRING_LIMIT":"STRUCTURE_NOT_RECOVERABLE");}
         String json=normalized.json();
+        if(ControlAutonomousService.containsCredential(json))throw new Rejected("SENSITIVE_RESPONSE");
         if(json.length()>48000)throw new Rejected("RESPONSE_TOO_LARGE");
         JsonNode envelope;
         try{envelope=ControlAutonomousPolicy.parse(json);}
