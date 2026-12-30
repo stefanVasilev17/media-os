@@ -214,7 +214,7 @@ public final class UniversalSceneSavedRecoveryChecks {
             """).param("call",call).update();
         jdbc.sql("""
             update ai_engineering_run set state='BLOCKED',
-                summary='AI result not confirmed: JSON_VALIDATION [JSON_SYNTAX]. Charge settled; saved response retained; no new draft published.'
+                summary='AI result not confirmed: JSON_VALIDATION [JSON_SYNTAX]. Charge settled; response evidence retained; no new draft published.'
             where id=:run
             """).param("run",run).update();
     }
