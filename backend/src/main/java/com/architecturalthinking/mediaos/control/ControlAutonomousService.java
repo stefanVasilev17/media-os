@@ -1128,27 +1128,29 @@ public class ControlAutonomousService {
             ensure(job);ACTIVE.set(new Active(q,selection.model(),selection.cap(),job.actor()));
             diagnostic="GATEWAY_EXECUTION";
             Result r=gateways.getObject().execute(q);
-            diagnostic="USAGE_RECORDING";
-            Usage u=r.usage();policy.recordUsage(lease.call(),Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),
-                    Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
+            String responseFailure=EngineeringResultDiagnostics.failure(r);
             if("universal_scene_edit".equals(role)){
                 diagnostic="RAW_RESPONSE_PERSISTENCE";
                 // The gateway has already settled the provider charge. Commit evidence
-                // separately before any parser or downstream admission can fail.
-                tx.executeWithoutResult(status->UniversalSceneProviderEvidence.persist(jdbc,job.id(),lease.seq(),lease.call(),r.text()));
+                // independently, even if usage bookkeeping or decoding subsequently fails.
+                tx.executeWithoutResult(status->UniversalSceneProviderEvidence.persist(
+                    jdbc,job.id(),lease.seq(),lease.call(),r.text(),responseFailure==null));
             }
-            diagnostic=EngineeringResultDiagnostics.failure(r);
+            diagnostic="USAGE_RECORDING";
+            Usage u=r.usage();policy.recordUsage(lease.call(),Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),
+                    Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
+            diagnostic=responseFailure;
             if(diagnostic!=null)throw new IllegalArgumentException("Unconfirmed engineering response");
             diagnostic="JSON_VALIDATION";
             String modelJson=r.text().strip();
             // Accept only a single JSON code fence; the strict parser and all downstream schema checks remain unchanged.
-            if(isScene(job.id())&&modelJson.startsWith("```")&&modelJson.endsWith("```")){
+            if(!"universal_scene_edit".equals(role)&&isScene(job.id())&&modelJson.startsWith("```")&&modelJson.endsWith("```")){
                 int newline=modelJson.indexOf('\n');
                 if(newline>0&&newline<modelJson.length()-3&&Set.of("```","```json").contains(modelJson.substring(0,newline).strip().toLowerCase(Locale.ROOT)))
                     modelJson=modelJson.substring(newline+1,modelJson.length()-3).strip();
             }
             String result="universal_scene_edit".equals(role)
-                ?UniversalSceneResponseCompiler.compile(modelJson)
+                ?UniversalSceneResponseCompiler.compile(r.text())
                 :JSON.writeValueAsString(parse(modelJson));
             if(result.length()>48000)throw new IllegalArgumentException("Response too long");
             diagnostic="RESULT_PERSISTENCE";
@@ -1160,7 +1162,8 @@ public class ControlAutonomousService {
             return result;
         }catch(Exception e){
             String failureCode=diagnostic;
-            LOG.warn("Engineering response not confirmed run={} step={} stage={} exception_type={}",job.id(),lease.seq(),failureCode,e.getClass().getSimpleName());
+            String compilerCode=e instanceof UniversalSceneResponseCompiler.Rejected invalid?invalid.code():null;
+            LOG.warn("Engineering response not confirmed run={} step={} stage={} compiler_code={} exception_type={}",job.id(),lease.seq(),failureCode,compilerCode,e.getClass().getSimpleName());
             tx.executeWithoutResult(status->{
                 if(jdbc.sql("update ai_engineering_step set state='UNCERTAIN',updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
                     .param("run",job.id()).param("seq",lease.seq()).update()==1)policy.completeFailure(lease.call(),"AUTONOMOUS_RESULT_NOT_CONFIRMED");
@@ -1168,7 +1171,9 @@ public class ControlAutonomousService {
             // A confirmed charge and a rejected JSON body are not an unresolved financial operation.
             // Retain the failed call and step, never replay the grant or release a reservation.
             if("JSON_VALIDATION".equals(failureCode)&&isScene(job.id())&&settledRejectedStep(job.id(),job.actor(),lease.seq()))
-                throw new Stop("AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.");
+                throw new Stop(compilerCode==null?
+                    "AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.":
+                    "AI result not confirmed: JSON_VALIDATION ["+compilerCode+"]. Charge settled; saved response retained; no new draft published.");
             throw new IllegalStateException("AI result not confirmed: "+failureCode);
         }finally{ACTIVE.remove();}
     }
@@ -1308,6 +1313,8 @@ public class ControlAutonomousService {
             var candidate=universal.stage(revision,job.id(),job.actor(),selected,response,UniversalSceneAssetCatalog::approved);
             String reviewPrompt="""
                 Independently review the exact immutable before/after graph and the Director request.
+                The BEFORE graph may be empty; the AFTER graph is the complete candidate. Assess the full AFTER nodes.
+                Reject missing narrative beats, unreadable labels or abrupt transitions.
                 Reject unrelated edits, changed timing/voice, unsupported capabilities or incomplete intent.
                 Assess clarity, visual plan fidelity, connector semantics and animation timing from the data.
                 Do not claim a render, pixel QA, compilation or execution occurred.
