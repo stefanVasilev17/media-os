@@ -38,7 +38,15 @@ class ControlRailwayProduction {
     boolean available(){return configured;}
     String target(){return PROJECT+"/"+ENV+"/"+BACKEND;}
 
-    Live preflight(String base){
+    Live preflight(String base){return preflight(base,false);}
+    /** Studio may read the exact active Backend even when its release command is pinned. Never grants deploy permission. */
+    Live studioPreflight(String base){return preflight(base,true);}
+    static boolean studioIdleGuard(JsonNode pre,String base){
+        if(!sha(base)||!pre.isArray()||pre.size()!=1)return false;
+        String expected="sh -ec 'test \"\u0024{RAILWAY_GIT_COMMIT_SHA:-}\" = \""+base+"\" || exit 86; java -cp /app/release-preflight/classes:/app/release-preflight/postgresql.jar com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck \""+base+"\"; echo MEDIAOS_EX01_BACKEND_PREDEPLOY_PASS'";
+        return expected.equals(pre.get(0).asText());
+    }
+    private Live preflight(String base,boolean studio){
         require(available()&&sha(base));
         var data=api.request("""
             query ProductionTarget($project: String!, $environment: String!, $backend: String!, $worker: String!) {
@@ -58,9 +66,9 @@ class ControlRailwayProduction {
         require(PROJECT.equals(t.path("projectId").asText())&&ENV.equals(t.path("environmentId").asText())
             &&ENV.equals(b.path("environmentId").asText())&&BACKEND.equals(b.path("serviceId").asText())
             &&REPO.equals(source.path("repo").asText())&&blank(source,"image")
-            &&(blank(b,"rootDirectory")||"/".equals(roots.asText()))&&"/railway.json".equals(b.path("railwayConfigFile").asText())
+            &&(blank(b,"rootDirectory")||"/".equals(roots.asText()))&&("/railway.json".equals(b.path("railwayConfigFile").asText())||(studio&&blank(b,"railwayConfigFile")))
             &&"Dockerfile.backend".equals(b.path("dockerfilePath").asText())&&"/actuator/health".equals(b.path("healthcheckPath").asText())
-            &&blank(b,"buildCommand")&&blank(b,"startCommand")&&blank(b,"cronSchedule")&&(pre.isNull()||(pre.isArray()&&pre.isEmpty()))
+            &&blank(b,"buildCommand")&&blank(b,"startCommand")&&blank(b,"cronSchedule")&&(pre.isNull()||(pre.isArray()&&pre.isEmpty())||(studio&&studioIdleGuard(pre,base)))
             &&off(data,"backendAuto")&&off(data,"workerAuto")&&TERMINAL.contains(b.path("latestDeployment").path("status").asText())
             &&live.isArray()&&live.size()==1);
         var d=live.path(0); String id=d.path("id").asText();
