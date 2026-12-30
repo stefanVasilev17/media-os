@@ -63,6 +63,18 @@ class StudioAgentTest {
         assertEquals(List.of(),page.get("lines"));
         assertEquals(List.of("next"),StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\\nnext","2").get("lines"));
     }
+    @Test void compactionRetainsBoundedFactualReceiptsWithoutReasoning(){
+        var turn=StudioAgent.accept(tools("a","read_source","{\"path\":\"A.java\"}"),(n,a)->"x".repeat(1200));
+        String compact=StudioAgent.compactReceipts(List.of(turn.receipt()));
+        assertTrue(compact.contains("read_source"));
+        assertTrue(compact.contains("outputSha256"));
+        assertTrue(compact.contains("\"truncated\":true"));
+        assertFalse(compact.contains("reasoning-a"));
+        assertFalse(compact.contains("x".repeat(601)));
+        assertTrue(StudioAgent.requiresCompaction("x".repeat(81000),List.of(turn.replay())));
+        assertFalse(StudioAgent.requiresCompaction("small",List.of(turn.replay())));
+        assertTrue(StudioAgent.compactReceipts(Collections.nCopies(10,turn.receipt())).getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=16000);
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");

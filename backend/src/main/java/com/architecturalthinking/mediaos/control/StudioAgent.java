@@ -58,6 +58,32 @@ final class StudioAgent {
         result.put("nextLine",cursor>=lines.length?0:selected.isEmpty()?(first<lines.length?first+1:0):cursor+1);
         return Collections.unmodifiableMap(result);
     }
+    private static final int COMPACT_AT_BYTES=80_000, COMPACT_RECEIPTS_BYTES=16_000;
+    private static int bytes(String value){return value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;}
+    static boolean requiresCompaction(String prompt,List<Replay> history){
+        return bytes(prompt)+bytes(json(history))>COMPACT_AT_BYTES;
+    }
+    /** Start a new provider conversation segment with bounded factual receipts, not incomplete native replay.
+     * Full tool activity remains in ai_engineering_step. Never copy reasoning into compact context. */
+    static String compactReceipts(List<String> receipts){
+        var items=new ArrayList<Map<String,Object>>();
+        for(int i=receipts.size()-1;i>=0&&items.size()<18;i--){
+            for(var item:parse(receipts.get(i)).path("tools")){
+                if(items.size()>=18)break;
+                String result=item.path("result").asText();
+                int count=result.codePointCount(0,result.length());
+                boolean truncated=count>600;
+                if(truncated)result=result.substring(0,result.offsetByCodePoints(0,600));
+                Map<String,Object> entry=Map.of("tool",item.path("tool").asText(),"id",item.path("id").asText(),
+                    "outputSha256",item.path("outputSha256").asText(),"resultExcerpt",result,"truncated",truncated);
+                var next=new ArrayList<>(items);next.add(entry);
+                if(bytes(json(next))>COMPACT_RECEIPTS_BYTES)return json(items);
+                items.add(entry);
+            }
+        }
+        // Newest round first; the retained data is explicitly evidence, not a native message.
+        return json(items);
+    }
     record Turn(String text,Replay replay,String receipt){}
     static List<String> activity(String receipt){
         if(receipt==null)return List.of();
