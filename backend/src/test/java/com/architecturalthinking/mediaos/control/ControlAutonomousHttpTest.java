@@ -36,6 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ControlAutonomousHttpTest {
     static final AtomicInteger CALLS=new AtomicInteger();
     static boolean shot04,studio;
+    static final UUID STUDIO_REVISION=UUID.fromString("11111111-1111-4111-8111-111111111111");
+    static final UUID STUDIO_VERSION=UUID.fromString("22222222-2222-4222-8222-222222222222");
     static final String SCENE="remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx", ASSET="remotion-engine/src/cinematic-v4/TestPremium.tsx";
     static final String OBSOLETE="remotion-engine/src/episodes/ep0072/ObsoleteVisual.tsx";
     static final String SCENE_BEFORE="export const Scene = () => null;\n", SCENE_AFTER="export const Scene = () => <mesh />;\n", ASSET_TEXT="export const TestPremium = () => <mesh />;\n";
@@ -71,12 +73,17 @@ class ControlAutonomousHttpTest {
                         assertTrue(messages.get(3).toString().contains(PATH));
                         message=Map.of("content","","reasoning_content","synthetic-second","tool_calls",List.of(
                             Map.of("type","function","id","studio-2","function",Map.of("name","read_source","arguments",ControlAutonomousPolicy.json(Map.of("path",PATH)))),
-                            Map.of("type","function","id","studio-3","function",Map.of("name","production_memory","arguments","{\"part\":\"rules\",\"scope\":\"VISUAL\",\"offset\":\"0\"}"))));
+                            Map.of("type","function","id","studio-3","function",Map.of("name","production_memory","arguments","{\"part\":\"rules\",\"scope\":\"VISUAL\",\"offset\":\"0\"}")),
+                            Map.of("type","function","id","studio-4","function",Map.of("name","validate_scene_patch","arguments",ControlAutonomousPolicy.json(Map.of(
+                                "revision",STUDIO_REVISION.toString(),"version",STUDIO_VERSION.toString(),
+                                "patch",ControlAutonomousPolicy.json(Map.of("baseVersion",STUDIO_VERSION.toString(),"edits",List.of()))))))));
                         finish="tool_calls";
                     }else if(run==3){
-                        assertEquals(7,messages.size());
+                        assertEquals(8,messages.size());
                         assertTrue(messages.get(5).toString().contains(ORIGINAL));
                         assertTrue(messages.get(6).toString().contains("Synthetic visual rule"));
+                        assertTrue(messages.get(7).toString().contains("REJECTED"));
+                        assertTrue(messages.get(7).toString().contains("SYNTHETIC_RENDERER_DIAGNOSTIC"));
                         message=Map.of("content","Pinned source and approved project context inspected.");
                         finish="stop";
                     }else throw new AssertionError("Unexpected Studio provider call");
@@ -576,6 +583,9 @@ class ControlAutonomousHttpTest {
         org.mockito.Mockito.when(github.readSources(base,List.of(PATH))).thenReturn(List.of(new ControlGitHubService.SourceFile(PATH,BLOB,ORIGINAL)));
         org.mockito.Mockito.when(memory.projectRules("VISUAL")).thenReturn(List.of(Map.of("id",UUID.randomUUID(),"scope","VISUAL",
             "type","CORRECTION","severity","REQUIRED","content","Synthetic visual rule")));
+        org.mockito.Mockito.when(universal.previewStudioPatch(org.mockito.ArgumentMatchers.eq(STUDIO_REVISION),
+                org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq(STUDIO_VERSION),org.mockito.ArgumentMatchers.any()))
+            .thenReturn(Map.of("status","REJECTED","code","SYNTHETIC_RENDERER_DIAGNOSTIC","persisted",false,"renderAuthorized",false));
         jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
         UUID id=UUID.randomUUID();
         var input=new ControlAutonomousService.Input(id,StudioAgent.PREFIX+"Inspect the source and visual rules",3,950000);
@@ -591,6 +601,7 @@ class ControlAutonomousHttpTest {
             .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.phase").value("STUDIO_COMPLETE"))
             .andExpect(jsonPath("$.usedCalls").value(3)).andExpect(jsonPath("$.steps[0].tools[0]").value("find_sources"))
             .andExpect(jsonPath("$.steps[1].tools[0]").value("read_source")).andExpect(jsonPath("$.steps[1].tools[1]").value("production_memory"))
+            .andExpect(jsonPath("$.steps[1].tools[2]").value("validate_scene_patch"))
             .andExpect(jsonPath("$.summary").value("Pinned source and approved project context inspected."))
             .andExpect(jsonPath("$.releases").isEmpty());
         mvc.perform(get(BASE+"/"+id).with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
@@ -612,6 +623,8 @@ class ControlAutonomousHttpTest {
         String owner=jdbc.sql("select actor_id from ai_engineering_run where id=:id").param("id",id).query(String.class).single();
         jdbc.sql("update ai_engineering_run set state='RUNNING' where id=:id").param("id",id).update();
         var draft=List.of(new ControlAutonomousPolicy.Change("frontend",PATH,"body { min-width: 0; }",BLOB));
+        org.mockito.Mockito.verify(universal).previewStudioPatch(org.mockito.ArgumentMatchers.eq(STUDIO_REVISION),
+            org.mockito.ArgumentMatchers.eq(owner),org.mockito.ArgumentMatchers.eq(STUDIO_VERSION),org.mockito.ArgumentMatchers.any());
         assertFalse(StudioDraftStore.save(jdbc,id,"another-owner",base,draft));
         assertTrue(StudioDraftStore.save(jdbc,id,owner,base,draft));
         assertFalse(jdbc.sql("select reviewed_sha is not null from ai_engineering_run where id=:id").param("id",id).query(Boolean.class).single());
