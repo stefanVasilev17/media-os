@@ -99,7 +99,7 @@ join ai_call_ledger l on l.id=p.call_id and l.status='FAILED' and l.failure_mess
   and l.model in ('deepseek-flash','deepseek-v4-pro') and l.completed_at is not null
   and l.input_tokens>0 and l.output_tokens>0 and l.total_tokens=l.input_tokens+l.output_tokens
 where r.state='BLOCKED' and r.phase='UNIVERSAL_SCENE_EDIT'
-  and r.summary ~ '^AI result not confirmed: JSON_VALIDATION \[[A-Z_]+\]\. Charge settled; saved response retained; no new draft published\.$'
+  and r.summary ~ '^AI result not confirmed: JSON_VALIDATION \[[A-Z_]+\]\. Charge settled; response evidence retained; no new draft published\.$'
   and p.response_sha=encode(sha256(convert_to(p.response_text,'UTF8')),'hex')
   and step.max_micros<=r.max_micros and step.max_micros<=r.committed_micros
   and r.max_calls=3 and r.used_calls=1 and r.production_target is null
