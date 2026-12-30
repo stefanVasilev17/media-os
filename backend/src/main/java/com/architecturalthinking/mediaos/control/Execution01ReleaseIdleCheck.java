@@ -11,6 +11,59 @@ public final class Execution01ReleaseIdleCheck {
 
     // Only the six exact owner-authorized and verified historical incidents are classified.
     // The classification is read-only and does not change task, ledger or reservation state.
+    // Classify only terminal, paid, rejected first-pass universal scene responses.
+    // Works against the V186 schema before Flyway runs; never treats an unsettled
+    // charge, a review, a published candidate or an active grant as idle.
+    static final String SETTLED_SCENE_REJECTIONS = """
+        settled_scene_rejections as (
+          select s.call_id,r.id run_id,s.seq,b.held_micros,l.model
+          from public.ai_engineering_step s
+          join public.ai_engineering_run r on r.id=s.run_id
+          join public.ai_control_engineering_audit audit on audit.id=r.audit_id and audit.actor_id=r.actor_id
+          join public.ai_call_ledger l on l.id=s.call_id
+          join public.ai_gateway_reservation b on b.id=s.call_id
+          join public.universal_scene_edit_grant g on g.run_id=r.id
+          join public.director_scene_revision d on d.id=g.source_revision_id and d.run_id=r.id and d.actor_id=r.actor_id
+          join public.production_preflight_audit a on a.id=d.audit_id and a.passed
+          join public.universal_scene_stream stream on stream.id=g.stream_id and stream.actor_id=r.actor_id
+          join public.universal_scene_version v on v.stream_id=g.stream_id and v.id=g.selected_version
+          where s.seq=1 and s.role='universal_scene_edit' and s.state='UNCERTAIN'
+            and s.result_json is null and s.result_sha is null
+            and r.state='BLOCKED' and r.phase='UNIVERSAL_SCENE_EDIT'
+            and (r.summary='AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.'
+              or r.summary ~ '^AI result not confirmed: JSON_VALIDATION [[]([A-Z_]+)[]][.] Charge settled; response evidence retained; no new draft published[.]$')
+            and r.expires_at<now() and not r.publication_started and not r.cancel_requested
+            and r.worker_token is null and r.parent_id is null
+            and not r.universal_recovery and r.recovery_source_run is null and r.production_target is null
+            and r.max_calls=3 and r.used_calls=1 and r.committed_micros=s.max_micros
+            and r.candidate_json is null and r.candidate_sha is null and r.reviewed_sha is null
+            and r.pr_number is null and r.commit_sha is null and r.branch is null
+            and r.base_commit=d.base_commit::text and d.base_commit=d.root_commit
+            and v.root_commit=d.root_commit::text and v.input_snapshot=d.input_snapshot
+            and v.graph_sha256=encode(sha256(convert_to(v.graph_json,'UTF8')),'hex')
+            and stream.shot_id is not distinct from d.shot_id
+            and stream.native_episode_id is not distinct from d.native_episode_id
+            and stream.native_shot_key is not distinct from d.native_shot_key
+            and l.status='FAILED' and l.failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED'
+            and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+            and l.model in ('deepseek-flash','deepseek-v4-pro')
+            and l.input_tokens>0 and l.output_tokens>0 and l.total_tokens=l.input_tokens+l.output_tokens
+            and l.completed_at is not null and l.started_at<=s.created_at
+            and s.created_at<=l.completed_at and l.completed_at<=r.updated_at
+            and s.updated_at<=r.updated_at
+            and b.principal_id=r.actor_id and b.episode_id='ENGINEERING'
+            and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek' and b.state='SETTLED'
+            and b.held_micros between 0 and s.max_micros and s.max_micros<=r.max_micros
+            and not exists(select 1 from public.ai_engineering_step extra where extra.run_id=r.id and extra.seq<>1)
+            and not exists(select 1 from public.universal_scene_version x where x.run_id=r.id)
+            and not exists(select 1 from public.ai_engineering_release x where x.run_id=r.id)
+            and not exists(select 1 from public.director_scene_release x where x.run_id=r.id)
+            and not exists(select 1 from public.ai_engineering_run x where x.recovery_source_run=r.id and x.state in ('QUEUED','RUNNING','UNCERTAIN'))
+            and not exists(select 1 from public.ai_gateway_tool_plan x where x.parent_id=s.call_id or x.continuation_call_id=s.call_id)
+            and not exists(select 1 from public.ai_gateway_tool_replay x where x.parent_id=s.call_id)
+        )
+        """;
+
     private static final String COUNTS = """
         with historical_hold as (
           select r.id from public.ai_gateway_reservation r
@@ -115,14 +168,16 @@ public final class Execution01ReleaseIdleCheck {
             and not exists(select 1 from public.ai_engineering_step x where x.call_id=l.id)
             and not exists(select 1 from public.ai_gateway_tool_plan x where x.parent_id=l.id or x.continuation_call_id=l.id)
             and not exists(select 1 from public.ai_gateway_tool_replay x where x.parent_id=l.id)
-        )
+        ),
+        """ + SETTLED_SCENE_REJECTIONS + """
         select current_setting('transaction_read_only'),
           (select count(*) from public.remotion_render where status in ('QUEUED','RUNNING')),
           (select count(*) from public.director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_run where state in ('QUEUED','RUNNING','UNCERTAIN')),
           (select count(*) from public.ai_engineering_step s where s.state in ('STARTED','UNCERTAIN')
-              and not exists(select 1 from verified_steps v where v.call_id=s.call_id)),
+              and not exists(select 1 from verified_steps v where v.call_id=s.call_id)
+              and not exists(select 1 from settled_scene_rejections v where v.call_id=s.call_id)),
           (select count(*) from public.ai_gateway_reservation r where r.state in ('RESERVED','UNCERTAIN')
               and not exists(select 1 from historical_hold h where h.id=r.id)),
           (select count(*) from public.ai_call_ledger where status='STARTED' or (status in ('SUCCEEDED','FAILED') and completed_at is null)),
@@ -130,7 +185,15 @@ public final class Execution01ReleaseIdleCheck {
               and not exists(select 1 from verified_tasks v where v.id=t.id)),
           (select count(*) from public.ai_gateway_tool_plan where state in ('WAITING_TOOLS','READY','CLAIMED','TERMINAL_UNCERTAIN')),
           (select count(*) from public.mediaos_verification_run where state in ('QUEUED','RUNNING','UNKNOWN')),
-          exists(select 1 from historical_hold)
+          exists(select 1 from historical_hold),
+          coalesce((select string_agg(run_id::text||':'||call_id::text||':'||seq||':'||model||':'||held_micros, ',' order by run_id)
+            from (select * from settled_scene_rejections order by run_id limit 20) evidence),''),
+          coalesce((select string_agg(run_id::text||':'||call_id::text||':'||seq||':'||state, ',' order by run_id)
+            from (select s.run_id,s.call_id,s.seq,s.state from public.ai_engineering_step s
+              where s.state in ('STARTED','UNCERTAIN')
+              and not exists(select 1 from verified_steps v where v.call_id=s.call_id)
+              and not exists(select 1 from settled_scene_rejections v where v.call_id=s.call_id)
+              order by s.run_id,s.seq limit 20) evidence),'')
         """;
 
     public record Counts(long renders, long sceneReleases, long engineeringReleases,
@@ -151,6 +214,11 @@ public final class Execution01ReleaseIdleCheck {
 
     /** Requires a fresh dedicated connection. Returns one consistent snapshot; never commits. */
     public static Counts inspect(Connection connection) throws SQLException {
+        return inspectEvidence(connection).counts();
+    }
+
+    private record Inspection(Counts counts,String settledSceneEvidence,String unresolvedSteps) {}
+    private static Inspection inspectEvidence(Connection connection) throws SQLException {
         if (!connection.getAutoCommit()) throw new SQLException("Fresh connection required");
         connection.setReadOnly(true);
         connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
@@ -166,9 +234,11 @@ public final class Execution01ReleaseIdleCheck {
                     if (rows.wasNull()) throw new SQLException("Missing count");
                 }
                 boolean historicalHoldVerified = rows.getBoolean(12);
-                if (rows.wasNull() || rows.next()) throw new SQLException("Unexpected snapshot rows");
-                return new Counts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5],
-                        counts[6], counts[7], counts[8], counts[9], historicalHoldVerified);
+                if (rows.wasNull()) throw new SQLException("Missing historical hold evidence");
+                String settled=rows.getString(13), unresolved=rows.getString(14);
+                if (settled==null||unresolved==null||rows.next()) throw new SQLException("Unexpected snapshot rows");
+                return new Inspection(new Counts(counts[0], counts[1], counts[2], counts[3], counts[4], counts[5],
+                        counts[6], counts[7], counts[8], counts[9], historicalHoldVerified),settled,unresolved);
             }
         } finally {
             connection.rollback();
@@ -199,10 +269,17 @@ public final class Execution01ReleaseIdleCheck {
             properties.setProperty("connectTimeout", "5");
             properties.setProperty("socketTimeout", "15");
             Class.forName("org.postgresql.Driver");
-            Counts counts;
+            Inspection evidence;
             try (var connection = DriverManager.getConnection(url, properties)) {
-                counts = inspect(connection);
+                evidence = inspectEvidence(connection);
             }
+            Counts counts=evidence.counts();
+            // Bounded audit output: run/call UUID, sequence, model and settled micros;
+            // no raw model content, owner identity, prompt or credentials.
+            if(!evidence.settledSceneEvidence().isEmpty())
+                System.out.println("MEDIAOS_SETTLED_SCENE_REJECTION_EVIDENCE " + evidence.settledSceneEvidence());
+            if(!evidence.unresolvedSteps().isEmpty())
+                System.out.println("MEDIAOS_UNRESOLVED_ENGINEERING_STEP_IDENTITIES " + evidence.unresolvedSteps());
             System.out.println("MEDIAOS_EXECUTION01_IDLE_COUNTS " + counts);
             if (counts.idle()) {
                 System.out.println("MEDIAOS_EXECUTION01_IDLE_SNAPSHOT_PASS");
