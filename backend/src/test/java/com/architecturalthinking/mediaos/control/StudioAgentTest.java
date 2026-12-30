@@ -1,0 +1,70 @@
+package com.architecturalthinking.mediaos.control;
+
+import com.architecturalthinking.mediaos.ai.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static com.architecturalthinking.mediaos.ai.UniversalAiGateway.*;
+
+class StudioAgentTest {
+    private static Result tools(String id,String name,String arguments){
+        return new Result("synthetic-"+id,"",List.of(new ToolCall(id,name,arguments)),new Usage(10,5),"tool_calls","reasoning-"+id);
+    }
+    private static Request request(List<Replay> history){
+        return new Request(UUID.randomUUID(),new Scope("synthetic-owner","ENGINEERING","CONTROL_ENGINEERING","synthetic-grant"),
+            EngineeringDailyPolicy.FLASH_ROUTE,List.of(new Message("system",StudioAgent.SYSTEM),new Message("user","Inspect the project.")),
+            Set.of(Capability.TEXT,Capability.TOOLS,Capability.THINKING),StudioAgent.TOOLS,4096,null,history);
+    }
+    @Test void nativeMultiRoundContinuationRetainsToolIdsAndReasoning()throws Exception{
+        var first=StudioAgent.accept(tools("a","find_sources","{\"query\":\"scene\"}"),(name,args)->"{\"paths\":[\"scene.tsx\"]}");
+        var second=StudioAgent.accept(tools("b","read_source","{\"path\":\"scene.tsx\"}"),(name,args)->"{\"content\":\"verified source\"}");
+        var history=List.of(first.replay(),second.replay());
+        AtomicInteger transports=new AtomicInteger();
+        var transport=ProviderAdapters.deepSeek((endpoint,key,body)->{
+            transports.incrementAndGet();
+            assertEquals(EngineeringDailyPolicy.FLASH,body.get("model"));
+            assertFalse(body.containsKey("tool_choice"));
+            assertFalse(body.containsKey("response_format"));
+            var messages=(List<?>)body.get("messages");
+            assertEquals(6,messages.size());
+            var a=(Map<?,?>)messages.get(2);var ar=(Map<?,?>)messages.get(3);
+            var b=(Map<?,?>)messages.get(4);var br=(Map<?,?>)messages.get(5);
+            assertEquals("reasoning-a",a.get("reasoning_content"));assertEquals("a",ar.get("tool_call_id"));
+            assertEquals("reasoning-b",b.get("reasoning_content"));assertEquals("b",br.get("tool_call_id"));
+            assertTrue(br.get("content").toString().contains("verified source"));
+            assertEquals(StudioAgent.TOOLS.size(),((List<?>)body.get("tools")).size());
+            return Map.of("id","synthetic-final","choices",List.of(Map.of("finish_reason","stop","message",Map.of("content","Verified project answer"))),
+                "usage",Map.of("prompt_tokens",20,"completion_tokens",4));
+        });
+        var result=transport.execute(EngineeringDailyPolicy.routeFor(EngineeringDailyPolicy.FLASH,"FAKE"),request(history),"synthetic");
+        var done=StudioAgent.accept(result,(name,args)->{throw new AssertionError("Unexpected dispatch");});
+        assertEquals("Verified project answer",done.text());assertNull(done.replay());assertEquals(1,transports.get());
+        assertFalse(first.receipt().contains("reasoning-a"));
+        assertEquals(List.of("find_sources"),StudioAgent.activity(first.receipt()));
+    }
+    @Test void validatesWholeBatchBeforeDispatch(){
+        var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
+        var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");
+        var executed=new AtomicInteger();
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(result,(name,args)->{executed.incrementAndGet();return "{}";}));
+        assertEquals(0,executed.get());
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(tools("x","shell","{}"),(n,a)->"{}"));
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(tools("x","task_status","{\"unexpected\":true}"),(n,a)->"{}"));
+    }
+    @Test void semanticFailureIsActualToolFeedbackAndNotAnInventedSuccess(){
+        var turn=StudioAgent.accept(tools("a","read_source","{\"path\":\".env\"}"),(n,a)->"{\"status\":\"REJECTED\"}");
+        assertEquals("{\"status\":\"REJECTED\"}",turn.replay().results().getFirst().content());
+        assertTrue(turn.receipt().contains("REJECTED"));
+        assertFalse(turn.receipt().contains("reasoning-a"));
+    }
+    @Test void rejectsUnboundedOrMismatchedReplayAndPreservesLegacyRequest(){
+        var turn=StudioAgent.accept(tools("a","task_status","{}"),(n,a)->"{}");
+        assertThrows(IllegalArgumentException.class,()->request(Collections.nCopies(10,turn.replay())));
+        var legacy=new Request(UUID.randomUUID(),new Scope("owner","episode","task","grant"),"legacy",
+            List.of(new Message("user","request")),Set.of(Capability.TEXT),List.of(),100);
+        assertTrue(legacy.toolHistory().isEmpty());assertNull(legacy.replay());
+        assertTrue(EngineeringDailyPolicy.routeFor(EngineeringDailyPolicy.FLASH,"FAKE").capabilities().contains(Capability.TOOLS));
+        assertFalse(EngineeringDailyPolicy.routeFor(EngineeringDailyPolicy.PRO,"FAKE").capabilities().contains(Capability.TOOLS));
+    }
+}
