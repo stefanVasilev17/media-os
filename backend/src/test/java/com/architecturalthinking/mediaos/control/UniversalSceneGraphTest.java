@@ -88,6 +88,19 @@ class UniversalSceneGraphTest {
         assertEquals(patchSha,UniversalSceneGraphJson.digest(patch));
         assertEquals(raw,UniversalSceneGraphJson.write(scene,a->false));
     }
+    @Test void rendererDiagnosticsMatchStrictAdmissionAndDoNotModifyGraph(){
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),
+            List.of(new Node("card","container",null,null,Map.of("width",300,"gradient",List.of("#112233","#445566"),"secondaryColor","#778899"))));
+        String raw=UniversalSceneGraphJson.write(graph,a->false);
+        var rejected=assertThrows(UniversalSceneEditPolicy.RendererViolation.class,()->UniversalSceneEditPolicy.requireSupported(graph));
+        assertEquals("GRADIENT_CONFLICT",rejected.code());
+        assertEquals(List.of("GRADIENT_CONFLICT"),UniversalSceneEditPolicy.rendererDiagnostics(graph,null));
+        assertEquals(raw,UniversalSceneGraphJson.write(graph,a->false));
+        var valid=new Scene(graph.version(),null,graph.shot(),graph.voiceSha256(),100,Set.of("cue"),
+            List.of(new Node("card","container",null,null,Map.of("width",300,"gradient",List.of("#112233","#445566")))));
+        assertDoesNotThrow(()->UniversalSceneEditPolicy.requireSupported(valid));
+        assertTrue(UniversalSceneEditPolicy.rendererDiagnostics(valid,null).isEmpty());
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }
