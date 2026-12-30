@@ -141,6 +141,19 @@ class UniversalSceneGraphTest {
         assertThrows(UniversalSceneEditPolicy.RendererViolation.class,()->UniversalSceneCueRecovery.fit(
             new Scene(graph.version(),null,graph.shot(),graph.voiceSha256(),100,timing.ids(),List.of(unsupported,anim)),timing));
     }
+    @Test void strictJsonDiagnosticsDoNotRelaxTransportLimits(){
+        assertEquals("TRANSPORT_VALID",UniversalSceneGraphJson.transportDiagnostic("{\"edits\":[]}",1024));
+        assertEquals("BYTE_LIMIT",UniversalSceneGraphJson.transportDiagnostic("{\"edits\":[]}",4));
+        assertEquals("DUPLICATE_FIELD",UniversalSceneGraphJson.transportDiagnostic("{\"a\":1,\"a\":2}",1024));
+        assertEquals("TRAILING_TOKEN",UniversalSceneGraphJson.transportDiagnostic("{} {}",1024));
+        assertEquals("JSON_SYNTAX",UniversalSceneGraphJson.transportDiagnostic("{",1024));
+        assertEquals("NUMBER_LIMIT",UniversalSceneGraphJson.transportDiagnostic("{\"n\":"+"1".repeat(128)+"}",1024));
+        assertEquals("DEPTH_LIMIT",UniversalSceneGraphJson.transportDiagnostic("[".repeat(16)+"0"+"]".repeat(16),1024));
+        String longString="{\"text\":\""+"a".repeat(8192)+"\"}";
+        assertEquals("STRING_LIMIT",UniversalSceneGraphJson.transportDiagnostic(longString,16384));
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.read(longString,UniversalSceneAssetCatalog::approved));
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.read("{\"a\":1,\"a\":2}",UniversalSceneAssetCatalog::approved));
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }
