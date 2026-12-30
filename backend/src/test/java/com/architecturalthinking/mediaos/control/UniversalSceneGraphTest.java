@@ -101,6 +101,46 @@ class UniversalSceneGraphTest {
         assertDoesNotThrow(()->UniversalSceneEditPolicy.requireSupported(valid));
         assertTrue(UniversalSceneEditPolicy.rendererDiagnostics(valid,null).isEmpty());
     }
+    @Test void savedCueRepairPreservesValuesAndEverythingExceptOutOfRangeFrames(){
+        var timing=new UniversalSceneTiming(100,List.of(new UniversalSceneTiming.Cue("beat-1","first",0,39),
+            new UniversalSceneTiming.Cue("beat-2","second",40,99)));
+        var card=new Node("card","container",null,null,Map.of("width",300));
+        var anim=new Node("fade","animation",null,null,Map.of("target","card","property","opacity","cue","beat-1",
+            "keyframes",List.of(Map.of("frame",10,"value",0),Map.of("frame",20,"value",0.5),Map.of("frame",40,"value",1))));
+        var valid=new Node("slide","animation",null,null,Map.of("target","card","property","x","cue","beat-2",
+            "keyframes",List.of(Map.of("frame",40,"value",0),Map.of("frame",80,"value",100))));
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,timing.ids(),List.of(card,anim,valid));
+        String raw=UniversalSceneGraphJson.write(graph,UniversalSceneAssetCatalog::approved);
+        assertEquals(List.of("ANIMATION_CUE_RANGE"),UniversalSceneEditPolicy.rendererDiagnostics(graph,timing));
+        var fixed=UniversalSceneCueRecovery.fit(graph,timing);
+        assertEquals(1,fixed.repairs().size());
+        assertEquals(List.of(10,20,40),fixed.repairs().getFirst().before());
+        assertEquals(List.of(10,20,39),fixed.repairs().getFirst().after());
+        assertEquals(card,fixed.graph().nodes().getFirst());assertEquals(valid,fixed.graph().nodes().getLast());
+        var changed=fixed.graph().nodes().get(1);
+        assertEquals(List.of(Map.of("frame",10,"value",0),Map.of("frame",20,"value",0.5),Map.of("frame",39,"value",1)),
+            changed.properties().get("keyframes"));
+        var beforeProps=new HashMap<>(anim.properties());var afterProps=new HashMap<>(changed.properties());
+        beforeProps.remove("keyframes");afterProps.remove("keyframes");assertEquals(beforeProps,afterProps);
+        assertEquals(graph.version(),fixed.graph().version());assertEquals(graph.shot(),fixed.graph().shot());
+        assertEquals(graph.frames(),fixed.graph().frames());assertEquals(graph.cueIds(),fixed.graph().cueIds());
+        assertEquals(graph.voiceSha256(),fixed.graph().voiceSha256());
+        assertEquals(raw,UniversalSceneGraphJson.write(graph,UniversalSceneAssetCatalog::approved));
+        assertEquals(fixed,UniversalSceneCueRecovery.fit(graph,timing));
+        assertTrue(UniversalSceneCueRecovery.fit(fixed.graph(),timing).repairs().isEmpty());
+        assertDoesNotThrow(()->UniversalSceneEditPolicy.requireSupported(fixed.graph(),timing));
+        var displaced=new Node("fade","animation",null,null,Map.of("target","card","property","opacity","cue","beat-1",
+            "keyframes",List.of(Map.of("frame",45,"value",0),Map.of("frame",55,"value",1))));
+        var disjoint=new Scene(graph.version(),null,graph.shot(),graph.voiceSha256(),100,timing.ids(),List.of(card,displaced));
+        assertEquals(List.of(29,39),UniversalSceneCueRecovery.fit(disjoint,timing).repairs().getFirst().after());
+        var tooShort=new Node("fade","animation",null,null,Map.of("target","card","property","opacity","cue","beat-1","startFrame",39,"endFrame",60,
+            "keyframes",List.of(Map.of("frame",39,"value",0),Map.of("frame",40,"value",0.5),Map.of("frame",41,"value",1))));
+        assertThrows(UniversalSceneEditPolicy.RendererViolation.class,()->UniversalSceneCueRecovery.fit(
+            new Scene(graph.version(),null,graph.shot(),graph.voiceSha256(),100,timing.ids(),List.of(card,tooShort)),timing));
+        var unsupported=new Node("card","container",null,null,Map.of("gradient",List.of("#112233","#445566"),"secondaryColor","#778899"));
+        assertThrows(UniversalSceneEditPolicy.RendererViolation.class,()->UniversalSceneCueRecovery.fit(
+            new Scene(graph.version(),null,graph.shot(),graph.voiceSha256(),100,timing.ids(),List.of(unsupported,anim)),timing));
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }
