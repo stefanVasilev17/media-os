@@ -51,6 +51,7 @@ public class ControlAutonomousService {
     @Value("${mediaos.control.universal-scene-edits.enabled:false}") private boolean universalEdits;
     @org.springframework.beans.factory.annotation.Autowired private UniversalSceneVersionStore universal;
     @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.ProductionMemoryService productionMemory;
+    @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService studioRenders;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
     private final AtomicBoolean scheduled=new AtomicBoolean();
 
@@ -1498,14 +1499,14 @@ public class ControlAutonomousService {
                     yield source;
                 }
                 case "list_scenes" -> jdbc.sql("""
-                    select v.id,v.source_revision_id,v.root_commit,v.graph_sha256,coalesce(sh.shot_key,u.native_shot_key),coalesce(p.episode_key,e.episode_number)
+                    select v.id,v.source_revision_id,v.root_commit,v.graph_sha256,coalesce(sh.shot_key,u.native_shot_key),coalesce(p.episode_key,e.episode_number),v.run_id
                     from universal_scene_stream u join universal_scene_version v on v.stream_id=u.id and v.id=u.head_version
                     left join episode_package_shot sh on sh.id=u.shot_id
                     left join episode_package_import p on p.id=sh.package_id
                     left join episode e on e.id=u.native_episode_id
                     where u.actor_id=:actor order by v.id limit 50
                     """).param("actor",job.actor()).query((row,index)->Map.of("version",row.getString(1),"revision",row.getString(2),
-                        "rootCommit",row.getString(3),"graphSha256",row.getString(4),"shot",Objects.toString(row.getString(5),""),"episode",Objects.toString(row.getString(6),""))).list();
+                        "rootCommit",row.getString(3),"graphSha256",row.getString(4),"shot",Objects.toString(row.getString(5),""),"episode",Objects.toString(row.getString(6),""),"reviewRun",Objects.toString(row.getString(7),""))).list();
                 case "read_scene" -> {
                     if(universal==null)throw new IllegalArgumentException();
                     var context=universal.editContext(UUID.fromString(args.path("revision").asText()),job.actor(),UUID.fromString(args.path("version").asText()));
@@ -1551,6 +1552,12 @@ public class ControlAutonomousService {
                     var current=get(job.id(),job.actor());
                     yield Map.of("run",job.id(),"state",current.state(),"phase",current.phase(),"model",EngineeringDailyPolicy.FLASH,
                         "maxCalls",current.maxCalls(),"usedCalls",current.usedCalls(),"maxMicros",current.maxMicros(),"committedMicros",current.committedMicros(),"expiresAt",current.expiresAt().toString());
+                }
+                case "render_status" -> {
+                    if(studioRenders==null)throw new IllegalArgumentException();
+                    UUID run=UUID.fromString(args.path("run").asText());
+                    get(run,job.actor());
+                    yield studioRenders.statusForOwner(run,job.actor());
                 }
                 case "propose_source" -> {
                     String role=args.path("role").asText(),path=args.path("path").asText(),content=args.path("content").asText();
