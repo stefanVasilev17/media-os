@@ -78,8 +78,11 @@ public final class UniversalSceneSavedRecoveryChecks {
                     rejectRaw(jdbc,old,generationCall);
                     assertEquals(1,eligible(jdbc,old,actor)); // evidence only, not a render grant
                     assertEquals("COMPILER_INCOMPLETE_JSON",UniversalScenePatchDiagnostics.diagnose(jdbc,old,actor));
-                    assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
-                        store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved));
+                    // The store joins the current REQUIRED transaction. Isolate its
+                    // expected rejection with a savepoint so rollback cannot poison the fixture.
+                    var rejected=assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
+                        nested.execute(t2->store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved)));
+                    assertEquals("COMPILER_INCOMPLETE_JSON",rejected.code());
                     assertEquals(selected,head(jdbc,stream));
                 });
                 nested.executeWithoutResult(t->{
@@ -116,8 +119,10 @@ public final class UniversalSceneSavedRecoveryChecks {
             if(rawEvidence){
                 assertTrue(draft.cueRepairs().isEmpty());
                 assertEquals(java.util.List.of("$.edits"),draft.transportRepairs());
-                assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
-                    store.recoveryDraft(old,next,selected,"another-director",UniversalSceneAssetCatalog::approved));
+                var unauthorized=assertThrows(UniversalSceneVersionStore.RecoveryRejected.class,()->
+                    nested.execute(t->store.recoveryDraft(old,next,selected,"another-director",UniversalSceneAssetCatalog::approved)));
+                assertEquals("SETTLED_EVIDENCE",unauthorized.code());
+                assertEquals(selected,head(jdbc,stream));
             }else{
                 assertEquals(1,draft.cueRepairs().size());
                 assertEquals(java.util.List.of(0,10,20),draft.cueRepairs().getFirst().before());
