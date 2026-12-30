@@ -51,7 +51,7 @@ public class ControlAutonomousService {
     @Value("${mediaos.control.universal-scene-edits.enabled:false}") private boolean universalEdits;
     @org.springframework.beans.factory.annotation.Autowired private UniversalSceneVersionStore universal;
     @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.ProductionMemoryService productionMemory;
-    @org.springframework.beans.factory.annotation.Autowired private com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService studioRenders;
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy private com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService studioRenders;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"mediaos-engineering-orchestrator");t.setDaemon(true);return t;});
     private final AtomicBoolean scheduled=new AtomicBoolean();
 
@@ -1557,7 +1557,7 @@ public class ControlAutonomousService {
                     if(studioRenders==null)throw new IllegalArgumentException();
                     UUID run=UUID.fromString(args.path("run").asText());
                     get(run,job.actor());
-                    yield studioRenders.statusForOwner(run,job.actor());
+                    yield studioRenders.statusForOwner(run,job.actor(),job.id());
                 }
                 case "propose_source" -> {
                     String role=args.path("role").asText(),path=args.path("path").asText(),content=args.path("content").asText();
