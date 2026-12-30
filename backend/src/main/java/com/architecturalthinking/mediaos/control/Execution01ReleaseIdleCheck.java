@@ -9,9 +9,8 @@ import java.util.Properties;
 public final class Execution01ReleaseIdleCheck {
     private Execution01ReleaseIdleCheck() {}
 
-    // Only the six exact owner-authorized and verified historical incidents are classified.
-    // The classification is read-only and does not change task, ledger or reservation state.
-    // Classify only terminal, paid, rejected first-pass universal scene responses.
+    // In addition to the unchanged historical classifications below, classify
+    // only terminal, paid, rejected first-pass universal scene responses.
     // Works against the V186 schema before Flyway runs; never treats an unsettled
     // charge, a review, a published candidate or an active grant as idle.
     static final String SETTLED_SCENE_REJECTIONS = """
@@ -31,7 +30,14 @@ public final class Execution01ReleaseIdleCheck {
             and s.result_json is null and s.result_sha is null
             and r.state='BLOCKED' and r.phase='UNIVERSAL_SCENE_EDIT'
             and (r.summary='AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.'
-              or r.summary ~ '^AI result not confirmed: JSON_VALIDATION [[]([A-Z_]+)[]][.] Charge settled; response evidence retained; no new draft published[.]$')
+              or r.summary in (select 'AI result not confirmed: JSON_VALIDATION ['||code||']. Charge settled; response evidence retained; no new draft published.'
+                from unnest(array['EMPTY_RESPONSE','RESPONSE_TOO_LARGE','SENSITIVE_RESPONSE','INVALID_FENCE',
+                    'MISSING_JSON','BYTE_LIMIT','STRING_LIMIT','NUMBER_LIMIT','DEPTH_LIMIT','NAME_LIMIT',
+                    'PARSER_CONSTRAINT','INCOMPLETE_JSON','DUPLICATE_FIELD','TRAILING_TOKEN','JSON_SYNTAX',
+                    'PARSER_UNAVAILABLE','STRUCTURE_NOT_RECOVERABLE','PATCH_ENVELOPE']) as codes(code))
+              or r.summary in (select 'AI result not confirmed: '||code||'. Charge settled; no new draft published. No automatic retry.'
+                from unnest(array['FINISH_REASON_LENGTH','FINISH_REASON_OTHER','EMPTY_RESPONSE',
+                    'RESPONSE_TOO_LARGE','SENSITIVE_RESPONSE','UNEXPECTED_TOOLS']) as codes(code)))
             and r.expires_at<now() and not r.publication_started and not r.cancel_requested
             and r.worker_token is null and r.parent_id is null
             and not r.universal_recovery and r.recovery_source_run is null and r.production_target is null
@@ -48,8 +54,9 @@ public final class Execution01ReleaseIdleCheck {
             and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
             and l.model in ('deepseek-flash','deepseek-v4-pro')
             and l.input_tokens>0 and l.output_tokens>0 and l.total_tokens=l.input_tokens+l.output_tokens
-            and l.completed_at is not null and l.started_at<=s.created_at
-            and s.created_at<=l.completed_at and l.completed_at<=r.updated_at
+            and l.completed_at is not null and r.created_at<=l.started_at and l.started_at<=s.created_at
+            and s.created_at<r.expires_at and s.created_at<=b.created_at
+            and b.created_at<=l.completed_at and l.completed_at<=r.updated_at
             and s.updated_at<=r.updated_at
             and b.principal_id=r.actor_id and b.episode_id='ENGINEERING'
             and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek' and b.state='SETTLED'
