@@ -42,6 +42,7 @@ final class UniversalSceneGraphJson {
             if(reason.contains("name")&&reason.contains("length"))return "NAME_LIMIT";
             return "PARSER_CONSTRAINT";
         }catch(com.fasterxml.jackson.core.JsonProcessingException ex){
+            if(ex instanceof com.fasterxml.jackson.core.io.JsonEOFException)return "INCOMPLETE_JSON";
             String reason=java.util.Objects.toString(ex.getOriginalMessage(),"").toLowerCase(java.util.Locale.ROOT);
             if(reason.startsWith("duplicate field"))return "DUPLICATE_FIELD";
             if(reason.startsWith("trailing token"))return "TRAILING_TOKEN";
@@ -115,11 +116,18 @@ final class UniversalSceneGraphJson {
                 unwrapProperties(edit.get("properties"),path+".properties",fields);
             }
             if(historical&&fields.isEmpty())throw transportRejected();
+            // Prevent Jackson's nonfinite number serialization from turning an invalid
+            // numeric token into a seemingly valid visual string.
+            requireFiniteNumbers(envelope);
             String normalized=JSON.writeValueAsString(envelope);
             // Strictly reparse; all normal transport, wire, graph and renderer gates remain mandatory.
             decode(normalized,UniversalSceneGraphWire.MAX_RESPONSE_BYTES);
             return new TransportRecovery(normalized,fields);
         }catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw transportRejected();}
+    }
+    private static void requireFiniteNumbers(com.fasterxml.jackson.databind.JsonNode node){
+        if(node.isFloatingPointNumber()&&!Double.isFinite(node.doubleValue()))throw transportRejected();
+        if(node.isContainerNode())for(var child:node)requireFiniteNumbers(child);
     }
     private static void unwrapProperties(com.fasterxml.jackson.databind.JsonNode value,String path,java.util.List<String> repaired)
             throws com.fasterxml.jackson.core.JsonProcessingException {
