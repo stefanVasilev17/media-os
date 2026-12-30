@@ -38,7 +38,10 @@ public final class UniversalSceneSavedRecoveryChecks {
             String patch="""
                 {"baseVersion":"%s","edits":[{"operation":"add","target":"card",
                   "node":{"id":"card","kind":"container","properties":{"x":200,"y":100,"width":300,"height":120,
-                    "color":"#132842","secondayColor":"#24A6EF"}}}]}
+                    "color":"#132842","secondayColor":"#24A6EF"}}},
+                  {"operation":"add","target":"fade","node":{"id":"fade","kind":"animation","properties":{
+                    "target":"card","property":"opacity","cue":"beat-1","keyframes":[
+                      {"frame":0,"value":0},{"frame":10,"value":0.5},{"frame":20,"value":1}]}}}]}
                 """.formatted(selected);
             String originalGraph=jdbc.sql("select graph_json from universal_scene_version where id=:id")
                 .param("id",selected).query(String.class).single();
@@ -50,6 +53,10 @@ public final class UniversalSceneSavedRecoveryChecks {
             assertEquals("CORE_SCHEMA_VALID_NOW",UniversalScenePatchDiagnostics.diagnose(jdbc,old,actor));
             var draft=store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved);
             assertEquals("#24A6EF",draft.candidate().nodes().getFirst().properties().get("secondaryColor"));
+            assertEquals(1,draft.cueRepairs().size());
+            assertEquals(java.util.List.of(0,10,20),draft.cueRepairs().getFirst().before());
+            assertEquals(java.util.List.of(1,10,20),draft.cueRepairs().getFirst().after());
+            assertEquals(draft,store.recoveryDraft(old,next,selected,actor,UniversalSceneAssetCatalog::approved));
             assertEquals(UniversalSceneGraphJson.digest(patch),draft.patchDigest());
             assertEquals(selected,head(jdbc,stream));
             String prompt="independent fixture review";
