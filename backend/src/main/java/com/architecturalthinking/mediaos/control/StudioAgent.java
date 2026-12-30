@@ -29,6 +29,7 @@ final class StudioAgent {
         tool("production_memory","Read authoritative active project-wide visual/script/voice rules or the approved asset catalog. Part: rules or assets. Scope: ALL, SCRIPT, VOICE, VISUAL, VOICE_VISUAL. Offset is a nonnegative decimal string.","part","scope","offset"),
         tool("project_history","Read recent owner task summaries and requests, not internal reasoning."),
         tool("task_status","Read current task authorization, usage and status."),
+        tool("render_status","Inspect actual existing reviewed scene render status and worker readiness evidence, where available. Owner run UUID from list_scenes.","run"),
         tool("propose_source","Stage one complete replacement or new source file for independent review. Only existing role-scoped paths are allowed; read existing files first. Roles: java, frontend, test, devops, remotion-engineering.","role","path","content"),
         tool("discard_proposal","Remove a staged source proposal from this task.","path")
     );
