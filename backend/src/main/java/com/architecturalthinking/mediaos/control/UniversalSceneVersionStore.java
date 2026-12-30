@@ -420,6 +420,28 @@ final class UniversalSceneVersionStore {
                 context.get(0),context.get(1),context.get(2),timing.cues(),UniversalSceneAssetCatalog.approvedProfiles(),history);
         });
     }
+    /** Studio dry run only: uses the same source, current head, timing and renderer gates as editing.
+     * No version insert, graph promotion, financial reservation or render admission. */
+    Map<String,Object> previewStudioPatch(UUID revision,String actor,UUID selected,com.fasterxml.jackson.databind.JsonNode patch){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
+            if(selected==null||!selected.equals(stream.head()))throw blocked();
+            Version v=version(stream.id(),selected);
+            Scene current=read(v,s,UniversalSceneAssetCatalog::approved);
+            var verifiedTiming=timing(s,stream);supported(s,current,verifiedTiming);
+            try{
+                Object decoded=ControlAutonomousPolicy.JSON.convertValue(patch,Object.class);
+                Scene candidate=UniversalSceneGraphWire.applyModelResponse(current,selected,UUID.randomUUID(),decoded,UniversalSceneAssetCatalog::approved);
+                supported(s,candidate,verifiedTiming);
+                return Map.<String,Object>of("status","VALIDATED_DRY_RUN","baseVersion",selected,
+                    "frames",candidate.frames(),"nodeCount",candidate.nodes().size(),"voiceSha256",candidate.voiceSha256(),
+                    "persisted",false,"renderAuthorized",false);
+            }catch(IllegalArgumentException ex){
+                return Map.<String,Object>of("status","REJECTED","baseVersion",selected,
+                    "code",ControlAutonomousService.universalFailureCode(ex),"persisted",false,"renderAuthorized",false);
+            }
+        });
+    }
     void bindGrant(UUID revision,UUID run,String actor,UUID selected){
         tx.executeWithoutResult(status->{
             lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);

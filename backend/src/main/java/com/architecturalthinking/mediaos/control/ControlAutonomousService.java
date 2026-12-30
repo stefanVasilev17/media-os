@@ -1574,6 +1574,31 @@ public class ControlAutonomousService {
                         default -> throw new IllegalArgumentException();
                     };
                 }
+                case "read_scene_page" -> {
+                    if(universal==null)throw new IllegalArgumentException();
+                    var context=universal.editContext(UUID.fromString(args.path("revision").asText()),job.actor(),UUID.fromString(args.path("version").asText()));
+                    List<?> items=switch(args.path("part").asText()){
+                        case "graph" -> (List<?>)context.graph().get("nodes");
+                        case "assets" -> context.approvedAssets();
+                        case "timing" -> context.cues();
+                        case "history" -> context.history();
+                        default -> throw new IllegalArgumentException();
+                    };
+                    var page=new LinkedHashMap<>(StudioAgent.scenePage(items,args.path("offset").asText()));
+                    page.put("version",context.version());page.put("snapshotDigest",context.snapshotDigest());
+                    page.put("part",args.path("part").asText());
+                    if("graph".equals(args.path("part").asText())){
+                        var header=new LinkedHashMap<>(context.graph());header.remove("nodes");page.put("graphHeader",header);
+                    }
+                    yield page;
+                }
+                case "validate_scene_patch" -> {
+                    if(universal==null)throw new IllegalArgumentException();
+                    String patch=args.path("patch").asText();
+                    if(patch.length()>24000||containsCredential(patch))throw new IllegalArgumentException();
+                    yield universal.previewStudioPatch(UUID.fromString(args.path("revision").asText()),job.actor(),
+                        UUID.fromString(args.path("version").asText()),parse(patch));
+                }
                 case "production_memory" -> {
                     if(productionMemory==null)throw new IllegalArgumentException();
                     int offset=Integer.parseInt(args.path("offset").asText());

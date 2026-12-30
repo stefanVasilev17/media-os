@@ -28,6 +28,8 @@ final class StudioAgent {
         tool("read_staged_source","Inspect a bounded line window of an already staged source proposal, not production source. Start is a positive decimal line number.","path","start"),
         tool("list_scenes","List current universal scene heads belonging to this project owner."),
         tool("read_scene","Read current verified scene context. Part: creative, graph, assets or timing. Use the revision and version returned by list_scenes.","revision","version","part"),
+        tool("read_scene_page","Read exact selected scene nodes, approved assets, timing cues or lineage in bounded pages. Part: graph, assets, timing, history. Offset: nonnegative integer string. Use nextOffset until done.","revision","version","part","offset"),
+        tool("validate_scene_patch","Validate a proposed graph patch against the exact current scene, approved assets, renderer contract and locked timing. Patch is a JSON string containing baseVersion and edits. Read-only dry run; never changes the graph or authorizes rendering.","revision","version","patch"),
         tool("production_memory","Read authoritative active project-wide visual/script/voice rules or the approved asset catalog. Part: rules or assets. Scope: ALL, SCRIPT, VOICE, VISUAL, VOICE_VISUAL. Offset is a nonnegative decimal string.","part","scope","offset"),
         tool("project_history","Read recent owner task summaries and requests, not internal reasoning."),
         tool("task_status","Read current task authorization, usage and status."),
@@ -36,6 +38,22 @@ final class StudioAgent {
         tool("restore_draft","Restore an unpublished, confirmed prior Studio draft at the same pinned source under the current grant. Use a prior run from project_history. This never repeats a prior paid call or publishes a draft.","run"),
         tool("discard_proposal","Remove a staged source proposal from this task.","path")
     );
+    static Map<String,Object> scenePage(List<?> rows,String offset){
+        if(offset==null||!offset.matches("0|[1-9][0-9]{0,5}"))throw new IllegalArgumentException("Invalid offset");
+        int first=Integer.parseInt(offset);
+        if(first>rows.size())throw new IllegalArgumentException("Offset outside scene");
+        var items=new ArrayList<Object>();
+        int cursor=first;
+        while(cursor<rows.size()&&items.size()<12){
+            var next=new ArrayList<>(items);next.add(rows.get(cursor));
+            if(bytes(json(next))>14000){
+                if(items.isEmpty())return Map.of("status","ENTRY_TOO_LARGE","offset",first,"nextOffset",first+1,"total",rows.size(),"items",List.of());
+                break;
+            }
+            items=next;cursor++;
+        }
+        return Map.of("status","RETURNED","offset",first,"nextOffset",cursor,"total",rows.size(),"items",items);
+    }
     static Map<String,Object> sourceWindow(String path,String digest,String content,String start){
         return StudioSourceWindow.read(path,digest,content,start);
     }

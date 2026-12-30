@@ -75,6 +75,20 @@ class StudioAgentTest {
         assertFalse(StudioAgent.requiresCompaction("small",List.of(turn.replay())));
         assertTrue(StudioAgent.compactReceipts(Collections.nCopies(10,turn.receipt())).getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=16000);
     }
+    @Test void scenePagesPreserveOrderingAndRejectInvalidOffsets(){
+        var rows=java.util.stream.IntStream.range(0,25).boxed().toList();
+        var first=StudioAgent.scenePage(rows,"0");
+        assertEquals(rows.subList(0,12),first.get("items"));
+        assertEquals(12,first.get("nextOffset"));assertEquals(25,first.get("total"));
+        var last=StudioAgent.scenePage(rows,"24");
+        assertEquals(List.of(24),last.get("items"));assertEquals(25,last.get("nextOffset"));
+        assertEquals(List.of(),StudioAgent.scenePage(rows,"25").get("items"));
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.scenePage(rows,"26"));
+        assertThrows(IllegalArgumentException.class,()->StudioAgent.scenePage(rows,"-1"));
+        var large=StudioAgent.scenePage(List.of("a".repeat(15000),"next"),"0");
+        assertEquals("ENTRY_TOO_LARGE",large.get("status"));assertEquals(1,large.get("nextOffset"));
+        assertEquals(List.of("next"),StudioAgent.scenePage(List.of("a".repeat(15000),"next"),"1").get("items"));
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");
