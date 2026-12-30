@@ -567,7 +567,7 @@ class ControlAutonomousHttpTest {
     @Test void studioNativeToolsUseOneGrantAndPersistOwnerScopedResults()throws Exception{
         studio=true;
         String base=ControlEngineeringService.BASE,previous=UUID.randomUUID().toString();
-        org.mockito.Mockito.when(railway.preflight(base)).thenReturn(new ControlRailwayProduction.Live(previous,base));
+        org.mockito.Mockito.when(railway.studioPreflight(base)).thenReturn(new ControlRailwayProduction.Live(previous,base));
         org.mockito.Mockito.when(railway.available()).thenReturn(true);
         org.mockito.Mockito.when(railway.target()).thenReturn("local-production");
         org.mockito.Mockito.when(engineering.available()).thenReturn(true);
@@ -595,6 +595,8 @@ class ControlAutonomousHttpTest {
             .andExpect(jsonPath("$.releases").isEmpty());
         mvc.perform(get(BASE+"/"+id).with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
         assertEquals(3,CALLS.get());
+        org.mockito.Mockito.verify(railway,org.mockito.Mockito.atLeastOnce()).studioPreflight(base);
+        org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).preflight(base);
         assertEquals(3L,jdbc.sql("""
             select count(*) from ai_engineering_step s join ai_gateway_reservation b on b.id=s.call_id
             where s.run_id=:id and s.state='COMPLETE' and s.result_sha=encode(sha256(convert_to(s.result_json,'UTF8')),'hex')
