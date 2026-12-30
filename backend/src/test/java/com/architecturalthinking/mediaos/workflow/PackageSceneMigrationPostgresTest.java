@@ -23,7 +23,7 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("185",flyway.info().current().getVersion().toString());
+        assertEquals("186",flyway.info().current().getVersion().toString());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
