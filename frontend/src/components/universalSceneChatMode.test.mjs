@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker} from './universalSceneChatMode.mjs';
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
@@ -81,4 +82,15 @@ test('saved graph review matches one model-quoted review only and exact graph id
  assert.equal(savedGraphReviewMatches(head,task,{...quote,token:'bad'}),false);
  assert.equal(savedGraphReviewMatches({...head,versionId:b},task,quote),false);
  assert.equal(savedGraphReviewMatches({...head,editable:false},task,quote),false);
+});
+
+test('Director request feedback stays outside the scrolling message history and before recovery controls',()=>{
+ const source=readFileSync(new URL('./DirectorShotChat.tsx',import.meta.url),'utf8');
+ const history=source.indexOf('<div className="shot-revision-messages"');
+ const afterHistory=source.indexOf('  </div>\n  {error&&<div className="shot-revision-message system" role="alert">',history);
+ const error=source.indexOf('{error&&<div className="shot-revision-message system" role="alert">');
+ const busy=source.indexOf('{busy&&<p role="status">Request in progress');
+ const recovery=source.indexOf('>Review saved scene only</button>');
+ assert.ok(history>=0&&afterHistory>history&&error>afterHistory&&busy>error&&recovery>busy);
+ assert.equal(source.slice(history,afterHistory).includes('{error&&'),false);
 });
