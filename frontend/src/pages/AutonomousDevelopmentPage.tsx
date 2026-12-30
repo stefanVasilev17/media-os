@@ -53,7 +53,9 @@ export function AutonomousDevelopmentPage(){
   async function preview(){
     setBusy(true);setError('');try{
       const input={id:crypto.randomUUID(),instruction:(legacy?'':studioPrefix)+sceneContext+instruction.trim(),maxCalls:calls,maxMicros:Math.round(cap)};
-      setPending({input,preview:await req<Preview>('/preview',input)});
+      const quote=await req<Preview>('/preview',input);
+      if(quote.maxCalls!==input.maxCalls||quote.maxMicros!==input.maxMicros||!Number.isSafeInteger(quote.maxMicros)||! /^[0-9a-f]{40}$/.test(quote.baseCommit)||!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=Date.now())throw new Error('Task authorization quote does not match the request.');
+      setPending({input,preview:quote});
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   async function start(){
