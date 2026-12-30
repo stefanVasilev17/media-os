@@ -506,7 +506,7 @@ final class UniversalSceneVersionStore {
                          String candidateDigest,String promptDigest,String model,int output,long cap){}
     record RecoveryDraft(UUID oldRun,UUID originalRevision,UUID stream,UUID selected,String root,String instruction,
                          String originalDigest,String patchDigest,Scene candidate,String graph,String digest,EditContext context,
-                         List<UniversalSceneCueRecovery.Repair> cueRepairs){}
+                         List<UniversalSceneCueRecovery.Repair> cueRepairs,List<String> transportRepairs){}
     private record SavedPatch(UUID revision,UUID stream,UUID selected,String root,String instruction,String graphSha,String patch,String patchSha){}
     static final class RecoveryRejected extends IllegalArgumentException {
         private final String code;
@@ -527,7 +527,8 @@ final class UniversalSceneVersionStore {
     static final UUID DIAGNOSTIC_RUN=UUID.fromString("fc809727-c2a3-445e-abb5-d78d52fc30b0");
     static final String DIAGNOSTIC_ROOT="e9642d7b18798f18838c59abc2f83d06a171c4d2";
     private static final org.slf4j.Logger RECOVERY_LOG=org.slf4j.LoggerFactory.getLogger(UniversalSceneVersionStore.class);
-    private static final UUID PRO_JSON_RUN=UUID.fromString("d0004a29-b146-4bc5-95b4-ae5ccbc8f552");
+    static final UUID PRO_JSON_RUN=UUID.fromString("d0004a29-b146-4bc5-95b4-ae5ccbc8f552");
+    static final String PRO_JSON_SHA="cba68ac19d6dcce41f614fab69dd27fb306026616832630b0c158843524556db";
     @org.springframework.beans.factory.annotation.Value("${RAILWAY_ENVIRONMENT_NAME:}")
     private String proJsonDiagnosticEnvironment;
     private record ProJsonEvidence(UUID selected,UUID stream,String graph,String graphSha,String patch,String patchSha,
@@ -590,9 +591,16 @@ final class UniversalSceneVersionStore {
             stage="PATCH_TRANSPORT";
             String transport=UniversalSceneGraphJson.transportDiagnostic(v.patch(),UniversalSceneGraphWire.MAX_RESPONSE_BYTES);
             RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC stage={} code={}",stage,transport);
-            if(!"TRANSPORT_VALID".equals(transport))return;
+            String patch=v.patch();
+            if("STRING_LIMIT".equals(transport)){
+                RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_OVERSIZED fields={}",UniversalSceneGraphJson.oversizedStringFields(patch));
+                stage="LOSSLESS_TYPED_RECOVERY";
+                var repaired=UniversalSceneGraphJson.recoverEncodedStructures(patch);
+                patch=repaired.json();
+                RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_REPAIR fields={}",repaired.fields());
+            }else if(!"TRANSPORT_VALID".equals(transport))return;
             stage="PATCH_APPLY";
-            var candidate=UniversalSceneGraphJson.apply(current,v.selected(),UUID.randomUUID(),v.patch(),UniversalSceneAssetCatalog::approved);
+            var candidate=UniversalSceneGraphJson.apply(current,v.selected(),UUID.randomUUID(),patch,UniversalSceneAssetCatalog::approved);
             var inventory=new TreeMap<String,Long>();
             for(var n:candidate.nodes())inventory.merge(n.kind(),1L,Long::sum);
             RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_GRAPH nodes={} inventory={} rendererPredicates={}",
@@ -618,7 +626,7 @@ final class UniversalSceneVersionStore {
         return jdbc.sql("""
             select actor_id,selected_version from universal_scene_saved_patch
             where run_id=:run and root_commit=:root
-            """).param("run",DIAGNOSTIC_RUN).param("root",DIAGNOSTIC_ROOT)
+            """).param("run",PRO_JSON_RUN).param("root",DIAGNOSTIC_ROOT)
             .query((row,i)->new SavedDiagnosticTarget(row.getString(1),row.getObject(2,UUID.class))).optional();
     }
     private void validateSavedRenderer(UUID old,Source source,Scene graph,UniversalSceneTiming timing,String stage){
@@ -667,9 +675,20 @@ final class UniversalSceneVersionStore {
             UniversalSceneTiming timing;
             try{timing=timing(source,stream);}catch(IllegalArgumentException ex){throw new RecoveryRejected("CUE_TIMING");}
             validateSavedRenderer(old,source,current,timing,"ORIGINAL");
-            Scene candidate=UniversalSceneGraphJson.apply(current,selected,next,p.patch(),assets);
+            String raw=p.patch();List<String> transportRepairs=List.of();
+            boolean exactJson=PRO_JSON_RUN.equals(old);
+            if(exactJson){
+                if(!PRO_JSON_SHA.equals(p.patchSha())||!DIAGNOSTIC_ROOT.equals(p.root()))throw new RecoveryRejected("PATCH_DIGEST");
+                try{
+                    var normalized=UniversalSceneGraphJson.recoverEncodedStructures(raw);
+                    raw=normalized.json();transportRepairs=normalized.fields();
+                }catch(IllegalArgumentException ex){throw new RecoveryRejected("JSON_TRANSPORT_NOT_RECOVERABLE");}
+            }
+            Scene candidate=UniversalSceneGraphJson.apply(current,selected,next,raw,assets);
             List<UniversalSceneCueRecovery.Repair> repairs=List.of();
-            if(source.shot()!=null&&firstPassOrigin(candidate.shot())){
+            // The new incident must preserve original frame positions and values.
+            // No mechanical cue compression for this exact Pro candidate.
+            if(!exactJson&&source.shot()!=null&&firstPassOrigin(candidate.shot())){
                 try{
                     var fit=UniversalSceneCueRecovery.fit(candidate,timing);
                     candidate=fit.graph();repairs=fit.repairs();
@@ -688,7 +707,7 @@ final class UniversalSceneVersionStore {
                 throw new RecoveryRejected("OBJECT_IDENTITY");
             String graph=UniversalSceneGraphJson.write(candidate,assets);
             return new RecoveryDraft(old,p.revision(),stream.id(),selected,p.root(),p.instruction(),p.graphSha(),
-                p.patchSha(),candidate,graph,UniversalSceneGraphJson.digest(graph),editContext(p.revision(),actor,selected),repairs);
+                p.patchSha(),candidate,graph,UniversalSceneGraphJson.digest(graph),editContext(p.revision(),actor,selected),repairs,transportRepairs);
         });
     }
     /** Persist only a fresh, authorized candidate. The original run and its result remain untouched. */
