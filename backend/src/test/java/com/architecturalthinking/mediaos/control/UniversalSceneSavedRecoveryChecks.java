@@ -67,11 +67,11 @@ public final class UniversalSceneSavedRecoveryChecks {
                     UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true)));
                 nested.executeWithoutResult(t->{
                     t.setRollbackOnly();
-                    settle(jdbc,generationCall,"wrong-owner",cap);
+                    settle(jdbc,generationCall,"wrong-owner",cap,true);
                     assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t2->
                         UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,saved,true)));
                 });
-                settle(jdbc,generationCall,actor,cap);
+                settle(jdbc,generationCall,actor,cap,true);
                 nested.executeWithoutResult(t->{
                     t.setRollbackOnly();
                     UniversalSceneProviderEvidence.persist(jdbc,old,1,generationCall,"{\"edits\":[",true);
@@ -210,7 +210,7 @@ public final class UniversalSceneSavedRecoveryChecks {
             """).param("run",run).param("call",call).update();
         jdbc.sql("""
             update ai_call_ledger set status='FAILED',failure_message='AUTONOMOUS_RESULT_NOT_CONFIRMED',
-                input_tokens=100,output_tokens=200,total_tokens=300 where id=:call
+                input_tokens=100,output_tokens=200,total_tokens=300,completed_at=now() where id=:call
             """).param("call",call).update();
         jdbc.sql("""
             update ai_engineering_run set state='BLOCKED',
@@ -249,11 +249,13 @@ public final class UniversalSceneSavedRecoveryChecks {
             """).param("run",run).param("seq",seq).param("role",role).param("id",id).param("cap",cap)
             .param("json",json).param("sha",ControlFixture.sha(json)).update();return id;
     }
-    private static void settle(JdbcClient jdbc,UUID id,String actor,long cap){
+    private static void settle(JdbcClient jdbc,UUID id,String actor,long cap){settle(jdbc,id,actor,cap,false);}
+    private static void settle(JdbcClient jdbc,UUID id,String actor,long cap,boolean active){
         jdbc.sql("""
             insert into ai_call_ledger(id,agent_key,operation,model,requested_output_token_limit,status,started_at,completed_at)
-            values(:id,'CONTROL_ENGINEERING','CONTROL_ENGINEERING_MODEL','deepseek-flash',4096,'SUCCEEDED',now(),now())
-            """).param("id",id).update();
+            values(:id,'CONTROL_ENGINEERING','CONTROL_ENGINEERING_MODEL','deepseek-flash',4096,:status,now(),
+                case when :active then null else now() end)
+            """).param("id",id).param("status",active?"STARTED":"SUCCEEDED").param("active",active).update();
         jdbc.sql("""
             insert into ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state)
             values(:id,:actor,'ENGINEERING','CONTROL_ENGINEERING',:approval,'deepseek',:cost,'SETTLED')
