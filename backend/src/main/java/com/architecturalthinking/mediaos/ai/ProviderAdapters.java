@@ -29,6 +29,9 @@ public final class ProviderAdapters {
                 var replay=request.replay();
                 messages.addAll(ToolReplay.messages(replay.assistant(),replay.assistant().reasoning(),replay.definitions(),replay.results(),new com.fasterxml.jackson.databind.ObjectMapper()));
             }
+            for(var round:request.toolHistory()) {
+                messages.addAll(ToolReplay.messages(round.assistant(),round.assistant().reasoning(),round.definitions(),round.results(),new com.fasterxml.jackson.databind.ObjectMapper()));
+            }
             body.put("messages",messages);
             body.put("max_tokens",request.maxOutputTokens());
             boolean stream=request.required().contains(Capability.STREAM);
@@ -51,7 +54,7 @@ public final class ProviderAdapters {
     public static Adapter openAiResponses(Transport transport) {
         return (route,request,secret) -> {
             if (!route.provider().equals("openai")) throw new IllegalArgumentException("Provider mismatch");
-            if (request.replay()!=null || !request.tools().isEmpty() || request.required().contains(Capability.THINKING))
+            if (request.replay()!=null || !request.toolHistory().isEmpty() || !request.tools().isEmpty() || request.required().contains(Capability.THINKING))
                 throw new IllegalArgumentException("Unsupported Responses capability");
             var body=new LinkedHashMap<String,Object>();
             body.put("model",route.model());
