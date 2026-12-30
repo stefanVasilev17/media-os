@@ -23,7 +23,7 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("184",flyway.info().current().getVersion().toString());
+        assertEquals("185",flyway.info().current().getVersion().toString());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
@@ -247,6 +247,7 @@ class PackageSceneMigrationPostgresTest {
             assertEquals(rejected,jdbc.sql("select result_json from ai_engineering_step where run_id=:run and seq=1").param("run",failed).query(String.class).single());
             assertEquals("BLOCKED",jdbc.sql("select state from ai_engineering_run where id=:run").param("run",failed).query(String.class).single());
         });
+        com.architecturalthinking.mediaos.control.UniversalSceneSavedRecoveryChecks.verify(jdbc,nested,rev,stream,version,actor);
         // Full V182/V183 lifecycle, synthetic receipts only in rollback-only PostgreSQL CI.
         UUID run=UUID.randomUUID(),runAudit=UUID.randomUUID(),sourceRevision=UUID.randomUUID(),candidate=UUID.randomUUID();
         UUID cpuAudit=UUID.randomUUID(),lockAudit=UUID.randomUUID(),render=UUID.randomUUID();

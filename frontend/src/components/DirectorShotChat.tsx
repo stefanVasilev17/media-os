@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
@@ -11,7 +11,7 @@ type FirstPassRender=Render&{firstPass?:boolean;packageId?:string;versionId?:str
 type Scene={enabled:boolean;revisions:Revision[];universal?:UniversalHead|null;universalCreationAvailable?:boolean;approvedSceneAssets?:string[]};
 type Task={id:string;instruction:string;maxCalls:number;maxMicros:number;sourceRevisionId:string;sceneVersionId?:string};
 type Preview={token:string;baseCommit:string;expiresAt:string;maxCalls:number;maxMicros:number;permissions:string;sceneVersionId?:string|null};
-type RecoveryTask={id:string;commitSha:string;candidateSha:string};
+type RecoveryTask={id:string;commitSha:string;candidateSha?:string;sceneVersionId?:string};
 const budget={maxCalls:5,maxMicros:5000000};
 function checkedRender(r:Render,commit:string|undefined,planShot:boolean){
  if(r.state==='NOT_QUEUED'&&!r.videoUrl)return r;
@@ -94,7 +94,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    void poll();const timer=window.setInterval(()=>void poll(),5000);
    return()=>{alive=false;controller.abort();window.clearInterval(timer);};
  },[firstPassRun,isPlanShot,checkedFirstPass]);
- useEffect(()=>{if(!active&&!pending)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active?.id,pending,refresh]);
+ useEffect(()=>{if(!active&&!pending&&!recovery)return;const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[active?.id,pending,recovery,refresh]);
  useEffect(()=>{
   if(!selectedRun)return;
   let alive=true;
@@ -125,7 +125,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const callbacks=useRef({onRevision,onSelection});
  useEffect(()=>{callbacks.current={onRevision,onSelection};},[onRevision,onSelection]);
  const graphVersion=graphHead?.versionId??null;
- const graphBusy=!!graphHead&&(!!active||!!uncertain||busy||!!pending||firstPassRendering);
+ const graphBusy=!!graphHead&&(!!active||!!uncertain||busy||!!pending||!!recovery||firstPassRendering);
  useEffect(()=>{
   callbacks.current.onRevision?.(selected?.legacyRender?selected.id:null);
   callbacks.current.onSelection?.(selected?.id??null,!!selected?.legacyRender,
@@ -134,6 +134,10 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
  const editable=!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering&&!firstPassRendering;
  const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);
+ const canRecoverGraph=editable&&savedGraphRecoveryAvailable(graphHead,latestAttempt);
+ const recoveryMatches=!!recovery&&(recovery.task.sceneVersionId
+   ?savedGraphReviewMatches(graphHead,recovery.task,recovery.preview)&&latestAttempt?.runId===recovery.run
+   :!graphMode&&latestAttempt?.runId===recovery.run);
  async function perform(action:()=>Promise<void>){
   if(mutating.current||disabled)return;
   const old=reading.current;reading.current=null;old?.abort();
@@ -166,7 +170,15 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  }
  async function prepareRecovery(){
   const run=latestAttempt?.runId;
-  if(graphMode||!editable||!isPlanShot||!run||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW'||pending||recovery)return;
+  if(!editable||!run||pending||recovery)return;
+  if(graphMode){
+   if(!graphHead||!canRecoverGraph)return;
+   const task={id:crypto.randomUUID(),commitSha:graphHead.rootCommit,sceneVersionId:graphHead.versionId};
+   const preview=await post<Preview>(runs+'/'+run+'/recovery/preview',task);
+   if(!savedGraphReviewMatches(graphHead,task,preview))throw Error('Saved scene review quote or identity changed. No AI call submitted.');
+   setRecovery({run,task,preview});return;
+  }
+  if(!isPlanShot||latestAttempt?.status!=='BLOCKED'||latestAttempt?.phase!=='AI_REVIEW')return;
   const saved=await fetch(runs+'/'+run+'/recovery/status',{cache:'no-store'}).then(read<{eligible:boolean;code:string;reviewCode:string;baseCommit:string;candidateSha:string|null}>);
   if(!saved.eligible||!saved.candidateSha)throw Error('Saved scene recovery blocked ['+saved.code+']; previous review ['+saved.reviewCode+']. No AI call submitted.');
   const task={id:crypto.randomUUID(),commitSha:saved.baseCommit,candidateSha:saved.candidateSha};
@@ -205,7 +217,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   {firstPass&&firstPassRun&&graphHead&&packageId&&!isPlanShot&&<div className="shot-revision-message agent">
    <p>Reviewed package scene · {firstPass.state==='NOT_QUEUED'?(firstPass.ready?'Ready for one bounded review render':'Waiting for verified Worker readiness'):firstPass.state}</p>
    {firstPass.state==='NOT_QUEUED'&&firstPass.ready&&firstPass.maximumFrames&&
-    <button type="button" disabled={busy||disabled||locked||!!active||!!uncertain||!!pending} onClick={()=>void perform(async()=>{
+    <button type="button" disabled={busy||disabled||locked||!!active||!!uncertain||!!pending||!!recovery} onClick={()=>void perform(async()=>{
       if(!window.confirm('Approve one CPU review render of '+shotKey+' with a maximum of '+firstPass.maximumFrames+' frames? Original voice remains unchanged.'))return;
       const value=checkedFirstPass(await post<FirstPassRender>(runs+'/'+firstPassRun+'/scene-render',{revisionId:graphHead.sourceRevisionId,
         commitSha:graphHead.rootCommit,confirmCpuRender:true,maximumFrames:firstPass.maximumFrames}));
@@ -215,7 +227,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    {firstPass.state==='FAILED'&&<p>No automatic retry. Previous locked scenes remain unchanged.</p>}
    {firstPass.state==='SUCCEEDED'&&firstPass.videoUrl&&<video controls playsInline preload="metadata" style={{width:'100%'}} src={firstPass.videoUrl}/>}
    {firstPass.state==='SUCCEEDED'&&firstPass.renderId&&firstPass.artifactSha256&&!firstPass.reviewLocked&&!locked&&
-     <button type="button" disabled={busy||disabled||!!active||!!uncertain||!!pending} onClick={()=>void perform(async()=>{
+     <button type="button" disabled={busy||disabled||!!active||!!uncertain||!!pending||!!recovery} onClick={()=>void perform(async()=>{
        if(!window.confirm('LOCK the exact reviewed visual MP4 permanently?'))return;
        const value=checkedFirstPass(await post<FirstPassRender>(runs+'/'+firstPassRun+'/scene-render',{revisionId:graphHead.sourceRevisionId,
          commitSha:graphHead.rootCommit,confirmVisualLock:true,lockRenderId:firstPass.renderId,artifactSha256:firstPass.artifactSha256}));
@@ -265,9 +277,14 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     setPending(null);setMessage('');await refresh();
    })}>Approve DeepSeek</button>
    <button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>}
-  {isPlanShot&&editable&&!pending&&!recovery&&latestAttempt?.status==='BLOCKED'&&latestAttempt.phase==='AI_REVIEW'&&<button type="button" onClick={()=>void perform(prepareRecovery)}>Review saved scene only</button>}
-  {recovery&&<div className="shot-revision-message agent"><p>Approve one independent DeepSeek review of the saved scene, maximum $0.329492. No generation or render.</p>
-   <button type="button" disabled={!editable||Date.now()>=Date.parse(recovery.preview.expiresAt)} onClick={()=>void perform(async()=>{
+  {!pending&&!recovery&&(canRecoverGraph||(!graphMode&&isPlanShot&&editable&&latestAttempt?.status==='BLOCKED'&&latestAttempt.phase==='AI_REVIEW'))&&
+   <button type="button" onClick={()=>void perform(prepareRecovery)}>Review saved scene only</button>}
+  {recovery&&<div className="shot-revision-message agent shot-revision-graph-approval">
+   <p>Approve one independent DeepSeek review of the saved scene, maximum ${(recovery.preview.maxMicros/1e6).toFixed(6)}. No generation or render.</p>
+   {recovery.task.sceneVersionId&&<p>Selected graph {recovery.task.sceneVersionId.slice(0,8)} · {recovery.preview.permissions}</p>}
+   {!recoveryMatches&&<p role="alert">The selected scene changed. Cancel and prepare a fresh review.</p>}
+   <button type="button" disabled={!editable||!recoveryMatches||Date.now()>=Date.parse(recovery.preview.expiresAt)} onClick={()=>void perform(async()=>{
+    if(!recoveryMatches)throw Error('Saved review selection changed.');
     const request=recovery;setRecovery(null);await post(runs+'/'+request.run+'/recovery/start',{task:request.task,token:request.preview.token},request.preview.maxMicros);await refresh();
    })}>Approve review only</button>
    <button type="button" disabled={busy} onClick={()=>setRecovery(null)}>Cancel</button></div>}

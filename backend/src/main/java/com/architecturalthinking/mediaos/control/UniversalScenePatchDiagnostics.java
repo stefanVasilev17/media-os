@@ -12,6 +12,8 @@ import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 public final class UniversalScenePatchDiagnostics {
     private UniversalScenePatchDiagnostics(){}
     public static final String ORIGINAL_SUMMARY="Universal scene PATCH_VALIDATION rejected [GRAPH_SCHEMA]; no source fallback or automatic retry.";
+    private static final String SCHEMA_REJECTION="^Universal scene PATCH_VALIDATION rejected \\[GRAPH_SCHEMA(/[A-Z0-9_]+)?\\]; no source fallback or automatic retry\\.$";
+    public static boolean isSchemaRejection(String summary){return summary!=null&&summary.matches(SCHEMA_REJECTION);}
     record Stored(UUID selected,UUID stream,String graph,String graphSha,String patch,String patchSha){}
     public static String diagnose(JdbcClient jdbc,UUID run,String actor){
         if(run==null||actor==null||actor.isBlank())return "EVIDENCE_UNAVAILABLE";
@@ -24,14 +26,14 @@ public final class UniversalScenePatchDiagnostics {
                 join universal_scene_stream s on s.id=g.stream_id and s.actor_id=r.actor_id
                 join universal_scene_version v on v.stream_id=g.stream_id and v.id=g.selected_version
                 join ai_engineering_step p on p.run_id=r.id and p.seq=1 and p.role='universal_scene_edit' and p.state='COMPLETE'
-                where r.id=:run and r.actor_id=:actor and r.state='BLOCKED' and r.summary=:summary
+                where r.id=:run and r.actor_id=:actor and r.state='BLOCKED' and r.summary ~ :summary
                   and r.used_calls=1 and r.production_target is null and not r.publication_started
                   and r.candidate_sha is null and r.reviewed_sha is null
                   and r.base_commit=d.base_commit and v.root_commit=d.root_commit and v.input_snapshot=d.input_snapshot
                   and s.shot_id is not distinct from d.shot_id
                   and s.native_episode_id is not distinct from d.native_episode_id
                   and s.native_shot_key is not distinct from d.native_shot_key
-                """).param("run",run).param("actor",actor).param("summary",ORIGINAL_SUMMARY)
+                """).param("run",run).param("actor",actor).param("summary",SCHEMA_REJECTION)
                 .query((row,i)->new Stored(row.getObject(1,UUID.class),row.getObject(2,UUID.class),
                     row.getString(3),row.getString(4),row.getString(5),row.getString(6))).optional();
             return stored.map(v->replay(v,UniversalSceneAssetCatalog::approved)).orElse("EVIDENCE_UNAVAILABLE");

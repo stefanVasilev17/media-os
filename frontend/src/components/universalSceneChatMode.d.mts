@@ -6,5 +6,7 @@ export function graphModeCanEdit(scene:{universal?:UniversalHead|null;enabled:bo
 export function graphSelectionMatches(head:UniversalHead|null,task:{sceneVersionId?:string}):boolean;
 export function previewMatches(preview:{baseCommit:string;maxCalls:number;maxMicros:number;sceneVersionId?:string|null},task:{maxCalls:number;maxMicros:number;sceneVersionId?:string},baseCommit:string):boolean;
 export function resolvePreviewTask<T extends {maxCalls:number;maxMicros:number;sceneVersionId?:string}>(preview:{baseCommit:string;maxCalls:number;maxMicros:number;sceneVersionId?:string|null},task:T,baseCommit:string):T|null;
+export function savedGraphRecoveryAvailable(head:UniversalHead|null,attempt:{runId:string|null;status:string|null;phase:string|null;baseCommit:string;summary:string|null}|undefined):boolean;
+export function savedGraphReviewMatches(head:UniversalHead|null,task:{id:string;commitSha:string;sceneVersionId?:string},preview:{token:string;expiresAt:string;baseCommit:string;maxCalls:number;maxMicros:number;sceneVersionId?:string|null}):boolean;
 export type GraphRenderSelection={versionId:string|null;busy:boolean};
 export function graphRenderBlocker(selection:GraphRenderSelection|undefined,history:{universalVersionId?:string;universalRenderReady?:boolean}|undefined):string;

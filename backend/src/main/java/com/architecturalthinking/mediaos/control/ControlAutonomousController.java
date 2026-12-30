@@ -71,6 +71,9 @@ public class ControlAutonomousController {
         if(e instanceof RecoveryReviewAdmission.Rejected recovery)
             return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore())
                 .body(Map.of("message","Recovery review admission rejected.","code",recovery.code()));
+        if(e.getReason()!=null&&e.getReason().matches("RECOVERY_UNIVERSAL_[A-Z_]+"))
+            return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore())
+                .body(Map.of("message","Saved universal scene review could not be prepared.","code",e.getReason()));
         if(e.getReason()!=null&&e.getReason().matches("SCENE_PREVIEW_(AUDIT|LIMITS|REVISION|PAID_POLICY|SOURCE|AUTHORIZATION)"))
             return ResponseEntity.status(e.getStatusCode()).cacheControl(CacheControl.noStore()).body(Map.of("message","Scene correction could not be prepared.","code",e.getReason()));
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("message","Engineering request rejected; refresh task state."));

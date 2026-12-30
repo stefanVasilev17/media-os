@@ -502,6 +502,129 @@ final class UniversalSceneVersionStore {
             """).param("run",run).param("seq",seq).param("role",role).query(String.class).optional().orElseThrow(UniversalSceneVersionStore::blocked);
         if(raw==null)throw blocked();return raw;
     }
+    record RecoveryGrant(UUID sourceRun,UUID stream,UUID selected,String originalDigest,String patchDigest,
+                         String candidateDigest,String promptDigest,String model,int output,long cap){}
+    record RecoveryDraft(UUID oldRun,UUID originalRevision,UUID stream,UUID selected,String root,String instruction,
+                         String originalDigest,String patchDigest,Scene candidate,String graph,String digest,EditContext context){}
+    private record SavedPatch(UUID revision,UUID stream,UUID selected,String root,String instruction,String graphSha,String patch,String patchSha){}
+    static final class RecoveryRejected extends IllegalArgumentException {
+        private final String code;
+        RecoveryRejected(String code){super("Saved universal scene recovery rejected");this.code=code;}
+        String code(){return code;}
+    }
+    RecoveryGrant recoveryGrant(UUID run,String actor){
+        return jdbc.sql("""
+            select q.source_run,q.stream_id,q.selected_version,q.original_graph_sha,q.patch_sha,q.candidate_sha,
+                   q.review_prompt_sha,q.model,q.output_tokens,q.max_micros
+            from universal_scene_recovery_grant q join ai_engineering_run r on r.id=q.run_id
+            where r.id=:run and r.actor_id=:actor and r.universal_recovery and r.recovery_source_run=q.source_run
+            """).param("run",run).param("actor",actor).query((r,i)->new RecoveryGrant(
+                r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),
+                r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getInt(9),r.getLong(10)))
+            .optional().orElse(null);
+    }
+    /** Revalidate a settled saved generation against the exact current head. No provider or DB writes. */
+    RecoveryDraft recoveryDraft(UUID old,UUID next,UUID selected,String actor,Predicate<Asset> assets){
+        return tx.execute(status->{
+            lock();
+            if(old==null||next==null||selected==null||old.equals(next)||selected.equals(next))throw blocked();
+            SavedPatch p=jdbc.sql("""
+                select source_revision_id,stream_id,selected_version,root_commit,instruction,graph_sha256,patch,patch_sha
+                from universal_scene_saved_patch where run_id=:run and actor_id=:actor
+                """).param("run",old).param("actor",actor).query((r,i)->new SavedPatch(
+                    r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),
+                    r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8)))
+                .optional().orElseThrow(()->new RecoveryRejected("SETTLED_EVIDENCE"));
+            Source source;Stream stream;
+            try{source=source(p.revision(),actor);stream=stream(source,actor,false);}
+            catch(IllegalArgumentException ex){throw new RecoveryRejected("CURRENT_SOURCE");}
+            if(!old.equals(source.run())||!selected.equals(p.selected())||!selected.equals(stream.head())
+                    ||!p.stream().equals(stream.id())||!p.root().equals(source.root())||!p.root().equals(source.base()))
+                throw new RecoveryRejected("CURRENT_HEAD");
+            if(!p.patchSha().equals(UniversalSceneGraphJson.digest(p.patch())))throw new RecoveryRejected("PATCH_DIGEST");
+            if(jdbc.sql("""
+                select exists(select 1 from universal_scene_edit_grant g join ai_engineering_run r on r.id=g.run_id
+                where g.stream_id=:stream and g.run_id<>:next and r.state in ('QUEUED','RUNNING','UNCERTAIN'))
+                """).param("stream",stream.id()).param("next",next).query(Boolean.class).single())
+                throw new RecoveryRejected("SCENE_BUSY");
+            Version base=version(stream.id(),selected);
+            if(!base.digest().equals(p.graphSha()))throw new RecoveryRejected("ORIGINAL_GRAPH");
+            Scene current;
+            try{current=read(base,source,assets);}catch(IllegalArgumentException ex){throw new RecoveryRejected("ORIGINAL_GRAPH");}
+            UniversalSceneTiming timing;
+            try{timing=timing(source,stream);}catch(IllegalArgumentException ex){throw new RecoveryRejected("CUE_TIMING");}
+            try{supported(source,current,timing);}catch(IllegalArgumentException ex){throw new RecoveryRejected("RENDERER_CONTRACT");}
+            Scene candidate=UniversalSceneGraphJson.apply(current,selected,next,p.patch(),assets);
+            try{supported(source,candidate,timing);}catch(IllegalArgumentException ex){throw new RecoveryRejected("RENDERER_CONTRACT");}
+            if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))
+                throw new RecoveryRejected("NO_VISUAL_CONTENT");
+            Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
+            var allocated=new HashSet<>(jdbc.sql("select object_id from universal_scene_object_identity where stream_id=:stream")
+                .param("stream",stream.id()).query(String.class).list());
+            if(candidate.nodes().stream().anyMatch(n->!prior.contains(n.id())&&allocated.contains(n.id())))
+                throw new RecoveryRejected("OBJECT_IDENTITY");
+            String graph=UniversalSceneGraphJson.write(candidate,assets);
+            return new RecoveryDraft(old,p.revision(),stream.id(),selected,p.root(),p.instruction(),p.graphSha(),
+                p.patchSha(),candidate,graph,UniversalSceneGraphJson.digest(graph),editContext(p.revision(),actor,selected));
+        });
+    }
+    /** Persist only a fresh, authorized candidate. The original run and its result remain untouched. */
+    Version stageSavedRecovery(UUID revision,UUID run,String actor,RecoveryDraft draft,Predicate<Asset> assets){
+        return tx.execute(status->{
+            lock();Source source=source(revision,actor);requireRun(source,run,actor);Stream stream=stream(source,actor,false);
+            RecoveryGrant q=recoveryGrant(run,actor);
+            if(q==null||!run.equals(draft.candidate().version())||!q.sourceRun().equals(draft.oldRun())
+                    ||!q.stream().equals(stream.id())||!q.selected().equals(stream.head())
+                    ||!q.selected().equals(draft.selected())||!q.stream().equals(draft.stream())
+                    ||!q.originalDigest().equals(draft.originalDigest())||!q.patchDigest().equals(draft.patchDigest())
+                    ||!q.candidateDigest().equals(draft.digest())||!source.root().equals(draft.root())
+                    ||!source.base().equals(draft.root())
+                    ||!UniversalSceneGraphJson.digest(source.snapshot()).equals(draft.context().snapshotDigest()))throw blocked();
+            requireBound(source,stream,run,q.selected());
+            // Recheck the exact immutable input and renderer contract inside the staging transaction.
+            RecoveryDraft currentDraft=recoveryDraft(q.sourceRun(),run,q.selected(),actor,assets);
+            if(!currentDraft.digest().equals(draft.digest())||!currentDraft.originalDigest().equals(q.originalDigest())
+                    ||!currentDraft.patchDigest().equals(q.patchDigest()))throw blocked();
+            Scene current=read(version(stream.id(),q.selected()),source,assets);
+            Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
+            supported(source,currentDraft.candidate(),timing(source,stream));
+            Version v=insert(source,stream,currentDraft.candidate(),run,prior,assets);
+            if(!v.digest().equals(q.candidateDigest())||jdbc.sql("""
+                update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEW_PENDING',candidate_sha=:digest,reviewed_sha=null,updated_at=now()
+                where id=:run and state='RUNNING' and universal_recovery and used_calls=0 and max_calls=1
+                  and not cancel_requested and expires_at>now() and candidate_sha is null and not publication_started
+                """).param("digest",v.digest()).param("run",run).update()!=1)throw blocked();
+            return v;
+        });
+    }
+    /** Final receipt/head/renderer recheck under the same transaction that debits the one review call. */
+    void verifyRecoveryDispatch(UUID run,String actor,RecoveryGrant expected){
+        lock();RecoveryGrant current=recoveryGrant(run,actor);
+        if(!expected.equals(current))throw blocked();
+        UUID revision=jdbc.sql("select source_revision_id from universal_scene_edit_grant where run_id=:run")
+            .param("run",run).query(UUID.class).single();
+        Source source=source(revision,actor);requireRun(source,run,actor);Stream stream=stream(source,actor,false);
+        requireBound(source,stream,run,expected.selected());
+        if(!stream.id().equals(expected.stream())||!expected.selected().equals(stream.head()))throw blocked();
+        if(!jdbc.sql("""
+            select exists(select 1 from universal_scene_saved_patch p join ai_engineering_run r on r.id=:run
+            where p.run_id=:old and p.actor_id=:actor and p.stream_id=:stream and p.selected_version=:selected
+              and p.graph_sha256=:original and p.patch_sha=:patch and p.root_commit=:root and p.base_commit=r.base_commit
+              and p.input_snapshot=cast(:snapshot as jsonb) and p.instruction=r.instruction
+              and r.universal_recovery and r.recovery_source_run=p.run_id and r.max_calls=1 and r.used_calls=0
+              and r.phase='UNIVERSAL_SCENE_REVIEW_PENDING' and r.candidate_sha=:candidate and r.reviewed_sha is null
+              and not exists(select 1 from ai_engineering_step step where step.run_id=r.id))
+            """).param("run",run).param("old",expected.sourceRun()).param("actor",actor)
+            .param("stream",stream.id()).param("selected",expected.selected()).param("original",expected.originalDigest())
+            .param("patch",expected.patchDigest()).param("root",source.root()).param("snapshot",source.snapshot())
+            .param("candidate",expected.candidateDigest()).query(Boolean.class).single())throw blocked();
+        Version base=version(stream.id(),expected.selected()),candidate=version(stream.id(),run);
+        if(!base.digest().equals(expected.originalDigest())||!candidate.digest().equals(expected.candidateDigest())
+                ||!run.equals(candidate.run())||!expected.selected().equals(candidate.parent()))throw blocked();
+        var timing=timing(source,stream);
+        supported(source,read(base,source,UniversalSceneAssetCatalog::approved),timing);
+        supported(source,read(candidate,source,UniversalSceneAssetCatalog::approved),timing);
+    }
     Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
@@ -530,15 +653,19 @@ final class UniversalSceneVersionStore {
             requireBound(s,stream,run,selected);
             if(!selected.equals(stream.head()))throw blocked();
             Version v=version(stream.id(),candidate);supported(s,read(v,s,assets),timing(s,stream));
-            if(!run.equals(v.run())||!selected.equals(v.parent())||!response.equals(completedStep(run,2,"review")))throw blocked();
+            RecoveryGrant recovery=recoveryGrant(run,actor);
+            int reviewSeq=recovery==null?2:1;
+            if(recovery!=null&&(!recovery.candidateDigest().equals(v.digest())||!recovery.selected().equals(selected)))throw blocked();
+            if(!run.equals(v.run())||!selected.equals(v.parent())||!response.equals(completedStep(run,reviewSeq,"review")))throw blocked();
             var verdict=StrictReviewResponse.parseVerdict(response);
             if(!verdict.approved())throw blocked();
             if(jdbc.sql("""
                 update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEWED',reviewed_sha=:digest,summary=:summary,updated_at=now()
                 where id=:run and actor_id=:actor and state='RUNNING' and phase='UNIVERSAL_SCENE_REVIEW_PENDING'
-                  and candidate_sha=:digest and reviewed_sha is null and used_calls=2 and not cancel_requested
-                  and expires_at>now() and not publication_started
-                """).param("digest",v.digest()).param("summary",verdict.summary()).param("run",run).param("actor",actor).update()!=1)throw blocked();
+                  and candidate_sha=:digest and reviewed_sha is null and used_calls=:calls and universal_recovery=:recovery
+                  and not cancel_requested and expires_at>now() and not publication_started
+                """).param("digest",v.digest()).param("summary",verdict.summary()).param("run",run).param("actor",actor)
+                .param("calls",reviewSeq).param("recovery",recovery!=null).update()!=1)throw blocked();
         });
     }
     /** Caller uses the existing independently reviewed and financially accounted run, not a user-supplied verdict. */

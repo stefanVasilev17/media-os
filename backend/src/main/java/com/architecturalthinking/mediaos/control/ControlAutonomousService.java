@@ -142,7 +142,7 @@ public class ControlAutonomousService {
         // Inspect only the owner's previously saved schema rejection. No new run or grant.
         items=items.stream().map(item->{
             if(!"BLOCKED".equals(item.status())||item.runId()==null||
-                    !UniversalScenePatchDiagnostics.ORIGINAL_SUMMARY.equals(item.summary()))return item;
+                    !UniversalScenePatchDiagnostics.isSchemaRejection(item.summary()))return item;
             String detail=UniversalScenePatchDiagnostics.diagnose(jdbc,item.runId(),actor);
             return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
                 item.id(),item.lockedRenderId(),item.baseCommit(),item.runId(),item.message(),item.status(),item.phase(),
@@ -474,8 +474,9 @@ public class ControlAutonomousService {
     static final String RECOVERY_INSTRUCTION="Independently review recovered SHOT04: preserve approved timing, voice and predecessor continuity; assess challenge and signature flow, deterministic ThreeCanvas and premium assets. No edits.";
     static final Set<String> RECOVERY_PATHS=Set.of("remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx",
             "remotion-engine/src/episodes/ep0072/Shot04CreativeVisual.tsx");
-    public record RecoveryReviewInput(UUID id,String commitSha,String candidateSha){
-        public RecoveryReviewInput(UUID id,String commitSha){this(id,commitSha,null);}
+    public record RecoveryReviewInput(UUID id,String commitSha,String candidateSha,UUID sceneVersionId){
+        public RecoveryReviewInput(UUID id,String commitSha){this(id,commitSha,null,null);}
+        public RecoveryReviewInput(UUID id,String commitSha,String candidateSha){this(id,commitSha,candidateSha,null);}
     }
     private record RecoveryPlan(RecoverySceneSnapshot snapshot,List<Change> candidate){}
     static void verifyRecoveryDiff(Map<String,String> before,Map<String,String> after){
@@ -532,6 +533,7 @@ public class ControlAutonomousService {
                 +"|"+ControlFixture.sha(json(p.candidate()))+"|FLASH|1|"+RECOVERY_CAP;
     }
     public Preview previewRecovery(UUID old,RecoveryReviewInput in,UUID audit){
+        if(in!=null&&in.sceneVersionId()!=null)return previewUniversalRecovery(old,in,audit);
         if(in!=null&&in.candidateSha()!=null)return previewV6Recovery(old,in,audit);
         String actor=check(Stage.AUDIT,()->actor(audit));
         check(Stage.PAID_AI_POLICY,()->{policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");return true;});
@@ -541,6 +543,7 @@ public class ControlAutonomousService {
                 "One Flash review of exact recovered candidate; publish draft only if approved. No generation, build or render.");
     }
     public Run startRecovery(UUID old,RecoveryReviewInput in,String token,UUID audit){
+        if(in!=null&&in.sceneVersionId()!=null)return startUniversalRecovery(old,in,token,audit);
         if(in!=null&&in.candidateSha()!=null)return startV6Recovery(old,in,token,audit);
         String actor=check(Stage.AUDIT,()->actor(audit));
         check(Stage.PAID_AI_POLICY,()->{policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");return true;});
@@ -743,6 +746,121 @@ public class ControlAutonomousService {
         SceneCreativeContract.forScene("EP0072","SHOT04",evidence).validateRecovery(candidate);
         return List.copyOf(evidence);
     }
+    private static final String UNIVERSAL_RECOVERY_OP="CONTROL_UNIVERSAL_SAVED_REVIEW";
+    private static final String UNIVERSAL_RECOVERY_PERMISSIONS="Review the exact recovered universal scene only. One independent AI review, zero regeneration calls. No source changes, deployment, render or LOCK.";
+    private record UniversalRecoveryPlan(UniversalSceneVersionStore.RecoveryDraft draft,String prompt,EngineeringDailyPolicy.Selection selection){}
+    private static String recoveryContext(UniversalSceneVersionStore.EditContext context){
+        try{return ControlAutonomousPolicy.JSON.copy()
+            .enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(context);}
+        catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw new IllegalArgumentException("Invalid recovered scene context");}
+    }
+    private UniversalRecoveryPlan universalRecoveryPlan(UUID old,RecoveryReviewInput in,String actor,boolean fresh){
+        if(in==null||in.id()==null||in.sceneVersionId()==null||in.candidateSha()!=null||old==null||old.equals(in.id())
+                ||!universalEdits||universal==null||!sourceRevisionAvailable(sceneBaseCommit())||!sceneBaseCommit().equals(in.commitSha()))
+            throw denied("RECOVERY_UNIVERSAL_UNAVAILABLE");
+        if(fresh&&jdbc.sql("select exists(select 1 from ai_engineering_run where recovery_source_run=:old or id=:id)")
+                .param("old",old).param("id",in.id()).query(Boolean.class).single())
+            throw denied("RECOVERY_UNIVERSAL_ALREADY_SUBMITTED");
+        try{
+            var draft=universal.recoveryDraft(old,in.id(),in.sceneVersionId(),actor,UniversalSceneAssetCatalog::approved);
+            if(!in.commitSha().equals(draft.root()))throw denied("RECOVERY_UNIVERSAL_SOURCE_PIN");
+            try{github.requireSceneBase(draft.root(),sceneBaseCommit(),draft.originalRevision());}
+            catch(ResponseStatusException ex){throw denied("RECOVERY_UNIVERSAL_SOURCE_PIN");}
+            String prompt="""
+                Independently review the exact immutable before/after graph and the original Director request.
+                The saved generation has been revalidated without another generation call.
+                Reject unrelated edits, changed timing/voice, unsupported capabilities or incomplete intent.
+                Assess clarity, visual plan fidelity, connector semantics and animation timing from the data.
+                Do not claim a render, pixel QA, compilation or execution occurred.
+                Respond only with the strict approved boolean and summary string; use the Director's language.
+                """+"\nDirector: "+draft.instruction()+"\nBefore: "+recoveryContext(draft.context())+
+                "\nExact candidate SHA256: "+draft.digest()+"\nAfter: "+draft.graph();
+            if(containsCredential(prompt))throw denied("Sensitive review context blocked.");
+            var selection=EngineeringDailyPolicy.selectScene(prompt,draft.instruction());
+            return new UniversalRecoveryPlan(draft,prompt,selection);
+        }catch(UniversalSceneVersionStore.RecoveryRejected ex){
+            throw denied("RECOVERY_UNIVERSAL_"+ex.code());
+        }catch(IllegalArgumentException ex){
+            throw denied("RECOVERY_UNIVERSAL_"+universalFailureCode(ex));
+        }
+    }
+    private String universalRecoveryBinding(RecoveryReviewInput in,UniversalRecoveryPlan p){
+        var d=p.draft();var selection=p.selection();
+        return UNIVERSAL_RECOVERY_OP+"|"+runningCommit+"|"+d.oldRun()+"|"+in.id()+"|"+d.originalRevision()+"|"+d.root()+"|"+
+            d.stream()+"|"+d.selected()+"|"+d.originalDigest()+"|"+d.patchDigest()+"|"+d.digest()+"|"+
+            ControlFixture.sha(p.prompt())+"|"+selection.model()+"|"+selection.output()+"|1|"+selection.cap()+"|"+RUN_MINUTES;
+    }
+    private Preview previewUniversalRecovery(UUID old,RecoveryReviewInput in,UUID audit){
+        String actor=actor(audit);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
+        var plan=universalRecoveryPlan(old,in,actor,true);
+        var grant=approvals.issue(UNIVERSAL_RECOVERY_OP,universalRecoveryBinding(in,plan));
+        return new Preview(grant.token(),grant.expiresAt(),RUN_MINUTES,1,plan.selection().cap(),
+            plan.draft().root(),UNIVERSAL_RECOVERY_PERMISSIONS,plan.draft().selected());
+    }
+    private Run startUniversalRecovery(UUID old,RecoveryReviewInput in,String token,UUID audit){
+        String actor=actor(audit);policy.requirePaidAiEnabled("CONTROL_ENGINEERING_MODEL");
+        if(universal==null||in==null)throw denied("Universal scene recovery is unavailable.");
+        try{tx.executeWithoutResult(status->{
+            universal.lockForGrant();
+            var plan=universalRecoveryPlan(old,in,actor,true);
+            var d=plan.draft();var selection=plan.selection();
+            AiGatewayCostConsent.require(selection.cap());
+            approvals.consume(token,UNIVERSAL_RECOVERY_OP,universalRecoveryBinding(in,plan));
+            if(jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    expires_at,recovery_source_run,recovery_source_commit,universal_recovery)
+                values(:id,:actor,:audit,:token,:instruction,:base,1,:cap,now()+interval '30 minutes',:old,:base,true)
+                """).param("id",in.id()).param("actor",actor).param("audit",audit).param("token",UUID.fromString(token.trim()))
+                .param("instruction",d.instruction()).param("base",d.root()).param("cap",selection.cap()).param("old",old).update()!=1)
+                throw denied("Saved recovery already submitted.");
+            // Preserve the exact old passed scene preflight; engineering authorization is new.
+            UUID revision=UUID.randomUUID();
+            if(jdbc.sql("""
+                insert into director_scene_revision(id,shot_id,native_episode_id,native_shot_key,actor_id,audit_id,
+                    root_commit,base_commit,parent_run_id,run_id,input_snapshot)
+                select :revision,shot_id,native_episode_id,native_shot_key,actor_id,audit_id,root_commit,base_commit,
+                    parent_run_id,:run,input_snapshot
+                from director_scene_revision d where id=:origin and actor_id=:actor and run_id=:old
+                  and input_snapshot=director_scene_current_snapshot(d)
+                """).param("revision",revision).param("run",in.id()).param("origin",d.originalRevision())
+                .param("actor",actor).param("old",old).update()!=1)throw denied("Recovered source changed.");
+            universal.bindGrant(revision,in.id(),actor,d.selected());
+            if(jdbc.sql("""
+                insert into universal_scene_recovery_grant(run_id,source_run,stream_id,selected_version,original_graph_sha,
+                    patch_sha,candidate_sha,review_prompt_sha,model,output_tokens,max_micros)
+                values(:run,:old,:stream,:selected,:original,:patch,:candidate,:prompt,:model,:output,:cap)
+                """).param("run",in.id()).param("old",old).param("stream",d.stream()).param("selected",d.selected())
+                .param("original",d.originalDigest()).param("patch",d.patchDigest()).param("candidate",d.digest())
+                .param("prompt",ControlFixture.sha(plan.prompt())).param("model",selection.model()).param("output",selection.output())
+                .param("cap",selection.cap()).update()!=1)throw denied("Saved recovery grant unavailable.");
+        });}catch(DataIntegrityViolationException ex){throw denied("Saved scene recovery has already been submitted or changed.");}
+        return get(in.id(),actor);
+    }
+    private void reviewRecoveredUniversal(Job job){
+        ensure(job);requireCurrentScene(job.id());
+        var q=universal.recoveryGrant(job.id(),job.actor());
+        if(q==null||job.maxCalls()!=1||job.round()!=0||job.maxMicros()!=q.cap())throw new Stop("Invalid universal recovery authorization.");
+        try{
+            var input=new RecoveryReviewInput(job.id(),job.base(),null,q.selected());
+            var plan=universalRecoveryPlan(q.sourceRun(),input,job.actor(),false);
+            var d=plan.draft();var selection=plan.selection();
+            if(!d.stream().equals(q.stream())||!d.originalDigest().equals(q.originalDigest())||
+                    !d.patchDigest().equals(q.patchDigest())||!d.digest().equals(q.candidateDigest())||
+                    !ControlFixture.sha(plan.prompt()).equals(q.promptDigest())||!job.instruction().equals(d.instruction())||
+                    !selection.model().equals(q.model())||selection.output()!=q.output()||selection.cap()!=q.cap())
+                throw new Stop("Exact recovered scene or review quote changed.");
+            UUID revision=sceneRevisionId(job.id());
+            var candidate=universal.stageSavedRecovery(revision,job.id(),job.actor(),d,UniversalSceneAssetCatalog::approved);
+            ensure(job);requireCurrentScene(job.id());
+            String review=call(job,"review",plan.prompt());
+            var verdict=StrictReviewResponse.parseVerdict(review);
+            if(!verdict.approved())throw new Stop("Recovered universal scene review rejected: "+bound(verdict.summary(),4000));
+            ensure(job);requireCurrentScene(job.id());
+            universal.recordReview(revision,job.id(),job.actor(),q.selected(),candidate.id(),review,UniversalSceneAssetCatalog::approved);
+            universal.promote(revision,job.id(),job.actor(),q.selected(),candidate.id(),UniversalSceneAssetCatalog::approved);
+        }catch(ResponseStatusException ex){throw new Stop("Recovered universal scene evidence changed; no retry.");}
+        catch(IllegalArgumentException ex){throw new Stop("Recovered universal scene rejected ["+universalFailureCode(ex)+"]; no source fallback or automatic retry.");}
+    }
     private void reviewRecovered(Job job){
         ensure(job);requireCurrentScene(job.id());
         UUID source=jdbc.sql("select recovery_source_run from ai_engineering_run where id=:id").param("id",job.id()).query(UUID.class).single();
@@ -878,7 +996,8 @@ public class ControlAutonomousService {
         try{
             try{if(isScene(job.id()))github.requireSceneBase(job.base(),sceneBaseCommit(),sceneRevisionId(job.id()));else verifyProductionBase(job.base());}
             catch(ResponseStatusException failure){throw new Stop(failure.getReason());}
-            if(job.maxCalls()==1)reviewRecovered(job);else if(job.round()==0)process(job);else correctBuild(job);
+            if(job.maxCalls()==1&&universal!=null&&universal.selectedForRun(job.id())!=null)reviewRecoveredUniversal(job);
+            else if(job.maxCalls()==1)reviewRecovered(job);else if(job.round()==0)process(job);else correctBuild(job);
         }
         catch(Stop stop){finishFailure(job,stop.getMessage(),false);}
         catch(Exception failure){
@@ -921,10 +1040,20 @@ public class ControlAutonomousService {
         final EngineeringDailyPolicy.Selection selection;
         try{selection=isScene(job.id())?EngineeringDailyPolicy.selectScene(prompt,job.instruction()):EngineeringDailyPolicy.select(prompt,job.instruction());}
         catch(IllegalArgumentException e){throw new Stop("Source context exceeds reviewed model bounds.");}
-        if(job.maxCalls()==1&&(!"review".equals(role)||!EngineeringDailyPolicy.FLASH.equals(selection.model())||selection.cap()>RECOVERY_CAP))
-            throw new Stop("Recovery review admits one Flash review only.");
+        final var saved=job.maxCalls()==1&&universal!=null?universal.recoveryGrant(job.id(),job.actor()):null;
+        if(job.maxCalls()==1){
+            if(!"review".equals(role))throw new Stop("Recovery authorizes only an independent review.");
+            if(saved!=null){
+                if(!saved.model().equals(selection.model())||saved.output()!=selection.output()||saved.cap()!=selection.cap()
+                        ||job.maxMicros()!=saved.cap()||!saved.promptDigest().equals(ControlFixture.sha(prompt)))
+                    throw new Stop("Recovered scene review quote changed.");
+            }else if((universal!=null&&universal.selectedForRun(job.id())!=null)||
+                    !EngineeringDailyPolicy.FLASH.equals(selection.model())||selection.cap()>RECOVERY_CAP)
+                throw new Stop("Legacy recovery review admits one Flash review only.");
+        }
         UUID approval=UUID.randomUUID();
         Lease lease=tx.execute(status->{
+            if(saved!=null)universal.verifyRecoveryDispatch(job.id(),job.actor(),saved);
             // Serialize task admission, and credit only exact scoped confirmed settlements.
             long bound=jdbc.sql("select committed_micros from ai_engineering_run where id=:id and actor_id=:actor for update")
                     .param("id",job.id()).param("actor",job.actor()).query(Long.class).single();

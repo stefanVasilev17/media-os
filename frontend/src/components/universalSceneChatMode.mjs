@@ -27,6 +27,18 @@ export function resolvePreviewTask(preview,task,baseCommit){
  return previewMatches(preview,resolved,baseCommit)?resolved:null;
 }
 
+// An eligible history message only enables preview; the server must independently revalidate the saved patch.
+export function savedGraphRecoveryAvailable(head,attempt){
+ return !!head?.editable&&uuid(attempt?.runId)&&attempt.status==='BLOCKED'&&attempt.phase==='UNIVERSAL_SCENE_EDIT'&&
+     attempt.baseCommit===head.rootCommit&&typeof attempt.summary==='string'&&
+     attempt.summary.endsWith('Saved patch replay: CORE_SCHEMA_VALID_NOW');
+}
+export function savedGraphReviewMatches(head,task,preview){
+ return !!head?.editable&&uuid(task.id)&&task.sceneVersionId===head.versionId&&task.commitSha===head.rootCommit&&
+     previewMatches(preview,{sceneVersionId:task.sceneVersionId,maxCalls:1,maxMicros:preview.maxMicros},head.rootCommit)&&
+     uuid(preview.token)&&Number.isFinite(Date.parse(preview.expiresAt));
+}
+
 /** Never authorize a render on a history response that predates Director Chat's reviewed head. */
 export function graphRenderBlocker(selection,history){
  if(selection?.busy)return 'A scene correction or its authorization is still active.';

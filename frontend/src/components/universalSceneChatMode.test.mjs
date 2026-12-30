@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,graphRenderBlocker} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker} from './universalSceneChatMode.mjs';
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
 const head={versionId:a,parentVersionId:null,sourceRevisionId:b,rootCommit:'a'.repeat(40),graphSha256:'b'.repeat(64),reviewRunId:null,editable:true};
 const request={...GRAPH_BUDGET,sceneVersionId:a};
@@ -56,4 +56,29 @@ test('render controls follow the exact newly reviewed graph rather than task ide
  assert.ok(graphRenderBlocker({versionId:a,busy:false},undefined));
  assert.equal(graphRenderBlocker({versionId:null,busy:false},{}),'');
  assert.equal(graphRenderBlocker(undefined,{}),'');
+});
+
+test('saved graph recovery is only previewed for a validated latest blocked generation and current head',()=>{
+ const attempt={runId:b,status:'BLOCKED',phase:'UNIVERSAL_SCENE_EDIT',baseCommit:head.rootCommit,summary:'Old error. Saved patch replay: CORE_SCHEMA_VALID_NOW'};
+ assert.equal(savedGraphRecoveryAvailable(head,attempt),true);
+ assert.equal(savedGraphRecoveryAvailable(head,{...attempt,summary:'GRAPH_SCHEMA/PROPERTY_NOT_ALLOWED'}),false);
+ assert.equal(savedGraphRecoveryAvailable(head,{...attempt,phase:'AI_REVIEW'}),false);
+ assert.equal(savedGraphRecoveryAvailable(head,{...attempt,status:'UNCERTAIN'}),false);
+ assert.equal(savedGraphRecoveryAvailable(head,{...attempt,baseCommit:'c'.repeat(40)}),false);
+ assert.equal(savedGraphRecoveryAvailable({...head,editable:false},attempt),false);
+ assert.equal(savedGraphRecoveryAvailable(null,attempt),false);
+ assert.equal(savedGraphRecoveryAvailable(head,undefined),false);
+});
+test('saved graph review matches one model-quoted review only and exact graph identity',()=>{
+ const task={id:b,commitSha:head.rootCommit,sceneVersionId:a};
+ const quote={token:b,expiresAt:'2030-01-01T10:00:00Z',baseCommit:head.rootCommit,sceneVersionId:a,maxCalls:1,maxMicros:329492};
+ assert.equal(savedGraphReviewMatches(head,task,quote),true);
+ assert.equal(savedGraphReviewMatches(head,task,{...quote,maxMicros:1417321}),true);
+ for(const maxMicros of [0,-1,1.5,NaN,Infinity])assert.equal(savedGraphReviewMatches(head,task,{...quote,maxMicros}),false);
+ assert.equal(savedGraphReviewMatches(head,task,{...quote,maxCalls:2}),false);
+ assert.equal(savedGraphReviewMatches(head,task,{...quote,sceneVersionId:b}),false);
+ assert.equal(savedGraphReviewMatches(head,task,{...quote,baseCommit:'c'.repeat(40)}),false);
+ assert.equal(savedGraphReviewMatches(head,task,{...quote,token:'bad'}),false);
+ assert.equal(savedGraphReviewMatches({...head,versionId:b},task,quote),false);
+ assert.equal(savedGraphReviewMatches({...head,editable:false},task,quote),false);
 });
