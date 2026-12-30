@@ -523,6 +523,49 @@ final class UniversalSceneVersionStore {
                 r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getInt(9),r.getLong(10)))
             .optional().orElse(null);
     }
+    private static final UUID DIAGNOSTIC_RUN=UUID.fromString("fc809727-c2a3-445e-abb5-d78d52fc30b0");
+    private static final String DIAGNOSTIC_ROOT="e9642d7b18798f18838c59abc2f83d06a171c4d2";
+    private static final org.slf4j.Logger RECOVERY_LOG=org.slf4j.LoggerFactory.getLogger(UniversalSceneVersionStore.class);
+    @org.springframework.beans.factory.annotation.Value("${RAILWAY_ENVIRONMENT_NAME:}")
+    private String diagnosticEnvironment;
+    // Internal, exact owner-authorized incident replay. No HTTP access, grant, provider,
+    // DB write or raw graph content in logs. The original owner is resolved from settled evidence.
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void diagnoseExactSavedRecovery(){
+        if(!"production".equals(diagnosticEnvironment))return;
+        try{
+            var saved=jdbc.sql("""
+                select actor_id,selected_version from universal_scene_saved_patch
+                where run_id=:run and root_commit=:root
+                """).param("run",DIAGNOSTIC_RUN).param("root",DIAGNOSTIC_ROOT)
+                .query((row,i)->Map.entry(row.getString(1),row.getObject(2,UUID.class))).optional();
+            if(saved.isEmpty()){RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=SETTLED_EVIDENCE");return;}
+            var owner=saved.get();
+            recoveryDraft(DIAGNOSTIC_RUN,UUID.randomUUID(),owner.getValue(),owner.getKey(),UniversalSceneAssetCatalog::approved);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED");
+        }catch(RecoveryRejected ex){
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",ex.code());
+        }catch(IllegalArgumentException ex){
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",ControlAutonomousService.universalFailureCode(ex));
+        }catch(RuntimeException ex){
+            RECOVERY_LOG.warn("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=EVIDENCE_UNAVAILABLE");
+        }
+    }
+    private void validateSavedRenderer(UUID old,Source source,Scene graph,UniversalSceneTiming timing,String stage){
+        try{supported(source,graph,timing);}
+        catch(IllegalArgumentException ex){
+            if(DIAGNOSTIC_RUN.equals(old)&&DIAGNOSTIC_ROOT.equals(source.root())){
+                if(ex instanceof UniversalSceneEditPolicy.RendererViolation v){
+                    RECOVERY_LOG.info("MEDIAOS_SHOT05_RENDERER_PREDICATES stage={} first={} all={}",stage,v.code(),
+                        UniversalSceneEditPolicy.rendererDiagnostics(graph,timing));
+                }else{
+                    RECOVERY_LOG.info("MEDIAOS_SHOT05_RENDERER_PREDICATES stage={} code={}",stage,
+                        ControlAutonomousService.universalFailureCode(ex));
+                }
+            }
+            throw new RecoveryRejected("RENDERER_CONTRACT");
+        }
+    }
     /** Revalidate a settled saved generation against the exact current head. No provider or DB writes. */
     RecoveryDraft recoveryDraft(UUID old,UUID next,UUID selected,String actor,Predicate<Asset> assets){
         return tx.execute(status->{
@@ -553,9 +596,9 @@ final class UniversalSceneVersionStore {
             try{current=read(base,source,assets);}catch(IllegalArgumentException ex){throw new RecoveryRejected("ORIGINAL_GRAPH");}
             UniversalSceneTiming timing;
             try{timing=timing(source,stream);}catch(IllegalArgumentException ex){throw new RecoveryRejected("CUE_TIMING");}
-            try{supported(source,current,timing);}catch(IllegalArgumentException ex){throw new RecoveryRejected("RENDERER_CONTRACT");}
+            validateSavedRenderer(old,source,current,timing,"ORIGINAL");
             Scene candidate=UniversalSceneGraphJson.apply(current,selected,next,p.patch(),assets);
-            try{supported(source,candidate,timing);}catch(IllegalArgumentException ex){throw new RecoveryRejected("RENDERER_CONTRACT");}
+            validateSavedRenderer(old,source,candidate,timing,"CANDIDATE");
             if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))
                 throw new RecoveryRejected("NO_VISUAL_CONTENT");
             Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
