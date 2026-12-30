@@ -101,6 +101,7 @@ public final class UniversalSceneSavedRecoveryChecks {
                 assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->
                     jdbc.sql("delete from universal_scene_provider_evidence where run_id=:run").param("run",old).update()));
                 rejectRaw(jdbc,old,generationCall);
+                verifySettledIncidentClassification(jdbc,nested,old,generationCall);
                 assertEquals(saved,jdbc.sql("select response_text from universal_scene_provider_evidence where run_id=:run")
                     .param("run",old).query(String.class).single());
                 assertEquals(0,jdbc.sql("select count(*) from ai_engineering_step where run_id=:run and result_json is not null")
@@ -208,6 +209,66 @@ public final class UniversalSceneSavedRecoveryChecks {
             assertEquals(2,jdbc.sql("select count(*) from ai_gateway_reservation where id in (:generation,:review) and state='SETTLED'")
                 .param("generation",generationCall).param("review",reviewCall).query(Integer.class).single());
         });
+    }
+    private static long classified(JdbcClient jdbc,UUID run){
+        return jdbc.sql("with "+Execution01ReleaseIdleCheck.SETTLED_SCENE_REJECTIONS+
+            " select count(*) from settled_scene_rejections where run_id=:run")
+            .param("run",run).query(Long.class).single();
+    }
+    private static void verifySettledIncidentClassification(JdbcClient jdbc,TransactionTemplate nested,UUID run,UUID call){
+        // The live authorization must still block, even with a settled charge.
+        assertEquals(0,classified(jdbc,run));
+        nested.executeWithoutResult(t->{
+            t.setRollbackOnly();
+            // Disposable fixture only: create a coherent expired authorization timeline.
+            jdbc.sql("""
+                update ai_engineering_run set created_at=now()-interval '2 hours',
+                    expires_at=now()-interval '1 minute',updated_at=now() where id=:run
+                """).param("run",run).update();
+            jdbc.sql("update ai_engineering_step set created_at=now()-interval '1 hour' where call_id=:call")
+                .param("call",call).update();
+            jdbc.sql("update ai_call_ledger set started_at=now()-interval '1 hour' where id=:call")
+                .param("call",call).update();
+            assertEquals(1,classified(jdbc,run));
+            assertEquals(call,jdbc.sql("with "+Execution01ReleaseIdleCheck.SETTLED_SCENE_REJECTIONS+
+                " select call_id from settled_scene_rejections where run_id=:run").param("run",run).query(UUID.class).single());
+            String originalSummary=jdbc.sql("select summary from ai_engineering_run where id=:run").param("run",run).query(String.class).single();
+            jdbc.sql("""
+                update ai_engineering_run set summary='AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.'
+                where id=:run
+                """).param("run",run).update();
+            assertEquals(1,classified(jdbc,run)); // same evidence for the pre-V187 failure path
+            jdbc.sql("update ai_engineering_run set summary='Unconfirmed provider call' where id=:run").param("run",run).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_engineering_run set summary=:summary where id=:run").param("summary",originalSummary).param("run",run).update();
+            assertEquals(1,classified(jdbc,run));
+            jdbc.sql("update ai_gateway_reservation set state='UNCERTAIN' where id=:call").param("call",call).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_gateway_reservation set state='SETTLED' where id=:call").param("call",call).update();
+            assertEquals(1,classified(jdbc,run));
+            String owner=jdbc.sql("select principal_id from ai_gateway_reservation where id=:call").param("call",call).query(String.class).single();
+            jdbc.sql("update ai_gateway_reservation set principal_id='wrong-owner' where id=:call").param("call",call).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_gateway_reservation set principal_id=:owner where id=:call").param("owner",owner).param("call",call).update();
+            assertEquals(1,classified(jdbc,run));
+            jdbc.sql("update ai_engineering_step set state='STARTED' where call_id=:call").param("call",call).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_engineering_step set state='UNCERTAIN' where call_id=:call").param("call",call).update();
+            assertEquals(1,classified(jdbc,run));
+            jdbc.sql("update ai_call_ledger set total_tokens=301 where id=:call").param("call",call).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_call_ledger set total_tokens=300 where id=:call").param("call",call).update();
+            assertEquals(1,classified(jdbc,run));
+            jdbc.sql("update ai_engineering_run set publication_started=true where id=:run").param("run",run).update();
+            assertEquals(0,classified(jdbc,run));
+            jdbc.sql("update ai_engineering_run set publication_started=false where id=:run").param("run",run).update();
+            assertEquals(1,classified(jdbc,run));
+            assertEquals("UNCERTAIN",jdbc.sql("select state from ai_engineering_step where call_id=:call")
+                .param("call",call).query(String.class).single());
+            assertEquals("SETTLED",jdbc.sql("select state from ai_gateway_reservation where id=:call")
+                .param("call",call).query(String.class).single());
+        });
+        assertEquals(0,classified(jdbc,run)); // no fixture change leaks into the independent review checks
     }
     private static void rejectRaw(JdbcClient jdbc,UUID run,UUID call){
         jdbc.sql("""
