@@ -4,7 +4,7 @@ import java.util.Set;
 import com.architecturalthinking.mediaos.ai.UniversalAiGateway.Result;
 
 final class EngineeringResultDiagnostics {
-    private static final Set<String> CODES=Set.of("PRE_DISPATCH","GATEWAY_EXECUTION","USAGE_RECORDING","FINISH_REASON_LENGTH",
+    private static final Set<String> CODES=Set.of("PRE_DISPATCH","GATEWAY_EXECUTION","RAW_RESPONSE_PERSISTENCE","USAGE_RECORDING","FINISH_REASON_LENGTH",
             "FINISH_REASON_OTHER","UNEXPECTED_TOOLS","EMPTY_RESPONSE","RESPONSE_TOO_LARGE","SENSITIVE_RESPONSE","JSON_VALIDATION","RESULT_PERSISTENCE");
     private EngineeringResultDiagnostics(){}
     static String failure(Result r){
