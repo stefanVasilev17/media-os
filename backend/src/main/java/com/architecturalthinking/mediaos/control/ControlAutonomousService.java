@@ -139,6 +139,15 @@ public class ControlAutonomousService {
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
         boolean enabled=editable&&sourceRevisionAvailable(sceneBaseCommit());
         String actor=DirectorIdentity.requireDirector().auditName();
+        // Inspect only the owner's previously saved schema rejection. No new run or grant.
+        items=items.stream().map(item->{
+            if(!"BLOCKED".equals(item.status())||item.runId()==null||
+                    !UniversalScenePatchDiagnostics.ORIGINAL_SUMMARY.equals(item.summary()))return item;
+            String detail=UniversalScenePatchDiagnostics.diagnose(jdbc,item.runId(),actor);
+            return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
+                item.id(),item.lockedRenderId(),item.baseCommit(),item.runId(),item.message(),item.status(),item.phase(),
+                item.summary()+" Saved patch replay: "+detail,item.prNumber(),item.commitSha(),item.legacyRender());
+        }).toList();
         var head=universal==null?null:shot==null?universal.head(episode,shotKey,actor,sceneBaseCommit(),enabled&&universalEdits)
                 :universal.packageHead(shot,actor,sceneBaseCommit(),enabled&&universalEdits);
         return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):(universal.canInitializePackage(shot,actor,sceneBaseCommit())||universal.canInitializeFirstPass(shot,actor,sceneBaseCommit()))),
@@ -1138,6 +1147,7 @@ public class ControlAutonomousService {
             universal.promote(revision,job.id(),job.actor(),selected,candidate.id(),UniversalSceneAssetCatalog::approved);
         }catch(IllegalArgumentException ex){
             String code=universalFailureCode(ex);
+            if(ex instanceof UniversalSceneGraph.SchemaViolation schema)code+="/"+schema.rule();
             LOG.info("MEDIAOS_UNIVERSAL_REJECTED run={} stage={} code={}",job.id(),validationStage,code);
             throw new Stop("Universal scene "+validationStage+" rejected ["+code+"]; no source fallback or automatic retry.");
         }

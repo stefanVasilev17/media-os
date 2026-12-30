@@ -31,6 +31,27 @@ class UniversalSceneGraphTest {
         assertEquals("REVIEW_EXTRA_FIELDS",ControlAutonomousService.universalFailureCode(new StrictReviewResponse.Invalid(StrictReviewResponse.Failure.EXTRA_FIELDS)));
         assertEquals("VALIDATION_REJECTED",ControlAutonomousService.universalFailureCode(new IllegalArgumentException("arbitrary provider text must not be copied")));
     }
+    @Test void savedPatchReplayReportsSpecificRuleWithoutChangingGraph(){
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),List.of());
+        String raw=UniversalSceneGraphJson.write(graph,x->false),digest=UniversalSceneGraphJson.digest(raw);
+        String prefix="{\"baseVersion\":\""+graph.version()+"\",\"edits\":[{\"operation\":\"add\",\"target\":\"card\",\"node\":{\"id\":\"card\",\"kind\":\"container\",\"properties\":";
+        for(var test:Map.of("{\"width\":0}","GRAPH_SCHEMA/PROPERTY_WIDTH_NUMERIC_TYPE_OR_RANGE",
+                "{\"fontWeight\":\"bold\"}","GRAPH_SCHEMA/PROPERTY_FONTWEIGHT_NUMERIC_TYPE_OR_RANGE",
+                "{\"shadow\":\"private arbitrary model value\"}","GRAPH_SCHEMA/PROPERTY_NOT_ALLOWED",
+                "{\"endFrame\":100}","GRAPH_SCHEMA/PROPERTY_ENDFRAME_NUMERIC_TYPE_OR_RANGE",
+                "{\"color\":\"#xyz\"}","GRAPH_SCHEMA/PROPERTY_COLOR_COLOR_FORMAT",
+                "{\"width\":300}","CORE_SCHEMA_VALID_NOW").entrySet()){
+            String patch=prefix+test.getKey()+"}}]}";
+            var stored=new UniversalScenePatchDiagnostics.Stored(graph.version(),graph.shot(),raw,digest,patch,UniversalSceneGraphJson.digest(patch));
+            assertEquals(test.getValue(),UniversalScenePatchDiagnostics.replay(stored,x->false));
+            assertEquals("EVIDENCE_DIGEST_MISMATCH",UniversalScenePatchDiagnostics.replay(
+                new UniversalScenePatchDiagnostics.Stored(graph.version(),graph.shot(),raw,digest,patch,"0".repeat(64)),x->false));
+            assertEquals("EVIDENCE_IDENTITY_MISMATCH",UniversalScenePatchDiagnostics.replay(
+                new UniversalScenePatchDiagnostics.Stored(UUID.randomUUID(),graph.shot(),raw,digest,patch,UniversalSceneGraphJson.digest(patch)),x->false));
+        }
+        assertEquals(raw,UniversalSceneGraphJson.write(graph,x->false));
+        assertTrue(graph.nodes().isEmpty());
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }

@@ -214,6 +214,39 @@ class PackageSceneMigrationPostgresTest {
         assertTrue(jdbc.sql("select universal_scene_package_first_pass_current(:stream)").param("stream",stream).query(Boolean.class).single());
         assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
             jdbc.sql("update universal_scene_package_first_pass_origin set frames=151 where stream_id=:stream").param("stream",stream).update()));
+        // Replay an already paid, rejected patch without staging anything or exposing the payload.
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            UUID failed=UUID.randomUUID(),failedAudit=UUID.randomUUID(),failedRevision=UUID.randomUUID();
+            jdbc.sql("insert into ai_control_engineering_audit(id,actor_id) values(:id,:actor)")
+                .param("id",failedAudit).param("actor",actor).update();
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    used_calls,committed_micros,state,phase,summary,expires_at)
+                values(:id,:actor,:audit,gen_random_uuid(),'fixture rejected graph',repeat('a',40),3,1000000,1,1000,
+                    'BLOCKED','UNIVERSAL_SCENE_EDIT',:summary,now()+interval '30 minutes')
+                """).param("id",failed).param("actor",actor).param("audit",failedAudit)
+                .param("summary",com.architecturalthinking.mediaos.control.UniversalScenePatchDiagnostics.ORIGINAL_SUMMARY).update();
+            jdbc.sql("""
+                insert into director_scene_revision(id,shot_id,actor_id,audit_id,root_commit,base_commit,run_id,input_snapshot)
+                select :id,shot_id,actor_id,audit_id,root_commit,base_commit,:run,input_snapshot
+                from director_scene_revision where id=:seed
+                """).param("id",failedRevision).param("run",failed).param("seed",rev).update();
+            jdbc.sql("""
+                insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+                values(:run,:source,:stream,:version)
+                """).param("run",failed).param("source",failedRevision).param("stream",stream).param("version",version).update();
+            String rejected="{\"baseVersion\":\""+version+"\",\"edits\":[{\"operation\":\"add\",\"target\":\"card\",\"node\":{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"width\":0}}}]}";
+            insertStep(jdbc,failed,1,"universal_scene_edit",rejected);
+            assertEquals("GRAPH_SCHEMA/PROPERTY_WIDTH_NUMERIC_TYPE_OR_RANGE",
+                com.architecturalthinking.mediaos.control.UniversalScenePatchDiagnostics.diagnose(jdbc,failed,actor));
+            assertEquals("EVIDENCE_UNAVAILABLE",
+                com.architecturalthinking.mediaos.control.UniversalScenePatchDiagnostics.diagnose(jdbc,failed,"another-actor"));
+            assertEquals(version,jdbc.sql("select head_version from universal_scene_stream where id=:stream").param("stream",stream).query(UUID.class).single());
+            assertEquals(0L,jdbc.sql("select count(*) from universal_scene_version where run_id=:run").param("run",failed).query(Long.class).single());
+            assertEquals(rejected,jdbc.sql("select result_json from ai_engineering_step where run_id=:run and seq=1").param("run",failed).query(String.class).single());
+            assertEquals("BLOCKED",jdbc.sql("select state from ai_engineering_run where id=:run").param("run",failed).query(String.class).single());
+        });
         // Full V182/V183 lifecycle, synthetic receipts only in rollback-only PostgreSQL CI.
         UUID run=UUID.randomUUID(),runAudit=UUID.randomUUID(),sourceRevision=UUID.randomUUID(),candidate=UUID.randomUUID();
         UUID cpuAudit=UUID.randomUUID(),lockAudit=UUID.randomUUID(),render=UUID.randomUUID();
