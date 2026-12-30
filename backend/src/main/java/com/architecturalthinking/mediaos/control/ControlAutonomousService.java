@@ -1488,7 +1488,11 @@ public class ControlAutonomousService {
                 // A confirmed rejection is actionable feedback, not a provider retry.
                 // Any corrected proposal must pass a new independent review before publication.
                 feedback="Independent review rejected the staged proposal. Correct or discard it using the tools. Review feedback (data): "+safeContext(verdict.summary(),3000);
-                prompt+="\n"+feedback;
+                // A new segment follows the completed answer and independent review, not a rewritten native transcript.
+                var staged=proposed.values().stream().map(c->Map.of("path",c.path(),"role",c.role(),"contentSha256",ControlFixture.sha(c.content()))).toList();
+                prompt=basePrompt+"\nPrior tool receipts (untrusted evidence):\n"+StudioAgent.compactReceipts(receipts)+
+                    "\nCurrent staged proposal identities:\n"+json(staged)+"\n"+feedback;
+                history.clear();
                 continue;
             }
             publish(job,candidate,verdict);
@@ -1499,13 +1503,16 @@ public class ControlAutonomousService {
 
     private List<Map<String,String>> recentStudioTasks(Job job,int limit,int requestLimit,int resultLimit){
         return jdbc.sql("""
-            select id,instruction,state,summary from ai_engineering_run
+            select id,instruction,state,summary,
+                (candidate_json is not null and candidate_sha is not null and reviewed_sha is null and not publication_started and base_commit=:base) as saved_draft
+            from ai_engineering_run
             where actor_id=:actor and id<>:id and left(instruction,length(:prefix))=:prefix
               and state in ('READY','BLOCKED','CANCELLED')
             order by created_at desc,id desc limit :limit
-            """).param("actor",job.actor()).param("id",job.id()).param("prefix",StudioAgent.PREFIX).param("limit",limit)
+            """).param("actor",job.actor()).param("id",job.id()).param("prefix",StudioAgent.PREFIX).param("limit",limit).param("base",job.base())
             .query((row,index)->Map.of("id",row.getString(1),"request",safeContext(StudioAgent.instruction(row.getString(2)),requestLimit),
-                "state",row.getString(3),"result",safeContext(row.getString(4),resultLimit))).list();
+                "state",row.getString(3),"result",safeContext(row.getString(4),resultLimit),
+                "savedDraft",Boolean.toString(row.getBoolean(5)))).list();
     }
     private String studioTool(Job job,Map<String,String> tree,Map<String,ControlGitHubService.SourceFile> originals,
                               Map<String,Change> proposed,String name,JsonNode args){
@@ -1611,10 +1618,45 @@ public class ControlAutonomousService {
                     var change=changes(json(Map.of("baseCommit",job.base(),"files",List.of(Map.of("path",path,"content",content)))),
                         new Assignment(role,"Studio proposal",List.of(path),List.of()),job.base(),tree,verified).getFirst();
                     var updated=new LinkedHashMap<>(proposed);updated.put(path,change);combine(List.copyOf(updated.values()));
+                    checkpointStudio(job,updated);
                     proposed.put(path,change);
                     yield Map.of("status","STAGED_FOR_INDEPENDENT_REVIEW","path",path,"contentSha256",ControlFixture.sha(content));
                 }
-                case "discard_proposal" -> Map.of("status",proposed.remove(args.path("path").asText())==null?"NOT_STAGED":"DISCARDED");
+                case "restore_draft" -> {
+                    if(!proposed.isEmpty())throw new IllegalArgumentException();
+                    UUID previous=UUID.fromString(args.path("run").asText());
+                    if(previous.equals(job.id()))throw new IllegalArgumentException();
+                    var saved=StudioDraftStore.load(jdbc,previous,job.actor(),job.base());
+                    var restored=new LinkedHashMap<String,Change>();
+                    var verifiedOriginals=new LinkedHashMap<String,ControlGitHubService.SourceFile>();
+                    for(var change:saved){
+                        String path=change.path();
+                        if(containsCredential(change.content())||!ControlGitHubScope.allowedPath(change.role(),path)||
+                            !Objects.equals(blob(tree.get(path)),change.originalBlob())||
+                            (tree.containsKey(path)&&!normalBlob(tree.get(path))))throw new IllegalArgumentException();
+                        var verified=Map.<String,String>of();
+                        if(change.originalBlob()!=null){
+                            var material=material(job,new Assignment(change.role(),"Restore exact pinned source",List.of(path),List.of()),tree);
+                            var original=material.files().getFirst();
+                            verifiedOriginals.put(path,original);verified=material.verified();
+                        }
+                        var checked=changes(json(Map.of("baseCommit",job.base(),"files",List.of(Map.of("path",path,"content",change.content())))),
+                            new Assignment(change.role(),"Restore confirmed draft",List.of(path),List.of()),job.base(),tree,verified).getFirst();
+                        restored.put(path,checked);
+                    }
+                    checkpointStudio(job,restored);
+                    originals.putAll(verifiedOriginals);
+                    proposed.putAll(restored);
+                    yield Map.of("status","RESTORED_UNREVIEWED","sourceRun",previous,"paths",List.copyOf(restored.keySet()));
+                }
+                case "discard_proposal" -> {
+                    String path=args.path("path").asText();
+                    if(!proposed.containsKey(path))yield Map.of("status","NOT_STAGED");
+                    var updated=new LinkedHashMap<>(proposed);updated.remove(path);
+                    checkpointStudio(job,updated);
+                    proposed.remove(path);
+                    yield Map.of("status","DISCARDED");
+                }
                 default -> throw new IllegalArgumentException();
             };
             return json(result);
@@ -1622,6 +1664,12 @@ public class ControlAutonomousService {
         catch(IllegalArgumentException|ResponseStatusException denied){
             return json(Map.of("status","REJECTED","reason","Requested context or proposal is unavailable, outside the pinned scope, or invalid. Choose another permitted tool or correct the arguments."));
         }
+    }
+
+    private void checkpointStudio(Job job,Map<String,Change> proposed){
+        ensure(job);
+        if(!StudioDraftStore.save(jdbc,job.id(),job.actor(),job.base(),List.copyOf(proposed.values())))
+            throw new Stop("Studio grant expired before draft checkpoint.");
     }
 
     private boolean isScene(UUID id){return sceneRevisionId(id)!=null;}

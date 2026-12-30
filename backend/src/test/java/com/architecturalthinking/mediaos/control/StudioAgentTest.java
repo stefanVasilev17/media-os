@@ -44,7 +44,7 @@ class StudioAgentTest {
         assertEquals(List.of("find_sources"),StudioAgent.activity(first.receipt()));
     }
     @Test void sourceWindowsAreBoundedExactAndPageWithoutLosingLines(){
-        String source=String.join("\\n",Collections.nCopies(250,"source"));
+        String source=String.join("\n",Collections.nCopies(250,"source"));
         var first=StudioAgent.sourceWindow("A.java","digest",source,"1");
         assertEquals(120,first.get("lastLine"));assertEquals(121,first.get("nextLine"));
         assertEquals(Collections.nCopies(120,"source"),first.get("lines"));
@@ -58,10 +58,10 @@ class StudioAgentTest {
         assertThrows(IllegalArgumentException.class,()->StudioAgent.sourceWindow("A.java","digest",source,"251"));
     }
     @Test void oversizedLineIsExplicitAndDoesNotTrapPagination(){
-        var page=StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\\nnext","1");
+        var page=StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\nnext","1");
         assertEquals("LINE_TOO_LONG",page.get("status"));assertEquals(2,page.get("nextLine"));
         assertEquals(List.of(),page.get("lines"));
-        assertEquals(List.of("next"),StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\\nnext","2").get("lines"));
+        assertEquals(List.of("next"),StudioAgent.sourceWindow("A.java","digest","x".repeat(6001)+"\nnext","2").get("lines"));
     }
     @Test void compactionRetainsBoundedFactualReceiptsWithoutReasoning(){
         var turn=StudioAgent.accept(tools("a","read_source","{\"path\":\"A.java\"}"),(n,a)->"x".repeat(1200));
