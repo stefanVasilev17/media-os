@@ -29,6 +29,25 @@ final class UniversalSceneGraphJson {
         try{return JSON.readValue(raw,Object.class);}
         catch(Exception ex){throw new IllegalArgumentException("Invalid universal scene JSON");}
     }
+    /** Read-only fixed-category diagnostics. Never relax the real parser or log its exception text. */
+    static String transportDiagnostic(String raw,int max){
+        if(raw==null)return "MISSING_JSON";
+        if(raw.length()>max||raw.getBytes(StandardCharsets.UTF_8).length>max)return "BYTE_LIMIT";
+        try{JSON.readValue(raw,Object.class);return "TRANSPORT_VALID";}
+        catch(com.fasterxml.jackson.core.exc.StreamConstraintsException ex){
+            String reason=java.util.Objects.toString(ex.getMessage(),"").toLowerCase(java.util.Locale.ROOT);
+            if(reason.contains("string")&&reason.contains("length"))return "STRING_LIMIT";
+            if(reason.contains("number")&&reason.contains("length"))return "NUMBER_LIMIT";
+            if(reason.contains("nesting")||reason.contains("depth"))return "DEPTH_LIMIT";
+            if(reason.contains("name")&&reason.contains("length"))return "NAME_LIMIT";
+            return "PARSER_CONSTRAINT";
+        }catch(com.fasterxml.jackson.core.JsonProcessingException ex){
+            String reason=java.util.Objects.toString(ex.getOriginalMessage(),"").toLowerCase(java.util.Locale.ROOT);
+            if(reason.startsWith("duplicate field"))return "DUPLICATE_FIELD";
+            if(reason.startsWith("trailing token"))return "TRAILING_TOKEN";
+            return "JSON_SYNTAX";
+        }catch(RuntimeException ex){return "PARSER_UNAVAILABLE";}
+    }
     static Scene apply(Scene current,UUID selected,UUID next,String raw,Predicate<Asset> assets){
         return UniversalSceneGraphWire.applyModelResponse(current,selected,next,decode(raw,UniversalSceneGraphWire.MAX_RESPONSE_BYTES),assets);
     }
