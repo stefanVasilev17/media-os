@@ -26,6 +26,7 @@ final class StudioAgent {
         tool("read_source","Read one verified allowed source file from the pinned commit, including its blob digest.","path"),
         tool("list_scenes","List current universal scene heads belonging to this project owner."),
         tool("read_scene","Read current verified scene context. Part: creative, graph, assets or timing. Use the revision and version returned by list_scenes.","revision","version","part"),
+        tool("production_memory","Read authoritative active project-wide visual/script/voice rules or the approved asset catalog. Part: rules or assets. Scope: ALL, SCRIPT, VOICE, VISUAL, VOICE_VISUAL. Offset is a nonnegative decimal string.","part","scope","offset"),
         tool("project_history","Read recent owner task summaries and requests, not internal reasoning."),
         tool("task_status","Read current task authorization, usage and status."),
         tool("propose_source","Stage one complete replacement or new source file for independent review. Only existing role-scoped paths are allowed; read existing files first. Roles: java, frontend, test, devops, remotion-engineering.","role","path","content"),
