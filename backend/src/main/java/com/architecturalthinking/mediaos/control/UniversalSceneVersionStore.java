@@ -505,7 +505,8 @@ final class UniversalSceneVersionStore {
     record RecoveryGrant(UUID sourceRun,UUID stream,UUID selected,String originalDigest,String patchDigest,
                          String candidateDigest,String promptDigest,String model,int output,long cap){}
     record RecoveryDraft(UUID oldRun,UUID originalRevision,UUID stream,UUID selected,String root,String instruction,
-                         String originalDigest,String patchDigest,Scene candidate,String graph,String digest,EditContext context){}
+                         String originalDigest,String patchDigest,Scene candidate,String graph,String digest,EditContext context,
+                         List<UniversalSceneCueRecovery.Repair> cueRepairs){}
     private record SavedPatch(UUID revision,UUID stream,UUID selected,String root,String instruction,String graphSha,String patch,String patchSha){}
     static final class RecoveryRejected extends IllegalArgumentException {
         private final String code;
@@ -541,8 +542,10 @@ final class UniversalSceneVersionStore {
                 .query((row,i)->Map.entry(row.getString(1),row.getObject(2,UUID.class))).optional();
             if(saved.isEmpty()){RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=SETTLED_EVIDENCE");return;}
             var owner=saved.get();
-            recoveryDraft(DIAGNOSTIC_RUN,UUID.randomUUID(),owner.getValue(),owner.getKey(),UniversalSceneAssetCatalog::approved);
-            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED");
+            var result=recoveryDraft(DIAGNOSTIC_RUN,UUID.randomUUID(),owner.getValue(),owner.getKey(),UniversalSceneAssetCatalog::approved);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED cueRepairs={} frames={}",result.cueRepairs().size(),result.candidate().frames());
+            for(var repair:result.cueRepairs())RECOVERY_LOG.info("MEDIAOS_SHOT05_CUE_REPAIR window={}..{} original={} repaired={}",
+                repair.windowStart(),repair.windowEnd(),repair.before(),repair.after());
         }catch(RecoveryRejected ex){
             RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",ex.code());
         }catch(IllegalArgumentException ex){
@@ -598,6 +601,16 @@ final class UniversalSceneVersionStore {
             try{timing=timing(source,stream);}catch(IllegalArgumentException ex){throw new RecoveryRejected("CUE_TIMING");}
             validateSavedRenderer(old,source,current,timing,"ORIGINAL");
             Scene candidate=UniversalSceneGraphJson.apply(current,selected,next,p.patch(),assets);
+            List<UniversalSceneCueRecovery.Repair> repairs=List.of();
+            if(source.shot()!=null&&firstPassOrigin(candidate.shot())){
+                try{
+                    var fit=UniversalSceneCueRecovery.fit(candidate,timing);
+                    candidate=fit.graph();repairs=fit.repairs();
+                }catch(UniversalSceneEditPolicy.RendererViolation ex){
+                    validateSavedRenderer(old,source,candidate,timing,"CANDIDATE");
+                    throw new RecoveryRejected("RENDERER_CONTRACT");
+                }
+            }
             validateSavedRenderer(old,source,candidate,timing,"CANDIDATE");
             if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))
                 throw new RecoveryRejected("NO_VISUAL_CONTENT");
@@ -608,7 +621,7 @@ final class UniversalSceneVersionStore {
                 throw new RecoveryRejected("OBJECT_IDENTITY");
             String graph=UniversalSceneGraphJson.write(candidate,assets);
             return new RecoveryDraft(old,p.revision(),stream.id(),selected,p.root(),p.instruction(),p.graphSha(),
-                p.patchSha(),candidate,graph,UniversalSceneGraphJson.digest(graph),editContext(p.revision(),actor,selected));
+                p.patchSha(),candidate,graph,UniversalSceneGraphJson.digest(graph),editContext(p.revision(),actor,selected),repairs);
         });
     }
     /** Persist only a fresh, authorized candidate. The original run and its result remain untouched. */
