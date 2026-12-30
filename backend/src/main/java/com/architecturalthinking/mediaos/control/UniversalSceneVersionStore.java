@@ -527,6 +527,91 @@ final class UniversalSceneVersionStore {
     static final UUID DIAGNOSTIC_RUN=UUID.fromString("fc809727-c2a3-445e-abb5-d78d52fc30b0");
     static final String DIAGNOSTIC_ROOT="e9642d7b18798f18838c59abc2f83d06a171c4d2";
     private static final org.slf4j.Logger RECOVERY_LOG=org.slf4j.LoggerFactory.getLogger(UniversalSceneVersionStore.class);
+    private static final UUID PRO_JSON_RUN=UUID.fromString("d0004a29-b146-4bc5-95b4-ae5ccbc8f552");
+    @org.springframework.beans.factory.annotation.Value("${RAILWAY_ENVIRONMENT_NAME:}")
+    private String proJsonDiagnosticEnvironment;
+    private record ProJsonEvidence(UUID selected,UUID stream,String graph,String graphSha,String patch,String patchSha,
+                                   int frames,String cues,String cuesSha,long heldMicros,int outputTokens){}
+    // Exact incident, read-only SQL, existing settled ledger view. No new grant, replay call,
+    // patch modification, raw provider content, actor data or credential output.
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void diagnoseExactProJsonIncident(){
+        if(!"production".equals(proJsonDiagnosticEnvironment))return;
+        String stage="SETTLED_EVIDENCE";
+        try{
+            var found=jdbc.sql("""
+                select v.id,u.id,v.graph_json,v.graph_sha256,p.result_json,p.result_sha,
+                       o.frames,o.cues_json,o.cues_sha256,b.held_micros,p.output_tokens
+                from ai_engineering_run r
+                join universal_scene_edit_grant g on g.run_id=r.id
+                join director_scene_revision d on d.id=g.source_revision_id and d.run_id=r.id and d.actor_id=r.actor_id
+                join production_preflight_audit a on a.id=d.audit_id and a.passed
+                join universal_scene_stream u on u.id=g.stream_id and u.actor_id=r.actor_id and u.head_version=g.selected_version
+                join universal_scene_version v on v.stream_id=u.id and v.id=g.selected_version
+                join universal_scene_package_first_pass_origin o on o.stream_id=u.id
+                join universal_scene_settled_step p on p.run_id=r.id and p.seq=1 and p.role='universal_scene_edit'
+                join ai_engineering_step step on step.run_id=r.id and step.seq=1
+                join ai_gateway_reservation b on b.id=step.call_id
+                where r.id=:run and r.state='BLOCKED' and r.phase='UNIVERSAL_SCENE_EDIT'
+                  and r.summary='Universal scene PATCH_VALIDATION rejected [GRAPH_JSON]; no source fallback or automatic retry.'
+                  and r.max_calls=3 and r.used_calls=1 and not r.universal_recovery
+                  and r.recovery_source_run is null and r.production_target is null
+                  and not r.cancel_requested and not r.publication_started
+                  and r.candidate_sha is null and r.reviewed_sha is null
+                  and r.base_commit=:root and d.root_commit::text=:root and d.base_commit::text=:root and v.root_commit=:root
+                  and v.id::text like '4374c282-%' and d.shot_id=u.shot_id and d.input_snapshot=v.input_snapshot
+                  and d.input_snapshot=director_scene_current_snapshot(d)
+                  and o.input_snapshot=d.input_snapshot and o.frames=918
+                  and universal_scene_package_first_pass_current(u.id)
+                  and p.model='deepseek-v4-pro'
+                  and not exists(select 1 from ai_engineering_step extra where extra.run_id=r.id and extra.seq<>1)
+                  and not exists(select 1 from universal_scene_version rejected where rejected.run_id=r.id)
+                """).param("run",PRO_JSON_RUN).param("root",DIAGNOSTIC_ROOT)
+                .query((row,i)->new ProJsonEvidence(row.getObject(1,UUID.class),row.getObject(2,UUID.class),
+                    row.getString(3),row.getString(4),row.getString(5),row.getString(6),row.getInt(7),
+                    row.getString(8),row.getString(9),row.getLong(10),row.getInt(11))).optional();
+            if(found.isEmpty()){RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC code=SETTLED_EVIDENCE_UNAVAILABLE");return;}
+            var v=found.get();
+            if(!v.graphSha().equals(UniversalSceneGraphJson.digest(v.graph()))||
+               !v.patchSha().equals(UniversalSceneGraphJson.digest(v.patch()))||
+               !v.cuesSha().equals(UniversalSceneGraphJson.digest(v.cues()))){
+                RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC code=DIGEST_MISMATCH");return;
+            }
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_EVIDENCE settledMicros={} outputLimit={} patchBytes={} patchSha={}",
+                v.heldMicros(),v.outputTokens(),v.patch().getBytes(java.nio.charset.StandardCharsets.UTF_8).length,v.patchSha());
+            stage="BASE_GRAPH";
+            var current=UniversalSceneGraphJson.read(v.graph(),UniversalSceneAssetCatalog::approved);
+            if(!v.selected().equals(current.version())||!v.stream().equals(current.shot())||current.frames()!=v.frames())throw blocked();
+            stage="CUE_TIMING";
+            var timing=UniversalSceneTiming.fromPackage(v.frames(),ControlAutonomousPolicy.JSON.readValue(v.cues(),Object.class));
+            UniversalSceneEditPolicy.requireSupported(current,timing);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_TIMING frames={} cueRanges={}",v.frames(),
+                timing.cues().stream().map(c->List.of(c.startFrame(),c.endFrame())).toList());
+            stage="PATCH_TRANSPORT";
+            String transport=UniversalSceneGraphJson.transportDiagnostic(v.patch(),UniversalSceneGraphWire.MAX_RESPONSE_BYTES);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC stage={} code={}",stage,transport);
+            if(!"TRANSPORT_VALID".equals(transport))return;
+            stage="PATCH_APPLY";
+            var candidate=UniversalSceneGraphJson.apply(current,v.selected(),UUID.randomUUID(),v.patch(),UniversalSceneAssetCatalog::approved);
+            var inventory=new TreeMap<String,Long>();
+            for(var n:candidate.nodes())inventory.merge(n.kind(),1L,Long::sum);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_GRAPH nodes={} inventory={} rendererPredicates={}",
+                candidate.nodes().size(),inventory,UniversalSceneEditPolicy.rendererDiagnostics(candidate,timing));
+            stage="GRAPH_SERIALIZATION";
+            String raw=UniversalSceneGraphJson.write(candidate,UniversalSceneAssetCatalog::approved);
+            stage="GRAPH_READBACK";
+            String graphTransport=UniversalSceneGraphJson.transportDiagnostic(raw,UniversalSceneGraphJson.MAX_GRAPH_BYTES);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC stage={} code={} graphBytes={}",stage,graphTransport,
+                raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+            if(!"TRANSPORT_VALID".equals(graphTransport))return;
+            UniversalSceneGraphJson.read(raw,UniversalSceneAssetCatalog::approved);
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC code=CORE_ROUNDTRIP_VALID");
+        }catch(IllegalArgumentException ex){
+            RECOVERY_LOG.info("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC stage={} code={}",stage,ControlAutonomousService.universalFailureCode(ex));
+        }catch(Exception ex){
+            RECOVERY_LOG.warn("MEDIAOS_SHOT05_PRO_JSON_DIAGNOSTIC stage={} code=EVIDENCE_UNAVAILABLE",stage);
+        }
+    }
     record SavedDiagnosticTarget(String actor,UUID selected){}
     // Internal fixed-incident lookup, scoped to the settled original owner and renderer.
     Optional<SavedDiagnosticTarget> exactSavedDiagnosticTarget(){
