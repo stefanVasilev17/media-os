@@ -18,6 +18,19 @@ public final class UniversalSceneGraphWire {
         for(var e:input.entrySet())result.put(string(e.getKey()),e.getValue());
         return result;
     }
+    /** Correct only the observed container color typo at the model boundary.
+     * Never alter persisted graphs, values, identities, or arbitrary unknown fields.
+     */
+    private static Map<String,Object> normalizeModelProperties(String kind,Map<String,Object> input){
+        if(!"container".equals(kind)||!input.containsKey("secondayColor"))return input;
+        require(!input.containsKey("secondaryColor"));
+        Object value=input.get("secondayColor");
+        require(value instanceof String color&&color.matches("#[0-9a-fA-F]{6}"));
+        var result=new LinkedHashMap<>(input);
+        result.remove("secondayColor");
+        result.put("secondaryColor",value);
+        return result;
+    }
     private static void keys(Map<?,?> m,Set<String> required,Set<String> optional){
         require(m.keySet().containsAll(required));
         for(var key:m.keySet())require(required.contains(key)||optional.contains(key));
@@ -76,10 +89,18 @@ public final class UniversalSceneGraphWire {
         require(response.get("edits") instanceof List<?>);
         var operations=(List<?>)response.get("edits");require(!operations.isEmpty()&&operations.size()<=64);
         var edits=new ArrayList<Edit>();
+        var kinds=new HashMap<String,String>();
+        current.nodes().forEach(n->kinds.put(n.id(),n.kind()));
         for(var item:operations){
             var edit=object(item);String op=string(edit.get("operation")),target=string(edit.get("target"));
             switch(op){
-                case "add" -> {keys(edit,Set.of("operation","target","node"),Set.of());edits.add(new Edit(op,target,node(edit.get("node")),Map.of()));}
+                case "add" -> {
+                    keys(edit,Set.of("operation","target","node"),Set.of());
+                    Node n=node(edit.get("node"));
+                    var normalized=normalizeModelProperties(n.kind(),n.properties());
+                    edits.add(new Edit(op,target,new Node(n.id(),n.kind(),n.parent(),n.asset(),normalized),Map.of()));
+                    kinds.put(target,n.kind());
+                }
                 case "update" -> {
                     keys(edit,Set.of("operation","target","properties"),Set.of("unset"));
                     var unset=new LinkedHashSet<String>();
@@ -87,9 +108,9 @@ public final class UniversalSceneGraphWire {
                         require(edit.get("unset") instanceof List<?> list&&!list.isEmpty()&&list.size()<=40);
                         for(Object key:(List<?>)edit.get("unset"))require(unset.add(string(key)));
                     }
-                    edits.add(new Edit(op,target,null,properties(edit.get("properties")),unset));
+                    edits.add(new Edit(op,target,null,normalizeModelProperties(kinds.get(target),properties(edit.get("properties"))),unset));
                 }
-                case "remove" -> {keys(edit,Set.of("operation","target"),Set.of());edits.add(new Edit(op,target,null,Map.of()));}
+                case "remove" -> {keys(edit,Set.of("operation","target"),Set.of());edits.add(new Edit(op,target,null,Map.of()));kinds.remove(target);}
                 default -> throw new IllegalArgumentException("Unknown scene patch operation");
             }
         }

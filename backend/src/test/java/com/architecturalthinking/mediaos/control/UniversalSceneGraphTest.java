@@ -69,6 +69,25 @@ class UniversalSceneGraphTest {
         assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.apply(graph,graph.version(),UUID.randomUUID(),patch,x->false));
         assertEquals(raw,UniversalSceneGraphJson.write(graph,x->false));
     }
+    @Test void observedContainerColorTypoIsNormalizedBeforeStrictValidation(){
+        assertEquals(15,UniversalScenePropertyNormalizationChecks.run());
+        var scene=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),List.of());
+        String raw=UniversalSceneGraphJson.write(scene,a->false);
+        String patch="""
+            {"baseVersion":"%s","edits":[{"operation":"add","target":"card",
+            "node":{"id":"card","kind":"container","properties":{"width":300,"color":"#132842","secondayColor":"#24A6EF"}}}]}
+            """.formatted(scene.version());
+        String patchSha=UniversalSceneGraphJson.digest(patch);
+        var saved=new UniversalScenePatchDiagnostics.Stored(scene.version(),scene.shot(),raw,
+            UniversalSceneGraphJson.digest(raw),patch,patchSha);
+        assertEquals("CORE_SCHEMA_VALID_NOW",UniversalScenePatchDiagnostics.replay(saved,a->false));
+        var normalized=UniversalSceneGraphJson.apply(scene,scene.version(),UUID.randomUUID(),patch,a->false);
+        UniversalSceneEditPolicy.requireSupported(normalized);
+        assertEquals("#24A6EF",normalized.nodes().getFirst().properties().get("secondaryColor"));
+        assertFalse(normalized.nodes().getFirst().properties().containsKey("secondayColor"));
+        assertEquals(patchSha,UniversalSceneGraphJson.digest(patch));
+        assertEquals(raw,UniversalSceneGraphJson.write(scene,a->false));
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }
