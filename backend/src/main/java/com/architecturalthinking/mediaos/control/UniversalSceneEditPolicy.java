@@ -38,7 +38,12 @@ final class UniversalSceneEditPolicy {
             For historical v8- objects preserve their existing field sets and verified link endpoints.
             """).toString();
     }
-    private static void require(boolean ok){if(!ok)throw new IllegalArgumentException("Universal scene renderer capability not verified");}
+    static final class RendererViolation extends IllegalArgumentException {
+        private final String code;
+        RendererViolation(String code){super("Universal scene renderer capability not verified");this.code=code;}
+        String code(){return code;}
+    }
+    private static void require(boolean ok,String code){if(!ok)throw new RendererViolation(code);}
     private static double number(Map<String,Object> p,String key,double fallback){
         return p.get(key) instanceof Number n?n.doubleValue():fallback;
     }
@@ -55,6 +60,17 @@ final class UniversalSceneEditPolicy {
     static void requireSupported(Scene g,UniversalSceneTiming timing){
         validate(g,UniversalSceneAssetCatalog::approved);
         if(timing!=null)timing.requireGraph(g);
+        checkRenderer(g,timing,UniversalSceneEditPolicy::require);
+    }
+    /** Same predicates, read-only diagnostics. Fixed rule codes only; no provider content. */
+    static List<String> rendererDiagnostics(Scene g,UniversalSceneTiming timing){
+        validate(g,UniversalSceneAssetCatalog::approved);
+        if(timing!=null)timing.requireGraph(g);
+        var failed=new LinkedHashSet<String>();
+        checkRenderer(g,timing,(ok,code)->{if(!ok)failed.add(code);});
+        return List.copyOf(failed);
+    }
+    private static void checkRenderer(Scene g,UniversalSceneTiming timing,java.util.function.BiConsumer<Boolean,String> check){
         var nodes=new HashMap<String,Node>();
         g.nodes().forEach(n->nodes.put(n.id(),n));
         var maxima=new HashMap<String,Map<String,Double>>();
@@ -62,52 +78,53 @@ final class UniversalSceneEditPolicy {
         var nativeAncestors=new HashSet<String>();
         int nativeCount=0;
         for(Node n:g.nodes())if(native3d(n)){
-            require(++nativeCount<=16&&Math.abs(number(n.properties(),"z",0))<=1000);
+            check.accept(++nativeCount<=16&&Math.abs(number(n.properties(),"z",0))<=1000,"NATIVE_LIMIT");
             for(Node parent=nodes.get(n.parent());parent!=null;parent=nodes.get(parent.parent())){
-                require(number(parent.properties(),"opacity",1)==1);
+                check.accept(number(parent.properties(),"opacity",1)==1,"NATIVE_ANCESTOR_OPACITY");
                 nativeAncestors.add(parent.id());
             }
         }
         for(Node n:g.nodes()){
             var p=n.properties();
             var supported=supported(n);
-            require(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))));
+            check.accept(supported!=null&&p.keySet().stream().allMatch(k->supported.contains(k)||(timing!=null&&n.kind().equals("animation")&&k.equals("cue"))),"UNSUPPORTED_PROPERTY");
             if(n.kind().equals("asset")){
                 var profile=UniversalSceneAssetCatalog.resolve(n.asset());
-                if(profile.labelLimit()>0)require(p.get("label") instanceof String label&&label.length()<=profile.labelLimit());
+                if(profile.labelLimit()>0)check.accept(p.get("label") instanceof String label&&label.length()<=profile.labelLimit(),"ASSET_LABEL_LIMIT");
             }
             if(n.kind().equals("container")&&p.containsKey("gradient"))
-                require(!p.containsKey("color")&&!p.containsKey("secondaryColor"));
+                check.accept(!p.containsKey("color")&&!p.containsKey("secondaryColor"),"GRADIENT_CONFLICT");
             if(n.kind().equals("connector")){
                 Node from=nodes.get(p.get("from")),to=nodes.get(p.get("to"));
-                require(!from.kind().equals("group")&&!to.kind().equals("group"));
-                if(native3d(from))require(UniversalSceneAssetCatalog.resolve(from.asset()).portCount()==2);
-                if(native3d(to))require(UniversalSceneAssetCatalog.resolve(to.asset()).portCount()>=1);
+                check.accept(!from.kind().equals("group")&&!to.kind().equals("group"),"CONNECTOR_ENDPOINT");
+                if(native3d(from))check.accept(UniversalSceneAssetCatalog.resolve(from.asset()).portCount()==2,"CONNECTOR_FROM_PORT");
+                if(native3d(to))check.accept(UniversalSceneAssetCatalog.resolve(to.asset()).portCount()>=1,"CONNECTOR_TO_PORT");
                 if(!p.containsKey("packet")||"none".equals(p.get("packet")))
-                    require(!p.containsKey("speed")&&!p.containsKey("easing"));
+                    check.accept(!p.containsKey("speed")&&!p.containsKey("easing"),"INACTIVE_PACKET_STYLE");
             }
-            if(n.kind().equals("camera"))require(Math.abs(number(p,"rotationX",0))<=1.2&&Math.abs(number(p,"rotationY",0))<=1.2);
+            if(n.kind().equals("camera"))check.accept(Math.abs(number(p,"rotationX",0))<=1.2&&Math.abs(number(p,"rotationY",0))<=1.2,"CAMERA_ROTATION");
             if(n.kind().equals("animation")){
                 String target=(String)p.get("target"),property=(String)p.get("property");
                 var t=nodes.get(target);
-                require(supported(t).contains(property)&&tracks.add(target+":"+property));
-                if(property.equals("opacity"))require(!nativeAncestors.contains(target));
+                check.accept(supported(t).contains(property),"ANIMATION_TARGET_PROPERTY");
+                check.accept(tracks.add(target+":"+property),"DUPLICATE_TRACK");
+                if(property.equals("opacity"))check.accept(!nativeAncestors.contains(target),"NATIVE_ANCESTOR_ANIMATION");
                 var keys=(List<?>)p.get("keyframes");
                 int first=((Number)((Map<?,?>)keys.getFirst()).get("frame")).intValue();
                 int last=((Number)((Map<?,?>)keys.getLast()).get("frame")).intValue();
-                require(first>=number(p,"startFrame",0)&&last<=number(p,"endFrame",g.frames()-1));
-                if(p.containsKey("cue"))require(timing!=null&&timing.permits((String)p.get("cue"),first,last));
+                check.accept(first>=number(p,"startFrame",0)&&last<=number(p,"endFrame",g.frames()-1),"ANIMATION_RANGE");
+                if(p.containsKey("cue"))check.accept(timing!=null&&timing.permits((String)p.get("cue"),first,last),"ANIMATION_CUE_RANGE");
                 double max=Math.abs(number(t.properties(),property,Set.of("scale","zoom","opacity").contains(property)?1:0));
                 for(Object k:keys)max=Math.max(max,Math.abs(((Number)((Map<?,?>)k).get("value")).doubleValue()));
-                if(property.equals("z"))require(max<=1000);
-                if(t.kind().equals("camera")&&Set.of("rotationX","rotationY").contains(property))require(max<=1.2);
+                if(property.equals("z"))check.accept(max<=1000,"ANIMATION_Z");
+                if(t.kind().equals("camera")&&Set.of("rotationX","rotationY").contains(property))check.accept(max<=1.2,"ANIMATION_CAMERA_ROTATION");
                 maxima.computeIfAbsent(target,k->new HashMap<>()).put(property,max);
             }
         }
         // Every node is checked independently; cached parents must not hide depth.
         for(Node n:g.nodes())if(Set.of("group","container","text","asset").contains(n.kind())){
             var chain=new ArrayList<Node>();Node cursor=n;
-            while(cursor!=null){chain.add(cursor);require(chain.size()<=17);cursor=nodes.get(cursor.parent());}
+            while(cursor!=null){chain.add(cursor);check.accept(chain.size()<=17,"DEPTH");cursor=nodes.get(cursor.parent());}
             Collections.reverse(chain);
             Bounds bound=new Bounds(1,0);
             for(Node part:chain){
@@ -115,7 +132,7 @@ final class UniversalSceneEditPolicy {
                 double scale=m.getOrDefault("scale",number(p,"scale",1));
                 double x=m.getOrDefault("x",Math.abs(number(p,"x",0))),y=m.getOrDefault("y",Math.abs(number(p,"y",0)));
                 bound=new Bounds(bound.scale()*scale,bound.translation()+bound.scale()*Math.hypot(x,y));
-                require(Double.isFinite(bound.scale())&&Double.isFinite(bound.translation())&&bound.scale()<=100&&bound.translation()<=32768);
+                check.accept(Double.isFinite(bound.scale())&&Double.isFinite(bound.translation())&&bound.scale()<=100&&bound.translation()<=32768,"TRANSFORM_BOUND");
             }
         }
     }
