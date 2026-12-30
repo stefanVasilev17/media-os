@@ -524,35 +524,17 @@ final class UniversalSceneVersionStore {
                 r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getInt(9),r.getLong(10)))
             .optional().orElse(null);
     }
-    private static final UUID DIAGNOSTIC_RUN=UUID.fromString("fc809727-c2a3-445e-abb5-d78d52fc30b0");
-    private static final String DIAGNOSTIC_ROOT="e9642d7b18798f18838c59abc2f83d06a171c4d2";
+    static final UUID DIAGNOSTIC_RUN=UUID.fromString("fc809727-c2a3-445e-abb5-d78d52fc30b0");
+    static final String DIAGNOSTIC_ROOT="e9642d7b18798f18838c59abc2f83d06a171c4d2";
     private static final org.slf4j.Logger RECOVERY_LOG=org.slf4j.LoggerFactory.getLogger(UniversalSceneVersionStore.class);
-    @org.springframework.beans.factory.annotation.Value("${RAILWAY_ENVIRONMENT_NAME:}")
-    private String diagnosticEnvironment;
-    // Internal, exact owner-authorized incident replay. No HTTP access, grant, provider,
-    // DB write or raw graph content in logs. The original owner is resolved from settled evidence.
-    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
-    public void diagnoseExactSavedRecovery(){
-        if(!"production".equals(diagnosticEnvironment))return;
-        try{
-            var saved=jdbc.sql("""
-                select actor_id,selected_version from universal_scene_saved_patch
-                where run_id=:run and root_commit=:root
-                """).param("run",DIAGNOSTIC_RUN).param("root",DIAGNOSTIC_ROOT)
-                .query((row,i)->Map.entry(row.getString(1),row.getObject(2,UUID.class))).optional();
-            if(saved.isEmpty()){RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=SETTLED_EVIDENCE");return;}
-            var owner=saved.get();
-            var result=recoveryDraft(DIAGNOSTIC_RUN,UUID.randomUUID(),owner.getValue(),owner.getKey(),UniversalSceneAssetCatalog::approved);
-            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED cueRepairs={} frames={}",result.cueRepairs().size(),result.candidate().frames());
-            for(var repair:result.cueRepairs())RECOVERY_LOG.info("MEDIAOS_SHOT05_CUE_REPAIR window={}..{} original={} repaired={}",
-                repair.windowStart(),repair.windowEnd(),repair.before(),repair.after());
-        }catch(RecoveryRejected ex){
-            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",ex.code());
-        }catch(IllegalArgumentException ex){
-            RECOVERY_LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",ControlAutonomousService.universalFailureCode(ex));
-        }catch(RuntimeException ex){
-            RECOVERY_LOG.warn("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=EVIDENCE_UNAVAILABLE");
-        }
+    record SavedDiagnosticTarget(String actor,UUID selected){}
+    // Internal fixed-incident lookup, scoped to the settled original owner and renderer.
+    Optional<SavedDiagnosticTarget> exactSavedDiagnosticTarget(){
+        return jdbc.sql("""
+            select actor_id,selected_version from universal_scene_saved_patch
+            where run_id=:run and root_commit=:root
+            """).param("run",DIAGNOSTIC_RUN).param("root",DIAGNOSTIC_ROOT)
+            .query((row,i)->new SavedDiagnosticTarget(row.getString(1),row.getObject(2,UUID.class))).optional();
     }
     private void validateSavedRenderer(UUID old,Source source,Scene graph,UniversalSceneTiming timing,String stage){
         try{supported(source,graph,timing);}
