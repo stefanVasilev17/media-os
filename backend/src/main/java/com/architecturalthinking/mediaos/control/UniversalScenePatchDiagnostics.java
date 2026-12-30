@@ -14,7 +14,7 @@ public final class UniversalScenePatchDiagnostics {
     public static final String ORIGINAL_SUMMARY="Universal scene PATCH_VALIDATION rejected [GRAPH_SCHEMA]; no source fallback or automatic retry.";
     private static final String SCHEMA_REJECTION="^Universal scene PATCH_VALIDATION rejected \\[GRAPH_SCHEMA(/[A-Z0-9_]+)?\\]; no source fallback or automatic retry\\.$";
     private static final String JSON_REJECTION="Universal scene PATCH_VALIDATION rejected [GRAPH_JSON]; no source fallback or automatic retry.";
-    private static final String COMPILER_REJECTION="^AI result not confirmed: JSON_VALIDATION \\[[A-Z_]+\\]\\. Charge settled; saved response retained; no new draft published\\.$";
+    private static final String COMPILER_REJECTION="^AI result not confirmed: JSON_VALIDATION \\[[A-Z_]+\\]\\. Charge settled; response evidence retained; no new draft published\\.$";
     public static boolean isSchemaRejection(String summary){return summary!=null&&(summary.matches(SCHEMA_REJECTION)||JSON_REJECTION.equals(summary)||summary.matches(COMPILER_REJECTION));}
     record Stored(UUID selected,UUID stream,String graph,String graphSha,String patch,String patchSha){}
     public static String diagnose(JdbcClient jdbc,UUID run,String actor){
