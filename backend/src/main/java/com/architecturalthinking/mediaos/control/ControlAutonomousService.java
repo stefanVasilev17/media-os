@@ -1156,8 +1156,9 @@ public class ControlAutonomousService {
             if(result.length()>48000)throw new IllegalArgumentException("Response too long");
             diagnostic="RESULT_PERSISTENCE";
             tx.executeWithoutResult(status->{
-                jdbc.sql("update ai_engineering_step set state='COMPLETE',result_json=:json,result_sha=:sha,updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
-                    .param("json",result).param("sha",ControlFixture.sha(result)).param("run",job.id()).param("seq",lease.seq()).update();
+                if(jdbc.sql("update ai_engineering_step set state='COMPLETE',result_json=:json,result_sha=:sha,updated_at=now() where run_id=:run and seq=:seq and state='STARTED'")
+                    .param("json",result).param("sha",ControlFixture.sha(result)).param("run",job.id()).param("seq",lease.seq()).update()!=1)
+                    throw new IllegalStateException("Engineering step result persistence rejected");
                 policy.completeSuccess(lease.call());
             });
             return result;
@@ -1174,7 +1175,7 @@ public class ControlAutonomousService {
             if("JSON_VALIDATION".equals(failureCode)&&isScene(job.id())&&settledRejectedStep(job.id(),job.actor(),lease.seq()))
                 throw new Stop(compilerCode==null?
                     "AI result not confirmed: JSON_VALIDATION. Charge settled; no new draft published. A new correction requires fresh approval.":
-                    "AI result not confirmed: JSON_VALIDATION ["+compilerCode+"]. Charge settled; saved response retained; no new draft published.");
+                    "AI result not confirmed: JSON_VALIDATION ["+compilerCode+"]. Charge settled; response evidence retained; no new draft published.");
             if("universal_scene_edit".equals(role)&&failureCode!=null&&
                     Set.of("FINISH_REASON_LENGTH","FINISH_REASON_OTHER","EMPTY_RESPONSE","RESPONSE_TOO_LARGE","SENSITIVE_RESPONSE","UNEXPECTED_TOOLS").contains(failureCode)&&
                     settledRejectedStep(job.id(),job.actor(),lease.seq()))
