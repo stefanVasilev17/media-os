@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,RefreshCw,Send} from 'lucide-react';
+import {directorMutation} from '../auth/localSession';
 import type {GitHubFeedback} from '../api/controlCenterApi';
 import '../styles/controlCenter.css';
 
 type Input={id:string;instruction:string;maxCalls:number;maxMicros:number};
 type Preview={token:string;expiresAt:string;runMinutes:number;maxCalls:number;maxMicros:number;baseCommit:string;permissions:string};
-type Step={seq:number;role:string;state:string;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null};
+type Step={seq:number;role:string;state:string;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null;tools?:string[]};
 type Verification={state:string;deploymentId:string|null;maven:string|null;frontend:string|null;provider?:string};
 type Release={round:number;state:string;commitSha:string;prNumber:number;branch:string;deploymentId:string|null;previousDeploymentId:string|null;diagnostics:string|null};
 type Run={releases:Release[];productionTask:boolean;id:string;instruction:string;state:string;phase:string;baseCommit:string;maxCalls:number;maxMicros:number;usedCalls:number;committedMicros:number;expiresAt:string;cancelRequested:boolean;summary:string|null;prNumber:number|null;commitSha:string|null;branch:string|null;files:string[];steps:Step[];verification?:Verification};
@@ -15,7 +16,7 @@ const studioPrefix='[MEDIAOS_STUDIO_V1]\n';
 const isStudio=(r:Run)=>r.instruction.startsWith(studioPrefix);
 const displayInstruction=(r:Run)=>isStudio(r)?r.instruction.slice(studioPrefix.length):r.instruction;
 async function req<T>(suffix='',body?:object,cap?:number):Promise<T>{
-  const response=await fetch(endpoint+suffix,{method:body?'POST':'GET',cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},...(body?{body:JSON.stringify(body)}:{})});
+  const response=body?await directorMutation(endpoint+suffix,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},body:JSON.stringify(body)}):await fetch(endpoint+suffix,{cache:'no-store'});
   if(!response.ok)throw new Error('Request not confirmed (HTTP '+response.status+'). Refresh before another action.');
   return await response.json() as T;
 }
@@ -27,7 +28,11 @@ const active=(r:Run)=>r.state==='RUNNING'||r.state==='QUEUED'||r.releases.some(d
   (r.state==='READY'&&!r.cancelRequested&&Date.parse(r.expiresAt)>Date.now()&&r.maxCalls-r.usedCalls>=2&&r.releases.some(d=>d.commitSha===r.commitSha&&d.state==='BUILD_FAILED'&&d.round<3&&d.diagnostics));
 const github='https://github.com/stefanVasilev17/media-os';
 export function AutonomousDevelopmentPage(){
-  const legacy=new URLSearchParams(window.location.hash.split('?')[1]||'').get('mode')==='engineering';
+  const params=new URLSearchParams(window.location.hash.split('?')[1]||'');
+  const legacy=params.get('mode')==='engineering';
+  const sceneRevision=params.get('revision'),sceneVersion=params.get('version'),shotKey=params.get('shot');
+  const uuid=(v:string|null):v is string=>!!v&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+  const sceneContext=!legacy&&uuid(sceneRevision)&&uuid(sceneVersion)?`Selected scene ${/^SHOT[0-9]{2,4}$/.test(shotKey??'')?shotKey:'SHOT'} (source revision ${sceneRevision}, version ${sceneVersion}). Verify these identifiers with read_scene before answering.\n`:'';
   const [view,setView]=useState<View>();
   const [instruction,setInstruction]=useState('');
   const [calls,setCalls]=useState(5);
@@ -47,7 +52,7 @@ export function AutonomousDevelopmentPage(){
   const cap=Number(dollars)*1000000;
   async function preview(){
     setBusy(true);setError('');try{
-      const input={id:crypto.randomUUID(),instruction:(legacy?'':studioPrefix)+instruction.trim(),maxCalls:calls,maxMicros:Math.round(cap)};
+      const input={id:crypto.randomUUID(),instruction:(legacy?'':studioPrefix)+sceneContext+instruction.trim(),maxCalls:calls,maxMicros:Math.round(cap)};
       setPending({input,preview:await req<Preview>('/preview',input)});
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
@@ -75,7 +80,8 @@ export function AutonomousDevelopmentPage(){
     <header className="cc-heading"><a href="#/control"><ArrowLeft size={18}/> Control Center</a><h1>{legacy?'Development Workspace':'DeepSeek Studio'}</h1><button onClick={()=>void refresh()} disabled={busy}><RefreshCw size={17}/> Refresh</button></header>
     {error&&<p role="alert" className="cc-error">{error}</p>}
     <section className="cc-main auto-compose"><h2>{legacy?'New engineering task':'Director conversation'}</h2>
-      <textarea aria-label="Engineering task" maxLength={legacy?12000:12000-studioPrefix.length} value={instruction} placeholder={legacy?"What should MediaOS improve?":"Ask about a scene, continue a creative task or request a source proposal…"} disabled={busy||!!pending} onChange={e=>setInstruction(e.target.value)}/>
+      {!!sceneContext&&<p>Selected SHOT · {shotKey}. Studio reads the verified current scene without modifying the approved graph.</p>}
+      <textarea aria-label="Engineering task" maxLength={legacy?12000:12000-studioPrefix.length-sceneContext.length} value={instruction} placeholder={legacy?"What should MediaOS improve?":"Ask about a scene, continue a creative task or request a source proposal…"} disabled={busy||!!pending} onChange={e=>setInstruction(e.target.value)}/>
       <details className="auto-limits"><summary>Task limits · {calls} AI calls · up to ${dollars}</summary>
         <label>Maximum AI operations <select value={calls} disabled={busy||!!pending} onChange={e=>setCalls(Number(e.target.value))}>{[3,4,5,6,7,8,9,10].map(n=><option key={n}>{n}</option>)}</select></label>
         <label>Maximum task cost (USD) <input type="number" min="0.31" max="12" step="0.01" value={dollars} disabled={busy||!!pending} onChange={e=>setDollars(e.target.value)}/></label>
@@ -98,7 +104,7 @@ export function AutonomousDevelopmentPage(){
       <p>Recorded charge: {money(current.steps.filter(s=>s.reservationState==='SETTLED').reduce((n,s)=>n+(s.chargedOrHeldMicros||0),0))} · held: {money(current.steps.filter(s=>s.reservationState==='UNCERTAIN'||s.reservationState==='RESERVED').reduce((n,s)=>n+(s.chargedOrHeldMicros||0),0))}</p>
       {active(current)&&<><p>MediaOS continues on the server. Stopping prevents future work; it does not cancel a dispatched Railway deployment.</p><button disabled={busy||current.cancelRequested} onClick={()=>void cancel(current.id)}>{current.cancelRequested?'Stopping after current operation':'Stop further operations'}</button></>}
       <details open={current.state!=='READY'}><summary>Agent activity ({current.steps.length})</summary>
-        <ol className="auto-steps">{current.steps.map(s=><li key={s.seq}><span>{phase(s.role)}</span><small>{s.state}</small></li>)}</ol>
+        <ol className="auto-steps">{current.steps.map(s=><li key={s.seq}><span>{phase(s.role)}{s.tools?.length?` · ${s.tools.map(phase).join(', ')}`:''}</span><small>{s.state}</small></li>)}</ol>
       </details>
       {current.summary&&<p className="auto-summary">{current.summary}</p>}
       {!!current.files.length&&<details><summary>Changed files ({current.files.length})</summary><ul>{current.files.map(p=><li key={p}><code>{p}</code></li>)}</ul></details>}
