@@ -35,6 +35,7 @@ begin
           and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek'
           and b.state='SETTLED' and b.held_micros between 0 and s.max_micros
           and l.agent_key='CONTROL_ENGINEERING' and l.operation='CONTROL_ENGINEERING_MODEL'
+          and l.status='STARTED' and l.completed_at is null
           and l.model in ('deepseek-flash','deepseek-v4-pro')
           and s.max_micros<=r.max_micros and s.max_micros<=r.committed_micros
     ) then raise exception 'Missing scoped settled scene response' using errcode='23514'; end if;
