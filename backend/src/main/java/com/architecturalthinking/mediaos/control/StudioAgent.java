@@ -32,6 +32,17 @@ final class StudioAgent {
         tool("discard_proposal","Remove a staged source proposal from this task.","path")
     );
     record Turn(String text,Replay replay,String receipt){}
+    static List<String> activity(String receipt){
+        if(receipt==null)return List.of();
+        try{
+            var out=new ArrayList<String>();
+            for(var item:parse(receipt).path("tools")){
+                String name=item.path("tool").asText();
+                if(TOOLS.stream().anyMatch(t->t.name().equals(name)))out.add(name);
+            }
+            return List.copyOf(out);
+        }catch(IllegalArgumentException invalid){return List.of();}
+    }
     static Turn accept(Result result,BiFunction<String,JsonNode,String> dispatch){
         if(result==null||result.text()==null||result.reasoning()==null||result.text().length()>12000||
                 result.reasoning().length()>96000||ControlAutonomousService.containsCredential(result.text())||
