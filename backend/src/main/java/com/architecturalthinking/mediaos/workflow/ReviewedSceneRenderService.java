@@ -39,10 +39,17 @@ public class ReviewedSceneRenderService {
                 r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getString(5),r.getString(6),json(r.getString(7)),r.getString(8),r.getString(9)))
             .optional().orElseThrow(()->denied("Selected revision has no fresh, exact reviewed Worker release."));
     }
-    public Map<String,Object> status(UUID run){return statusForOwner(run,DirectorIdentity.requireDirector().auditName());}
-    /** Internal background-task reader. Caller must bind actor from an authenticated durable grant. */
-    public Map<String,Object> statusForOwner(UUID run,String actor){
-        if(run==null||actor==null||actor.isBlank())throw denied("Exact render owner required.");
+    public Map<String,Object> status(UUID run){return readStatus(run,DirectorIdentity.requireDirector().auditName());}
+    /** Internal background-task reader: both task and inspected run must belong to the same active durable grant owner. */
+    public Map<String,Object> statusForOwner(UUID run,String actor,UUID grant){
+        if(run==null||actor==null||actor.isBlank()||grant==null||!jdbc.sql("""
+            select exists(select 1 from ai_engineering_run a join ai_engineering_run target on target.actor_id=a.actor_id
+              where a.id=:grant and a.actor_id=:actor and a.state='RUNNING' and not a.cancel_requested and a.expires_at>now() and target.id=:run)
+            """).param("grant",grant).param("actor",actor).param("run",run).query(Boolean.class).single())
+            throw denied("Exact active render owner grant required.");
+        return readStatus(run,actor);
+    }
+    private Map<String,Object> readStatus(UUID run,String actor){
         var graph=jdbc.sql("""
             select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at,
                    fp.stream_id is not null,r.input_props->>'packageId',v.id,v.source_revision_id
