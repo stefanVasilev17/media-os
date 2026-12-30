@@ -64,7 +64,7 @@ final class UniversalSceneGraphJson {
     }
     private static com.fasterxml.jackson.databind.JsonNode decodeStructure(com.fasterxml.jackson.databind.JsonNode value,
             boolean array,String path,java.util.List<String> repaired) throws com.fasterxml.jackson.core.JsonProcessingException {
-        if(value==null||!value.isTextual()||value.textValue().length()<=512)return value;
+        if(value==null||!value.isTextual())return value;
         // Only a schema-typed object/array can be unwrapped, never ordinary text or an identity.
         var decoded=JSON.readTree(value.textValue());
         if(decoded==null||(array?!decoded.isArray():!decoded.isObject()))throw transportRejected();
@@ -79,6 +79,12 @@ final class UniversalSceneGraphJson {
     }
     static TransportRecovery recoverEncodedStructures(String raw){
         if(!"STRING_LIMIT".equals(transportDiagnostic(raw,UniversalSceneGraphWire.MAX_RESPONSE_BYTES)))throw transportRejected();
+        return normalizeSceneTransport(raw,true);
+    }
+    /** Decode only typed fields; do not repair syntax, invent values or discard unknown fields. */
+    static TransportRecovery normalizeSceneTransport(String raw,boolean historical){
+        String transport=transportDiagnostic(raw,UniversalSceneGraphWire.MAX_RESPONSE_BYTES);
+        if(!java.util.Set.of("TRANSPORT_VALID","STRING_LIMIT").contains(transport))throw transportRejected();
         try{
             var input=RECOVERY_INSPECT.readTree(raw);
             if(!(input instanceof com.fasterxml.jackson.databind.node.ObjectNode envelope))throw transportRejected();
@@ -94,10 +100,21 @@ final class UniversalSceneGraphJson {
                 if(edit.get("node") instanceof com.fasterxml.jackson.databind.node.ObjectNode node){
                     unwrap(node,"asset",false,path+".node",fields);unwrap(node,"properties",false,path+".node",fields);
                     unwrapProperties(node.get("properties"),path+".node.properties",fields);
+                    // Observed misplaced text: relocate only an unambiguous supported text
+                    // property, never shorten it, overwrite it, or create missing properties.
+                    if(!historical&&"text".equals(node.path("kind").asText())&&node.has("text")&&
+                            node.get("properties") instanceof com.fasterxml.jackson.databind.node.ObjectNode properties){
+                        var label=node.get("text");
+                        if(properties.has("text")||!label.isTextual()||label.textValue().isBlank()||
+                                label.textValue().length()>300||label.textValue().chars().anyMatch(c->c<32||c==127))
+                            throw transportRejected();
+                        properties.set("text",label);node.remove("text");
+                        fields.add(path+".node.text->properties.text");
+                    }
                 }
                 unwrapProperties(edit.get("properties"),path+".properties",fields);
             }
-            if(fields.isEmpty())throw transportRejected();
+            if(historical&&fields.isEmpty())throw transportRejected();
             String normalized=JSON.writeValueAsString(envelope);
             // Strictly reparse; all normal transport, wire, graph and renderer gates remain mandatory.
             decode(normalized,UniversalSceneGraphWire.MAX_RESPONSE_BYTES);
