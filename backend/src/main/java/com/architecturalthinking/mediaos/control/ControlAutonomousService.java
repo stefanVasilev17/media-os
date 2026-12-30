@@ -1131,6 +1131,12 @@ public class ControlAutonomousService {
             diagnostic="USAGE_RECORDING";
             Usage u=r.usage();policy.recordUsage(lease.call(),Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),
                     Math.toIntExact(u.inputTokens()+u.outputTokens()),Math.toIntExact(u.cachedInputTokens()),Math.toIntExact(u.reasoningTokens()));
+            if("universal_scene_edit".equals(role)){
+                diagnostic="RAW_RESPONSE_PERSISTENCE";
+                // The gateway has already settled the provider charge. Commit evidence
+                // separately before any parser or downstream admission can fail.
+                tx.executeWithoutResult(status->UniversalSceneProviderEvidence.persist(jdbc,job.id(),lease.seq(),lease.call(),r.text()));
+            }
             diagnostic=EngineeringResultDiagnostics.failure(r);
             if(diagnostic!=null)throw new IllegalArgumentException("Unconfirmed engineering response");
             diagnostic="JSON_VALIDATION";
@@ -1141,7 +1147,9 @@ public class ControlAutonomousService {
                 if(newline>0&&newline<modelJson.length()-3&&Set.of("```","```json").contains(modelJson.substring(0,newline).strip().toLowerCase(Locale.ROOT)))
                     modelJson=modelJson.substring(newline+1,modelJson.length()-3).strip();
             }
-            String result=JSON.writeValueAsString(parse(modelJson));
+            String result="universal_scene_edit".equals(role)
+                ?UniversalSceneResponseCompiler.compile(modelJson)
+                :JSON.writeValueAsString(parse(modelJson));
             if(result.length()>48000)throw new IllegalArgumentException("Response too long");
             diagnostic="RESULT_PERSISTENCE";
             tx.executeWithoutResult(status->{
@@ -1235,7 +1243,10 @@ public class ControlAutonomousService {
     private String universalPrompt(String instruction,UniversalSceneVersionStore.EditContext context){
         String prompt="""
             You are the data-only scene editor. Understand Bulgarian and English Director requests.
-            Return exactly {"baseVersion":"selected UUID","edits":[...]}.
+            Return exactly {"baseVersion":"selected UUID","edits":[...]}. Use actual JSON arrays and objects, not strings containing JSON.
+            Do not output narrative or explanatory prose in node fields. Text labels must be concise and inside properties.
+            Prefer reusable approved components and compact edit objects. Never include a redundant full scene, code or narration.
+            Before returning, check that every JSON object and array is closed, no keys are repeated and no trailing prose exists.
             Operations: add {operation,target,node:{id,kind,properties,parent?,asset?}},
             update {operation,target,properties,unset?}, remove {operation,target}.
             Optional unset is a nonempty array of existing property names to remove, with no overlap with properties. For example, unset gradient before assigning color; unset color and secondaryColor before assigning gradient. Use properties:{} for a removal-only update. Never unset required fields or change object identity.
