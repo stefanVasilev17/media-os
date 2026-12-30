@@ -749,7 +749,7 @@ public class ControlAutonomousService {
     private static final String UNIVERSAL_RECOVERY_OP="CONTROL_UNIVERSAL_SAVED_REVIEW";
     private static final String UNIVERSAL_RECOVERY_PERMISSIONS="Review the exact recovered universal scene only. One independent AI review, zero regeneration calls. No source changes, deployment, render or LOCK.";
     private record UniversalRecoveryPlan(UniversalSceneVersionStore.RecoveryDraft draft,String prompt,EngineeringDailyPolicy.Selection selection){}
-    private static String recoveryContext(UniversalSceneVersionStore.EditContext context){
+    private static String recoveryContext(Object context){
         try{return ControlAutonomousPolicy.JSON.copy()
             .enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(context);}
         catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw new IllegalArgumentException("Invalid recovered scene context");}
@@ -769,11 +769,15 @@ public class ControlAutonomousService {
             String prompt="""
                 Independently review the exact immutable before/after graph and the original Director request.
                 The saved generation has been revalidated without another generation call.
-                Reject unrelated edits, changed timing/voice, unsupported capabilities or incomplete intent.
+                Only the explicitly listed cue frame repairs may differ from the saved generation.
+                Reject changes to approved voice, scene duration, cue intervals, unrelated edits,
+                unsupported capabilities or incomplete intent. Independently assess the exact repaired
+                keyframe positions and reject any animation that no longer serves its intended cue.
                 Assess clarity, visual plan fidelity, connector semantics and animation timing from the data.
                 Do not claim a render, pixel QA, compilation or execution occurred.
                 Respond only with the strict approved boolean and summary string; use the Director's language.
                 """+"\nDirector: "+draft.instruction()+"\nBefore: "+recoveryContext(draft.context())+
+                "\nDeterministic cue frame repairs: "+recoveryContext(draft.cueRepairs())+
                 "\nExact candidate SHA256: "+draft.digest()+"\nAfter: "+draft.graph();
             if(containsCredential(prompt))throw denied("Sensitive review context blocked.");
             var selection=EngineeringDailyPolicy.selectScene(prompt,draft.instruction());
@@ -782,6 +786,32 @@ public class ControlAutonomousService {
             throw denied("RECOVERY_UNIVERSAL_"+ex.code());
         }catch(IllegalArgumentException ex){
             throw denied("RECOVERY_UNIVERSAL_"+universalFailureCode(ex));
+        }
+    }
+    @Value("${RAILWAY_ENVIRONMENT_NAME:}") private String recoveryDiagnosticEnvironment;
+    // Exact incident, read-only quote readiness. The fresh preview grant still requires the
+    // authenticated Director and audit, and the paid review still requires explicit cost consent.
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void diagnoseExactSavedRecoveryQuote(){
+        if(!"production".equals(recoveryDiagnosticEnvironment)||!enabled||!ongoing||!runningCommit.equals(bootstrapBase))return;
+        try{
+            var saved=universal.exactSavedDiagnosticTarget();
+            if(saved.isEmpty()){LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=SETTLED_EVIDENCE");return;}
+            var owner=saved.get();
+            var in=new RecoveryReviewInput(UUID.randomUUID(),UniversalSceneVersionStore.DIAGNOSTIC_ROOT,null,owner.selected());
+            var plan=universalRecoveryPlan(UniversalSceneVersionStore.DIAGNOSTIC_RUN,in,owner.actor(),true);
+            var d=plan.draft();
+            LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED cueRepairs={} frames={}",d.cueRepairs().size(),d.candidate().frames());
+            for(var repair:d.cueRepairs())LOG.info("MEDIAOS_SHOT05_CUE_REPAIR window={}..{} original={} repaired={}",
+                repair.windowStart(),repair.windowEnd(),repair.before(),repair.after());
+            LOG.info("MEDIAOS_SHOT05_REVIEW_QUOTE_READY model={} outputTokens={} maxMicros={} calls=1 grantIssued=false",
+                plan.selection().model(),plan.selection().output(),plan.selection().cap());
+        }catch(ResponseStatusException ex){
+            String reason=ex.getReason();
+            LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code={}",
+                reason!=null&&reason.matches("RECOVERY_UNIVERSAL_[A-Z_]+")?reason:"EVIDENCE_UNAVAILABLE");
+        }catch(RuntimeException ex){
+            LOG.warn("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=EVIDENCE_UNAVAILABLE");
         }
     }
     private String universalRecoveryBinding(RecoveryReviewInput in,UniversalRecoveryPlan p){
