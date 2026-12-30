@@ -14,6 +14,30 @@ final class UniversalSceneEditPolicy {
         "animation",words("target property keyframes easing startFrame endFrame"),
         "camera",words("x y rotationX rotationY rotationZ zoom startFrame endFrame"));
     private static Set<String> words(String s){return Set.of(s.split(" "));}
+    /** Expose the existing renderer's property allowlist to the model, not a second admission policy. */
+    static String modelContract(){
+        var out=new StringBuilder("Use only these renderer-supported property names per node kind:\n");
+        new TreeMap<>(PROPS).forEach((kind,keys)->{
+            var fields=new TreeSet<>(keys);
+            if(kind.equals("animation"))fields.add("cue");
+            out.append(kind).append(": ").append(String.join(", ",fields)).append('\n');
+        });
+        return out.append("""
+            Asset nodes: only exact approved profile properties and asset identity {id,blobSha} from context.
+            Each add must have target equal to node.id. IDs start with an ASCII letter, then letters, digits, underscore or hyphen, maximum 64 characters.
+            Use 1 to 64 edit operations, at most 128 resulting nodes, at most one camera, and at most 16 native 3D assets.
+            On an empty initial graph, add the complete visual scene using stable IDs; never return a full graph instead of the edit envelope.
+            Only visual nodes may have parents, and parents must be existing or newly added groups. Use no cycles.
+            Text nodes require text (1 to 300 characters, no control characters). Font families: Manrope, Inter, monospace. Alignment: left, center, right. fontSize 8 to 200; fontWeight numeric 100 to 900.
+            Colors use six-digit #RRGGBB. Container gradients are arrays of 2 to 4 such colors, exclusive with color and secondaryColor.
+            Coordinates x/y/z are numeric -4096 to 4096; width/height 1 to 4096; scale/zoom 0.05 to 20; opacity 0 to 1. Native asset z is limited to -1000 to 1000. Camera rotationX/rotationY is limited to -1.2 to 1.2 radians.
+            Connector endpoints must be different existing visual non-group nodes with supported ports; packet values request, response, proof, none. Only an active packet permits speed or easing. Do not supply unsupported port names, paths, arrows, or geometry.
+            Animation requires target, property and keyframes. Keyframes are 2 to 128 objects with exactly numeric frame and value. Frames are strictly increasing integers in [0, graph.frames-1]. Use only animatable properties x,y,z,scale,rotationX,rotationY,rotationZ,opacity,zoom that the target supports. At most one track per target/property. Easing: linear, easeIn, easeOut, easeInOut.
+            If cue is present, use the exact context.cues id (not a script beat label) and keep the first and last keyframes inside its inclusive startFrame/endFrame. All keyframes must also fit the animation startFrame/endFrame if specified.
+            Do not animate ancestor opacity for native 3D assets. Use the approved assets' existing materials; no custom geometry, shadow, lighting, blur, border, easing object or unsupported styling property.
+            For historical v8- objects preserve their existing field sets and verified link endpoints.
+            """).toString();
+    }
     private static void require(boolean ok){if(!ok)throw new IllegalArgumentException("Universal scene renderer capability not verified");}
     private static double number(Map<String,Object> p,String key,double fallback){
         return p.get(key) instanceof Number n?n.doubleValue():fallback;

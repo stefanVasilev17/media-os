@@ -20,6 +20,17 @@ class UniversalSceneGraphTest {
         assertFalse(ControlAutonomousService.automaticSceneBudget(new ControlAutonomousService.Input(request.id(),"create",3,low,request.sourceRevisionId(),request.sceneVersionId())));
         assertFalse(ControlAutonomousService.automaticSceneBudget(new ControlAutonomousService.Input(request.id(),"create",4,0,request.sourceRevisionId(),request.sceneVersionId())));
     }
+    @Test void modelReceivesActualRendererContractAndSafeDiagnostics(){
+        String contract=UniversalSceneEditPolicy.modelContract();
+        assertTrue(contract.contains("camera: endFrame, rotationX, rotationY, rotationZ, startFrame, x, y, zoom"));
+        assertTrue(contract.contains("animation: cue, easing, endFrame, keyframes, property, startFrame, target"));
+        assertTrue(contract.contains("exact context.cues id"));
+        assertTrue(contract.contains("empty initial graph"));
+        assertEquals("PATCH_ENVELOPE",ControlAutonomousService.universalFailureCode(new IllegalArgumentException("Invalid universal scene patch envelope")));
+        assertEquals("RENDERER_CONTRACT",ControlAutonomousService.universalFailureCode(new IllegalArgumentException("Universal scene renderer capability not verified")));
+        assertEquals("REVIEW_EXTRA_FIELDS",ControlAutonomousService.universalFailureCode(new StrictReviewResponse.Invalid(StrictReviewResponse.Failure.EXTRA_FIELDS)));
+        assertEquals("VALIDATION_REJECTED",ControlAutonomousService.universalFailureCode(new IllegalArgumentException("arbitrary provider text must not be copied")));
+    }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
     }
