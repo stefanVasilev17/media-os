@@ -251,7 +251,6 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    {!scene&&!error&&<p>Loading conversation…</p>}
    {scene&&!scene.enabled&&<p>Creative corrections are currently unavailable.</p>}
    {uncertain&&<p role="status">An earlier AI operation is unresolved. No additional paid request will be sent.</p>}
-   {error&&<p role="alert">{error}</p>}
    {pollError&&<p role="status">Status connection interrupted. Checking again; no new render is submitted.</p>}
    {!graphMode&&current&&selectedProduction&&!active&&<>
     {!isPlanShot&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Review exact scene source</a></p>}
@@ -270,6 +269,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
      })}>LOCK visual revision</button>}
    </>}
   </div>
+  {error&&<div className="shot-revision-message system" role="alert"><p>{error}</p></div>}
+  {busy&&<p role="status">Request in progress…</p>}
   {pending&&<div className="shot-revision-message agent shot-revision-graph-approval"><p>Approve up to {pending.preview.maxCalls} DeepSeek calls, maximum ${(pending.preview.maxMicros/1e6).toFixed(2)}. Authorization expires at {new Date(pending.preview.expiresAt).toLocaleTimeString()}.</p>{pending.task.sceneVersionId&&<p>Selected graph {pending.task.sceneVersionId.slice(0,8)} · {pending.preview.permissions}</p>}{!pendingMatches&&<p role="alert">The selected scene changed. Cancel and prepare a new correction.</p>}
    <button type="button" disabled={!editable||!pendingMatches||Date.now()>=Date.parse(pending.preview.expiresAt)} onClick={()=>void perform(async()=>{
     if(!pendingMatches)throw Error('Scene selection changed.');
