@@ -606,6 +606,29 @@ class ControlAutonomousHttpTest {
         org.mockito.Mockito.verify(github,org.mockito.Mockito.never()).publishAutonomous(org.mockito.ArgumentMatchers.any());
         org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatch(org.mockito.ArgumentMatchers.any());
         orchestration.runNext();assertEquals(3,CALLS.get());
+
+        // Test-only state transition: reuse the three confirmed synthetic settlements to
+        // exercise draft persistence and owner/source/financial fences without another model call.
+        String owner=jdbc.sql("select actor_id from ai_engineering_run where id=:id").param("id",id).query(String.class).single();
+        jdbc.sql("update ai_engineering_run set state='RUNNING' where id=:id").param("id",id).update();
+        var draft=List.of(new ControlAutonomousPolicy.Change("frontend",PATH,"body { min-width: 0; }",BLOB));
+        assertFalse(StudioDraftStore.save(jdbc,id,"another-owner",base,draft));
+        assertTrue(StudioDraftStore.save(jdbc,id,owner,base,draft));
+        assertFalse(jdbc.sql("select reviewed_sha is not null from ai_engineering_run where id=:id").param("id",id).query(Boolean.class).single());
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_run set state='BLOCKED' where id=:id").param("id",id).update();
+        assertEquals(draft,StudioDraftStore.load(jdbc,id,owner,base));
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,"another-owner",base));
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,"f".repeat(40)));
+        jdbc.sql("update ai_engineering_run set state='UNCERTAIN' where id=:id").param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_run set state='BLOCKED' where id=:id").param("id",id).update();
+        jdbc.sql("update ai_engineering_step set state='UNCERTAIN' where run_id=:id and seq=1").param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_step set state='COMPLETE' where run_id=:id and seq=1").param("id",id).update();
+        jdbc.sql("update ai_engineering_run set candidate_sha=:digest where id=:id").param("digest","f".repeat(64)).param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        assertEquals(3,CALLS.get());
     }
 
     @Test void strictScopeAndDependencies(){
