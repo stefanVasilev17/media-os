@@ -507,7 +507,8 @@ final class UniversalSceneVersionStore {
     record RecoveryDraft(UUID oldRun,UUID originalRevision,UUID stream,UUID selected,String root,String instruction,
                          String originalDigest,String patchDigest,Scene candidate,String graph,String digest,EditContext context,
                          List<UniversalSceneCueRecovery.Repair> cueRepairs,List<String> transportRepairs){}
-    private record SavedPatch(UUID revision,UUID stream,UUID selected,String root,String instruction,String graphSha,String patch,String patchSha){}
+    private record SavedPatch(UUID revision,UUID stream,UUID selected,String root,String instruction,String graphSha,String patch,String patchSha,
+                              boolean rawEvidence,boolean capturedGeneration){}
     static final class RecoveryRejected extends IllegalArgumentException {
         private final String code;
         RecoveryRejected(String code){super("Saved universal scene recovery rejected");this.code=code;}
@@ -650,11 +651,15 @@ final class UniversalSceneVersionStore {
             lock();
             if(old==null||next==null||selected==null||old.equals(next)||selected.equals(next))throw blocked();
             SavedPatch p=jdbc.sql("""
-                select source_revision_id,stream_id,selected_version,root_commit,instruction,graph_sha256,patch,patch_sha
-                from universal_scene_saved_patch where run_id=:run and actor_id=:actor
+                select p.source_revision_id,p.stream_id,p.selected_version,p.root_commit,p.instruction,p.graph_sha256,p.patch,p.patch_sha,
+                    exists(select 1 from universal_scene_provider_evidence e join ai_engineering_step step
+                        on step.run_id=e.run_id and step.seq=e.seq and step.call_id=e.call_id
+                        where e.run_id=p.run_id and e.response_sha=p.patch_sha and e.replayable and step.state='UNCERTAIN'),
+                    exists(select 1 from universal_scene_provider_evidence e where e.run_id=p.run_id)
+                from universal_scene_saved_patch p where p.run_id=:run and p.actor_id=:actor
                 """).param("run",old).param("actor",actor).query((r,i)->new SavedPatch(
                     r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class),
-                    r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8)))
+                    r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getBoolean(9),r.getBoolean(10)))
                 .optional().orElseThrow(()->new RecoveryRejected("SETTLED_EVIDENCE"));
             Source source;Stream stream;
             try{source=source(p.revision(),actor);stream=stream(source,actor,false);}
@@ -677,7 +682,12 @@ final class UniversalSceneVersionStore {
             validateSavedRenderer(old,source,current,timing,"ORIGINAL");
             String raw=p.patch();List<String> transportRepairs=List.of();
             boolean exactJson=PRO_JSON_RUN.equals(old);
-            if(exactJson){
+            if(p.rawEvidence()){
+                try{
+                    var normalized=UniversalSceneResponseCompiler.compileEvidence(raw);
+                    raw=normalized.json();transportRepairs=normalized.repairs();
+                }catch(UniversalSceneResponseCompiler.Rejected ex){throw new RecoveryRejected("COMPILER_"+ex.code());}
+            }else if(exactJson){
                 if(!PRO_JSON_SHA.equals(p.patchSha())||!DIAGNOSTIC_ROOT.equals(p.root()))throw new RecoveryRejected("PATCH_DIGEST");
                 try{
                     var normalized=UniversalSceneGraphJson.recoverEncodedStructures(raw);
@@ -688,7 +698,7 @@ final class UniversalSceneVersionStore {
             List<UniversalSceneCueRecovery.Repair> repairs=List.of();
             // The new incident must preserve original frame positions and values.
             // No mechanical cue compression for this exact Pro candidate.
-            if(!exactJson&&source.shot()!=null&&firstPassOrigin(candidate.shot())){
+            if(!exactJson&&!p.capturedGeneration()&&source.shot()!=null&&firstPassOrigin(candidate.shot())){
                 try{
                     var fit=UniversalSceneCueRecovery.fit(candidate,timing);
                     candidate=fit.graph();repairs=fit.repairs();
