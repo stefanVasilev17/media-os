@@ -146,7 +146,7 @@ class UniversalSceneGraphTest {
         assertEquals("BYTE_LIMIT",UniversalSceneGraphJson.transportDiagnostic("{\"edits\":[]}",4));
         assertEquals("DUPLICATE_FIELD",UniversalSceneGraphJson.transportDiagnostic("{\"a\":1,\"a\":2}",1024));
         assertEquals("TRAILING_TOKEN",UniversalSceneGraphJson.transportDiagnostic("{} {}",1024));
-        assertEquals("JSON_SYNTAX",UniversalSceneGraphJson.transportDiagnostic("{",1024));
+        assertEquals("INCOMPLETE_JSON",UniversalSceneGraphJson.transportDiagnostic("{",1024));
         assertEquals("NUMBER_LIMIT",UniversalSceneGraphJson.transportDiagnostic("{\"n\":"+"1".repeat(128)+"}",1024));
         assertEquals("DEPTH_LIMIT",UniversalSceneGraphJson.transportDiagnostic("[".repeat(16)+"0"+"]".repeat(16),1024));
         String longString="{\"text\":\""+"a".repeat(8192)+"\"}";
@@ -188,7 +188,77 @@ class UniversalSceneGraphTest {
         var historicalPro="MODEL: PRO\nCreate a scene";
         assertEquals("deepseek-flash",ControlAutonomousService.selectSavedRecoveryReview("review",historicalPro,
             UniversalSceneVersionStore.PRO_JSON_RUN).model());
-        assertEquals("deepseek-v4-pro",ControlAutonomousService.selectSavedRecoveryReview("review",historicalPro,UUID.randomUUID()).model());
+        assertEquals("deepseek-flash",ControlAutonomousService.selectSavedRecoveryReview("review",historicalPro,UUID.randomUUID()).model());
+    }
+    @Test void reliableCompilerPreservesExactGraphMeaning(){
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("beat-1"),List.of());
+        var properties=Map.<String,Object>of("x",130,"y",240,"fontSize",32,"text","Verified state");
+        var node=Map.of("id","label","kind","text","properties",properties);
+        var edit=Map.of("operation","add","target","label","node",node);
+        String expected=ControlAutonomousPolicy.json(Map.of("baseVersion",graph.version().toString(),"edits",List.of(edit)));
+        var misplaced=Map.of("id","label","kind","text","text","Verified state",
+            "properties",ControlAutonomousPolicy.json(Map.of("x",130,"y",240,"fontSize",32)));
+        var encodedEdit=Map.of("operation","add","target","label","node",misplaced);
+        String raw=ControlAutonomousPolicy.json(Map.of("baseVersion",graph.version().toString(),
+            "edits",ControlAutonomousPolicy.json(List.of(encodedEdit))));
+        var compiled=UniversalSceneResponseCompiler.compileEvidence(raw);
+        assertEquals(3,compiled.repairs().size());
+        assertTrue(compiled.repairs().contains("$.edits[0].node.text->properties.text"));
+        UUID next=UUID.randomUUID();
+        var canonical=UniversalSceneGraphJson.apply(graph,graph.version(),next,expected,UniversalSceneAssetCatalog::approved);
+        assertEquals(canonical,UniversalSceneGraphJson.apply(graph,graph.version(),next,compiled.json(),UniversalSceneAssetCatalog::approved));
+        assertEquals(compiled,UniversalSceneResponseCompiler.compileEvidence(raw));
+        assertEquals(compiled.json(),UniversalSceneResponseCompiler.compile("```json\n"+raw+"\n```"));
+        assertTrue(UniversalSceneResponseCompiler.compileEvidence(expected).repairs().isEmpty());
+        assertEquals(canonical,UniversalSceneGraphJson.apply(graph,graph.version(),next,
+            UniversalSceneResponseCompiler.compile(expected),UniversalSceneAssetCatalog::approved));
+    }
+    @Test void reliableCompilerNeverGuessesOrDiscardsContent(){
+        var graph=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("beat-1"),List.of());
+        String prefix="{\"baseVersion\":\""+graph.version()+"\",\"edits\":";
+        assertEquals("INCOMPLETE_JSON",assertThrows(UniversalSceneResponseCompiler.Rejected.class,
+            ()->UniversalSceneResponseCompiler.compile(prefix+"[")).code());
+        assertEquals("DUPLICATE_FIELD",assertThrows(UniversalSceneResponseCompiler.Rejected.class,
+            ()->UniversalSceneResponseCompiler.compile("{\"a\":1,\"a\":2}")).code());
+        assertEquals("TRAILING_TOKEN",assertThrows(UniversalSceneResponseCompiler.Rejected.class,
+            ()->UniversalSceneResponseCompiler.compile("{} {}")).code());
+        assertThrows(UniversalSceneResponseCompiler.Rejected.class,()->UniversalSceneResponseCompiler.compile("{bad}"));
+        assertThrows(UniversalSceneResponseCompiler.Rejected.class,()->UniversalSceneResponseCompiler.compile(prefix+"[]}"));
+        assertThrows(UniversalSceneResponseCompiler.Rejected.class,()->UniversalSceneResponseCompiler.compile("{\"value\":1e999}"));
+        for(String text:List.of("x".repeat(301),"x".repeat(617))){
+            var node=Map.of("id","label","kind","text","text",text,"properties",Map.of("fontSize",32));
+            String raw=ControlAutonomousPolicy.json(Map.of("baseVersion",graph.version().toString(),"edits",
+                List.of(Map.of("operation","add","target","label","node",node))));
+            assertThrows(UniversalSceneResponseCompiler.Rejected.class,()->UniversalSceneResponseCompiler.compile(raw));
+        }
+        var conflicting=Map.of("id","label","kind","text","text","first","properties",Map.of("text","second"));
+        String conflict=ControlAutonomousPolicy.json(Map.of("baseVersion",graph.version().toString(),"edits",
+            List.of(Map.of("operation","add","target","label","node",conflicting))));
+        assertThrows(UniversalSceneResponseCompiler.Rejected.class,()->UniversalSceneResponseCompiler.compile(conflict));
+        var unknown=Map.of("id","label","kind","text","properties",Map.of("text","Keep me","inventedEffect","invalid"));
+        String unsafe=ControlAutonomousPolicy.json(Map.of("baseVersion",graph.version().toString(),"edits",
+            List.of(Map.of("operation","add","target","label","node",unknown))));
+        String compiled=UniversalSceneResponseCompiler.compile(unsafe);
+        assertTrue(compiled.contains("inventedEffect")); // no silent deletion of unknown properties
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneGraphJson.apply(
+            graph,graph.version(),UUID.randomUUID(),compiled,UniversalSceneAssetCatalog::approved));
+    }
+    @Test void paidResponseCaptureIsBoundedAndExact(){
+        String raw="  {\"edits\":[\n";
+        var capture=UniversalSceneProviderEvidence.prepare(raw);
+        assertEquals("CAPTURED",capture.code());
+        assertEquals(raw,capture.text());
+        assertEquals(UniversalSceneGraphJson.digest(raw),capture.sha());
+        assertEquals(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,capture.bytes());
+        var unicode=UniversalSceneProviderEvidence.prepare("Кадър");
+        assertEquals("Кадър",unicode.text());
+        assertEquals(10,unicode.bytes());
+        var sensitive=UniversalSceneProviderEvidence.prepare("sk-"+"a".repeat(24));
+        assertEquals("SENSITIVE",sensitive.code());assertNull(sensitive.text());
+        var large=UniversalSceneProviderEvidence.prepare("x".repeat(65537));
+        assertEquals("OVERSIZE",large.code());assertNull(large.text());
+        var empty=UniversalSceneProviderEvidence.prepare("   ");
+        assertEquals("EMPTY",empty.code());assertNull(empty.text());
     }
     @Test void boundedSelectiveEditsAndNegativeCases() {
         assertEquals(33, UniversalSceneGraphChecks.run());
