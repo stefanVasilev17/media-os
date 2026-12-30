@@ -754,6 +754,11 @@ public class ControlAutonomousService {
             .enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(context);}
         catch(com.fasterxml.jackson.core.JsonProcessingException ex){throw new IllegalArgumentException("Invalid recovered scene context");}
     }
+    static EngineeringDailyPolicy.Selection selectSavedRecoveryReview(String prompt,String originalInstruction,UUID sourceRun){
+        // The original Pro generation directive is immutable evidence, not fresh review consent.
+        // This exact incident has owner-approved Flash-only review.
+        return EngineeringDailyPolicy.selectScene(prompt,UniversalSceneVersionStore.PRO_JSON_RUN.equals(sourceRun)?"":originalInstruction);
+    }
     private UniversalRecoveryPlan universalRecoveryPlan(UUID old,RecoveryReviewInput in,String actor,boolean fresh){
         if(in==null||in.id()==null||in.sceneVersionId()==null||in.candidateSha()!=null||old==null||old.equals(in.id())
                 ||!universalEdits||universal==null||!sourceRevisionAvailable(sceneBaseCommit())||!sceneBaseCommit().equals(in.commitSha()))
@@ -769,7 +774,9 @@ public class ControlAutonomousService {
             String prompt="""
                 Independently review the exact immutable before/after graph and the original Director request.
                 The saved generation has been revalidated without another generation call.
-                Only the explicitly listed cue frame repairs may differ from the saved generation.
+                Only the explicitly listed lossless JSON structure decodings and cue frame repairs may differ from the saved generation.
+                The BEFORE graph may be empty; the AFTER graph is the complete candidate. Evaluate the full AFTER nodes, not the initial graph.
+                Reject if any approved narration beat lacks meaningful visual coverage or any cinematic transition is abrupt.
                 Reject changes to approved voice, scene duration, cue intervals, unrelated edits,
                 unsupported capabilities or incomplete intent. Independently assess the exact repaired
                 keyframe positions and reject any animation that no longer serves its intended cue.
@@ -777,10 +784,11 @@ public class ControlAutonomousService {
                 Do not claim a render, pixel QA, compilation or execution occurred.
                 Respond only with the strict approved boolean and summary string; use the Director's language.
                 """+"\nDirector: "+draft.instruction()+"\nBefore: "+recoveryContext(draft.context())+
+                "\nLossless JSON structure decodings: "+recoveryContext(draft.transportRepairs())+
                 "\nDeterministic cue frame repairs: "+recoveryContext(draft.cueRepairs())+
                 "\nExact candidate SHA256: "+draft.digest()+"\nAfter: "+draft.graph();
             if(containsCredential(prompt))throw denied("Sensitive review context blocked.");
-            var selection=EngineeringDailyPolicy.selectScene(prompt,draft.instruction());
+            var selection=selectSavedRecoveryReview(prompt,draft.instruction(),old);
             return new UniversalRecoveryPlan(draft,prompt,selection);
         }catch(UniversalSceneVersionStore.RecoveryRejected ex){
             throw denied("RECOVERY_UNIVERSAL_"+ex.code());
@@ -799,9 +807,9 @@ public class ControlAutonomousService {
             if(saved.isEmpty()){LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=SETTLED_EVIDENCE");return;}
             var owner=saved.get();
             var in=new RecoveryReviewInput(UUID.randomUUID(),UniversalSceneVersionStore.DIAGNOSTIC_ROOT,null,owner.selected());
-            var plan=universalRecoveryPlan(UniversalSceneVersionStore.DIAGNOSTIC_RUN,in,owner.actor(),true);
+            var plan=universalRecoveryPlan(UniversalSceneVersionStore.PRO_JSON_RUN,in,owner.actor(),true);
             var d=plan.draft();
-            LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED cueRepairs={} frames={}",d.cueRepairs().size(),d.candidate().frames());
+            LOG.info("MEDIAOS_SHOT05_SAVED_RECOVERY_DIAGNOSTIC code=VALIDATED transportRepairs={} cueRepairs={} frames={} nodes={}",d.transportRepairs(),d.cueRepairs().size(),d.candidate().frames(),d.candidate().nodes().size());
             for(var repair:d.cueRepairs())LOG.info("MEDIAOS_SHOT05_CUE_REPAIR window={}..{} original={} repaired={}",
                 repair.windowStart(),repair.windowEnd(),repair.before(),repair.after());
             LOG.info("MEDIAOS_SHOT05_REVIEW_QUOTE_READY model={} outputTokens={} maxMicros={} calls=1 grantIssued=false",
@@ -1067,10 +1075,11 @@ public class ControlAutonomousService {
                 """).query(Long.class).single()>=6L){
             ensure(job);try{Thread.sleep(1500);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new Stop("Worker interrupted before dispatch.");}
         }
-        final EngineeringDailyPolicy.Selection selection;
-        try{selection=isScene(job.id())?EngineeringDailyPolicy.selectScene(prompt,job.instruction()):EngineeringDailyPolicy.select(prompt,job.instruction());}
-        catch(IllegalArgumentException e){throw new Stop("Source context exceeds reviewed model bounds.");}
         final var saved=job.maxCalls()==1&&universal!=null?universal.recoveryGrant(job.id(),job.actor()):null;
+        final EngineeringDailyPolicy.Selection selection;
+        try{selection=saved!=null?selectSavedRecoveryReview(prompt,job.instruction(),saved.sourceRun()):
+                isScene(job.id())?EngineeringDailyPolicy.selectScene(prompt,job.instruction()):EngineeringDailyPolicy.select(prompt,job.instruction());}
+        catch(IllegalArgumentException e){throw new Stop("Source context exceeds reviewed model bounds.");}
         if(job.maxCalls()==1){
             if(!"review".equals(role))throw new Stop("Recovery authorizes only an independent review.");
             if(saved!=null){
