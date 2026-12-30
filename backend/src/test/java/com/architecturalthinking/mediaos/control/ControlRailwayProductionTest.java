@@ -44,7 +44,16 @@ class ControlRailwayProductionTest {
         var client=new ControlRailwayProduction(true,(q,v)->data);
         assertEquals(ID,client.preflight(SHA).id());
         assertThrows(IllegalStateException.class,()->client.preflight("b".repeat(40)));
+        String guard="sh -ec 'test \"${RAILWAY_GIT_COMMIT_SHA:-}\" = \""+SHA+"\" || exit 86; java -cp /app/release-preflight/classes:/app/release-preflight/postgresql.jar com.architecturalthinking.mediaos.control.Execution01ReleaseIdleCheck \""+SHA+"\"; echo MEDIAOS_EX01_BACKEND_PREDEPLOY_PASS'";
+        svc.putArray("preDeployCommand").add(guard);
+        assertEquals(ID,client.studioPreflight(SHA).id());
+        assertThrows(IllegalStateException.class,()->client.preflight(SHA));
+        assertThrows(IllegalStateException.class,()->client.studioPreflight("b".repeat(40)));
+        svc.putArray("preDeployCommand").add(guard+"; echo unexpected");
+        assertThrows(IllegalStateException.class,()->client.studioPreflight(SHA));
+        svc.putArray("preDeployCommand").add(guard);
         data.putObject("workerAuto").put("enabled",true);
+        assertThrows(IllegalStateException.class,()->client.studioPreflight(SHA));
         assertThrows(IllegalStateException.class,()->client.preflight(SHA));
     }
     @Test void verifiedHealthRequiresMatchingActiveCommitAndUnskippedEvent(){
