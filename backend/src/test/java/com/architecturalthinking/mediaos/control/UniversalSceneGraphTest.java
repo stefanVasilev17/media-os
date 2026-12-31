@@ -6,6 +6,13 @@ import java.util.*;
 import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 
 class UniversalSceneGraphTest {
+    @Test void stageAndStudioDryRunRequireVisibleCandidate(){
+        var empty=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),List.of());
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneVersionStore.requireVisibleCandidate(empty));
+        var visible=new Scene(UUID.randomUUID(),empty.version(),empty.shot(),empty.voiceSha256(),100,empty.cueIds(),
+            List.of(new Node("card","container",null,null,Map.of("width",300))));
+        assertDoesNotThrow(()->UniversalSceneVersionStore.requireVisibleCandidate(visible));
+    }
     @Test void graphAuthorizationQuotesActualModelAndIndependentReviewWithoutPackageCap(){
         var flash=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","create");
         var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","MODEL: PRO");

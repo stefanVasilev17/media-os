@@ -430,9 +430,7 @@ final class UniversalSceneVersionStore {
             Scene current=read(v,s,UniversalSceneAssetCatalog::approved);
             var verifiedTiming=timing(s,stream);supported(s,current,verifiedTiming);
             try{
-                Object decoded=ControlAutonomousPolicy.JSON.convertValue(patch,Object.class);
-                Scene candidate=UniversalSceneGraphWire.applyModelResponse(current,selected,UUID.randomUUID(),decoded,UniversalSceneAssetCatalog::approved);
-                supported(s,candidate,verifiedTiming);
+                Scene candidate=validatedCandidate(s,current,selected,ControlAutonomousPolicy.json(patch),verifiedTiming,UniversalSceneAssetCatalog::approved);
                 return Map.<String,Object>of("status","VALIDATED_DRY_RUN","baseVersion",selected,
                     "frames",candidate.frames(),"nodeCount",candidate.nodes().size(),"voiceSha256",candidate.voiceSha256(),
                     "persisted",false,"renderAuthorized",false);
@@ -799,6 +797,16 @@ final class UniversalSceneVersionStore {
         supported(source,read(base,source,UniversalSceneAssetCatalog::approved),timing);
         supported(source,read(candidate,source,UniversalSceneAssetCatalog::approved),timing);
     }
+    // Dry run and actual stage share the strict transport, renderer, timing and visible-content admission.
+    private Scene validatedCandidate(Source source,Scene current,UUID selected,String response,UniversalSceneTiming verifiedTiming,Predicate<Asset> assets){
+        Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),response,assets);
+        supported(source,candidate,verifiedTiming);
+        requireVisibleCandidate(candidate);
+        return candidate;
+    }
+    static void requireVisibleCandidate(Scene candidate){
+        if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
+    }
     Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
@@ -807,10 +815,8 @@ final class UniversalSceneVersionStore {
             if(!modelResponse.equals(completedStep(run,1,"universal_scene_edit")))throw blocked();
             Scene current=read(version(stream.id(),selected),s,assets);
             var timing=timing(s,stream);supported(s,current,timing);
-            Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),modelResponse,assets);
+            Scene candidate=validatedCandidate(s,current,selected,modelResponse,timing,assets);
             Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
-            supported(s,candidate,timing);
-            if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
             Version v=insert(s,stream,candidate,run,prior,assets);
             if(jdbc.sql("""
                 update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEW_PENDING',candidate_sha=:digest,reviewed_sha=null,updated_at=now()
