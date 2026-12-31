@@ -1,6 +1,6 @@
-# 2026-12-31 — EP00722 SHOT01 LOCKED by the Director, SHOT02 scene ready for review (NOT deployed)
+# 2026-12-31 — EP00722 SHOT01 LOCKED by the Director, SHOT02 deployed to the worker
 
-SHOT02 combines the opening card and the city flight chosen by the Director. Checked with synthetic cues only; no voice, production render or deploy.
+SHOT02 combines the opening card and the city flight chosen by the Director. The Director approved the voice and ordered the release: Worker `3d39683d-2ec9-4924-ac7d-8f99010b8f5a` SUCCESS from `ac3b98d60aead15e77dee52bbab8d930d574cc8d`. Backend unchanged. Awaiting the Director's render and LOCK.
 
 ---
 
