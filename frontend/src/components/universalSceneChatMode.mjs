@@ -48,3 +48,12 @@ export function graphRenderBlocker(selection,history){
   return 'Current graph must be independently reviewed and the matching renderer verified.';
  return '';
 }
+
+/** A Studio proposal is a display/preview hint, never a scene authorization. */
+export function studioProposalMatches(head,proposal){
+ return !!head?.editable&&!!proposal&&uuid(proposal.revision)&&uuid(proposal.version)&&
+     head.sourceRevisionId===proposal.revision&&head.versionId===proposal.version&&
+     ((uuid(proposal.packageId)&&proposal.episodeId==null)||(uuid(proposal.episodeId)&&proposal.packageId==null))&&
+     typeof proposal.shot==='string'&&/^SHOT[0-9]{2,4}$/.test(proposal.shot)&&
+     typeof proposal.instruction==='string'&&!!proposal.instruction.trim()&&proposal.instruction.length<=1200;
+}

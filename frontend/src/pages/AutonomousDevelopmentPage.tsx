@@ -3,10 +3,12 @@ import {ArrowLeft,ChevronRight,RefreshCw,Send} from 'lucide-react';
 import {directorMutation} from '../auth/localSession';
 import type {GitHubFeedback} from '../api/controlCenterApi';
 import '../styles/controlCenter.css';
+import {DirectorShotChat} from '../components/DirectorShotChat';
+import type {StudioSceneProposal} from '../components/universalSceneChatMode.mjs';
 
 type Input={id:string;instruction:string;maxCalls:number;maxMicros:number};
 type Preview={token:string;expiresAt:string;runMinutes:number;maxCalls:number;maxMicros:number;baseCommit:string;permissions:string};
-type Step={seq:number;role:string;state:string;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null;tools?:string[]};
+type Step={seq:number;role:string;state:string;maxMicros:number;chargedOrHeldMicros:number|null;reservationState:string|null;tools?:string[];sceneEditProposal?:StudioSceneProposal|null};
 type Verification={state:string;deploymentId:string|null;maven:string|null;frontend:string|null;provider?:string};
 type Release={round:number;state:string;commitSha:string;prNumber:number;branch:string;deploymentId:string|null;previousDeploymentId:string|null;diagnostics:string|null};
 type Run={releases:Release[];productionTask:boolean;id:string;instruction:string;state:string;phase:string;baseCommit:string;maxCalls:number;maxMicros:number;usedCalls:number;committedMicros:number;expiresAt:string;cancelRequested:boolean;summary:string|null;prNumber:number|null;commitSha:string|null;branch:string|null;files:string[];steps:Step[];verification?:Verification};
@@ -48,6 +50,8 @@ export function AutonomousDevelopmentPage(){
   useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[]);
   const visibleRuns=view?.runs.filter(r=>legacy?!isStudio(r):isStudio(r))??[];
   const current=visibleRuns.find(r=>r.id===selected)||visibleRuns[0];
+  const sceneProposal=!legacy&&current?.state==='READY'&&current.phase==='STUDIO_COMPLETE'&&!current.cancelRequested
+    ?[...current.steps].reverse().find(step=>step.sceneEditProposal)?.sceneEditProposal:undefined;
   const maximum=Math.min(12000000,calls*(legacy?1417321:329492));
   const cap=Number(dollars)*1000000;
   async function preview(){
@@ -109,6 +113,13 @@ export function AutonomousDevelopmentPage(){
         <ol className="auto-steps">{current.steps.map(s=><li key={s.seq}><span>{phase(s.role)}{s.tools?.length?` · ${s.tools.map(phase).join(', ')}`:''}</span><small>{s.state}</small></li>)}</ol>
       </details>
       {current.summary&&<p className="auto-summary">{current.summary}</p>}
+      {sceneProposal&&<section aria-label="Prepared scene edit"><h3>Proposed scene correction</h3>
+        <p>Scene editing uses its own exact-version authorization and independent review. This proposal has not changed the scene.</p>
+        {sceneProposal.packageId?<DirectorShotChat key={current.id+sceneProposal.version} packageId={sceneProposal.packageId} shotKey={sceneProposal.shot}
+          locked={false} disabled={busy||!!pending} studioProposal={sceneProposal}/>:
+         sceneProposal.episodeId?<DirectorShotChat key={current.id+sceneProposal.version} episodeId={sceneProposal.episodeId} shotKey={sceneProposal.shot}
+          locked={false} disabled={busy||!!pending} studioProposal={sceneProposal}/>:null}
+      </section>}
       {!!current.files.length&&<details><summary>Changed files ({current.files.length})</summary><ul>{current.files.map(p=><li key={p}><code>{p}</code></li>)}</ul></details>}
       {current.prNumber&&<><a className="auto-pr" target="_blank" rel="noreferrer" href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber}>Open draft PR #{current.prNumber} <ChevronRight size={18}/></a>
         {!current.productionTask&&<section aria-label="Historical verification"><h3>Historical verification: {phase(current.verification?.state??'NOT_REQUESTED')}</h3>
