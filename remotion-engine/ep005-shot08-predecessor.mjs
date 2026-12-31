@@ -32,7 +32,7 @@ export async function extractShot08LockedPredecessor({renderId,sourceCommit,byte
      stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==l.frames)
     throw Error('SHOT08_PREDECESSOR_ACTUAL_1730_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1729)','-frames:v','1','-vsync','0','-n',last]);
+    '-i',source,'-vf','select=eq(n\\,1729)','-frames:v','1','-fps_mode:v','passthrough','-n',last]);
   const png=await readFrame(last);
   return {source,last,sha256:sha,sourceBytes:bytes.length,lastFrameBytes:png.length,
     previousLastFrameDataUri:'data:image/png;base64,'+png.toString('base64')};
@@ -41,7 +41,7 @@ export async function verifyShot08EncodedSeam({outputPath,sourcePNG,directory},{
   await readFrame(sourcePNG);
   const first=path.join(directory,'shot08-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1','-vsync','0','-n',first]);
+    '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1','-fps_mode:v','passthrough','-n',first]);
   await readFrame(first);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,'-i',first,
     '-filter_complex','[0:v][1:v]psnr','-f','null','-']);

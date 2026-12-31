@@ -4,6 +4,7 @@
 
 ## Клонове
 - Production от 31.12.2026: Backend `810bb9a2` и Worker `40f155f7`, и двата SUCCESS от commit `8abe82e2be9db6c4dc18494de59540e421e5e920`, схема V189, 39 сцени в worker.
+- Първият render на SHOT05 (31.12.2026, `d9e7dbda`) падна след озвучаването: новият worker image взе по-нов ffmpeg без опцията `-vsync`. Поправено с `-fps_mode:v passthrough`, а проверката на прехода с истински ffmpeg вече е в build-а на worker-а. Поправката чака deploy само на Worker.
 - Rollback: Backend `56bd4948b087b9ee7e8e44401376127428e9225d` (V187), Worker `e9642d7b18798f18838c59abc2f83d06a171c4d2`. При връщане се сменят и SHA в Backend pre-deploy командата, и `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA` на Worker. V189 остава в базата, само добавя обекти.
 - `MEDIAOS_CONTROL_GITHUB_BASE_COMMIT` и `..._SCENE_BASE_COMMIT` остават на старите SHA, затова AI редакцията на сцени в MediaOS (DeepSeek) е изключена fail-closed. Ръчният път не зависи от нея.
 - Работен клон на Claude Code: `claude/exciting-cori-pi80ns`, върху V187.

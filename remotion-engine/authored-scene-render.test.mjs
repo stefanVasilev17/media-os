@@ -43,3 +43,11 @@ test('worker keeps exact voice and predecessor checks before CPU and seam check 
  assert.ok(at('await prepareFirstPassPredecessor(')<at('await renderMedia('));
  assert.ok(at('await renderMedia(')<at('if(firstPassLast)await verifyShot12EncodedSeam('));
 });
+
+test('the live worker and its helpers avoid the vsync option removed from current ffmpeg',()=>{
+ const worker=readFileSync(new URL('./cpu-worker.mjs',import.meta.url),'utf8');
+ const helpers=[...worker.matchAll(/from '(\.\/[^']+\.mjs)'/g)].map(m=>m[1]);
+ assert.ok(helpers.includes('./ep005-shot12-predecessor.mjs'));
+ for(const file of ['./cpu-worker.mjs',...helpers])
+  assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/['"]-vsync['"]/,file);
+});

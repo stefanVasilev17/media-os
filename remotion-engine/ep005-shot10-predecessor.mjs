@@ -54,7 +54,7 @@ export async function extractShot10Predecessor({locked,requested,bytes,directory
       stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==receipt.frameCount)
     throw Error('SHOT10_PREDECESSOR_ACTUAL_DECODED_FORMAT_OR_FRAME_COUNT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin','-i',source,
-    '-vf','select=eq(n\\,'+receipt.lastFrame+')','-frames:v','1','-vsync','0','-n',last]);
+    '-vf','select=eq(n\\,'+receipt.lastFrame+')','-frames:v','1','-fps_mode:v','passthrough','-n',last]);
   const png=await readFrame(last);
   return {...receipt,source,last,previousLastFrameDataUri:'data:image/png;base64,'+png.toString('base64')};
 }
@@ -63,7 +63,7 @@ export async function verifyShot10EncodedSeam({outputPath,sourcePNG,directory},{
   await readFrame(sourcePNG);
   const first=path.join(directory,'shot10-first-encoded-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin','-i',outputPath,
-    '-vf','select=eq(n\\,0)','-frames:v','1','-vsync','0','-n',first]);
+    '-vf','select=eq(n\\,0)','-frames:v','1','-fps_mode:v','passthrough','-n',first]);
   await readFrame(first);
   const compare=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,'-i',first,
     '-filter_complex','[0:v][1:v]psnr','-f','null','-']);

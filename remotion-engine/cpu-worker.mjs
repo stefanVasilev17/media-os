@@ -1128,7 +1128,7 @@ async function preflightEp005Shot07PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1728)
     throw Error('SHOT07_PREDECESSOR_ACTUAL_1728_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1727)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1727)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT07_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1143,7 +1143,7 @@ async function verifyEp005Shot07SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot07-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1239,7 +1239,7 @@ async function preflightEp005Shot06PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1745)
     throw Error('SHOT06_PREDECESSOR_ACTUAL_1745_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1744)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1744)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT06_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1254,7 +1254,7 @@ async function verifyEp005Shot06SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot06-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1350,7 +1350,7 @@ async function preflightEp005Shot05PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1970)
     throw Error('SHOT05_PREDECESSOR_ACTUAL_1970_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1969)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1969)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT05_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1365,7 +1365,7 @@ async function verifyEp005Shot05SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot05-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1461,7 +1461,7 @@ async function preflightEp005Shot04PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1740)
     throw Error('SHOT04_PREDECESSOR_ACTUAL_1740_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1739)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1739)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT04_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1476,7 +1476,7 @@ async function verifyEp005Shot04SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot04-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1572,7 +1572,7 @@ async function preflightEp005Shot03PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1649)
     throw Error('SHOT03_PREDECESSOR_ACTUAL_1649_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1648)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1648)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT03_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1587,7 +1587,7 @@ async function verifyEp005Shot03SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot04-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1683,7 +1683,7 @@ async function preflightEp005Shot02PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1675)
     throw Error('SHOT02_PREDECESSOR_ACTUAL_1675_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1674)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1674)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT02_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1698,7 +1698,7 @@ async function verifyEp005Shot02SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot03-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -1746,7 +1746,7 @@ async function preflightEp007Shot02PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==1133)
     throw Error('SHOT02_PREDECESSOR_ACTUAL_1133_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,1132)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,1132)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT02_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -1761,7 +1761,7 @@ async function verifyEp007Shot02SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot03-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -2797,7 +2797,7 @@ async function preflightEp004Shot03PreviousVideo(job,inputProps,directory){
      ||stream.r_frame_rate!=='30/1'||Number(stream.nb_read_frames)!==2124)
     throw Error('SHOT03_PREDECESSOR_ACTUAL_2124_DECODED_FRAMES_OR_FORMAT_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,2123)','-frames:v','1','-vsync','0','-y',last]);
+    '-i',source,'-vf','select=eq(n\\,2123)','-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT03_PREDECESSOR_REAL_LAST_FRAME_PNG_INVALID');
@@ -2812,7 +2812,7 @@ async function verifyEp004Shot03SeamAndMotion(job,outputPath,sourcePNG,directory
   const first=path.join(directory,'shot03-first-encoded-frame0.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',outputPath,'-vf','select=eq(n\\,0)','-frames:v','1',
-    '-vsync','0','-y',first]);
+    '-fps_mode:v','passthrough','-y',first]);
   const actual=await captureNative('ffmpeg',['-hide_banner','-i',sourcePNG,
     '-i',first,'-filter_complex','[0:v][1:v]psnr',
     '-f','null','-']);
@@ -2922,7 +2922,7 @@ async function preflightEp004Shot04PreviousVideo(job,inputProps,directory){
     throw Error('SHOT04_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT04_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -2971,7 +2971,7 @@ async function verifyEp004Shot04SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot04-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3057,7 +3057,7 @@ async function preflightEp004Shot05PreviousVideo(job,inputProps,directory){
     throw Error('SHOT05_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT05_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3106,7 +3106,7 @@ async function verifyEp004Shot05SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot05-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3195,7 +3195,7 @@ async function preflightEp004Shot06PreviousVideo(job,inputProps,directory){
     throw Error('SHOT06_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT06_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3215,7 +3215,7 @@ async function prepareEp004Shot06MovingBridge(source,last,directory,lastFrame){
   const phasePNG=path.join(directory,'locked-shot05-phase-equivalent.png');
   const bridge=path.join(directory,'locked-shot05-moving-bridge.mkv');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
-    '-i',source,'-vf','select=eq(n\\,'+phaseFrame+')','-frames:v','1','-vsync','0','-y',phasePNG]);
+    '-i',source,'-vf','select=eq(n\\,'+phaseFrame+')','-frames:v','1','-fps_mode:v','passthrough','-y',phasePNG]);
   const comparison=await captureNative('ffmpeg',['-hide_banner','-i',last,'-i',phasePNG,
     '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
   const match=comparison.stderr.match(/average:(inf|[0-9.]+)/i);
@@ -3299,7 +3299,7 @@ async function verifyEp004Shot06SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot06-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3388,7 +3388,7 @@ async function preflightEp004Shot07PreviousVideo(job,inputProps,directory){
     throw Error('SHOT07_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT07_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3437,7 +3437,7 @@ async function verifyEp004Shot07SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot07-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3526,7 +3526,7 @@ async function preflightEp004Shot08PreviousVideo(job,inputProps,directory){
     throw Error('SHOT08_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT08_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3575,7 +3575,7 @@ async function verifyEp004Shot08SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot08-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3664,7 +3664,7 @@ async function preflightEp004Shot09PreviousVideo(job,inputProps,directory){
     throw Error('SHOT09_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT09_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3713,7 +3713,7 @@ async function verifyEp004Shot09SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot09-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3802,7 +3802,7 @@ async function preflightEp004Shot10PreviousVideo(job,inputProps,directory){
     throw Error('SHOT10_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT10_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3851,7 +3851,7 @@ async function verifyEp004Shot10SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot10-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -3940,7 +3940,7 @@ async function preflightEp004Shot11PreviousVideo(job,inputProps,directory){
     throw Error('SHOT11_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT11_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -3989,7 +3989,7 @@ async function verifyEp004Shot11SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot11-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -4077,7 +4077,7 @@ async function preflightEp004Shot12PreviousVideo(job,inputProps,directory){
     throw Error('SHOT12_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT12_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -4126,7 +4126,7 @@ async function verifyEp004Shot12SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot12-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -4214,7 +4214,7 @@ async function preflightEp004Shot13PreviousVideo(job,inputProps,directory){
     throw Error('SHOT13_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT13_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -4263,7 +4263,7 @@ async function verifyEp004Shot13SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot13-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -4351,7 +4351,7 @@ async function preflightEp004Shot14PreviousVideo(job,inputProps,directory){
     throw Error('SHOT14_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT14_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -4400,7 +4400,7 @@ async function verifyEp004Shot14SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot14-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -4488,7 +4488,7 @@ async function preflightEp004Shot15PreviousVideo(job,inputProps,directory){
     throw Error('SHOT15_PREDECESSOR_1080P30_AND_EXACT_FRAMES_CHANGED');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
     '-i',source,'-vf','select=eq(n\\,'+inputProps.previousLastEncodedFrame+')',
-    '-frames:v','1','-vsync','0','-y',last]);
+    '-frames:v','1','-fps_mode:v','passthrough','-y',last]);
   const png=await fs.readFile(last);
   if(png.length<10000||png.length>9000000)
     throw Error('SHOT15_AUTHENTIC_PREDECESSOR_FRAME_PNG_UNAVAILABLE');
@@ -4537,7 +4537,7 @@ async function verifyEp004Shot15SeamAndMotion(job,outputPath,lastPNG,directory){
   const first=path.join(directory,'shot15-first-real-frame.png');
   await runProcess('ffmpeg',['-hide_banner','-loglevel','error','-xerror','-nostdin',
       '-i',outputPath,'-vf','select=eq(n\\,0)',
-      '-frames:v','1','-vsync','0','-y',first]);
+      '-frames:v','1','-fps_mode:v','passthrough','-y',first]);
   const compared=await captureNative('ffmpeg',[
       '-hide_banner','-i',lastPNG,'-i',first,
       '-filter_complex','[0:v][1:v]psnr','-f','null','-']);
@@ -4554,7 +4554,7 @@ async function verifyEp004Shot15SeamAndMotion(job,outputPath,lastPNG,directory){
     throw Error('SHOT15_LIVING_ARCHITECTURE_FIRST_30_FRAMES_MUST_MOVE');
   const tail=await captureNative('ffmpeg',[
       '-hide_banner','-loglevel','error','-i',outputPath,
-      '-map','0:v:0','-an','-vf','select=gte(n\\,'+(Number(job.durationInFrames)-60)+')','-vsync','0','-f','framemd5','-']);
+      '-map','0:v:0','-an','-vf','select=gte(n\\,'+(Number(job.durationInFrames)-60)+')','-fps_mode:v','passthrough','-f','framemd5','-']);
   const tailHashes=tail.stdout.split('\n').filter(v=>v&&!v.startsWith('#'))
       .map(v=>v.split(',').at(-1)?.trim()).filter(Boolean);
   if(tailHashes.length!==60||new Set(tailHashes).size<10)
