@@ -10,3 +10,9 @@ export function savedGraphRecoveryAvailable(head:UniversalHead|null,attempt:{run
 export function savedGraphReviewMatches(head:UniversalHead|null,task:{id:string;commitSha:string;sceneVersionId?:string},preview:{token:string;expiresAt:string;baseCommit:string;maxCalls:number;maxMicros:number;sceneVersionId?:string|null}):boolean;
 export type GraphRenderSelection={versionId:string|null;busy:boolean};
 export function graphRenderBlocker(selection:GraphRenderSelection|undefined,history:{universalVersionId?:string;universalRenderReady?:boolean}|undefined):string;
+export type StudioSceneProposal={revision:string;version:string;packageId:string|null;episodeId:string|null;shot:string;instruction:string};
+export function studioProposalMatches(head:UniversalHead|null,proposal:StudioSceneProposal|undefined):boolean;
+export const STUDIO_PREFIX:string;
+export const STUDIO_SCENE_TOOLS_PREFIX:string;
+export function graphChatInstruction(message:string,graph:UniversalHead|null,proposal?:StudioSceneProposal):string;
+export function directorMessageText(message:string|null):string|null;

@@ -35,12 +35,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties={"spring.datasource.url=${CI_POSTGRES_URL}","spring.datasource.username=media_os","spring.datasource.password=media_os","spring.jpa.hibernate.ddl-auto=none","spring.session.jdbc.initialize-schema=never","mediaos.local-auth.enabled=true","mediaos.director-security.enabled=false","mediaos.google-auth.enabled=false","mediaos.ai.control-engineering.enabled=true","mediaos.ai.control-engineering.ongoing-enabled=true","mediaos.ai.control-engineering.single-trial-micros=310000","mediaos.ai.control-autonomous.enabled=true","RAILWAY_GIT_COMMIT_SHA="+ControlEngineeringService.BASE,"mediaos.control.github.base-commit="+ControlEngineeringService.BASE})
 class ControlAutonomousHttpTest {
     static final AtomicInteger CALLS=new AtomicInteger();
-    static boolean shot04;
+    static boolean shot04,studio,studioCorrection;
+    static final UUID STUDIO_REVISION=UUID.fromString("11111111-1111-4111-8111-111111111111");
+    static final UUID STUDIO_VERSION=UUID.fromString("22222222-2222-4222-8222-222222222222");
     static final String SCENE="remotion-engine/src/episodes/ep0072/Shot04GeneratedScene.tsx", ASSET="remotion-engine/src/cinematic-v4/TestPremium.tsx";
     static final String OBSOLETE="remotion-engine/src/episodes/ep0072/ObsoleteVisual.tsx";
     static final String SCENE_BEFORE="export const Scene = () => null;\n", SCENE_AFTER="export const Scene = () => <mesh />;\n", ASSET_TEXT="export const TestPremium = () => <mesh />;\n";
     @BeforeEach void resetTransport(){
-        CALLS.set(0);shot04=false;
+        CALLS.set(0);shot04=false;studio=false;studioCorrection=false;
         // These tests use only the disposable loopback database checked by the class guard.
         jdbc.sql("update ai_gateway_reservation set created_at=now()-interval '2 minutes' where episode_id='ENGINEERING' and task_id='CONTROL_ENGINEERING' and state='SETTLED'").update();
         jdbc.sql("insert into ai_gateway_budget_limit values ('GLOBAL','*',12000000),('PROVIDER','deepseek',12000000),('TASK','ENGINEERING/CONTROL_ENGINEERING',12000000) on conflict(kind,scope_key) do update set limit_micros=12000000").update();
@@ -55,6 +57,62 @@ class ControlAutonomousHttpTest {
             var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.routeFor("deepseek-v4-pro","FAKE");
             var transport=ProviderAdapters.deepSeek((endpoint,key,body)->{
                 int run=CALLS.incrementAndGet();
+                if(studioCorrection){
+                    assertEquals(EngineeringDailyPolicy.FLASH,body.get("model"));
+                    var messages=(List<?>)body.get("messages");
+                    Map<String,Object> message;String finish;
+                    if(run==1){
+                        message=Map.of("content","","reasoning_content","synthetic-invalid","tool_calls",List.of(
+                            Map.of("type","function","id","invalid-1","function",Map.of("name","read_source","arguments",ControlAutonomousPolicy.json(Map.of("path",PATH)))),
+                            Map.of("type","function","id","invalid-2","function",Map.of("name","task_status","arguments","{\"extra\":true}"))));
+                        finish="tool_calls";
+                    }else if(run==2){
+                        assertEquals(2,messages.size());
+                        assertTrue(messages.toString().contains("rejected before any tool ran"));
+                        assertFalse(messages.toString().contains("synthetic-invalid"));
+                        message=Map.of("content","","reasoning_content","synthetic-corrected","tool_calls",List.of(
+                            Map.of("type","function","id","corrected-1","function",Map.of("name","read_source","arguments",ControlAutonomousPolicy.json(Map.of("path",PATH))))));
+                        finish="tool_calls";
+                    }else if(run==3){
+                        assertEquals(4,messages.size());assertTrue(messages.get(3).toString().contains(ORIGINAL));
+                        message=Map.of("content","Verified source after bounded correction.");finish="stop";
+                    }else throw new AssertionError("Unexpected correction call");
+                    return Map.of("id","studio-correction-"+run,"choices",List.of(Map.of("finish_reason",finish,"message",message)),
+                        "usage",Map.of("prompt_tokens",10,"completion_tokens",5));
+                }
+                if(studio){
+                    assertEquals(EngineeringDailyPolicy.FLASH,body.get("model"));
+                    assertTrue(body.containsKey("tools"));
+                    var messages=(List<?>)body.get("messages");
+                    Map<String,Object> message;
+                    String finish;
+                    if(run==1){
+                        assertEquals(2,messages.size());
+                        message=Map.of("content","","reasoning_content","synthetic-first","tool_calls",List.of(Map.of("type","function","id","studio-1","function",
+                            Map.of("name","find_sources","arguments","{\"query\":\"control center\"}"))));
+                        finish="tool_calls";
+                    }else if(run==2){
+                        assertEquals(4,messages.size());
+                        assertTrue(messages.get(3).toString().contains(PATH));
+                        message=Map.of("content","","reasoning_content","synthetic-second","tool_calls",List.of(
+                            Map.of("type","function","id","studio-2","function",Map.of("name","read_source","arguments",ControlAutonomousPolicy.json(Map.of("path",PATH)))),
+                            Map.of("type","function","id","studio-3","function",Map.of("name","production_memory","arguments","{\"part\":\"rules\",\"scope\":\"VISUAL\",\"offset\":\"0\"}")),
+                            Map.of("type","function","id","studio-4","function",Map.of("name","validate_scene_patch","arguments",ControlAutonomousPolicy.json(Map.of(
+                                "revision",STUDIO_REVISION.toString(),"version",STUDIO_VERSION.toString(),
+                                "patch",ControlAutonomousPolicy.json(Map.of("baseVersion",STUDIO_VERSION.toString(),"edits",List.of()))))))));
+                        finish="tool_calls";
+                    }else if(run==3){
+                        assertEquals(8,messages.size());
+                        assertTrue(messages.get(5).toString().contains(ORIGINAL));
+                        assertTrue(messages.get(6).toString().contains("Synthetic visual rule"));
+                        assertTrue(messages.get(7).toString().contains("REJECTED"));
+                        assertTrue(messages.get(7).toString().contains("SYNTHETIC_RENDERER_DIAGNOSTIC"));
+                        message=Map.of("content","Pinned source and approved project context inspected.");
+                        finish="stop";
+                    }else throw new AssertionError("Unexpected Studio provider call");
+                    return Map.of("id","studio-fake-"+run,"choices",List.of(Map.of("finish_reason",finish,"message",message)),
+                        "usage",Map.of("prompt_tokens",10,"completion_tokens",5));
+                }
                 String output=shot04?switch(run){
                     case 1->{
                         assertTrue(body.toString().contains("Prepared pinned source"));
@@ -89,6 +147,7 @@ class ControlAutonomousHttpTest {
     @MockitoBean ReviewedSceneReleaseService reviewedSceneReleases;
     @MockitoBean com.architecturalthinking.mediaos.workflow.ReviewedSceneRenderService reviewedSceneRenders;
     @MockitoBean ControlGitHubService github;@MockitoBean ControlEngineeringService engineering;@MockitoBean ControlRailwayProduction railway; @Autowired ControlAutonomousService orchestration;
+    @MockitoBean UniversalSceneVersionStore universal;
     @MockitoBean ProductionMemoryService memory;@MockitoBean EpisodeWorkspaceService workspace;
     @MockitoBean EpisodeDirectorOverviewController nativeDirector;
     final UUID actor=UUID.randomUUID();
@@ -533,6 +592,106 @@ class ControlAutonomousHttpTest {
             jdbc.sql("delete from episode where id=:ep").param("ep",ep).update();
             jdbc.sql("delete from project where id=:project").param("project",project).update();
         }
+    }
+
+    @Test void studioNativeToolsUseOneGrantAndPersistOwnerScopedResults()throws Exception{
+        studio=true;
+        String base=ControlEngineeringService.BASE,previous=UUID.randomUUID().toString();
+        org.mockito.Mockito.when(railway.studioPreflight(base)).thenReturn(new ControlRailwayProduction.Live(previous,base));
+        org.mockito.Mockito.when(railway.available()).thenReturn(true);
+        org.mockito.Mockito.when(railway.target()).thenReturn("local-production");
+        org.mockito.Mockito.when(engineering.available()).thenReturn(true);
+        org.mockito.Mockito.when(github.available()).thenReturn(true);
+        org.mockito.Mockito.when(github.pinnedTree(base)).thenReturn(Map.of(PATH,"100644:blob:"+BLOB));
+        org.mockito.Mockito.when(github.readSources(base,List.of(PATH))).thenReturn(List.of(new ControlGitHubService.SourceFile(PATH,BLOB,ORIGINAL)));
+        org.mockito.Mockito.when(memory.projectRules("VISUAL")).thenReturn(List.of(Map.of("id",UUID.randomUUID(),"scope","VISUAL",
+            "type","CORRECTION","severity","REQUIRED","content","Synthetic visual rule")));
+        org.mockito.Mockito.when(universal.previewStudioPatch(org.mockito.ArgumentMatchers.eq(STUDIO_REVISION),
+                org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq(STUDIO_VERSION),org.mockito.ArgumentMatchers.any()))
+            .thenReturn(Map.of("status","REJECTED","code","SYNTHETIC_RENDERER_DIAGNOSTIC","persisted",false,"renderAuthorized",false));
+        jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
+        UUID id=UUID.randomUUID();
+        var input=new ControlAutonomousService.Input(id,StudioAgent.PREFIX+"Inspect the source and visual rules",3,950000);
+        var preview=response(write(BASE+"/preview",input));
+        assertTrue(preview.n().path("permissions").asText().contains("DeepSeek Flash only"));
+        var start=Map.of("task",input,"token",preview.token());
+        mvc.perform(write(BASE+"/start",start)).andExpect(status().isPreconditionRequired());
+        mvc.perform(write(BASE+"/start",start).header(AiGatewayCostConsent.HEADER,"950000")).andExpect(status().isOk());
+        mvc.perform(write(BASE+"/start",start).header(AiGatewayCostConsent.HEADER,"950000")).andExpect(status().isConflict());
+        assertEquals(0,CALLS.get());
+        orchestration.runNext();
+        mvc.perform(get(BASE+"/"+id).with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.phase").value("STUDIO_COMPLETE"))
+            .andExpect(jsonPath("$.usedCalls").value(3)).andExpect(jsonPath("$.steps[0].tools[0]").value("find_sources"))
+            .andExpect(jsonPath("$.steps[1].tools[0]").value("read_source")).andExpect(jsonPath("$.steps[1].tools[1]").value("production_memory"))
+            .andExpect(jsonPath("$.steps[1].tools[2]").value("validate_scene_patch"))
+            .andExpect(jsonPath("$.summary").value("Pinned source and approved project context inspected."))
+            .andExpect(jsonPath("$.releases").isEmpty());
+        mvc.perform(get(BASE+"/"+id).with(authentication(session(UUID.randomUUID(),"ROLE_DIRECTOR")))).andExpect(status().isConflict());
+        assertEquals(3,CALLS.get());
+        org.mockito.Mockito.verify(railway,org.mockito.Mockito.atLeastOnce()).studioPreflight(base);
+        org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).preflight(base);
+        assertEquals(3L,jdbc.sql("""
+            select count(*) from ai_engineering_step s join ai_gateway_reservation b on b.id=s.call_id
+            where s.run_id=:id and s.state='COMPLETE' and s.result_sha=encode(sha256(convert_to(s.result_json,'UTF8')),'hex')
+              and b.state='SETTLED' and b.held_micros=3
+            """).param("id",id).query(Long.class).single());
+        assertTrue(jdbc.sql("select committed_micros<=max_micros from ai_engineering_run where id=:id").param("id",id).query(Boolean.class).single());
+        org.mockito.Mockito.verify(github,org.mockito.Mockito.never()).publishAutonomous(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(railway,org.mockito.Mockito.never()).dispatch(org.mockito.ArgumentMatchers.any());
+        orchestration.runNext();assertEquals(3,CALLS.get());
+
+        // Test-only state transition: reuse the three confirmed synthetic settlements to
+        // exercise draft persistence and owner/source/financial fences without another model call.
+        String owner=jdbc.sql("select actor_id from ai_engineering_run where id=:id").param("id",id).query(String.class).single();
+        jdbc.sql("update ai_engineering_run set state='RUNNING' where id=:id").param("id",id).update();
+        var draft=List.of(new ControlAutonomousPolicy.Change("frontend",PATH,"body { min-width: 0; }",BLOB));
+        org.mockito.Mockito.verify(universal).previewStudioPatch(org.mockito.ArgumentMatchers.eq(STUDIO_REVISION),
+            org.mockito.ArgumentMatchers.eq(owner),org.mockito.ArgumentMatchers.eq(STUDIO_VERSION),org.mockito.ArgumentMatchers.any());
+        assertFalse(StudioDraftStore.save(jdbc,id,"another-owner",base,draft));
+        assertTrue(StudioDraftStore.save(jdbc,id,owner,base,draft));
+        assertFalse(jdbc.sql("select reviewed_sha is not null from ai_engineering_run where id=:id").param("id",id).query(Boolean.class).single());
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_run set state='BLOCKED' where id=:id").param("id",id).update();
+        assertEquals(draft,StudioDraftStore.load(jdbc,id,owner,base));
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,"another-owner",base));
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,"f".repeat(40)));
+        jdbc.sql("update ai_engineering_run set state='UNCERTAIN' where id=:id").param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_run set state='BLOCKED' where id=:id").param("id",id).update();
+        jdbc.sql("update ai_engineering_step set state='UNCERTAIN' where run_id=:id and seq=1").param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        jdbc.sql("update ai_engineering_step set state='COMPLETE' where run_id=:id and seq=1").param("id",id).update();
+        jdbc.sql("update ai_engineering_run set candidate_sha=:digest where id=:id").param("digest","f".repeat(64)).param("id",id).update();
+        assertThrows(IllegalArgumentException.class,()->StudioDraftStore.load(jdbc,id,owner,base));
+        assertEquals(3,CALLS.get());
+    }
+
+    @Test void studioCorrectsOneSettledInvalidBatchWithoutDispatchOrNewGrant()throws Exception{
+        studioCorrection=true;
+        String base=ControlEngineeringService.BASE;
+        org.mockito.Mockito.when(railway.studioPreflight(base)).thenReturn(new ControlRailwayProduction.Live(UUID.randomUUID().toString(),base));
+        org.mockito.Mockito.when(railway.available()).thenReturn(true);
+        org.mockito.Mockito.when(railway.target()).thenReturn("local-production");
+        org.mockito.Mockito.when(engineering.available()).thenReturn(true);
+        org.mockito.Mockito.when(github.available()).thenReturn(true);
+        org.mockito.Mockito.when(github.pinnedTree(base)).thenReturn(Map.of(PATH,"100644:blob:"+BLOB));
+        org.mockito.Mockito.when(github.readSources(base,List.of(PATH))).thenReturn(List.of(new ControlGitHubService.SourceFile(PATH,BLOB,ORIGINAL)));
+        jdbc.sql("update ai_runtime_policy set paid_ai_enabled=true where id=1").update();
+        UUID id=UUID.randomUUID();
+        var input=new ControlAutonomousService.Input(id,StudioAgent.PREFIX+"Inspect the source",3,950000);
+        var preview=response(write(BASE+"/preview",input));
+        mvc.perform(write(BASE+"/start",Map.of("task",input,"token",preview.token())).header(AiGatewayCostConsent.HEADER,"950000")).andExpect(status().isOk());
+        orchestration.runNext();
+        mvc.perform(get(BASE+"/"+id).with(authentication(session(actor,"ROLE_DIRECTOR")))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.usedCalls").value(3))
+            .andExpect(jsonPath("$.summary").value("Verified source after bounded correction."));
+        assertEquals(3,CALLS.get());
+        assertEquals(3,jdbc.sql("select count(*) from universal_scene_settled_step where run_id=:run").param("run",id).query(Integer.class).single());
+        assertTrue(jdbc.sql("select result_json from ai_engineering_step where run_id=:run and seq=1").param("run",id).query(String.class).single().contains(StudioAgent.INVALID_BATCH_CODE));
+        org.mockito.Mockito.verify(github,org.mockito.Mockito.times(1)).readSources(base,List.of(PATH));
+        org.mockito.Mockito.verify(github,org.mockito.Mockito.never()).publishAutonomous(org.mockito.ArgumentMatchers.any());
+        orchestration.runNext();assertEquals(3,CALLS.get());
     }
 
     @Test void strictScopeAndDependencies(){

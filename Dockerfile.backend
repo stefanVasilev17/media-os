@@ -7,7 +7,7 @@ COPY frontend/package*.json ./
 RUN env -i PATH="$PATH" HOME=/root npm install --no-audit --no-fund --prefer-offline
 COPY frontend/ ./
 RUN env -i PATH="$PATH" HOME=/root node --test src/components/universalSceneChatMode.test.mjs
-RUN env -i PATH="$PATH" HOME=/root npm test -- src/api/shotRevisionVideoApi.test.ts src/components/RevisionVideoPanel.test.ts
+RUN env -i PATH="$PATH" HOME=/root npm test -- src/api/shotRevisionVideoApi.test.ts src/components/RevisionVideoPanel.test.ts src/pages/AutonomousDevelopmentPage.test.ts
 RUN env -i PATH="$PATH" HOME=/root npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS backend-build
@@ -32,7 +32,7 @@ RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" MAVEN_OPTS="-Xmx768m -
 FROM backend-build AS postgres-verification
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql postgresql-client && rm -rf /var/lib/apt/lists/*
 COPY scripts/build-postgres-verification.sh /usr/local/bin/mediaos-build-postgres-verification
-RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,Ep0072DirectorLockPostgresTest,Ep004DirectorSimpleFilmControllerTest,ScenePlanPolicyTest,StrictReviewResponseTest,SceneRuntimeReviewEvidenceTest,EngineeringResultDiagnosticsTest,V6RecoveryPolicyTest,V6RecoveryAuditPostgresTest,RecoveryReviewScopeTest,RecoveryReviewAdmissionTest,UniversalSceneGraphTest,PackageV8SceneAdapterTest,RenderedSceneContinuityTest,ShotRevisionAgentControllerTest#universalContextSelectsOnlyTheExactLockedShotPlan
+RUN env -i PATH="$PATH" HOME=/root JAVA_HOME="$JAVA_HOME" /bin/sh /usr/local/bin/mediaos-build-postgres-verification PackageSceneMigrationPostgresTest,Ep0072DirectorLockPostgresTest,Ep004DirectorSimpleFilmControllerTest,ScenePlanPolicyTest,StrictReviewResponseTest,SceneRuntimeReviewEvidenceTest,EngineeringResultDiagnosticsTest,V6RecoveryPolicyTest,V6RecoveryAuditPostgresTest,RecoveryReviewScopeTest,RecoveryReviewAdmissionTest,UniversalSceneGraphTest,PackageV8SceneAdapterTest,RenderedSceneContinuityTest,ShotRevisionAgentControllerTest#universalContextSelectsOnlyTheExactLockedShotPlan,StudioAgentTest,ControlRailwayProductionTest,ControlAutonomousHttpTest#studioNativeToolsUseOneGrantAndPersistOwnerScopedResults+studioCorrectsOneSettledInvalidBatchWithoutDispatchOrNewGrant
 # Package a standalone pre-deploy reader from the already-tested application and JDBC dependency.
 RUN set -eu; mkdir -p /tmp/execution01-preflight/classes/com/architecturalthinking/mediaos/control; \
     cd /tmp/execution01-preflight; \

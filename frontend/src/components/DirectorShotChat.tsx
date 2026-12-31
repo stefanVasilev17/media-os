@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,studioProposalMatches,graphChatInstruction,directorMessageText,STUDIO_SCENE_TOOLS_PREFIX,type StudioSceneProposal,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
@@ -36,7 +36,7 @@ function post<T>(path:string,body:object,cap?:number){
  return directorMutation(path,{method:'POST',headers:{'Content-Type':'application/json',...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},body:JSON.stringify(body)}).then(read<T>);
 }
 type Scope={packageId:string;episodeId?:never}|{episodeId:string;packageId?:never};
-export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection,onLocked}:Scope&{shotKey:string;locked:boolean;disabled:boolean;onLocked?:()=>void;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean,graph?:GraphRenderSelection)=>void}){
+export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,onRevision,onSelection,onLocked,studioProposal}:Scope&{shotKey:string;locked:boolean;disabled:boolean;studioProposal?:StudioSceneProposal;onLocked?:()=>void;onRevision?:(id:string|null)=>void;onSelection?:(id:string|null,legacyRender:boolean,graph?:GraphRenderSelection)=>void}){
  const shot='/shots/'+encodeURIComponent(shotKey)+'/scene-chat/';
  const base=episodeId!==undefined?'/api/v1/episodes/'+encodeURIComponent(episodeId)+shot+'revisions'
   :'/api/v1/episode-packages/'+encodeURIComponent(packageId)+shot+'coding-revisions';
@@ -54,7 +54,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   catch(e){if(reading.current===controller)setError(String(e));}
   finally{window.clearTimeout(timer);if(reading.current===controller)reading.current=null;}
  },[base]);
- useEffect(()=>{setScene(undefined);setProduction(undefined);setPending(null);setRecovery(null);setMessage('');setError('');void refresh();return()=>{const r=reading.current;reading.current=null;r?.abort();};},[refresh]);
+ useEffect(()=>{setScene(undefined);setProduction(undefined);setPending(null);setRecovery(null);setMessage(studioProposal?.instruction??'');setError('');void refresh();return()=>{const r=reading.current;reading.current=null;r?.abort();};},[refresh,studioProposal?.instruction,studioProposal?.version,studioProposal?.revision]);
  const revisions=scene?.revisions??[];
  const graphHead=scene?.universal??null;
  const graphMode=!!graphHead;
@@ -132,9 +132,11 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    scene?{versionId:graphVersion,busy:graphBusy}:undefined);
  },[selected?.id,selected?.legacyRender,!!scene,graphVersion,graphBusy]);
  const rendering=selectedProduction?.render.state==='QUEUED'||selectedProduction?.render.state==='RUNNING';
- const editable=!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering&&!firstPassRendering;
+ const proposalMatches=!studioProposal||(studioProposalMatches(graphHead,studioProposal)&&studioProposal.shot===shotKey&&
+   (studioProposal.packageId??undefined)===packageId&&(studioProposal.episodeId??undefined)===episodeId);
+ const editable=proposalMatches&&!!scene?.enabled&&(!isPlanShot||graphMode||scene.universalCreationAvailable===true)&&(!graphMode||graphModeCanEdit(scene,locked))&&!active&&!uncertain&&!busy&&!disabled&&!rendering&&!firstPassRendering;
  const pendingMatches=!!pending&&(graphMode?graphSelectionMatches(graphHead,pending.task):!pending.task.sceneVersionId);
- const canRecoverGraph=editable&&savedGraphRecoveryAvailable(graphHead,latestAttempt);
+ const canRecoverGraph=!studioProposal&&editable&&savedGraphRecoveryAvailable(graphHead,latestAttempt);
  const recoveryMatches=!!recovery&&(recovery.task.sceneVersionId
    ?savedGraphReviewMatches(graphHead,recovery.task,recovery.preview)&&latestAttempt?.runId===recovery.run
    :!graphMode&&latestAttempt?.runId===recovery.run);
@@ -147,6 +149,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
  }
  async function send(){
   if(!editable||!message.trim()||pending||recovery)return;
+  if(studioProposal&&(!proposalMatches||message!==studioProposal.instruction))throw Error('Studio proposal no longer matches the current scene.');
   let effectiveGraph=graphHead;
   const initialize=!locked&&!graphHead&&scene?.universalCreationAvailable===true;
   let target=initialize?undefined:unused;
@@ -162,7 +165,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
   if(effectiveGraph&&target.baseCommit!==effectiveGraph.rootCommit)throw Error('Scene root changed.');
-  const task:Task={id:crypto.randomUUID(),instruction:message.trim(),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
+  const task:Task={id:crypto.randomUUID(),instruction:graphChatInstruction(message,graphHead,studioProposal),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
   const approvedTask=resolvePreviewTask(preview,task,target.baseCommit);
   if(!approvedTask)throw Error('The source, scene version or quoted budget could not be confirmed.');
@@ -212,9 +215,12 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   setProduction({run,release,render});
  }
  return <section className="shot-revision-panel" aria-label={shotKey+' Director Chat'}>
-  <h3>{shotKey} · Director Chat</h3>
+  <h3>{shotKey} · {studioProposal?'Studio scene edit':'Director Chat'}</h3>
+  {studioProposal&&<p>Prepared by DeepSeek. The proposed instruction will be submitted to the existing protected scene editor only after a new scene-specific cost approval.</p>}
+  {studioProposal&&scene&&!proposalMatches&&<p role="status">This proposal is no longer applicable to the current editable scene. No additional operation will be submitted.</p>}
+  {graphHead&&!studioProposal&&<p><a href={'#/control/development?'+new URLSearchParams({shot:shotKey,revision:graphHead.sourceRevisionId,version:graphHead.versionId}).toString()}>Open in DeepSeek Studio · explore this scene and its source</a></p>}
   {locked&&<p>The original locked video remains unchanged.</p>}
-  {firstPass&&firstPassRun&&graphHead&&packageId&&!isPlanShot&&<div className="shot-revision-message agent">
+  {!studioProposal&&firstPass&&firstPassRun&&graphHead&&packageId&&!isPlanShot&&<div className="shot-revision-message agent">
    <p>Reviewed package scene · {firstPass.state==='NOT_QUEUED'?(firstPass.ready?'Ready for one bounded review render':'Waiting for verified Worker readiness'):firstPass.state}</p>
    {firstPass.state==='NOT_QUEUED'&&firstPass.ready&&firstPass.maximumFrames&&
     <button type="button" disabled={busy||disabled||locked||!!active||!!uncertain||!!pending||!!recovery} onClick={()=>void perform(async()=>{
@@ -245,14 +251,14 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
   {(graphHead||scene?.universalCreationAvailable)&&!!scene?.approvedSceneAssets?.length&&<details className="shot-revision-graph-head"><summary>Approved Premium Asset Library ({scene.approvedSceneAssets.length})</summary><p>Request these original components by name in your correction.</p><ul>{scene.approvedSceneAssets.map(name=><li key={name}>{name}</li>)}</ul></details>}
   <div className="shot-revision-messages" aria-live="polite">
    {revisions.filter(r=>r.runId).slice().reverse().map(r=><div key={r.id}>
-    <div className="shot-revision-message user"><span>Director</span><p>{r.message}</p></div>
-    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?(r.phase==='UNIVERSAL_SCENE_READY'?'Graph correction reviewed and saved.':'Scene draft ready.'):r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{(r.status==='BLOCKED'||r.status==='CANCELLED'||r.phase==='UNIVERSAL_SCENE_READY')&&r.summary&&<p>{r.summary.slice(0,1200)}</p>}</div>
+    <div className="shot-revision-message user"><span>Director</span><p>{directorMessageText(r.message)}</p></div>
+    <div className="shot-revision-message agent"><span>DeepSeek</span><p>{r.status==='READY'?(r.phase==='STUDIO_SCENE_ANSWER'?'Answer ready.':r.phase==='UNIVERSAL_SCENE_READY'?'Graph correction reviewed and saved.':'Scene draft ready.'):r.status==='QUEUED'||r.status==='RUNNING'?'Working on your correction…':r.status==='UNCERTAIN'?'An earlier request needs reconciliation.':r.summary?.includes('JSON_VALIDATION')?'DeepSeek returned invalid JSON. No new scene was published.':'Correction not completed.'}</p>{(r.status==='BLOCKED'||r.status==='CANCELLED'||r.phase==='UNIVERSAL_SCENE_READY'||r.phase==='STUDIO_SCENE_ANSWER')&&r.summary&&<p>{r.phase==='STUDIO_SCENE_ANSWER'?r.summary:r.summary.slice(0,1200)}</p>}</div>
    </div>)}
    {!scene&&!error&&<p>Loading conversation…</p>}
    {scene&&!scene.enabled&&<p>Creative corrections are currently unavailable.</p>}
    {uncertain&&<p role="status">An earlier AI operation is unresolved. No additional paid request will be sent.</p>}
    {pollError&&<p role="status">Status connection interrupted. Checking again; no new render is submitted.</p>}
-   {!graphMode&&current&&selectedProduction&&!active&&<>
+   {!studioProposal&&!graphMode&&current&&selectedProduction&&!active&&<>
     {!isPlanShot&&current.prNumber&&<p><a href={'https://github.com/stefanVasilev17/media-os/pull/'+current.prNumber} target="_blank" rel="noreferrer">Review exact scene source</a></p>}
     {isPlanShot&&!selectedProduction.release.ready&&selectedProduction.release.state==='AWAITING_APPROVAL'&&!selectedProduction.release.planCandidate&&<p>Earlier scene is reference only. Send a new correction to create a renderable scene.</p>}
     {selectedProduction.render.state==='NOT_QUEUED'&&(selectedProduction.release.ready||(selectedProduction.release.state==='AWAITING_APPROVAL'&&selectedProduction.release.enabled&&(!isPlanShot||selectedProduction.release.planCandidate)))&&
@@ -278,7 +284,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
     setPending(null);setMessage('');await refresh();
    })}>Approve DeepSeek</button>
    <button type="button" disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>}
-  {!pending&&!recovery&&(canRecoverGraph||(!graphMode&&isPlanShot&&editable&&latestAttempt?.status==='BLOCKED'&&latestAttempt.phase==='AI_REVIEW'))&&
+  {!studioProposal&&!pending&&!recovery&&(canRecoverGraph||(!graphMode&&isPlanShot&&editable&&latestAttempt?.status==='BLOCKED'&&latestAttempt.phase==='AI_REVIEW'))&&
    <button type="button" onClick={()=>void perform(prepareRecovery)}>Review saved scene only</button>}
   {recovery&&<div className="shot-revision-message agent shot-revision-graph-approval">
    <p>Approve one independent DeepSeek review of the saved scene, maximum ${(recovery.preview.maxMicros/1e6).toFixed(6)}. No generation or render.</p>
@@ -291,8 +297,8 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    <button type="button" disabled={busy} onClick={()=>setRecovery(null)}>Cancel</button></div>}
   <form onSubmit={e=>{e.preventDefault();if(editable&&!pending&&!recovery)void perform(send);}}>
    {!editable&&<p role="status">You can write or paste your correction now. Sending is paused until {uncertain?'the unresolved AI operation is reconciled':active?'the current correction finishes':rendering?'the current render finishes':busy||disabled?'the current operation finishes':'scene availability is confirmed'}.</p>}
-   <textarea rows={3} maxLength={12000} aria-label={shotKey+' visual correction'} placeholder="Describe the visual correction…" style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
-   <button type="submit" disabled={!editable||!message.trim()||!!pending||!!recovery}>Send</button>
+   <textarea rows={3} maxLength={12000-STUDIO_SCENE_TOOLS_PREFIX.length} aria-label={shotKey+' Director message'} placeholder={graphMode?'Ask a question or describe a visual correction…':'Describe the visual correction…'} style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} readOnly={!!studioProposal} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
+   <button type="submit" disabled={!editable||!message.trim()||!!pending||!!recovery}>{studioProposal?'Preview scene edit cost':'Send'}</button>
   </form>
  </section>;
 }

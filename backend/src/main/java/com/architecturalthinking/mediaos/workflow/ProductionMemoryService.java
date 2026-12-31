@@ -32,6 +32,13 @@ public class ProductionMemoryService {
 
     public List<Map<String, Object>> rulesFor(String rawScope, UUID episodeId) {
         if (episodeId == null) throw new IllegalArgumentException("Episode ID is required for scoped memory lookup.");
+        return readRules(rawScope,episodeId);
+    }
+
+    /** Project-wide active rules only; no legacy episode fallback and no preflight mutation. */
+    public List<Map<String,Object>> projectRules(String rawScope){return readRules(rawScope,null);}
+
+    private List<Map<String,Object>> readRules(String rawScope,UUID episodeId){
         String scope = normalizeScope(rawScope);
         return jdbc.sql("""
                 select id, scope, rule_type, severity, content, source, created_at

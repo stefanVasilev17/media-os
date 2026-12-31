@@ -48,3 +48,26 @@ export function graphRenderBlocker(selection,history){
   return 'Current graph must be independently reviewed and the matching renderer verified.';
  return '';
 }
+
+/** A Studio proposal is a display/preview hint, never a scene authorization. */
+export function studioProposalMatches(head,proposal){
+ return !!head?.editable&&!!proposal&&uuid(proposal.revision)&&uuid(proposal.version)&&
+     head.sourceRevisionId===proposal.revision&&head.versionId===proposal.version&&
+     typeof proposal.shot==='string'&&
+     ((uuid(proposal.packageId)&&proposal.episodeId==null&&/^SHOT[0-9]{2,4}$/.test(proposal.shot))||
+      (uuid(proposal.episodeId)&&proposal.packageId==null&&/^SHOT [0-9]{2,3}$/.test(proposal.shot)))&&
+     typeof proposal.instruction==='string'&&!!proposal.instruction.trim()&&proposal.instruction.length<=1200;
+}
+
+// A graph-scoped request can answer or edit under one exact-version Flash grant.
+// Keep the original explicit Pro path and the separately approved handoff unchanged.
+export const STUDIO_PREFIX='[MEDIAOS_STUDIO_V1]\n';
+export const STUDIO_SCENE_TOOLS_PREFIX=STUDIO_PREFIX+'[SCENE_TOOLS_V1]\n';
+export function graphChatInstruction(message,graph,proposal){
+ const text=message.trim();
+ return graph&&!proposal&&!text.split(/\r?\n/).includes('MODEL: PRO')?STUDIO_SCENE_TOOLS_PREFIX+text:text;
+}
+export function directorMessageText(message){
+ return typeof message==='string'&&message.startsWith(STUDIO_SCENE_TOOLS_PREFIX)?message.slice(STUDIO_SCENE_TOOLS_PREFIX.length):
+  typeof message==='string'&&message.startsWith(STUDIO_PREFIX)?message.slice(STUDIO_PREFIX.length):message;
+}

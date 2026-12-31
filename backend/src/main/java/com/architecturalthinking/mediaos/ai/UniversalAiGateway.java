@@ -41,19 +41,27 @@ public final class UniversalAiGateway {
         public Replay { Objects.requireNonNull(assistant); definitions=List.copyOf(definitions); results=List.copyOf(results); }
     }
     public record Request(UUID id, Scope scope, String routeId, List<Message> messages,
-                          Set<Capability> required, List<Tool> tools, int maxOutputTokens, Replay replay) {
+                          Set<Capability> required, List<Tool> tools, int maxOutputTokens, Replay replay, List<Replay> toolHistory) {
+        public Request(UUID id,Scope scope,String routeId,List<Message> messages,Set<Capability> required,List<Tool> tools,int maxOutputTokens,Replay replay) {
+            this(id,scope,routeId,messages,required,tools,maxOutputTokens,replay,List.of());
+        }
         public Request(UUID id,Scope scope,String routeId,List<Message> messages,Set<Capability> required,List<Tool> tools,int maxOutputTokens) {
             this(id,scope,routeId,messages,required,tools,maxOutputTokens,null);
         }
         public Request {
             Objects.requireNonNull(id); Objects.requireNonNull(scope); Objects.requireNonNull(routeId);
-            messages = List.copyOf(messages); required = Set.copyOf(required); tools = List.copyOf(tools);
+            messages = List.copyOf(messages); required = Set.copyOf(required); tools = List.copyOf(tools); toolHistory=List.copyOf(toolHistory);
+            if(!toolHistory.isEmpty() && (replay!=null || tools.isEmpty() || !required.containsAll(Set.of(Capability.TOOLS,Capability.THINKING)) || toolHistory.size()>9 || !matchingHistory(toolHistory,tools)))
+                throw new IllegalArgumentException("Invalid multi-round tool history");
             if (messages.isEmpty() || maxOutputTokens < 1 || maxOutputTokens > 384000)
                 throw new IllegalArgumentException("Invalid request");
             if ((!tools.isEmpty() || replay!=null) && !required.contains(Capability.TOOLS)) throw new IllegalArgumentException("Missing tool capability");
             if (replay!=null && (!tools.isEmpty() || !required.contains(Capability.THINKING))) throw new IllegalArgumentException("Invalid bounded continuation");
             if (tools.stream().map(Tool::name).distinct().count() != tools.size()) throw new IllegalArgumentException("Duplicate tool");
         }
+    }
+    private static boolean matchingHistory(List<Replay> history,List<Tool> tools){
+        return history.stream().allMatch(round->round.definitions().equals(tools));
     }
     public record Result(String providerId, String text, List<ToolCall> tools, Usage usage, String finishReason,String reasoning) {
         public Result(String providerId,String text,List<ToolCall> tools,Usage usage,String finishReason) {
@@ -111,7 +119,7 @@ public final class UniversalAiGateway {
         Route route = registry.resolve(request.routeId());
         if (route == null || !route.enabled() || !authorization.permits(request,route)) throw new Rejected("ROUTE_DENIED");
         if (!route.capabilities().containsAll(request.required())) throw new Rejected("CAPABILITY_DENIED");
-        if (request.replay()!=null && route.protocol()!=Protocol.CHAT_COMPLETIONS) throw new Rejected("REPLAY_PROTOCOL_DENIED");
+        if ((request.replay()!=null || !request.toolHistory().isEmpty()) && route.protocol()!=Protocol.CHAT_COMPLETIONS) throw new Rejected("REPLAY_PROTOCOL_DENIED");
         if ((request.required().contains(Capability.STREAM) && route.protocol()!=Protocol.CHAT_COMPLETIONS) || request.required().contains(Capability.STRICT_SCHEMA))
             throw new Rejected("CAPABILITY_NOT_IMPLEMENTED");
         Adapter adapter = adapters.get(route.protocol());

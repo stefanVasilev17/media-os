@@ -420,6 +420,26 @@ final class UniversalSceneVersionStore {
                 context.get(0),context.get(1),context.get(2),timing.cues(),UniversalSceneAssetCatalog.approvedProfiles(),history);
         });
     }
+    /** Studio dry run only: uses the same source, current head, timing and renderer gates as editing.
+     * No version insert, graph promotion, financial reservation or render admission. */
+    Map<String,Object> previewStudioPatch(UUID revision,String actor,UUID selected,com.fasterxml.jackson.databind.JsonNode patch){
+        return tx.execute(status->{
+            lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
+            if(selected==null||!selected.equals(stream.head()))throw blocked();
+            Version v=version(stream.id(),selected);
+            Scene current=read(v,s,UniversalSceneAssetCatalog::approved);
+            var verifiedTiming=timing(s,stream);supported(s,current,verifiedTiming);
+            try{
+                Scene candidate=validatedCandidate(s,current,selected,ControlAutonomousPolicy.json(patch),verifiedTiming,UniversalSceneAssetCatalog::approved);
+                return Map.<String,Object>of("status","VALIDATED_DRY_RUN","baseVersion",selected,
+                    "frames",candidate.frames(),"nodeCount",candidate.nodes().size(),"voiceSha256",candidate.voiceSha256(),
+                    "persisted",false,"renderAuthorized",false);
+            }catch(IllegalArgumentException ex){
+                return Map.<String,Object>of("status","REJECTED","baseVersion",selected,
+                    "code",ControlAutonomousService.universalFailureCode(ex),"persisted",false,"renderAuthorized",false);
+            }
+        });
+    }
     void bindGrant(UUID revision,UUID run,String actor,UUID selected){
         tx.executeWithoutResult(status->{
             lock();Source s=source(revision,actor);Stream stream=stream(s,actor,false);
@@ -777,24 +797,99 @@ final class UniversalSceneVersionStore {
         supported(source,read(base,source,UniversalSceneAssetCatalog::approved),timing);
         supported(source,read(candidate,source,UniversalSceneAssetCatalog::approved),timing);
     }
+    // Dry run and actual stage share the strict transport, renderer, timing and visible-content admission.
+    private Scene validatedCandidate(Source source,Scene current,UUID selected,String response,UniversalSceneTiming verifiedTiming,Predicate<Asset> assets){
+        Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),response,assets);
+        supported(source,candidate,verifiedTiming);
+        requireVisibleCandidate(candidate);
+        return candidate;
+    }
+    static void requireVisibleCandidate(Scene candidate){
+        if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
+    }
+    boolean studioContextSettled(UUID run){
+        return jdbc.sql("select universal_scene_studio_context_settled(:run)").param("run",run).query(Boolean.class).single();
+    }
+    private int generationSeq(UUID run){
+        String instruction=jdbc.sql("select instruction from ai_engineering_run where id=:run").param("run",run).query(String.class).single();
+        if(!StudioAgent.sceneTools(instruction))return 1;
+        if(!studioContextSettled(run))throw blocked();
+        return 2;
+    }
+    private boolean settledStudioStep(UUID run,int seq,String role,String response){
+        return jdbc.sql("""
+            select exists(select 1 from universal_scene_settled_step p where p.run_id=:run and p.seq=:seq
+                and p.role=:role and p.model='deepseek-flash' and p.result_json=:response)
+            """).param("run",run).param("seq",seq).param("role",role).param("response",response).query(Boolean.class).single();
+    }
+    /** Read only settled, same-owner answers on the exact current version. Never inject historical grants. */
+    List<Map<String,String>> studioConversation(UUID selected,String actor,UUID excludeRun){
+        return jdbc.sql("""
+            select r.instruction,p.result_json,r.summary
+            from universal_scene_edit_grant g join universal_scene_stream u on u.id=g.stream_id
+            join ai_engineering_run r on r.id=g.run_id
+            join universal_scene_settled_step p on p.run_id=r.id and p.seq=r.used_calls and p.role='universal_scene_edit'
+            where g.selected_version=:selected and u.head_version=:selected and u.actor_id=:actor and r.actor_id=:actor
+              and r.id<>:exclude and r.state='READY' and r.phase='STUDIO_SCENE_ANSWER'
+              and ((r.used_calls=1 and not universal_scene_studio_mode(r.instruction)) or
+                   (r.used_calls=2 and universal_scene_studio_context_settled(r.id)))
+              and not r.cancel_requested and not r.publication_started and r.candidate_sha is null and r.reviewed_sha is null
+              and left(r.instruction,length(:prefix))=:prefix and p.model='deepseek-flash'
+            order by r.updated_at desc,r.id desc limit 4
+            """).param("selected",selected).param("actor",actor).param("exclude",excludeRun).param("prefix",StudioAgent.PREFIX)
+            .query((row,index)->{
+                String request=StudioAgent.instruction(row.getString(1));
+                String answer=UniversalSceneResponseCompiler.studioAnswer(row.getString(2));
+                if(answer==null||!answer.equals(row.getString(3)))return Map.<String,String>of();
+                return Map.of("request",boundedConversation(request,1200),"answer",boundedConversation(answer,1500));
+            }).list().reversed().stream().filter(item->!item.isEmpty()).toList();
+    }
+    private static String boundedConversation(String value,int limit){
+        if(value==null||ControlAutonomousService.containsCredential(value))return "[Unavailable]";
+        int end=Math.min(value.length(),limit);
+        if(end>0&&end<value.length()&&Character.isHighSurrogate(value.charAt(end-1)))end--;
+        return value.substring(0,end);
+    }
+    /** Complete a scoped Studio question without writing a version or review receipt. */
+    void completeStudioAnswer(UUID revision,UUID run,String actor,UUID selected,String response){
+        tx.executeWithoutResult(status->{
+            lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
+            requireBound(s,stream,run,selected);
+            if(!selected.equals(stream.head()))throw blocked();
+            String answer=UniversalSceneResponseCompiler.studioAnswer(response);
+            int seq=generationSeq(run);
+            if(answer==null||!response.equals(completedStep(run,seq,"universal_scene_edit"))||
+                !settledStudioStep(run,seq,"universal_scene_edit",response))throw blocked();
+            if(jdbc.sql("""
+                update ai_engineering_run r set state='READY',phase='STUDIO_SCENE_ANSWER',summary=:answer,updated_at=now()
+                where r.id=:run and r.actor_id=:actor and r.state='RUNNING' and r.phase='UNIVERSAL_SCENE_EDIT'
+                  and left(r.instruction,length(:prefix))=:prefix and r.used_calls=:seq and r.candidate_sha is null
+                  and r.reviewed_sha is null and not r.publication_started and not r.cancel_requested and r.expires_at>now()
+                  and exists(select 1 from universal_scene_settled_step p where p.run_id=r.id and p.seq=:seq
+                    and p.role='universal_scene_edit' and p.model='deepseek-flash' and p.result_json=:response)
+                  and not exists(select 1 from universal_scene_version v where v.run_id=r.id)
+                """).param("answer",answer).param("run",run).param("actor",actor).param("prefix",StudioAgent.PREFIX)
+                .param("response",response).param("seq",seq).update()!=1)throw blocked();
+        });
+    }
     Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
             if(selected==null||!selected.equals(stream.head()))throw blocked();
             requireBound(s,stream,run,selected);
-            if(!modelResponse.equals(completedStep(run,1,"universal_scene_edit")))throw blocked();
+            int seq=generationSeq(run);
+            if(!modelResponse.equals(completedStep(run,seq,"universal_scene_edit"))||
+                (seq==2&&!settledStudioStep(run,seq,"universal_scene_edit",modelResponse)))throw blocked();
             Scene current=read(version(stream.id(),selected),s,assets);
             var timing=timing(s,stream);supported(s,current,timing);
-            Scene candidate=UniversalSceneGraphJson.apply(current,selected,UUID.randomUUID(),modelResponse,assets);
+            Scene candidate=validatedCandidate(s,current,selected,modelResponse,timing,assets);
             Set<String> prior=new HashSet<>();current.nodes().forEach(n->prior.add(n.id()));
-            supported(s,candidate,timing);
-            if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
             Version v=insert(s,stream,candidate,run,prior,assets);
             if(jdbc.sql("""
                 update ai_engineering_run set phase='UNIVERSAL_SCENE_REVIEW_PENDING',candidate_sha=:digest,reviewed_sha=null,updated_at=now()
-                where id=:run and state='RUNNING' and used_calls=1 and not cancel_requested and expires_at>now()
+                where id=:run and state='RUNNING' and used_calls=:seq and not cancel_requested and expires_at>now()
                   and candidate_sha is null and not publication_started
-                """).param("digest",v.digest()).param("run",run).update()!=1)throw blocked();
+                """).param("digest",v.digest()).param("run",run).param("seq",seq).update()!=1)throw blocked();
             return v;
         });
     }
@@ -806,7 +901,8 @@ final class UniversalSceneVersionStore {
             if(!selected.equals(stream.head()))throw blocked();
             Version v=version(stream.id(),candidate);supported(s,read(v,s,assets),timing(s,stream));
             RecoveryGrant recovery=recoveryGrant(run,actor);
-            int reviewSeq=recovery==null?2:1;
+            int reviewSeq=recovery==null?generationSeq(run)+1:1;
+            if(reviewSeq==3&&!settledStudioStep(run,reviewSeq,"review",response))throw blocked();
             if(recovery!=null&&(!recovery.candidateDigest().equals(v.digest())||!recovery.selected().equals(selected)))throw blocked();
             if(!run.equals(v.run())||!selected.equals(v.parent())||!response.equals(completedStep(run,reviewSeq,"review")))throw blocked();
             var verdict=StrictReviewResponse.parseVerdict(response);

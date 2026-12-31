@@ -6,6 +6,28 @@ import java.util.*;
 import static com.architecturalthinking.mediaos.control.UniversalSceneGraph.*;
 
 class UniversalSceneGraphTest {
+    @Test void scopedStudioAcceptsOnlyAnExactAnswerOrTheExistingPatchContract(){
+        String answer="{\"answer\":\"The scene has five approved beats.\"}";
+        assertEquals(answer,UniversalSceneResponseCompiler.compileStudioScene(answer));
+        assertEquals("The scene has five approved beats.",UniversalSceneResponseCompiler.studioAnswer(answer));
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneResponseCompiler.compile(answer));
+        for(String invalid:List.of("{\"answer\":true}","{\"answer\":\" \"}","{\"answer\":\"ok\",\"edits\":[]}",
+                "{\"answer\":\"first\",\"answer\":\"second\"}","{\"answer\":\"ok\"} {}")){
+            assertNull(UniversalSceneResponseCompiler.studioAnswer(invalid));
+            assertThrows(IllegalArgumentException.class,()->UniversalSceneResponseCompiler.compileStudioScene(invalid));
+        }
+        assertNull(UniversalSceneResponseCompiler.studioAnswer(ControlAutonomousPolicy.json(Map.of("answer","x".repeat(4001)))));
+        assertEquals(3L*com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.cap(
+            com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.FLASH,com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.MAX_OUTPUT),
+            ControlAutonomousService.studioMaximumFor(3));
+    }
+    @Test void stageAndStudioDryRunRequireVisibleCandidate(){
+        var empty=new Scene(UUID.randomUUID(),null,UUID.randomUUID(),"a".repeat(64),100,Set.of("cue"),List.of());
+        assertThrows(IllegalArgumentException.class,()->UniversalSceneVersionStore.requireVisibleCandidate(empty));
+        var visible=new Scene(UUID.randomUUID(),empty.version(),empty.shot(),empty.voiceSha256(),100,empty.cueIds(),
+            List.of(new Node("card","container",null,null,Map.of("width",300))));
+        assertDoesNotThrow(()->UniversalSceneVersionStore.requireVisibleCandidate(visible));
+    }
     @Test void graphAuthorizationQuotesActualModelAndIndependentReviewWithoutPackageCap(){
         var flash=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","create");
         var pro=com.architecturalthinking.mediaos.ai.EngineeringDailyPolicy.selectScene("scene context","MODEL: PRO");

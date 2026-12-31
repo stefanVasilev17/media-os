@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker,studioProposalMatches,graphChatInstruction,directorMessageText,STUDIO_PREFIX,STUDIO_SCENE_TOOLS_PREFIX} from './universalSceneChatMode.mjs';
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
 const head={versionId:a,parentVersionId:null,sourceRevisionId:b,rootCommit:'a'.repeat(40),graphSha256:'b'.repeat(64),reviewRunId:null,editable:true};
 const request={...GRAPH_BUDGET,sceneVersionId:a};
@@ -93,4 +93,42 @@ test('Director request feedback stays outside the scrolling message history and 
  const recovery=source.indexOf('>Review saved scene only</button>');
  assert.ok(history>=0&&afterHistory>history&&error>afterHistory&&busy>error&&recovery>busy);
  assert.equal(source.slice(history,afterHistory).includes('{error&&'),false);
+});
+
+test('Studio proposal is only available for the exact current editable graph and one scope',()=>{
+ const proposal={revision:b,version:a,packageId:b,episodeId:null,shot:'SHOT05',instruction:'Move the label'};
+ assert.equal(studioProposalMatches(head,proposal),true);
+ assert.equal(studioProposalMatches({...head,editable:false},proposal),false);
+ assert.equal(studioProposalMatches({...head,sourceRevisionId:a},proposal),false);
+ assert.equal(studioProposalMatches({...head,versionId:b},proposal),false);
+ assert.equal(studioProposalMatches(head,{...proposal,episodeId:a}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:null}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,instruction:' '}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,instruction:'x'.repeat(1201)}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,shot:'../SHOT05'}),false);
+ assert.equal(studioProposalMatches(null,proposal),false);
+});
+
+test('direct graph conversation uses a single scoped Flash request without changing legacy or explicit Pro',()=>{
+ assert.equal(graphChatInstruction('What is in this scene?',head),STUDIO_SCENE_TOOLS_PREFIX+'What is in this scene?');
+ assert.equal(graphChatInstruction('Move the label.',head),STUDIO_SCENE_TOOLS_PREFIX+'Move the label.');
+ assert.equal(graphChatInstruction('Move the label.',null),'Move the label.');
+ assert.equal(graphChatInstruction('Move the label.\nMODEL: PRO',head),'Move the label.\nMODEL: PRO');
+ assert.equal(graphChatInstruction('Move the label.',head,{instruction:'Move the label.'}),'Move the label.');
+ assert.equal(directorMessageText(STUDIO_PREFIX+'Question'),'Question');
+ assert.equal(directorMessageText(STUDIO_SCENE_TOOLS_PREFIX+'Question'),'Question');
+ assert.equal(directorMessageText('Legacy'),'Legacy');
+ assert.equal(directorMessageText(null),null);
+});
+
+test('native Studio proposal preserves the exact persisted shot key and never crosses scopes',()=>{
+ const proposal={revision:b,version:a,packageId:null,episodeId:b,shot:'SHOT 05',instruction:'Move the label'};
+ assert.equal(studioProposalMatches(head,proposal),true);
+ assert.equal(studioProposalMatches(head,{...proposal,shot:'SHOT 105'}),true);
+ for(const shot of ['SHOT05','SHOT 5','SHOT 0005','SHOT  05','SHOT 05 ','../SHOT 05'])
+  assert.equal(studioProposalMatches(head,{...proposal,shot}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b,episodeId:null}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b,episodeId:null,shot:'SHOT05'}),true);
+ assert.equal(studioProposalMatches({...head,versionId:b},proposal),false);
 });

@@ -39,7 +39,17 @@ public class ReviewedSceneRenderService {
                 r.getObject(3,UUID.class),r.getObject(4,UUID.class),r.getString(5),r.getString(6),json(r.getString(7)),r.getString(8),r.getString(9)))
             .optional().orElseThrow(()->denied("Selected revision has no fresh, exact reviewed Worker release."));
     }
-    public Map<String,Object> status(UUID run){
+    public Map<String,Object> status(UUID run){return readStatus(run,DirectorIdentity.requireDirector().auditName());}
+    /** Internal background-task reader: both task and inspected run must belong to the same active durable grant owner. */
+    public Map<String,Object> statusForOwner(UUID run,String actor,UUID grant){
+        if(run==null||actor==null||actor.isBlank()||grant==null||!jdbc.sql("""
+            select exists(select 1 from ai_engineering_run a join ai_engineering_run target on target.actor_id=a.actor_id
+              where a.id=:grant and a.actor_id=:actor and a.state='RUNNING' and not a.cancel_requested and a.expires_at>now() and target.id=:run)
+            """).param("grant",grant).param("actor",actor).param("run",run).query(Boolean.class).single())
+            throw denied("Exact active render owner grant required.");
+        return readStatus(run,actor);
+    }
+    private Map<String,Object> readStatus(UUID run,String actor){
         var graph=jdbc.sql("""
             select r.id,r.status,r.progress,v.root_commit,r.video_object_key,r.video_sha256,l.render_id is not null,r.composition_id,r.input_props->>'shotKey',r.updated_at,
                    fp.stream_id is not null,r.input_props->>'packageId',v.id,v.source_revision_id
@@ -49,7 +59,7 @@ public class ReviewedSceneRenderService {
             join remotion_render r on r.id=q.render_id and r.input_props=q.manifest
             left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
             where v.run_id=:run and q.actor_id=:actor and (o.stream_id is not null or fp.stream_id is not null) order by q.created_at desc limit 1
-            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
+            """).param("run",run).param("actor",actor).query((r,n)->{
                 Map<String,Object> out=new LinkedHashMap<>();
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
                 out.put("reviewLocked",r.getBoolean(7));out.put("compositionId",r.getString(8));out.put("shotKey",r.getString(9));
@@ -71,7 +81,7 @@ public class ReviewedSceneRenderService {
                  and cap.build_checked and cap.universal_scene_build_checked and cap.reviewed_release_protocol
                  and cap.reviewed_baseline and cap.last_heartbeat_at>now()-interval '120 seconds')
             from universal_scene_first_pass_reviewed_head h where h.run_id=:run and h.actor_id=:actor
-            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName())
+            """).param("run",run).param("actor",actor)
             .query((r,n)->Map.<String,Object>of("state","NOT_QUEUED","firstPass",true,"packageId",r.getString(1),"shotKey",r.getString(2),
                 "sourceRevisionId",r.getString(3),"versionId",r.getString(4),"commitSha",r.getString(5),"maximumFrames",r.getInt(6),
                 "ready",enabled&&r.getBoolean(7)&&r.getInt(6)<=9054&&objects.writable())).optional();
@@ -81,7 +91,7 @@ public class ReviewedSceneRenderService {
             from director_scene_render q join director_scene_release e on e.id=q.release_id join remotion_render r on r.id=q.render_id
             left join director_scene_review_lock l on l.render_id=r.id and l.actor_id=q.actor_id
             where e.run_id=:run and q.actor_id=:actor and e.commit_sha=(select commit_sha from ai_engineering_run where id=:run) order by q.created_at desc limit 1
-            """).param("run",run).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,n)->{
+            """).param("run",run).param("actor",actor).query((r,n)->{
                 Map<String,Object> out=new LinkedHashMap<>();
                 out.put("renderId",r.getObject(1));out.put("state",r.getString(2));out.put("progress",r.getInt(3));out.put("commitSha",r.getString(4));
                 out.put("reviewLocked",r.getBoolean(7));

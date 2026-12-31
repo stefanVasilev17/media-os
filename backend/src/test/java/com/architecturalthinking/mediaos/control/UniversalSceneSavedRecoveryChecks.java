@@ -11,8 +11,143 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class UniversalSceneSavedRecoveryChecks {
     private UniversalSceneSavedRecoveryChecks(){}
     public static void verify(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor){
+        verifyStudioAnswer(jdbc,nested,seed,stream,selected,actor);
+        verifyScopedStudio(jdbc,nested,seed,stream,selected,actor,false);
+        verifyScopedStudio(jdbc,nested,seed,stream,selected,actor,true);
         verifyMode(jdbc,nested,seed,stream,selected,actor,false);
         verifyMode(jdbc,nested,seed,stream,selected,actor,true);
+    }
+    /** Exercise the actual answer persistence and settled-context retrieval against disposable PostgreSQL. */
+    private static void verifyStudioAnswer(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor){
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            var store=new UniversalSceneVersionStore(jdbc,nested.getTransactionManager());
+            UUID run=UUID.randomUUID(),revision=UUID.randomUUID(),auditId=audit(jdbc,actor);
+            long cap=EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,4096);
+            String request="Which objects are in this scene?",answer="The fixture is an initial empty graph.";
+            String response=UniversalSceneResponseCompiler.compileStudioScene(ControlAutonomousPolicy.json(java.util.Map.of("answer",answer)));
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    used_calls,committed_micros,state,phase,expires_at)
+                values(:id,:actor,:audit,gen_random_uuid(),:instruction,repeat('a',40),3,950000,1,:cap,
+                    'RUNNING','UNIVERSAL_SCENE_EDIT',now()+interval '30 minutes')
+                """).param("id",run).param("actor",actor).param("audit",auditId)
+                .param("instruction",StudioAgent.PREFIX+request).param("cap",cap).update();
+            cloneRevision(jdbc,seed,revision,run);
+            jdbc.sql("""
+                insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+                values(:run,:revision,:stream,:selected)
+                """).param("run",run).param("revision",revision).param("stream",stream).param("selected",selected).update();
+            UUID call=step(jdbc,run,1,"universal_scene_edit",response,cap);
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,selected,response)));
+            settle(jdbc,call,actor,cap);
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,"wrong-owner",selected,response)));
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,UUID.randomUUID(),response)));
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,selected,"{\"answer\":\"different\"}")));
+            store.completeStudioAnswer(revision,run,actor,selected,response);
+            assertEquals("STUDIO_SCENE_ANSWER",jdbc.sql("select phase from ai_engineering_run where id=:run")
+                .param("run",run).query(String.class).single());
+            assertEquals("READY",jdbc.sql("select state from ai_engineering_run where id=:run").param("run",run).query(String.class).single());
+            assertEquals(selected,head(jdbc,stream));assertEquals(1,countSteps(jdbc,run));
+            assertEquals(0,jdbc.sql("select count(*) from universal_scene_version where run_id=:run").param("run",run).query(Integer.class).single());
+            assertEquals(0,eligible(jdbc,run,actor));
+            assertEquals(java.util.List.of(java.util.Map.of("request",request,"answer",answer)),
+                store.studioConversation(selected,actor,UUID.randomUUID()));
+            assertTrue(store.studioConversation(selected,"wrong-owner",UUID.randomUUID()).isEmpty());
+            assertTrue(store.studioConversation(UUID.randomUUID(),actor,UUID.randomUUID()).isEmpty());
+            assertTrue(store.studioConversation(selected,actor,run).isEmpty());
+            jdbc.sql("update ai_engineering_run set summary='tampered' where id=:run").param("run",run).update();
+            assertTrue(store.studioConversation(selected,actor,UUID.randomUUID()).isEmpty());
+            assertEquals(selected,head(jdbc,stream));
+        });
+    }
+    private static void verifyScopedStudio(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor,boolean answerOnly){
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            var store=new UniversalSceneVersionStore(jdbc,nested.getTransactionManager());
+            UUID run=UUID.randomUUID(),revision=UUID.randomUUID(),auditId=audit(jdbc,actor);
+            long cap=EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,EngineeringDailyPolicy.MAX_OUTPUT);
+            // The first-pass renderer gate checks a live capability for the exact root.
+            // Match the existing rollback-only recovery fixture, not a production worker.
+            jdbc.sql("""
+                insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked,
+                    reviewed_release_protocol,reviewed_baseline,universal_scene_build_checked)
+                values(:worker,repeat('a',40),'[]'::jsonb,true,true,true,true)
+                """).param("worker","scoped-studio-fixture-"+run).update();
+            String request=answerOnly?"Describe the scene":"Add a blue card";
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    used_calls,committed_micros,state,phase,expires_at)
+                values(:id,:actor,:audit,gen_random_uuid(),:instruction,repeat('a',40),3,:maximum,1,:cap,
+                    'RUNNING','STUDIO_SCENE_CONTEXT',now()+interval '30 minutes')
+                """).param("id",run).param("actor",actor).param("audit",auditId)
+                .param("instruction",StudioAgent.SCENE_TOOLS_PREFIX+request).param("maximum",3*cap).param("cap",cap).update();
+            cloneRevision(jdbc,seed,revision,run);
+            jdbc.sql("""
+                insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+                values(:run,:revision,:stream,:selected)
+                """).param("run",run).param("revision",revision).param("stream",stream).param("selected",selected).update();
+            String result="{\"state\":\"RUNNING\"}";
+            String receipt=ControlAutonomousPolicy.json(java.util.Map.of("finishReason","tool_calls","tools",java.util.List.of(
+                java.util.Map.of("tool","task_status","id","context-1","result",result,"outputSha256",ControlFixture.sha(result)))));
+            UUID context=step(jdbc,run,1,"studio_scene_context",receipt,cap);
+            assertFalse(store.studioContextSettled(run));
+            settle(jdbc,context,actor,cap);
+            assertTrue(store.studioContextSettled(run));
+            nested.executeWithoutResult(t->{
+                t.setRollbackOnly();
+                String tampered=receipt.replace("RUNNING","READY");
+                jdbc.sql("update ai_engineering_step set result_json=:body,result_sha=:sha where run_id=:run and seq=1")
+                    .param("run",run).param("body",tampered).param("sha",ControlFixture.sha(tampered)).update();
+                assertFalse(store.studioContextSettled(run));
+            });
+            String response=answerOnly?"{\"answer\":\"The scene is empty.\"}":
+                "{\"baseVersion\":\""+selected+"\",\"edits\":[{\"operation\":\"add\",\"target\":\"card\",\"node\":{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"x\":200,\"y\":100,\"width\":300,\"height\":120,\"color\":\"#132842\"}}}]}";
+            response=UniversalSceneResponseCompiler.compileStudioScene(response);
+            jdbc.sql("update ai_engineering_run set phase='UNIVERSAL_SCENE_EDIT',used_calls=2,committed_micros=:cap where id=:run")
+                .param("run",run).param("cap",2*cap).update();
+            UUID generation=UUID.randomUUID();
+            jdbc.sql("""
+                insert into ai_engineering_step(run_id,seq,role,call_id,max_micros,state)
+                values(:run,2,'universal_scene_edit',:call,:cap,'STARTED')
+                """).param("run",run).param("call",generation).param("cap",cap).update();
+            settle(jdbc,generation,actor,cap,true);
+            UniversalSceneProviderEvidence.persist(jdbc,run,2,generation,response,!answerOnly);
+            jdbc.sql("update ai_engineering_step set state='COMPLETE',result_json=:json,result_sha=:sha where run_id=:run and seq=2")
+                .param("run",run).param("json",response).param("sha",ControlFixture.sha(response)).update();
+            jdbc.sql("update ai_call_ledger set status='SUCCEEDED',completed_at=now() where id=:call").param("call",generation).update();
+            assertEquals(selected,head(jdbc,stream));
+            if(answerOnly){
+                store.completeStudioAnswer(revision,run,actor,selected,response);
+                assertEquals(selected,head(jdbc,stream));assertEquals(2,countSteps(jdbc,run));
+                assertEquals(java.util.List.of(java.util.Map.of("request",request,"answer","The scene is empty.")),
+                    store.studioConversation(selected,actor,UUID.randomUUID()));
+                assertEquals(0,eligible(jdbc,run,actor));
+                return;
+            }
+            var candidate=store.stage(revision,run,actor,selected,response,UniversalSceneAssetCatalog::approved);
+            assertEquals(selected,head(jdbc,stream));
+            Runnable promote=()->jdbc.sql("update universal_scene_stream set head_version=:next where id=:stream")
+                .param("next",candidate.id()).param("stream",stream).update();
+            assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t->promote.run()));
+            String review="{\"approved\":true,\"summary\":\"Independent fixture review\"}";
+            jdbc.sql("update ai_engineering_run set used_calls=3,committed_micros=:cap where id=:run").param("run",run).param("cap",3*cap).update();
+            UUID reviewCall=step(jdbc,run,3,"review",review,cap);
+            nested.executeWithoutResult(t->{
+                t.setRollbackOnly();markReviewed(jdbc,run,candidate.digest());
+                assertThrows(DataAccessException.class,()->nested.executeWithoutResult(t2->promote.run()));
+            });
+            settle(jdbc,reviewCall,actor,cap);
+            store.recordReview(revision,run,actor,selected,candidate.id(),review,UniversalSceneAssetCatalog::approved);
+            store.promote(revision,run,actor,selected,candidate.id(),UniversalSceneAssetCatalog::approved);
+            assertEquals(candidate.id(),head(jdbc,stream));assertEquals(3,countSteps(jdbc,run));
+            assertEquals(1,jdbc.sql("select count(*) from universal_scene_first_pass_reviewed_head where run_id=:run").param("run",run).query(Integer.class).single());
+            assertEquals(0,eligible(jdbc,run,actor));
+        });
     }
     private static void verifyMode(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor,boolean rawEvidence){
         nested.executeWithoutResult(tx->{

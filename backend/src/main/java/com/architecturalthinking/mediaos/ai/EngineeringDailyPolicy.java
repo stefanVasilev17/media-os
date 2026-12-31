@@ -33,7 +33,7 @@ public final class EngineeringDailyPolicy {
         return new Selection(model,pro?PRO_ROUTE:FLASH_ROUTE,output,cap(model,output));
     }
     public static Route routeFor(String model,String secret){
-        return new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secret,Set.of(Capability.TEXT,Capability.JSON_OBJECT),true,cap(model,MAX_OUTPUT));
+        return new Route("deepseek",model,Protocol.CHAT_COMPLETIONS,secret,model.equals(FLASH)?Set.of(Capability.TEXT,Capability.JSON_OBJECT,Capability.TOOLS,Capability.THINKING):Set.of(Capability.TEXT,Capability.JSON_OBJECT),true,cap(model,MAX_OUTPUT));
     }
     public static boolean fileFits(String content){return content.getBytes(StandardCharsets.UTF_8).length<=MAX_FILE_BYTES;}
 }
