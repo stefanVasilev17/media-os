@@ -1,0 +1,658 @@
+{
+  "schemaVersion": "mediaos.episode-package.v1",
+  "episode": {
+    "episodeKey": "EP00722",
+    "title": "Could Visa Survive If RSA Encryption Was Broken?",
+    "language": "en",
+    "audience": "English-speaking software engineers, technical professionals and curious viewers interested in system architecture, payments and security.",
+    "targetDurationSeconds": 488,
+    "subjectCluster": "Payment architecture and cryptographic resilience"
+  },
+  "sourceApproval": {
+    "script": "DRAFT",
+    "visualStoryline": "DRAFT",
+    "approvalNotes": "New cut of EP0072. SHOT01-04 rewritten with Visa as the hook; SHOT05-12 keep the EP0072 text. EP0072 stays locked and unchanged. SHOT02-04 still need three visual proposals each."
+  },
+  "visualIdentity": {
+    "styleReference": "Architectural Thinking TIER++ / matte 3D payment world",
+    "continuityRules": "One continuous matte 3D world with depth of field and one flying camera. No flat side by side cards, no neon glow, no glossy lacquer. Objects show what the algorithm does. Hypothetical RSA break only; no claim that all of Visa runs on RSA; no invented Visa internals. 1920x1080, 30 fps. HEAR then SEE from approved voice alignment."
+  },
+  "shots": [
+    {
+      "shotKey": "SHOT01",
+      "title": "The math behind your Visa card just broke",
+      "editorialDurationSeconds": 33,
+      "narration": "Imagine the math that proves your Visa card is real just broke. You tap for coffee. The terminal still says: approved. That math is called RSA, and chip cards can use it to prove they are genuine. Visa-branded payments happen about nine hundred million times a day. If RSA falls, a public key could reveal the private key behind it. So, is your money still safe? The answer may surprise you. Let's follow your payment.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing. Pronounce RSA as letters; emphasize collapsed, approved and safe naturally.",
+      "visualGoal": "Matte 3D world: show the mechanism named in the narration, one idea at a time.",
+      "startingFrame": "Cafe opening on the card.",
+      "cameraDirection": "One flying camera with depth of field.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT01-B01",
+          "cueAnchor": "Imagine the math",
+          "direction": "Matte Visa card in a night cafe."
+        },
+        {
+          "beatId": "SHOT01-B02",
+          "cueAnchor": "just broke",
+          "direction": "The card shatters."
+        },
+        {
+          "beatId": "SHOT01-B03",
+          "cueAnchor": "You tap for coffee",
+          "direction": "The cracked card taps the terminal."
+        },
+        {
+          "beatId": "SHOT01-B04",
+          "cueAnchor": "approved",
+          "direction": "The terminal turns green."
+        },
+        {
+          "beatId": "SHOT01-B05",
+          "cueAnchor": "That math is called RSA",
+          "direction": "Through the chip: 42 enters the private key gate."
+        },
+        {
+          "beatId": "SHOT01-B06",
+          "cueAnchor": "prove they are genuine",
+          "direction": "The public key gate restores 42: genuine."
+        },
+        {
+          "beatId": "SHOT01-B07",
+          "cueAnchor": "payments happen about",
+          "direction": "Rise above the Earth."
+        },
+        {
+          "beatId": "SHOT01-B08",
+          "cueAnchor": "nine hundred million",
+          "direction": "The counter reaches 901,000,000."
+        },
+        {
+          "beatId": "SHOT01-B09",
+          "cueAnchor": "If RSA falls",
+          "direction": "The public number 391 fills the frame."
+        },
+        {
+          "beatId": "SHOT01-B10",
+          "cueAnchor": "reveal the private key",
+          "direction": "391 breaks into 17 and 23; the private key lights up."
+        },
+        {
+          "beatId": "SHOT01-B11",
+          "cueAnchor": "is your money still safe",
+          "direction": "Back to the broken card with the question."
+        },
+        {
+          "beatId": "SHOT01-B12",
+          "cueAnchor": "The answer may surprise you",
+          "direction": "Dive into the payment line."
+        },
+        {
+          "beatId": "SHOT01-B13",
+          "cueAnchor": "follow your payment",
+          "direction": "Arrive at the payment network."
+        }
+      ],
+      "transition": "End on the subject that opens the next SHOT.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT02",
+      "title": "Your money is not inside Visa",
+      "editorialDurationSeconds": 36,
+      "narration": "Here is the first surprise. Your money is not inside Visa. When you tap, the terminal sends out a question: can this card pay? The shop's payment provider picks it up. Visa carries it to your bank. And normally, your bank decides. So the word approved hides two questions. Is this card real? And is this purchase allowed? A real card can still be declined. And approved does not mean the money has moved. That comes later. But the first question can be answered right here, by this tiny chip.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "Matte 3D world: show the mechanism named in the narration, one idea at a time.",
+      "startingFrame": "Continue from the exact last frame of the previous SHOT.",
+      "cameraDirection": "One flying camera with depth of field.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT02-B01",
+          "cueAnchor": "Your money is not inside Visa",
+          "direction": "Separate the account at the bank from the Visa network."
+        },
+        {
+          "beatId": "SHOT02-B02",
+          "cueAnchor": "the terminal sends out a question",
+          "direction": "The question leaves the terminal."
+        },
+        {
+          "beatId": "SHOT02-B03",
+          "cueAnchor": "payment provider picks it up",
+          "direction": "The provider appears on the route."
+        },
+        {
+          "beatId": "SHOT02-B04",
+          "cueAnchor": "Visa carries it to your bank",
+          "direction": "Representative route through Visa to the issuing bank."
+        },
+        {
+          "beatId": "SHOT02-B05",
+          "cueAnchor": "your bank decides",
+          "direction": "The issuer decides, not Visa."
+        },
+        {
+          "beatId": "SHOT02-B06",
+          "cueAnchor": "Is this card real",
+          "direction": "First question: authenticity."
+        },
+        {
+          "beatId": "SHOT02-B07",
+          "cueAnchor": "is this purchase allowed",
+          "direction": "Second question: authorization."
+        },
+        {
+          "beatId": "SHOT02-B08",
+          "cueAnchor": "A real card can still be declined",
+          "direction": "Genuine card, declined purchase."
+        },
+        {
+          "beatId": "SHOT02-B09",
+          "cueAnchor": "the money has moved",
+          "direction": "Settlement is a separate later step."
+        },
+        {
+          "beatId": "SHOT02-B10",
+          "cueAnchor": "this tiny chip",
+          "direction": "Focus on the chip."
+        }
+      ],
+      "transition": "End on the subject that opens the next SHOT.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT03",
+      "title": "How a terminal trusts a stranger",
+      "editorialDurationSeconds": 33,
+      "narration": "How can a terminal trust a card it has never seen, without calling your bank? It does not keep a list of every card's secrets. Instead, the card shows its papers: a chain of digital certificates, each one signed by someone more trusted. At the top is a key the terminal already knows. If every signature checks out, it can trust your card's public key. That proves the card, not the payment. And those signatures can use RSA. Break RSA, and the papers can be forged.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "Matte 3D world: show the mechanism named in the narration, one idea at a time.",
+      "startingFrame": "Continue from the exact last frame of the previous SHOT.",
+      "cameraDirection": "One flying camera with depth of field.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT03-B01",
+          "cueAnchor": "a card it has never seen",
+          "direction": "Terminal meets an unknown card; supported local check only."
+        },
+        {
+          "beatId": "SHOT03-B02",
+          "cueAnchor": "a list of every card",
+          "direction": "No store of card secrets."
+        },
+        {
+          "beatId": "SHOT03-B03",
+          "cueAnchor": "the card shows its papers",
+          "direction": "Certificates unfold from the chip."
+        },
+        {
+          "beatId": "SHOT03-B04",
+          "cueAnchor": "each one signed by someone more trusted",
+          "direction": "Climb the certificate chain."
+        },
+        {
+          "beatId": "SHOT03-B05",
+          "cueAnchor": "a key the terminal already knows",
+          "direction": "The trusted root key inside the terminal."
+        },
+        {
+          "beatId": "SHOT03-B06",
+          "cueAnchor": "If every signature checks out",
+          "direction": "Each link is verified in order."
+        },
+        {
+          "beatId": "SHOT03-B07",
+          "cueAnchor": "That proves the card, not the payment",
+          "direction": "Authenticity stays separate from authorization."
+        },
+        {
+          "beatId": "SHOT03-B08",
+          "cueAnchor": "the papers can be forged",
+          "direction": "Hypothetical forged certificate passes."
+        }
+      ],
+      "transition": "End on the subject that opens the next SHOT.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT04",
+      "title": "The secret that never leaves the chip",
+      "editorialDurationSeconds": 42,
+      "narration": "But papers can be copied. So the terminal sets a test. It sends the chip a fresh, unpredictable number. Inside the chip is a private key, designed never to leave. The chip signs the number, and sends back only the signature. The terminal checks it with the public key. It matches. The card is genuine. Now imagine a thief recorded that answer. Next time, the number is different, so the old answer fails. One terminal can check card after card, without storing a single secret. But it all rests on one promise: nobody can work out the private key from the public one. So, what is stopping them?",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "Matte 3D world: show the mechanism named in the narration, one idea at a time.",
+      "startingFrame": "Continue from the exact last frame of the previous SHOT.",
+      "cameraDirection": "One flying camera with depth of field.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT04-B01",
+          "cueAnchor": "papers can be copied",
+          "direction": "A copied certificate set appears."
+        },
+        {
+          "beatId": "SHOT04-B02",
+          "cueAnchor": "a fresh, unpredictable number",
+          "direction": "The terminal sends a new challenge."
+        },
+        {
+          "beatId": "SHOT04-B03",
+          "cueAnchor": "designed never to leave",
+          "direction": "The private key stays inside the chip boundary."
+        },
+        {
+          "beatId": "SHOT04-B04",
+          "cueAnchor": "The chip signs the number",
+          "direction": "The private key signs the challenge."
+        },
+        {
+          "beatId": "SHOT04-B05",
+          "cueAnchor": "checks it with the public key",
+          "direction": "Public verification at the terminal."
+        },
+        {
+          "beatId": "SHOT04-B06",
+          "cueAnchor": "The card is genuine",
+          "direction": "The restored number matches."
+        },
+        {
+          "beatId": "SHOT04-B07",
+          "cueAnchor": "a thief recorded that answer",
+          "direction": "An old answer is stored."
+        },
+        {
+          "beatId": "SHOT04-B08",
+          "cueAnchor": "the old answer fails",
+          "direction": "A new challenge rejects the old answer."
+        },
+        {
+          "beatId": "SHOT04-B09",
+          "cueAnchor": "card after card",
+          "direction": "Many cards, one terminal, no secrets stored."
+        },
+        {
+          "beatId": "SHOT04-B10",
+          "cueAnchor": "it all rests on one promise",
+          "direction": "Everything narrows to the public and private pair."
+        },
+        {
+          "beatId": "SHOT04-B11",
+          "cueAnchor": "what is stopping them",
+          "direction": "The public number fills the view and leads to SHOT05."
+        }
+      ],
+      "transition": "End on the subject that opens the next SHOT.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT05",
+      "title": "A number anyone can see",
+      "editorialDurationSeconds": 30,
+      "narration": "Take two primes, seventeen and twenty three. Their product is three hundred and ninety one. Reversing this tiny example is easy. But a two thousand and forty eight bit RSA modulus has six hundred and seventeen decimal digits. This much larger number can be public. Finding its prime factors is intended to be extremely difficult. Recovering them would undermine the private key’s protection.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Use the exact narrated arithmetic example and representative RSA modulus scale.",
+      "startingFrame": "Transition from public verification key into conceptual math view.",
+      "cameraDirection": "Focus on numeric scale and return to key protection; no distracting camera movement.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT05-B01",
+          "cueAnchor": "seventeen and twenty three",
+          "direction": "Show 17 and 23 as toy prime values."
+        },
+        {
+          "beatId": "SHOT05-B02",
+          "cueAnchor": "three hundred and ninety one",
+          "direction": "Reveal 17 × 23 = 391."
+        },
+        {
+          "beatId": "SHOT05-B03",
+          "cueAnchor": "a two thousand and forty eight bit RSA modulus",
+          "direction": "Contrast with representative RSA-2048 modulus; do not claim a particular card key size."
+        },
+        {
+          "beatId": "SHOT05-B04",
+          "cueAnchor": "six hundred and seventeen decimal digits",
+          "direction": "Show scale label and illustrative abstract digit length, not a real key."
+        },
+        {
+          "beatId": "SHOT05-B05",
+          "cueAnchor": "Recovering them would undermine the private key’s protection.",
+          "direction": "Show conceptual dependency between mathematical assumption and secret protection; no operational steps."
+        }
+      ],
+      "transition": "Retain public modulus context for general RSA break in SHOT06.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT06",
+      "title": "One stolen key versus a broken algorithm — a trust failure",
+      "editorialDurationSeconds": 58,
+      "narration": "Stealing one private key compromises that key. A practical general break of RSA would be a different kind of emergency. If recovering private keys from their public counterparts became feasible at scale, replacing affected keys with more keys of the same vulnerable kind would not solve the underlying problem. The weakness would live in the mathematical assumption, not just in one damaged chip.\n\nReturn to the coffee shop in our hypothetical crisis. An affected RSA signature might still pass its mathematical check while no longer proving genuine origin. And a compromised certificate signing key can affect the identities certified beneath it, not just one card. The terminal has not necessarily stopped functioning. Its ability to rely on that particular evidence has changed. That is a trust failure.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Distinguish isolated compromise, general algorithm break and loss of trust even when mathematical verification succeeds.",
+      "startingFrame": "Continue conceptual RSA key model.",
+      "cameraDirection": "Widen from individual key to affected family; return to coffee terminal and certificate lineage.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT06-B01",
+          "cueAnchor": "Stealing one private key compromises that key.",
+          "direction": "Highlight one affected key only."
+        },
+        {
+          "beatId": "SHOT06-B02",
+          "cueAnchor": "A practical general break of RSA",
+          "direction": "Expand to hypothetical affected RSA family; do not broaden to unrelated cryptography."
+        },
+        {
+          "beatId": "SHOT06-B03",
+          "cueAnchor": "replacing affected keys with more keys of the same vulnerable kind",
+          "direction": "Show same-algorithm replacement leaving dependency unresolved."
+        },
+        {
+          "beatId": "SHOT06-B04",
+          "cueAnchor": "might still pass its mathematical check",
+          "direction": "Separate mathematical result from meaningful genuine-origin evidence."
+        },
+        {
+          "beatId": "SHOT06-B05",
+          "cueAnchor": "a compromised certificate signing key",
+          "direction": "Show conditional downstream certificate trust impact, not every card."
+        },
+        {
+          "beatId": "SHOT06-B06",
+          "cueAnchor": "That is a trust failure.",
+          "direction": "Keep terminal operational but affected trust evidence unestablished."
+        }
+      ],
+      "transition": "Retain affected trust lane for policy decision in SHOT07.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT07",
+      "title": "The price of keeping payments moving",
+      "editorialDurationSeconds": 30,
+      "narration": "Now the engineers face a difficult choice. Affected local verification cannot simply be treated as trustworthy. Where the rules and capabilities allow, a payment path could require stronger online checks; another path might need to be suspended. A shop with poor connectivity could then lose the ability to accept some payments. The cost of protecting customers may be reduced availability, even though the hardware still works.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Explain conditional policy trade-off between stronger checks, suspended paths and availability.",
+      "startingFrame": "Continue affected local trust state and payment route.",
+      "cameraDirection": "Widen to policy decision and connectivity condition.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT07-B01",
+          "cueAnchor": "Affected local verification cannot simply be treated as trustworthy.",
+          "direction": "Restrict affected proof rather than treat green math check as safe."
+        },
+        {
+          "beatId": "SHOT07-B02",
+          "cueAnchor": "Where the rules and capabilities allow",
+          "direction": "Show conditional policy gate; no universal or actual Visa response claim."
+        },
+        {
+          "beatId": "SHOT07-B03",
+          "cueAnchor": "another path might need to be suspended",
+          "direction": "Show separate suspended path, not fail-open."
+        },
+        {
+          "beatId": "SHOT07-B04",
+          "cueAnchor": "A shop with poor connectivity",
+          "direction": "Show connectivity-dependent availability problem."
+        },
+        {
+          "beatId": "SHOT07-B05",
+          "cueAnchor": "reduced availability",
+          "direction": "Hold customer protection versus availability trade-off."
+        }
+      ],
+      "transition": "Keep eligible online route available for issuer cryptogram investigation.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT08",
+      "title": "A second proof goes to the bank — independent evidence",
+      "editorialDurationSeconds": 59,
+      "narration": "Here is the second layer. In a typical online EMV flow, the chip can generate a transaction specific cryptogram for the issuer. This uses a symmetric secret, separate from the RSA signing key. The proof travels through the payment network with the transaction data. At the other end, the issuer can verify it using its own corresponding secret information. This check is not RSA.\n\nA valid looking RSA signature cannot substitute for a valid issuer cryptogram. Recovering an RSA key alone does not reveal the separate symmetric secret. But even a genuine cryptogram is not proof that you personally agreed to a purchase. Cardholder verification and risk controls have their own roles. A broken algorithm is therefore not the same as unlimited access to everyone’s money.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Explain separate symmetric issuer proof and distinguish it from RSA identity and cardholder consent.",
+      "startingFrame": "Continue eligible online route; focus on chip.",
+      "cameraDirection": "Open separate cryptogram mini-world, follow data to issuer, widen to risk and authorization controls.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT08-B01",
+          "cueAnchor": "a transaction specific cryptogram for the issuer",
+          "direction": "Reveal chip-generated transaction proof."
+        },
+        {
+          "beatId": "SHOT08-B02",
+          "cueAnchor": "a symmetric secret, separate from the RSA signing key",
+          "direction": "Show separate secret boundary; no secret key travels."
+        },
+        {
+          "beatId": "SHOT08-B03",
+          "cueAnchor": "The proof travels through the payment network with the transaction data.",
+          "direction": "Animate proof and transaction data along representative route."
+        },
+        {
+          "beatId": "SHOT08-B04",
+          "cueAnchor": "the issuer can verify it using its own corresponding secret information",
+          "direction": "Show issuer verification using local corresponding information."
+        },
+        {
+          "beatId": "SHOT08-B05",
+          "cueAnchor": "A valid looking RSA signature cannot substitute for a valid issuer cryptogram.",
+          "direction": "Keep independent checks distinct; no automatic approval."
+        },
+        {
+          "beatId": "SHOT08-B06",
+          "cueAnchor": "not proof that you personally agreed to a purchase",
+          "direction": "Separate cardholder consent from cryptographic proof."
+        },
+        {
+          "beatId": "SHOT08-B07",
+          "cueAnchor": "Cardholder verification and risk controls",
+          "direction": "Reveal additional conditional authorization controls."
+        }
+      ],
+      "transition": "Keep route and issuer check for SHOT09 transport failure.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT09",
+      "title": "A healthy bank check is not a healthy network",
+      "editorialDurationSeconds": 29,
+      "narration": "Even with a valid cryptogram, a failed communication channel can stop the payment before the issuer receives it. The terminal, acquiring systems and network must all function. Imagine the issuer check still works, but the communication channel loses its trusted identity. The bank cannot rely on that path. The problem is no longer the chip itself. It is the system around it.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Explain that a functioning issuer check cannot fix a failed or untrusted communication path.",
+      "startingFrame": "Continue same terminal-to-issuer route and conditional intact verification.",
+      "cameraDirection": "Follow path to failed transport trust gate, leaving issuer visible but unreachable.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT09-B01",
+          "cueAnchor": "a failed communication channel can stop the payment before the issuer receives it",
+          "direction": "Stop the message at the failed channel; no false delivery."
+        },
+        {
+          "beatId": "SHOT09-B02",
+          "cueAnchor": "The terminal, acquiring systems and network must all function.",
+          "direction": "Highlight distinct dependencies in representative route."
+        },
+        {
+          "beatId": "SHOT09-B03",
+          "cueAnchor": "the communication channel loses its trusted identity",
+          "direction": "Show transport trust failure while issuer check may remain healthy."
+        },
+        {
+          "beatId": "SHOT09-B04",
+          "cueAnchor": "It is the system around it.",
+          "direction": "Widen to dependency boundary; prepare separate API example."
+        }
+      ],
+      "transition": "Separate next illustrative API example from coffee authorization route.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT10",
+      "title": "A real RSA encryption dependency — strong AES, exposed key",
+      "editorialDurationSeconds": 49,
+      "narration": "Visa’s developer guide describes a different use of RSA. Its public key encrypts a randomly generated AES key, while AES protects the sensitive API message itself. This is separate from our coffee payment. The guide specifies two thousand and forty eight bit RSA with OAEP, alongside AES in Galois Counter Mode. Here, RSA protects a secret rather than proving a card’s identity.\n\nStrong AES cannot save that extra layer if its key protection fails. If someone has the protected message and can recover the AES key through the hypothetical RSA break, the contents become exposed without breaking AES itself. Contrast that with RSA signatures in secure connections, where the direct problem is identity. The same broken algorithm has different consequences depending on its role.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Explain the documented separate hybrid API example and contrast confidentiality with signature identity.",
+      "startingFrame": "Open clearly separate illustrative API mini-world, not part of coffee authorization.",
+      "cameraDirection": "Focus on RSA key wrapping and AES protected content; contrast signature trust lane.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT10-B01",
+          "cueAnchor": "Visa’s developer guide describes a different use of RSA.",
+          "direction": "Label separate documented API example."
+        },
+        {
+          "beatId": "SHOT10-B02",
+          "cueAnchor": "Its public key encrypts a randomly generated AES key",
+          "direction": "Show RSA protection of random AES key."
+        },
+        {
+          "beatId": "SHOT10-B03",
+          "cueAnchor": "AES protects the sensitive API message itself",
+          "direction": "Show AES protecting message contents; do not imply RSA encrypts whole message."
+        },
+        {
+          "beatId": "SHOT10-B04",
+          "cueAnchor": "This is separate from our coffee payment.",
+          "direction": "Maintain explicit separation from checkout route."
+        },
+        {
+          "beatId": "SHOT10-B05",
+          "cueAnchor": "RSA with OAEP",
+          "direction": "Label representative documented mechanism and AES-GCM only when narrated."
+        },
+        {
+          "beatId": "SHOT10-B06",
+          "cueAnchor": "can recover the AES key through the hypothetical RSA break",
+          "direction": "Show conditional key protection loss requiring access to protected message."
+        },
+        {
+          "beatId": "SHOT10-B07",
+          "cueAnchor": "without breaking AES itself",
+          "direction": "Keep AES primitive intact while contents become exposed."
+        },
+        {
+          "beatId": "SHOT10-B08",
+          "cueAnchor": "where the direct problem is identity",
+          "direction": "Contrast RSA signature trust in separate secure-connection lane."
+        }
+      ],
+      "transition": "Return to wider multi-organization migration map.",
+      "shortsCandidate": true
+    },
+    {
+      "shotKey": "SHOT11",
+      "title": "Replacing trust across organizations",
+      "editorialDurationSeconds": 29,
+      "narration": "Changing one system is not enough if its partner cannot understand the replacement. Visa and its partners would need to locate affected cryptography across cards, terminals, certificates and software interfaces. Some devices may need updates or replacement. Each new mechanism must be tested with its counterpart. The challenge is coordination: restore secure paths without allowing the vulnerable ones back in.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Show cryptography inventory, counterpart compatibility, possible replacement and secure path restoration without downgrade.",
+      "startingFrame": "Return from API example to wide representative organization map.",
+      "cameraDirection": "Reveal distinct owners and versioned compatibility decisions.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT11-B01",
+          "cueAnchor": "Changing one system is not enough if its partner cannot understand the replacement.",
+          "direction": "Show incompatible counterpart blocking a candidate migration."
+        },
+        {
+          "beatId": "SHOT11-B02",
+          "cueAnchor": "across cards, terminals, certificates and software interfaces",
+          "direction": "Reveal inventory domains without asserting private infrastructure facts."
+        },
+        {
+          "beatId": "SHOT11-B03",
+          "cueAnchor": "Some devices may need updates or replacement.",
+          "direction": "Illustrate conditional device migration."
+        },
+        {
+          "beatId": "SHOT11-B04",
+          "cueAnchor": "Each new mechanism must be tested with its counterpart.",
+          "direction": "Show compatibility test gate."
+        },
+        {
+          "beatId": "SHOT11-B05",
+          "cueAnchor": "without allowing the vulnerable ones back in",
+          "direction": "Restore only permitted compatible routes; keep vulnerable path blocked."
+        }
+      ],
+      "transition": "Retain versioned algorithm policy for crypto agility.",
+      "shortsCandidate": false
+    },
+    {
+      "shotKey": "SHOT12",
+      "title": "Crypto agility is the real defense — back to coffee",
+      "editorialDurationSeconds": 60,
+      "narration": "This ability to change cryptography while maintaining secure operation is called crypto agility. NIST has standardized post quantum mechanisms: ML-KEM for key establishment and ML-DSA for signatures. Each has a different job. A sufficiently capable quantum computer could also threaten elliptic curve cryptography, so swapping RSA for another traditional public key algorithm is not a universal quantum solution. Migration needs preparation before a crisis.\n\nSo, could Visa survive? Potentially, yes. Your coffee payment could still be approved if its remaining protections and trusted paths were intact. Other payments might have to stop. Because the strongest payment architecture is not one that depends on mathematics never failing. It is one that can survive when its mathematics must be replaced.",
+      "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, clear technical pronunciation and natural pauses. Initial Slow Natural Take; no artificial speed-up. No narration changes. Actual approved audio and measured word alignment govern visual timing.",
+      "visualGoal": "DIRECTOR APPROVED OUTLINE — FINAL SHOT VISUAL NOT LOCKED. Show distinct PQC roles, quantum caveat and conditional conclusion.",
+      "startingFrame": "Continue versioned migration policy, then return to original checkout.",
+      "cameraDirection": "Hold algorithm roles, pull back to protected paths and settle on original coffee scene.",
+      "visualBeats": [
+        {
+          "beatId": "SHOT12-B01",
+          "cueAnchor": "is called crypto agility",
+          "direction": "Reveal ability to replace mechanisms while maintaining secure operation."
+        },
+        {
+          "beatId": "SHOT12-B02",
+          "cueAnchor": "ML-KEM for key establishment and ML-DSA for signatures",
+          "direction": "Show separate key establishment and signature roles."
+        },
+        {
+          "beatId": "SHOT12-B03",
+          "cueAnchor": "could also threaten elliptic curve cryptography",
+          "direction": "Separate sufficiently capable quantum scenario from RSA-only hypothesis."
+        },
+        {
+          "beatId": "SHOT12-B04",
+          "cueAnchor": "Migration needs preparation before a crisis.",
+          "direction": "Show prepared policy/compatibility rather than instant deployment."
+        },
+        {
+          "beatId": "SHOT12-B05",
+          "cueAnchor": "Your coffee payment could still be approved if its remaining protections and trusted paths were intact.",
+          "direction": "Return to original checkout with conditional eligible route and approved state."
+        },
+        {
+          "beatId": "SHOT12-B06",
+          "cueAnchor": "Other payments might have to stop.",
+          "direction": "Retain separate suspended route."
+        },
+        {
+          "beatId": "SHOT12-B07",
+          "cueAnchor": "when its mathematics must be replaced",
+          "direction": "Close on versioned trust architecture and original checkout."
+        }
+      ],
+      "transition": "Close the original visual loop; no blanket resilience claim.",
+      "shortsCandidate": false
+    }
+  ],
+  "shortsCandidates": [
+    {
+      "title": "Public proof without sharing the private key",
+      "shotKeys": [
+        "SHOT04"
+      ],
+      "hook": "A terminal can verify a signature without storing the card’s signing secret."
+    },
+    {
+      "title": "Broken RSA is not a broken bank cryptogram",
+      "shotKeys": [
+        "SHOT08"
+      ],
+      "hook": "An RSA signature cannot substitute for the issuer’s independent symmetric cryptogram."
+    },
+    {
+      "title": "Strong AES, exposed key",
+      "shotKeys": [
+        "SHOT10"
+      ],
+      "hook": "A hypothetical failure of RSA key protection can expose message contents without breaking AES itself."
+    }
+  ]
+}
