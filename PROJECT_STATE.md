@@ -1,6 +1,6 @@
-# 2026-12-31 — EP00722 SHOT06 V2 is ready, not deployed
+# 2026-12-31 — EP00722 SHOT06 V2 is live on the worker
 
-The first half is now a bowling lane with a factoring machine (`shot06Lane.ts`); the cafe part, voice and timing are unchanged. Seam 39.5 dB, 30/30 distinct frames, no frozen samples, 33/33 tests. Worker still runs V1 from `d86c5d051ec3155b7ad87335fb67695ab61aa905`.
+The first half is now a bowling lane with a factoring machine (`shot06Lane.ts`); the cafe part, voice and timing are unchanged. Seam 39.5 dB, 30/30 distinct frames, no frozen samples, 33/33 tests. Worker deployment `4bb56f72-0d4b-45b5-8fd0-0a257843f727` runs `a1c4503fdb97b006d2a892519c61ac3f31c83369`; rollback `d86c5d051ec3155b7ad87335fb67695ab61aa905`. Backend unchanged. Awaiting render and LOCK.
 
 ---
 
