@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT07 LOCK, SHOT08 concepts
+
+The Director locked SHOT07 (render `5404b9ae-c9cf-4a6a-9570-aee9a07108e9` per the worker log). Three SHOT08 concepts await selection in `remotion-engine/concepts/ep00722-shot08/`.
+
+---
+
 # 2026-12-31 — EP00722 SHOT07 is live on the worker
 
 Concept D: the same payment in a city shop and in a remote shop without a connection. Seam 38.6 dB, 30/30 distinct frames, no black or frozen samples, 37/37 tests. Timing was checked with synthetic cues, not the real voice. Worker deployment `0b94af47-8cf0-48d2-a40c-1fc1257cbbac` runs `fd7fab0558609ca4fd5cb171ccc0c61e6dd234c7`; rollback `a1c4503fdb97b006d2a892519c61ac3f31c83369`. Backend unchanged. Awaiting render and LOCK.
