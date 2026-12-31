@@ -1,6 +1,6 @@
-# 2026-12-31 — EP00722 SHOT03 LOCKED by the Director, SHOT04 scene ready (NOT deployed)
+# 2026-12-31 — EP00722 SHOT03 LOCKED by the Director, SHOT04 deployed to the worker
 
-SHOT04 combines the table tennis match and the fortress inside the chip chosen by the Director. Local tests, stills and the simulated worker seam pass. Awaiting the Director's voice approval and deploy order.
+SHOT04 combines the table tennis match and the fortress inside the chip chosen by the Director. Local tests, stills and the simulated worker seam pass. The Director approved the voice and ordered the release: Worker `ebf01335-5f65-444e-81df-737b10278dc2` SUCCESS from `bdf4dc8ca2c59eff8f139e5e0775611bb339c81b`. Backend unchanged. Awaiting the Director's render and LOCK.
 
 ---
 
