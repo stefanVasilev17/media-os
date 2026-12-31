@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT01 LOCKED by the Director, SHOT02 scene ready for review (NOT deployed)
+
+SHOT02 combines the opening card and the city flight chosen by the Director. Checked with synthetic cues only; no voice, production render or deploy.
+
+---
+
 # 2026-12-31 — EP0072 SHOT05 LOCKED by the Director, SHOT01 V2 concepts shown (NOT deployed)
 
 The Director reported the SHOT05 LOCK and ordered new versions of SHOT01–04 with a Visa hook. SHOT01 V2 script approved; concepts A–C in `remotion-engine/concepts/ep0072-shot01/` await selection. No voice, render or production change.
