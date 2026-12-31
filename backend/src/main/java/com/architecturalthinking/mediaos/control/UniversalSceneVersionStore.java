@@ -807,6 +807,28 @@ final class UniversalSceneVersionStore {
     static void requireVisibleCandidate(Scene candidate){
         if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
     }
+    /** Read only settled, same-owner answers on the exact current version. Never inject historical grants. */
+    List<Map<String,String>> studioConversation(UUID selected,String actor,UUID excludeRun){
+        return jdbc.sql("""
+            select r.instruction,r.summary
+            from universal_scene_edit_grant g join universal_scene_stream u on u.id=g.stream_id
+            join ai_engineering_run r on r.id=g.run_id
+            join universal_scene_settled_step p on p.run_id=r.id and p.seq=1 and p.role='universal_scene_edit'
+            where g.selected_version=:selected and u.head_version=:selected and u.actor_id=:actor and r.actor_id=:actor
+              and r.id<>:exclude and r.state='READY' and r.phase='STUDIO_SCENE_ANSWER' and r.used_calls=1
+              and not r.cancel_requested and not r.publication_started and r.candidate_sha is null and r.reviewed_sha is null
+              and left(r.instruction,length(:prefix))=:prefix and p.model='deepseek-flash'
+            order by r.updated_at desc,r.id desc limit 4
+            """).param("selected",selected).param("actor",actor).param("exclude",excludeRun).param("prefix",StudioAgent.PREFIX)
+            .query((row,index)->{
+                String request=StudioAgent.instruction(row.getString(1)),answer=row.getString(2);
+                return Map.of("request",boundedConversation(request,1200),"answer",boundedConversation(answer,1500));
+            }).list().reversed();
+    }
+    private static String boundedConversation(String value,int limit){
+        if(value==null||ControlAutonomousService.containsCredential(value))return "[Unavailable]";
+        return value.substring(0,Math.min(value.length(),limit));
+    }
     /** Complete a scoped Studio question without writing a version or review receipt. */
     void completeStudioAnswer(UUID revision,UUID run,String actor,UUID selected,String response){
         tx.executeWithoutResult(status->{
