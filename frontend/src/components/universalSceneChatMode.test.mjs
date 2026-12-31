@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker,studioProposalMatches} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,previewMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,graphRenderBlocker,studioProposalMatches,graphChatInstruction,directorMessageText,STUDIO_PREFIX} from './universalSceneChatMode.mjs';
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
 const head={versionId:a,parentVersionId:null,sourceRevisionId:b,rootCommit:'a'.repeat(40),graphSha256:'b'.repeat(64),reviewRunId:null,editable:true};
 const request={...GRAPH_BUDGET,sceneVersionId:a};
@@ -107,4 +107,15 @@ test('Studio proposal is only available for the exact current editable graph and
  assert.equal(studioProposalMatches(head,{...proposal,instruction:'x'.repeat(1201)}),false);
  assert.equal(studioProposalMatches(head,{...proposal,shot:'../SHOT05'}),false);
  assert.equal(studioProposalMatches(null,proposal),false);
+});
+
+test('direct graph conversation uses a single scoped Flash request without changing legacy or explicit Pro',()=>{
+ assert.equal(graphChatInstruction('What is in this scene?',head),STUDIO_PREFIX+'What is in this scene?');
+ assert.equal(graphChatInstruction('Move the label.',head),STUDIO_PREFIX+'Move the label.');
+ assert.equal(graphChatInstruction('Move the label.',null),'Move the label.');
+ assert.equal(graphChatInstruction('Move the label.\nMODEL: PRO',head),'Move the label.\nMODEL: PRO');
+ assert.equal(graphChatInstruction('Move the label.',head,{instruction:'Move the label.'}),'Move the label.');
+ assert.equal(directorMessageText(STUDIO_PREFIX+'Question'),'Question');
+ assert.equal(directorMessageText('Legacy'),'Legacy');
+ assert.equal(directorMessageText(null),null);
 });
