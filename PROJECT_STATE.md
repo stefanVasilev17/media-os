@@ -1,6 +1,6 @@
-# 2026-12-31 — EP00722 SHOT04 LOCKED by the Director, SHOT05 scene ready (NOT deployed)
+# 2026-12-31 — EP00722 SHOT04 LOCKED by the Director, SHOT05 deployed to the worker
 
-SHOT05 rebuilds the approved 17 × 23 and 617-digit idea in the matte 3D world of EP00722 and continues the last frame of SHOT04. Local tests, stills and the simulated worker seam pass. Awaiting the Director's voice approval and deploy order.
+SHOT05 rebuilds the approved 17 × 23 and 617-digit idea in the matte 3D world of EP00722 and continues the last frame of SHOT04. Local tests, stills and the simulated worker seam pass. The Director confirmed the voice and the release: Worker `c9c4f9d8-bb6a-434f-bb26-1d9877f75cea` SUCCESS from `12a376b0ee451de0e373a7ca5c91522adfb361d5`. Backend unchanged. Awaiting the Director's render and LOCK.
 
 ---
 
