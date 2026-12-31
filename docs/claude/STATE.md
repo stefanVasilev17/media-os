@@ -31,7 +31,7 @@
 - Remotion Node: 2 от 780 теста, във файловете `ep003-shot08-sharding-v3-p0`, `shot02-render-contract`.
 
 ## Блокирано
-- Push към GitHub връща 403, докато Claude GitHub App няма достъп до хранилището.
+- Първият render на нова сцена чака deploy на V189 (виж „Преди deploy“).
 
 ## Следва
 EP0072 SHOT05: три визуални концепции за избор от Director. SHOT04 е LOCKED и се пипа само с изрично искане за нова версия.
