@@ -84,11 +84,20 @@ public final class UniversalSceneSavedRecoveryChecks {
                 insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
                 values(:run,:revision,:stream,:selected)
                 """).param("run",run).param("revision",revision).param("stream",stream).param("selected",selected).update();
-            String receipt="{\"finishReason\":\"tool_calls\",\"tools\":[{\"tool\":\"task_status\",\"id\":\"context-1\"}]}";
+            String result="{\"state\":\"RUNNING\"}";
+            String receipt=ControlAutonomousPolicy.json(java.util.Map.of("finishReason","tool_calls","tools",java.util.List.of(
+                java.util.Map.of("tool","task_status","id","context-1","result",result,"outputSha256",ControlFixture.sha(result)))));
             UUID context=step(jdbc,run,1,"studio_scene_context",receipt,cap);
             assertFalse(store.studioContextSettled(run));
             settle(jdbc,context,actor,cap);
             assertTrue(store.studioContextSettled(run));
+            nested.executeWithoutResult(t->{
+                t.setRollbackOnly();
+                String tampered=receipt.replace("RUNNING","READY");
+                jdbc.sql("update ai_engineering_step set result_json=:body,result_sha=:sha where run_id=:run and seq=1")
+                    .param("run",run).param("body",tampered).param("sha",ControlFixture.sha(tampered)).update();
+                assertFalse(store.studioContextSettled(run));
+            });
             String response=answerOnly?"{\"answer\":\"The scene is empty.\"}":
                 "{\"baseVersion\":\""+selected+"\",\"edits\":[{\"operation\":\"add\",\"target\":\"card\",\"node\":{\"id\":\"card\",\"kind\":\"container\",\"properties\":{\"x\":200,\"y\":100,\"width\":300,\"height\":120,\"color\":\"#132842\"}}}]}";
             response=UniversalSceneResponseCompiler.compileStudioScene(response);

@@ -129,6 +129,11 @@ class StudioAgentTest {
         assertEquals(StudioAgent.SCENE_TOOLS,turn.replay().definitions());
         assertTrue(StudioAgent.sceneContextEvidence(turn).contains("RUNNING"));
         assertFalse(StudioAgent.sceneContextEvidence(turn).contains("reasoning-x"));
+        assertTrue(turn.receipt().contains(ControlFixture.sha("{\"state\":\"RUNNING\"}")));
+        var large=StudioAgent.accept(tools("y","read_source","{\"path\":\"Large.java\"}"),StudioAgent.SCENE_TOOLS,
+            (n,args)->"x".repeat(6001));
+        assertTrue(StudioAgent.sceneContextEvidence(large).contains("UNAVAILABLE"));
+        assertFalse(StudioAgent.sceneContextEvidence(large).contains("x".repeat(6001)));
         assertEquals(EngineeringDailyPolicy.MAX_OUTPUT,ControlAutonomousService.scopedStudioSelection("short").output());
         assertEquals(ControlAutonomousService.studioMaximumFor(3),3*ControlAutonomousService.scopedStudioSelection("short").cap());
         assertThrows(IllegalArgumentException.class,()->ControlAutonomousService.scopedStudioSelection("x".repeat(96001)));

@@ -48,12 +48,9 @@ final class StudioAgent {
     static final List<Tool> SCENE_TOOLS=TOOLS.stream().filter(t->SCENE_READ_NAMES.contains(t.name())).toList();
     static String sceneContextEvidence(Turn turn){
         if(turn.replay()==null)return json(Map.of("agentNote",turn.text(),"untrusted",true));
-        var evidence=new ArrayList<Map<String,String>>();
-        for(var result:turn.replay().results()){
-            var call=turn.replay().assistant().tools().stream().filter(c->c.id().equals(result.id())).findFirst().orElseThrow();
-            evidence.add(Map.of("tool",call.name(),"id",result.id(),"result",result.content(),"sha256",ControlFixture.sha(result.content())));
-        }
-        return json(evidence);
+        // For the scoped mode the exact bounded evidence used by generation is the durable receipt.
+        if(!turn.replay().definitions().equals(SCENE_TOOLS))throw new IllegalArgumentException("Invalid scene context");
+        return json(parse(turn.receipt()).path("tools"));
     }
     static Map<String,Object> scenePage(List<?> rows,String offset){
         if(offset==null||!offset.matches("0|[1-9][0-9]{0,5}"))throw new IllegalArgumentException("Invalid offset");
@@ -171,8 +168,11 @@ final class StudioAgent {
             var c=result.tools().get(i);String output=dispatch.apply(c.name(),args.get(i));
             if(output==null||output.length()>24000||ControlAutonomousService.containsCredential(output))
                 output=json(Map.of("status","UNAVAILABLE","reason","Tool result exceeds safe context bounds."));
-            // Store a bounded evidence receipt without duplicating source contents or private reasoning.
-            receipts.add(Map.of("id",c.id(),"tool",c.name(),"outputSha256",ControlFixture.sha(output),"result",output.length()<=3000?output:json(Map.of("status","RETURNED","characters",output.length()))));
+            // The scene-scoped generation receives the exact evidence persisted in its first step.
+            boolean scoped=definitions.equals(SCENE_TOOLS);
+            if(scoped&&bytes(output)>6000)output=json(Map.of("status","UNAVAILABLE","reason","Tool result exceeds scoped evidence limit; use the authoritative scene context."));
+            receipts.add(Map.of("id",c.id(),"tool",c.name(),"outputSha256",ControlFixture.sha(output),
+                "result",scoped||output.length()<=3000?output:json(Map.of("status","RETURNED","characters",output.length()))));
             outputs.add(new ToolReplay.ToolResult(c.id(),output));
         }
         var replay=new Replay(result,definitions,outputs);
