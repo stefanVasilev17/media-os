@@ -116,6 +116,23 @@ class StudioAgentTest {
         assertFalse(StudioSceneIdentity.valid(episode,episode,"SHOT05"));
         assertFalse(StudioSceneIdentity.valid(null,null,"SHOT05"));
     }
+    @Test void scopedSceneContextHasOnlyReadToolsAndPreservesEvidence(){
+        assertEquals("Move label",StudioAgent.instruction(StudioAgent.SCENE_TOOLS_PREFIX+"Move label"));
+        assertTrue(StudioAgent.sceneTools(StudioAgent.SCENE_TOOLS_PREFIX+"Move label"));
+        assertFalse(StudioAgent.sceneTools(StudioAgent.PREFIX+"Move label"));
+        assertEquals(StudioAgent.SCENE_READ_NAMES,StudioAgent.SCENE_TOOLS.stream().map(Tool::name).collect(java.util.stream.Collectors.toSet()));
+        for(String forbidden:List.of("propose_source","prepare_scene_edit","discard_proposal","restore_draft")){
+            assertThrows(StudioAgent.InvalidBatch.class,()->StudioAgent.accept(tools("x",forbidden,"{}"),StudioAgent.SCENE_TOOLS,
+                (n,args)->{throw new AssertionError("Unexpected dispatch");}));
+        }
+        var turn=StudioAgent.accept(tools("x","task_status","{}"),StudioAgent.SCENE_TOOLS,(n,args)->"{\"state\":\"RUNNING\"}");
+        assertEquals(StudioAgent.SCENE_TOOLS,turn.replay().definitions());
+        assertTrue(StudioAgent.sceneContextEvidence(turn).contains("RUNNING"));
+        assertFalse(StudioAgent.sceneContextEvidence(turn).contains("reasoning-x"));
+        assertEquals(EngineeringDailyPolicy.MAX_OUTPUT,ControlAutonomousService.scopedStudioSelection("short").output());
+        assertEquals(ControlAutonomousService.studioMaximumFor(3),3*ControlAutonomousService.scopedStudioSelection("short").cap());
+        assertThrows(IllegalArgumentException.class,()->ControlAutonomousService.scopedStudioSelection("x".repeat(96001)));
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");

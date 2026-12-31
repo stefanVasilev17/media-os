@@ -1105,6 +1105,7 @@ public class ControlAutonomousService {
         final var saved=job.maxCalls()==1&&universal!=null?universal.recoveryGrant(job.id(),job.actor()):null;
         final EngineeringDailyPolicy.Selection selection;
         try{selection=saved!=null?selectSavedRecoveryReview(prompt,job.instruction(),saved.sourceRun()):
+                StudioAgent.sceneTools(job.instruction())?scopedStudioSelection(prompt):
                 StudioAgent.selected(job.instruction())?EngineeringDailyPolicy.selectScene(prompt+(studio?json(studioHistory):""),""):
                 isScene(job.id())?EngineeringDailyPolicy.selectScene(prompt,job.instruction()):EngineeringDailyPolicy.select(prompt,job.instruction());}
         catch(IllegalArgumentException e){throw new Stop("Source context exceeds reviewed model bounds.");}
@@ -1320,6 +1321,12 @@ public class ControlAutonomousService {
             "\nDirector request: "+StudioAgent.instruction(instruction);
         if(containsCredential(prompt))throw denied("Sensitive context is not permitted in scene edits.");
         return prompt;
+    }
+    // A uniform upper bound keeps earlier settled receipts admissible after later debits.
+    static EngineeringDailyPolicy.Selection scopedStudioSelection(String prompt){
+        EngineeringDailyPolicy.selectScene(prompt,""); // exact context byte limit
+        return new EngineeringDailyPolicy.Selection(EngineeringDailyPolicy.FLASH,EngineeringDailyPolicy.FLASH_ROUTE,
+            EngineeringDailyPolicy.MAX_OUTPUT,EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,EngineeringDailyPolicy.MAX_OUTPUT));
     }
     private long prepareUniversal(Input in,String actor){
         try{
