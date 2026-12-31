@@ -62,10 +62,12 @@ export function studioProposalMatches(head,proposal){
 // A graph-scoped request can answer or edit under one exact-version Flash grant.
 // Keep the original explicit Pro path and the separately approved handoff unchanged.
 export const STUDIO_PREFIX='[MEDIAOS_STUDIO_V1]\n';
+export const STUDIO_SCENE_TOOLS_PREFIX=STUDIO_PREFIX+'[SCENE_TOOLS_V1]\n';
 export function graphChatInstruction(message,graph,proposal){
  const text=message.trim();
- return graph&&!proposal&&!text.split(/\r?\n/).includes('MODEL: PRO')?STUDIO_PREFIX+text:text;
+ return graph&&!proposal&&!text.split(/\r?\n/).includes('MODEL: PRO')?STUDIO_SCENE_TOOLS_PREFIX+text:text;
 }
 export function directorMessageText(message){
- return typeof message==='string'&&message.startsWith(STUDIO_PREFIX)?message.slice(STUDIO_PREFIX.length):message;
+ return typeof message==='string'&&message.startsWith(STUDIO_SCENE_TOOLS_PREFIX)?message.slice(STUDIO_SCENE_TOOLS_PREFIX.length):
+  typeof message==='string'&&message.startsWith(STUDIO_PREFIX)?message.slice(STUDIO_PREFIX.length):message;
 }

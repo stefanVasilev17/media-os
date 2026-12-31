@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {directorMutation} from '../auth/localSession';
 import '../styles/shotRevisionAgent.css';
-import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,studioProposalMatches,graphChatInstruction,directorMessageText,STUDIO_PREFIX,type StudioSceneProposal,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
+import {GRAPH_BUDGET,checkedGraphHead,graphModeCanEdit,graphSelectionMatches,resolvePreviewTask,savedGraphRecoveryAvailable,savedGraphReviewMatches,studioProposalMatches,graphChatInstruction,directorMessageText,STUDIO_SCENE_TOOLS_PREFIX,type StudioSceneProposal,type UniversalHead,type GraphRenderSelection} from './universalSceneChatMode.mjs';
 
 type Revision={id:string;lockedRenderId:string|null;baseCommit:string;runId:string|null;message:string|null;status:string|null;phase:string|null;summary:string|null;prNumber:number|null;commitSha:string|null;legacyRender?:boolean};
 type Release={id?:string;commitSha?:string;state:string;ready:boolean;enabled?:boolean;diagnostics?:string|null;planCandidate?:boolean};
@@ -297,7 +297,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    <button type="button" disabled={busy} onClick={()=>setRecovery(null)}>Cancel</button></div>}
   <form onSubmit={e=>{e.preventDefault();if(editable&&!pending&&!recovery)void perform(send);}}>
    {!editable&&<p role="status">You can write or paste your correction now. Sending is paused until {uncertain?'the unresolved AI operation is reconciled':active?'the current correction finishes':rendering?'the current render finishes':busy||disabled?'the current operation finishes':'scene availability is confirmed'}.</p>}
-   <textarea rows={3} maxLength={12000-STUDIO_PREFIX.length} aria-label={shotKey+' Director message'} placeholder={graphMode?'Ask a question or describe a visual correction…':'Describe the visual correction…'} style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} readOnly={!!studioProposal} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
+   <textarea rows={3} maxLength={12000-STUDIO_SCENE_TOOLS_PREFIX.length} aria-label={shotKey+' Director message'} placeholder={graphMode?'Ask a question or describe a visual correction…':'Describe the visual correction…'} style={{userSelect:"text",WebkitUserSelect:"text",pointerEvents:"auto",touchAction:"auto"}} value={message} readOnly={!!studioProposal} onChange={e=>{setMessage(e.target.value);setPending(null);}}/>
    <button type="submit" disabled={!editable||!message.trim()||!!pending||!!recovery}>{studioProposal?'Preview scene edit cost':'Send'}</button>
   </form>
  </section>;

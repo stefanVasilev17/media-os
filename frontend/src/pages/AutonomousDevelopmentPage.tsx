@@ -4,7 +4,7 @@ import {directorMutation} from '../auth/localSession';
 import type {GitHubFeedback} from '../api/controlCenterApi';
 import '../styles/controlCenter.css';
 import {DirectorShotChat} from '../components/DirectorShotChat';
-import type {StudioSceneProposal} from '../components/universalSceneChatMode.mjs';
+import {directorMessageText,type StudioSceneProposal} from '../components/universalSceneChatMode.mjs';
 
 type Input={id:string;instruction:string;maxCalls:number;maxMicros:number};
 type Preview={token:string;expiresAt:string;runMinutes:number;maxCalls:number;maxMicros:number;baseCommit:string;permissions:string};
@@ -16,7 +16,7 @@ type View={enabled:boolean;runs:Run[]};
 const endpoint='/api/v1/control/development/runs';
 const studioPrefix='[MEDIAOS_STUDIO_V1]\n';
 const isStudio=(r:Run)=>r.instruction.startsWith(studioPrefix);
-const displayInstruction=(r:Run)=>isStudio(r)?r.instruction.slice(studioPrefix.length):r.instruction;
+const displayInstruction=(r:Run)=>directorMessageText(r.instruction)??'';
 async function req<T>(suffix='',body?:object,cap?:number):Promise<T>{
   const response=body?await directorMutation(endpoint+suffix,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...(cap===undefined?{}:{'X-MediaOS-AI-Max-Charge-Micros':String(cap)})},body:JSON.stringify(body)}):await fetch(endpoint+suffix,{cache:'no-store'});
   if(!response.ok)throw new Error('Request not confirmed (HTTP '+response.status+'). Refresh before another action.');
