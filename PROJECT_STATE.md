@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT07 is ready, not deployed
+
+Concept D: the same payment in a city shop and in a remote shop without a connection. Seam 38.6 dB, 30/30 distinct frames, no black or frozen samples, 37/37 tests. Timing was checked with synthetic cues, not the real voice.
+
+---
+
 # 2026-12-31 — EP00722 SHOT06 LOCK, SHOT07 concepts
 
 The Director locked SHOT06 V2 (render `77091faf-25b3-40b3-92bc-3d829c91d5c2` per the worker log). Three SHOT07 concepts await selection in `remotion-engine/concepts/ep00722-shot07/`.
