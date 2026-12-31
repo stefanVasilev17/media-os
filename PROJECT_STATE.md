@@ -58,6 +58,9 @@ Actual local checks: 36 Worker Node tests (including real FFmpeg RSA MP3->PCM WA
 
 Status: implemented offline, targeted Node checks passed, **NOT production-ready or deployed**. Baseline is reconstructed from the verified EXEC01 ZIP and production export dc67dfe7147e8c65067cb221e4dc478c643b32b1, not a remote branch. Railway read-only deployment list confirmed both existing services SUCCESS on that SHA. No provider calls, render, production data changes, GitHub writes, new infrastructure, QA or staging occurred.
 
+## 2026-12-31: EP00722 SHOT01 production сцена
+Нов монтаж на EP0072 като отделен епизод, без промяна на LOCK. Матова 3D сцена, водена от cue. Не е deploy-ната. Подробности: `docs/claude/EPISODES.md`.
+
 ## Implemented
 - Approved package SHOT navigation derives pages and deep links from package data. SHOT chat panel is keyed by package and SHOT. Native EP009+ pages reuse existing revision chat inline beside Render/Preview, expose Voice navigation and refresh on revision. New packages still need existing Director Workspace creation and stage review/import; this is not automatic migration of approved voice or stage locks.
 - Narrow historical adapter for exact EP007 RSA SHOT06 package (source SHA 7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104), using existing scoped DeepSeek gateway, canonical production memory and deterministic checks, exact cost preview and one-use consent. Immutable visual revision + user/agent conversation rows; no narration or approved voice changes. Other historical SHOTs remain protected, not automatically editable.
