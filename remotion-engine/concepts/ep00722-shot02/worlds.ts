@@ -2,11 +2,11 @@ import * as T from 'three';
 import {random} from 'remotion';
 import {canvas, slab, studio} from '../../src/episodes/ep00722/shot01Kit';
 const F = '"Manrope Variable"', GOLD = '#d79a2b', CYAN = '#3fa9c9', GREEN = '#3fb884', RED = '#c2503f', NAVY = '#173350', STONE = '#7f93a3', DARK = '#0f2133';
-const mat = (color: string, e = 0, rough = .72) => new T.MeshStandardMaterial({color, roughness: rough, metalness: .05, emissive: color, emissiveIntensity: e});
+export const mat = (color: string, e = 0, rough = .72) => new T.MeshStandardMaterial({color, roughness: rough, metalness: .05, emissive: color, emissiveIntensity: e});
 type V = [number, number, number];
 export type View = {scene: T.Scene; cam: V; at: V; fov: number; focus: V; ap: number};
 /** Matte studio world: soft key with shadows, cool fill, warm rim. */
-const world = (r: T.WebGLRenderer, bg = '#0a1524', near = 60, far = 190) => {
+export const world = (r: T.WebGLRenderer, bg = '#0a1524', near = 60, far = 190) => {
   const s = new T.Scene(); s.background = new T.Color(bg); s.fog = new T.Fog(bg, near, far); s.environment = studio(r, .5); s.environmentIntensity = .35;
   s.add(new T.HemisphereLight('#bcd8f5', '#0c1828', .9)); const k = new T.DirectionalLight('#ffe9cf', 2.6); k.position.set(-26, 44, 30); k.castShadow = true; k.shadow.mapSize.set(4096, 4096); k.shadow.radius = 5; k.shadow.bias = -.0006; Object.assign(k.shadow.camera, {left: -70, right: 70, top: 50, bottom: -50, near: 1, far: 150}); s.add(k);
   const put = <O extends T.Object3D>(o: O, x: number, y: number, z: number, p: T.Object3D = s) => {o.position.set(x, y, z); o.traverse(m => {m.castShadow = true; m.receiveShadow = true;}); p.add(o); return o;};
@@ -23,7 +23,7 @@ const world = (r: T.WebGLRenderer, bg = '#0a1524', near = 60, far = 190) => {
 const bank = (w: ReturnType<typeof world>, x: number, z: number, k = 1) => {const g = new T.Group(); w.s.add(g); g.position.set(x, 0, z); g.scale.setScalar(k); const st = mat('#8fa3b3'), {box, cyl, text, coins} = w;
   box(24, 1, 14, st, 0, .5, 0, g); box(22, 1, 12.4, st, 0, 1.5, 0, g); [-9, -5.4, 5.4, 9].forEach(q => cyl(.85, 1, 11, st, q, 7.5, 5, g)); box(21, 11, .8, mat('#20405c'), 0, 7.5, -5, g); box(.8, 11, 10, mat('#20405c'), -10, 7.5, 0, g); box(.8, 11, 10, mat('#20405c'), 10, 7.5, 0, g); box(23, 1.6, 13, st, 0, 13.8, 0, g);
   const roof = new T.Mesh(new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-11.5, 0), new T.Vector2(11.5, 0), new T.Vector2(0, 5)]), {depth: 12.6, bevelEnabled: false}), st); w.put(roof, 0, 14.6, -6.3, g); text('YOUR BANK', 1.7, '#0e2236', 0, 13.8, 6.55, g); coins(0, 2, 0, 34, 7, 'bk', g); return g;};
-const cardArt = (g: CanvasRenderingContext2D) => {const q = g.createLinearGradient(0, 0, 2048, 1290); q.addColorStop(0, '#1c5c83'); q.addColorStop(.45, '#0c2c4c'); q.addColorStop(1, '#0a2444'); g.fillStyle = q; g.fillRect(0, 0, 2048, 1290); g.fillStyle = '#e4eef4'; g.font = `italic 850 268px ${F}`; g.textAlign = 'right'; g.fillText('VISA', 1890, 1160); g.textAlign = 'left'; g.font = `700 96px ${F}`; g.fillStyle = '#b7ccd8'; g.fillText('••••  ••••  ••••  8241', 170, 850); g.fillStyle = '#d9ab4e'; g.beginPath(); g.roundRect(190, 380, 330, 260, 40); g.fill(); g.strokeStyle = '#5a3a0c'; g.lineWidth = 8; g.stroke(new Path2D('M190 465H290V555H190M520 465H420V555H520M290 380V640M420 380V640M290 510H420'));};
+export const cardArt = (g: CanvasRenderingContext2D) => {const q = g.createLinearGradient(0, 0, 2048, 1290); q.addColorStop(0, '#1c5c83'); q.addColorStop(.45, '#0c2c4c'); q.addColorStop(1, '#0a2444'); g.fillStyle = q; g.fillRect(0, 0, 2048, 1290); g.fillStyle = '#e4eef4'; g.font = `italic 850 268px ${F}`; g.textAlign = 'right'; g.fillText('VISA', 1890, 1160); g.textAlign = 'left'; g.font = `700 96px ${F}`; g.fillStyle = '#b7ccd8'; g.fillText('••••  ••••  ••••  8241', 170, 850); g.fillStyle = '#d9ab4e'; g.beginPath(); g.roundRect(190, 380, 330, 260, 40); g.fill(); g.strokeStyle = '#5a3a0c'; g.lineWidth = 8; g.stroke(new Path2D('M190 465H290V555H190M520 465H420V555H520M290 380V640M420 380V640M290 510H420'));};
 export const makeView = (r: T.WebGLRenderer, i: number): View => {
   if (i < 3) { // A: fly after the question through a matte miniature city
     const w = world(r, '#0b1828', 70, 230), {s, box, text, lamp, ask, cyl, put} = w; box(420, 2, 260, mat('#122438'), 0, -1, 0);
