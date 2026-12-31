@@ -807,6 +807,26 @@ final class UniversalSceneVersionStore {
     static void requireVisibleCandidate(Scene candidate){
         if(candidate.nodes().stream().noneMatch(n->Set.of("container","text","asset").contains(n.kind())))throw blocked();
     }
+    /** Complete a scoped Studio question without writing a version or review receipt. */
+    void completeStudioAnswer(UUID revision,UUID run,String actor,UUID selected,String response){
+        tx.executeWithoutResult(status->{
+            lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);
+            requireBound(s,stream,run,selected);
+            if(!selected.equals(stream.head()))throw blocked();
+            String answer=UniversalSceneResponseCompiler.studioAnswer(response);
+            if(answer==null||!response.equals(completedStep(run,1,"universal_scene_edit")))throw blocked();
+            if(jdbc.sql("""
+                update ai_engineering_run r set state='READY',phase='STUDIO_SCENE_ANSWER',summary=:answer,updated_at=now()
+                where r.id=:run and r.actor_id=:actor and r.state='RUNNING' and r.phase='UNIVERSAL_SCENE_EDIT'
+                  and left(r.instruction,length(:prefix))=:prefix and r.used_calls=1 and r.candidate_sha is null
+                  and r.reviewed_sha is null and not r.publication_started and not r.cancel_requested and r.expires_at>now()
+                  and exists(select 1 from universal_scene_settled_step p where p.run_id=r.id and p.seq=1
+                    and p.role='universal_scene_edit' and p.model='deepseek-flash' and p.result_json=:response)
+                  and not exists(select 1 from universal_scene_version v where v.run_id=r.id)
+                """).param("answer",answer).param("run",run).param("actor",actor).param("prefix",StudioAgent.PREFIX)
+                .param("response",response).update()!=1)throw blocked();
+        });
+    }
     Version stage(UUID revision,UUID run,String actor,UUID selected,String modelResponse,Predicate<Asset> assets){
         return tx.execute(status->{
             lock();Source s=source(revision,actor);requireRun(s,run,actor);Stream stream=stream(s,actor,false);

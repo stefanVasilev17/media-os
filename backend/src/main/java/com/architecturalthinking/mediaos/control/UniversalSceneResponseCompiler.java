@@ -18,6 +18,22 @@ final class UniversalSceneResponseCompiler {
         Compiled{repairs=List.copyOf(repairs);}
     }
     static String compile(String raw){return compileEvidence(raw).json();}
+    /** Only the exact scoped Studio flow accepts a natural-language answer instead of a patch. */
+    static String studioAnswer(String raw){
+        try{
+            var node=ControlAutonomousPolicy.parse(raw);
+            if(node.size()!=1||!node.path("answer").isTextual())return null;
+            String answer=node.path("answer").asText();
+            if(answer.isBlank()||answer.length()>4000||answer.indexOf(0)>=0||
+                    !StandardCharsets.UTF_8.newEncoder().canEncode(answer)||
+                    ControlAutonomousService.containsCredential(answer))return null;
+            return answer;
+        }catch(IllegalArgumentException ex){return null;}
+    }
+    static String compileStudioScene(String raw){
+        String answer=studioAnswer(raw);
+        return answer==null?compile(raw):ControlAutonomousPolicy.json(java.util.Map.of("answer",answer));
+    }
     static Compiled compileEvidence(String raw){
         if(raw==null||raw.isBlank())throw new Rejected("EMPTY_RESPONSE");
         if(raw.length()>48000||raw.getBytes(StandardCharsets.UTF_8).length>UniversalSceneGraphWire.MAX_RESPONSE_BYTES)
