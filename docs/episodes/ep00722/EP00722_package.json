@@ -9,8 +9,8 @@
     "subjectCluster": "Payment architecture and cryptographic resilience"
   },
   "sourceApproval": {
-    "script": "DRAFT",
-    "visualStoryline": "DRAFT",
+    "script": "DIRECTOR_APPROVED",
+    "visualStoryline": "DIRECTOR_APPROVED",
     "approvalNotes": "New cut of EP0072. SHOT01-04 rewritten with Visa as the hook; SHOT05-12 keep the EP0072 text. EP0072 stays locked and unchanged. SHOT02-04 still need three visual proposals each."
   },
   "visualIdentity": {
