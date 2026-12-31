@@ -1,3 +1,9 @@
+# 2026-12-31 — EP0072 SHOT05 LOCKED by the Director, SHOT01 V2 concepts shown (NOT deployed)
+
+The Director reported the SHOT05 LOCK and ordered new versions of SHOT01–04 with a Visa hook. SHOT01 V2 script approved; concepts A–C in `remotion-engine/concepts/ep0072-shot01/` await selection. No voice, render or production change.
+
+---
+
 # 2026-12-31 — V189 and EP0072 SHOT05 deployed to production
 
 Director-ordered release from `8abe82e2be9db6c4dc18494de59540e421e5e920`: Backend deployment `810bb9a2-377b-4247-8ace-f8cfe28acdca` SUCCESS (idle check PASS, V187 to V189 applied), Worker `40f155f7-0f75-4fe9-b9ef-5fa1b1a4a43b` SUCCESS (39 scenes). The first Director render (`d9e7dbda`) failed on the ffmpeg `-vsync` option removed in the new image; Worker `99eb1c72-87b9-4840-b679-f79447c99e76` SUCCESS from `a02e173ee1f2caf91f7e90ad4f30121df57d8848` carries the fix. No voice or LOCK performed. Rollback in `docs/claude/STATE.md`.

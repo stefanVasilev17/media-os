@@ -11,7 +11,7 @@
 | EP005 | 12 | Има код за всички 12, еталон за качество |
 | EP006 | 12 | Има код само за SHOT01 |
 | EP007 | – | Има код за SHOT01–06. SHOT05 V2 LOCKED. За SHOT06 не е намерен LOCK |
-| EP0072 | 12 | SHOT01–04 LOCKED, SHOT05: сцена D одобрена и качена, чака render |
+| EP0072 | 12 | SHOT01–05 LOCKED (SHOT05 по думите на Director, 31.12.2026). Нова версия на SHOT01–04 по негово искане, започва се със SHOT01 |
 
 ## EP0072: дигитално доверие при картови плащания
 Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineering/MEDIAOS_EX02_VERIFIED_PRODUCTION_INPUTS.md` (28.12.2026).
@@ -22,7 +22,7 @@ Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineer
 | 02 | | да | LOCKED `2c67e4b3-45e2-4fc5-a479-a233ba4005ec` |
 | 03 | | да | LOCKED `78328b4d-6d3f-48e9-8ea9-5dc4beb86500` |
 | 04 | How your card proves it's real | да | LOCKED `0eb7a1b6-994c-47f7-93b3-3ab6d6dcbd10`, 1593 кадъра |
-| 05 | A number anyone can see | да | **Отворен** |
+| 05 | A number anyone can see | да | LOCKED от Director на 31.12.2026, render ID не е проверен |
 | 06 | One stolen key versus a broken algorithm | не | – |
 | 07 | The price of keeping payments moving | не | – |
 | 08 | A second proof goes to the bank | не | – |
@@ -37,3 +37,10 @@ Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineer
 - Cue кадри: 98 "seventeen and twenty three" · 199 "three hundred and ninety one" · 359 "a two thousand and forty eight bit RSA modulus" · 455 "six hundred and seventeen decimal digits" · 822 "Recovering them would undermine the private key's protection."
 - Начален кадър: SHOT04, кадър 1592.
 - Избрана концепция: D, „галактика“ от 617 цифри (31.12.2026). Опитът с DeepSeek graph е отхвърлен. `fixtures/ep0072-shot05-first-pass.json` е непрегледана чернова.
+
+### SHOT01 V2 (31.12.2026)
+Искане на Director: SHOT01–04 да грабват от началото, с Visa като hook. Старите LOCKED видеа и гласове се пазят.
+- Одобрен текст: "Imagine the math that proves your Visa card is real just broke. You tap for coffee. The terminal still says: approved. That math is called RSA, and chip cards can use it to prove they are genuine. Visa-branded payments happen about nine hundred million times a day. If RSA falls, a public key could reveal the private key behind it. So, is your money still safe? The answer may surprise you. Let's follow your payment."
+- Факти: 901 млн. средно на ден е за Visa-branded плащания, FY2025 (писмо на CEO). RSA се ползва за офлайн проверка на карти. Онлайн обработката на Visa е основно със симетрична криптография, затова не твърдим „цялата Visa работи с RSA“.
+- Концепции: `remotion-engine/concepts/ep0072-shot01/` (A счупената карта, B гмуркане в чипа, C карта от точки и глобус). Чака избор от Director. Новият глас се генерира след избора.
+- Отворено: няма път за замяна на LOCK в този епизод. SHOT05 вероятно иска нов render, защото е вързан за последния кадър и render ID на SHOT04.
