@@ -109,6 +109,12 @@ final class StudioAgent {
             !ControlAutonomousService.containsCredential(instruction)&&
             instruction.lines().noneMatch(line->line.strip().startsWith("MODEL:")||line.strip().startsWith("SOURCE:"));
     }
+    // Only structural pre-dispatch failures qualify for one bounded correction.
+    // Never use this exception for sensitive input, partial dispatch or persistence failures.
+    static final class InvalidBatch extends IllegalArgumentException {
+        InvalidBatch(){super("STUDIO_TOOL_BATCH_INVALID_BEFORE_DISPATCH");}
+    }
+    static final String INVALID_BATCH_CODE="STUDIO_TOOL_BATCH_INVALID_BEFORE_DISPATCH";
     record Turn(String text,Replay replay,String receipt){}
     static List<String> activity(String receipt){
         if(receipt==null)return List.of();
@@ -134,11 +140,13 @@ final class StudioAgent {
         var args=new ArrayList<JsonNode>();
         // Validate the entire batch before performing even a read.
         for(ToolCall c:result.tools()){
+            if(ControlAutonomousService.containsCredential(c.arguments()))
+                throw new IllegalArgumentException("Sensitive studio tool call");
             if(c.id()==null||!c.id().matches("[A-Za-z0-9_-]{1,128}")||!ids.add(c.id())||
-                    c.arguments()==null||c.arguments().length()>30000||ControlAutonomousService.containsCredential(c.arguments()))
-                throw new IllegalArgumentException("Invalid studio tool call");
-            var def=TOOLS.stream().filter(t->t.name().equals(c.name())).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown studio tool"));
-            args.add(validator.validate(c.arguments(),JSON.valueToTree(def.schema())));
+                    c.arguments()==null||c.arguments().length()>30000)throw new InvalidBatch();
+            var def=TOOLS.stream().filter(t->t.name().equals(c.name())).findFirst().orElseThrow(InvalidBatch::new);
+            try{args.add(validator.validate(c.arguments(),JSON.valueToTree(def.schema())));}
+            catch(IllegalArgumentException invalid){throw new InvalidBatch();}
         }
         var receipts=new ArrayList<Map<String,String>>();
         var outputs=new ArrayList<ToolReplay.ToolResult>();

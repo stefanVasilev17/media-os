@@ -106,10 +106,16 @@ class StudioAgentTest {
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");
         var executed=new AtomicInteger();
-        assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(result,(name,args)->{executed.incrementAndGet();return "{}";}));
+        assertThrows(StudioAgent.InvalidBatch.class,()->StudioAgent.accept(result,(name,args)->{executed.incrementAndGet();return "{}";}));
         assertEquals(0,executed.get());
         assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(tools("x","shell","{}"),(n,a)->"{}"));
         assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(tools("x","task_status","{\"unexpected\":true}"),(n,a)->"{}"));
+    }
+    @Test void onlyPreDispatchStructuralFailuresAreCorrectable(){
+        assertThrows(StudioAgent.InvalidBatch.class,()->StudioAgent.accept(tools("x","read_source","{}"),(n,a)->{throw new AssertionError("Tool dispatched");}));
+        var failure=assertThrows(IllegalArgumentException.class,()->StudioAgent.accept(tools("x","task_status","{}"),
+            (n,a)->{throw new IllegalArgumentException("dispatch failure");}));
+        assertFalse(failure instanceof StudioAgent.InvalidBatch);
     }
     @Test void semanticFailureIsActualToolFeedbackAndNotAnInventedSuccess(){
         var turn=StudioAgent.accept(tools("a","read_source","{\"path\":\".env\"}"),(n,a)->"{\"status\":\"REJECTED\"}");
