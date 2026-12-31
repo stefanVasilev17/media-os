@@ -89,6 +89,19 @@ class StudioAgentTest {
         assertEquals("ENTRY_TOO_LARGE",large.get("status"));assertEquals(1,large.get("nextOffset"));
         assertEquals(List.of("next"),StudioAgent.scenePage(List.of("a".repeat(15000),"next"),"1").get("items"));
     }
+    @Test void sceneEditHandoffIsOnlyAScopedUnpaidProposal(){
+        var revision=UUID.randomUUID();var version=UUID.randomUUID();var packageId=UUID.randomUUID();
+        var proposal=new StudioAgent.SceneEditProposal(revision,version,packageId,null,"SHOT05","Move the existing label.");
+        String output=ControlAutonomousPolicy.json(Map.of("status","PROPOSED_ONLY","proposal",proposal,"renderAuthorized",false));
+        var result=StudioAgent.accept(tools("handoff","prepare_scene_edit",ControlAutonomousPolicy.json(Map.of(
+            "revision",revision.toString(),"version",version.toString(),"instruction",proposal.instruction()))),(n,a)->output);
+        assertEquals(proposal,StudioAgent.sceneEditProposal(result.receipt()));
+        assertNull(StudioAgent.sceneEditProposal(result.receipt().replace("Move the existing label.","Tampered instruction")));
+        assertFalse(StudioAgent.validSceneInstruction("Move label.\nMODEL: PRO"));
+        assertFalse(StudioAgent.validSceneInstruction("SOURCE: file"));
+        assertFalse(StudioAgent.validSceneInstruction("x".repeat(1201)));
+        assertNull(StudioAgent.sceneEditProposal(null));
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");

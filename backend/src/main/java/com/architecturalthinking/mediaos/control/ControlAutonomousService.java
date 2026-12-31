@@ -74,8 +74,9 @@ public class ControlAutonomousService {
             this(token,expiresAt,runMinutes,maxCalls,maxMicros,baseCommit,permissions,null);
         }
     }
-    public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState,List<String> tools){
-        public Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){this(seq,role,state,maxMicros,chargedOrHeldMicros,reservationState,List.of());}
+    public record Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState,List<String> tools,StudioAgent.SceneEditProposal sceneEditProposal){
+        public Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState){this(seq,role,state,maxMicros,chargedOrHeldMicros,reservationState,List.of(),null);}
+        public Step(int seq,String role,String state,long maxMicros,Long chargedOrHeldMicros,String reservationState,List<String> tools){this(seq,role,state,maxMicros,chargedOrHeldMicros,reservationState,tools,null);}
     }
     public record Verification(String state,String deploymentId,String maven,String frontend,String provider){}
     public record Release(int round,String state,String commitSha,int prNumber,String branch,String deploymentId,String previousDeploymentId,String diagnostics){}
@@ -947,12 +948,15 @@ public class ControlAutonomousService {
     }
     private List<Step> steps(UUID id){
         return jdbc.sql("""
-            select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state,case when s.role='studio_agent' and s.state='COMPLETE' then s.result_json else null end
+            select s.seq,s.role,s.state,s.max_micros,b.held_micros,b.state,case when s.role='studio_agent' and s.state='COMPLETE' then s.result_json else null end,
+              case when r.state='READY' and r.phase='STUDIO_COMPLETE' and not r.cancel_requested and s.role='studio_agent'
+                and s.state='COMPLETE' and b.state='SETTLED' and s.result_sha=encode(sha256(convert_to(s.result_json,'UTF8')),'hex')
+                then s.result_json else null end
               from ai_engineering_step s join ai_engineering_run r on r.id=s.run_id
               left join ai_gateway_reservation b on b.id=s.call_id and b.principal_id=r.actor_id
                 and b.episode_id='ENGINEERING' and b.task_id='CONTROL_ENGINEERING' and b.provider='deepseek'
              where s.run_id=:id order by s.seq
-            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6),StudioAgent.activity(r.getString(7)))).list();
+            """).param("id",id).query((r,i)->new Step(r.getInt(1),r.getString(2),r.getString(3),r.getLong(4),r.getObject(5,Long.class),r.getString(6),StudioAgent.activity(r.getString(7)),StudioAgent.sceneEditProposal(r.getString(8)))).list();
     }
     private static List<String> fileNames(String candidate){
         if(candidate==null)return List.of();
@@ -1598,6 +1602,30 @@ public class ControlAutonomousService {
                     if(patch.length()>24000||containsCredential(patch))throw new IllegalArgumentException();
                     yield universal.previewStudioPatch(UUID.fromString(args.path("revision").asText()),job.actor(),
                         UUID.fromString(args.path("version").asText()),parse(patch));
+                }
+                case "prepare_scene_edit" -> {
+                    if(universal==null||!universalEdits)throw new IllegalArgumentException();
+                    UUID revision=UUID.fromString(args.path("revision").asText()),version=UUID.fromString(args.path("version").asText());
+                    String instruction=args.path("instruction").asText();
+                    if(!StudioAgent.validSceneInstruction(instruction))throw new IllegalArgumentException();
+                    // Read the same owner/current-head context used by the protected editor.
+                    // This is not a grant, a stage, a review or a graph mutation.
+                    var context=universal.editContext(revision,job.actor(),version);
+                    var proposal=jdbc.sql("""
+                        select u.shot_id,sh.package_id,u.native_episode_id,coalesce(sh.shot_key,u.native_shot_key),v.root_commit
+                        from universal_scene_stream u join universal_scene_version v on v.stream_id=u.id and v.id=u.head_version
+                        left join episode_package_shot sh on sh.id=u.shot_id
+                        where u.actor_id=:actor and v.id=:version and v.source_revision_id=:revision
+                        """).param("actor",job.actor()).param("version",context.version()).param("revision",revision)
+                        .query((row,index)->{
+                            if(!sourceRevisionAvailable(row.getString(5)))throw new IllegalArgumentException();
+                            return new StudioAgent.SceneEditProposal(revision,version,row.getObject(2,UUID.class),
+                                row.getObject(3,UUID.class),row.getString(4),instruction);
+                        }).optional().orElseThrow(IllegalArgumentException::new);
+                    var output=Map.of("status","PROPOSED_ONLY","proposal",proposal,"renderAuthorized",false);
+                    // The complete proposal must fit in the immutable bounded tool receipt.
+                    if(json(output).length()>3000)throw new IllegalArgumentException();
+                    yield output;
                 }
                 case "production_memory" -> {
                     if(productionMemory==null)throw new IllegalArgumentException();
