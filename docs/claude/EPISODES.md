@@ -11,7 +11,7 @@
 | EP005 | 12 | Има код за всички 12, еталон за качество |
 | EP006 | 12 | Има код само за SHOT01 |
 | EP007 | – | Има код за SHOT01–06. SHOT05 V2 LOCKED. За SHOT06 не е намерен LOCK |
-| EP0072 | 12 | SHOT01–04 LOCKED, SHOT05: A–C отхвърлени, D–F чакат избор |
+| EP0072 | 12 | SHOT01–04 LOCKED, SHOT05: избрана D, сцената е готова за преглед |
 
 ## EP0072: дигитално доверие при картови плащания
 Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineering/MEDIAOS_EX02_VERIFIED_PRODUCTION_INPUTS.md` (28.12.2026).
@@ -36,4 +36,4 @@ Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineer
 - Текст: "Take two primes, seventeen and twenty three. Their product is three hundred and ninety one. Reversing this tiny example is easy. But a two thousand and forty eight bit RSA modulus has six hundred and seventeen decimal digits. This much larger number can be public. Finding its prime factors is intended to be extremely difficult. Recovering them would undermine the private key's protection."
 - Cue кадри: 98 "seventeen and twenty three" · 199 "three hundred and ninety one" · 359 "a two thousand and forty eight bit RSA modulus" · 455 "six hundred and seventeen decimal digits" · 822 "Recovering them would undermine the private key's protection."
 - Начален кадър: SHOT04, кадър 1592.
-- Няма избрана визуална концепция. Опитът с DeepSeek graph е отхвърлен. `fixtures/ep0072-shot05-first-pass.json` е непрегледана чернова.
+- Избрана концепция: D, „галактика“ от 617 цифри (31.12.2026). Опитът с DeepSeek graph е отхвърлен. `fixtures/ep0072-shot05-first-pass.json` е непрегледана чернова.

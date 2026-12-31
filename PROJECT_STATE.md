@@ -1,3 +1,9 @@
+# 2026-12-31 — EP0072 SHOT05 concept D selected, authored scene built (NOT deployed, NOT rendered in production)
+
+`src/episodes/ep0072/Shot05GeneratedScene.tsx` follows the five approved voice cues. Local factory render: 918 frames, 1920x1080, seam PSNR 37.3 dB against a locally reconstructed SHOT04 frame, 30 distinct opening frames. Real voice and real LOCKED MP4 not tested.
+
+---
+
 # 2026-12-31 — EP0072 SHOT05 concepts A–C rejected, motion studies D–F shown (NOT deployed)
 
 Director asked for a radically different, modern, moving look. Three silent 10 s studies are in `remotion-engine/concepts/ep0072-shot05/v2/`; none selected, no scene code.
