@@ -11,3 +11,6 @@ test('EP0072 SHOT05 beats follow the supplied cues and fail closed without them'
  assert.match(scene,/shot05Timing\(verifiedCues\)/);assert.doesNotMatch(scene,/SHOT05_PREVIEW_CUES/);
  assert.match(t,/EP0072_SHOT05_CUE_MISSING/);assert.ok(t.includes('x.beatId === `beat-${n}`'));assert.match(t,/\[98, 199, 359, 455, 822\]/);
 });
+test('EP0072 SHOT05 passes the factory source scanner used by the worker build',async()=>{
+ const {validateFactoryTree}=await import('./validate-factory-scenes.mjs');await validateFactoryTree();
+});
