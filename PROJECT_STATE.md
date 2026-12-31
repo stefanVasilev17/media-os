@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT06: the Director rejected 0:00–0:30
+
+The field of keys is dropped; voice and the cafe part stay. Three new concepts await selection in `remotion-engine/concepts/ep00722-shot06-v2/`.
+
+---
+
 # 2026-12-31 — EP00722 SHOT06 deployed to the worker
 
 SHOT06 combines the common ground and the tree of trust chosen by the Director and returns to the SHOT01 cafe. Local tests, stills and the simulated worker seam pass. The Director confirmed the voice and the release: Worker `115db91f-ff32-4119-8174-f5b1dc26aa6b` SUCCESS from `d86c5d051ec3155b7ad87335fb67695ab61aa905`. Backend unchanged. Awaiting the Director's render and LOCK.
