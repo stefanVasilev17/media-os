@@ -1,3 +1,9 @@
+# 2026-12-31 — V189 and EP0072 SHOT05 deployed to production
+
+Director-ordered release from `8abe82e2be9db6c4dc18494de59540e421e5e920`: Backend deployment `810bb9a2-377b-4247-8ace-f8cfe28acdca` SUCCESS (idle check PASS, V187 to V189 applied), Worker `40f155f7-0f75-4fe9-b9ef-5fa1b1a4a43b` SUCCESS (39 scenes). No render, voice or LOCK performed. Rollback in `docs/claude/STATE.md`.
+
+---
+
 # 2026-12-31 — EP0072 SHOT05 concept D selected, authored scene built (NOT deployed, NOT rendered in production)
 
 `src/episodes/ep0072/Shot05GeneratedScene.tsx` follows the five approved voice cues. Local factory render: 918 frames, 1920x1080, seam PSNR 37.3 dB against a locally reconstructed SHOT04 frame, 30 distinct opening frames. Real voice and real LOCKED MP4 not tested.

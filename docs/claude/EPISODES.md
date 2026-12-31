@@ -11,7 +11,7 @@
 | EP005 | 12 | Има код за всички 12, еталон за качество |
 | EP006 | 12 | Има код само за SHOT01 |
 | EP007 | – | Има код за SHOT01–06. SHOT05 V2 LOCKED. За SHOT06 не е намерен LOCK |
-| EP0072 | 12 | SHOT01–04 LOCKED, SHOT05: сцена D одобрена, чака deploy и render |
+| EP0072 | 12 | SHOT01–04 LOCKED, SHOT05: сцена D одобрена и качена, чака render |
 
 ## EP0072: дигитално доверие при картови плащания
 Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineering/MEDIAOS_EX02_VERIFIED_PRODUCTION_INPUTS.md` (28.12.2026).

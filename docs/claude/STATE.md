@@ -3,7 +3,9 @@
 Обновено: 2026-12-31
 
 ## Клонове
-- Production rollback: `56bd4948b087b9ee7e8e44401376127428e9225d` (V187). Не го премествай.
+- Production от 31.12.2026: Backend `810bb9a2` и Worker `40f155f7`, и двата SUCCESS от commit `8abe82e2be9db6c4dc18494de59540e421e5e920`, схема V189, 39 сцени в worker.
+- Rollback: Backend `56bd4948b087b9ee7e8e44401376127428e9225d` (V187), Worker `e9642d7b18798f18838c59abc2f83d06a171c4d2`. При връщане се сменят и SHA в Backend pre-deploy командата, и `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA` на Worker. V189 остава в базата, само добавя обекти.
+- `MEDIAOS_CONTROL_GITHUB_BASE_COMMIT` и `..._SCENE_BASE_COMMIT` остават на старите SHA, затова AI редакцията на сцени в MediaOS (DeepSeek) е изключена fail-closed. Ръчният път не зависи от нея.
 - Работен клон на Claude Code: `claude/exciting-cori-pi80ns`, върху V187.
 - `candidate/autonomous-deepseek-studio-ex01` (PR #447, чернова) е отделна линия с `V188`. Не е слят тук.
 - `main` изостава с 280 commit-а. Не е production.
@@ -34,4 +36,4 @@
 - Първият render на нова сцена чака deploy на V189 (виж „Преди deploy“).
 
 ## Следва
-EP0072 SHOT05: Director избра D (галактика от 617 цифри) с искане да е по-разбираема. Сцената е готова в `src/episodes/ep0072/Shot05GeneratedScene.tsx` и е одобрена от Director на 31.12.2026 (това не е LOCK). Следва deploy на V189 и сцената от един commit, после платен render от Director. Проверена е през factory bundle с 918 кадъра и локално възстановен кадър от SHOT04, не с истинския LOCKED MP4 и без звук. Worker подава cue ID като `beat-N`. Моментите `reverse`, `open` и `search` в `shot05Timing.ts` са преценени като дял от beat и се сверяват на слух. SHOT04 е LOCKED и се пипа само с изрично искане за нова версия.
+EP0072 SHOT05: Director избра D (галактика от 617 цифри) с искане да е по-разбираема. Сцената е готова в `src/episodes/ep0072/Shot05GeneratedScene.tsx` и е одобрена от Director на 31.12.2026 (това не е LOCK). Качена е в production. Следва платен render от Director. Проверена е през factory bundle с 918 кадъра и локално възстановен кадър от SHOT04, не с истинския LOCKED MP4 и без звук. Worker подава cue ID като `beat-N`. Моментите `reverse`, `open` и `search` в `shot05Timing.ts` са преценени като дял от beat и се сверяват на слух. SHOT04 е LOCKED и се пипа само с изрично искане за нова версия.
