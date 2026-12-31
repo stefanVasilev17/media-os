@@ -71,6 +71,13 @@ public final class UniversalSceneSavedRecoveryChecks {
             var store=new UniversalSceneVersionStore(jdbc,nested.getTransactionManager());
             UUID run=UUID.randomUUID(),revision=UUID.randomUUID(),auditId=audit(jdbc,actor);
             long cap=EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,EngineeringDailyPolicy.MAX_OUTPUT);
+            // The first-pass renderer gate checks a live capability for the exact root.
+            // Match the existing rollback-only recovery fixture, not a production worker.
+            jdbc.sql("""
+                insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked,
+                    reviewed_release_protocol,reviewed_baseline,universal_scene_build_checked)
+                values(:worker,repeat('a',40),'[]'::jsonb,true,true,true,true)
+                """).param("worker","scoped-studio-fixture-"+run).update();
             String request=answerOnly?"Describe the scene":"Add a blue card";
             jdbc.sql("""
                 insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
