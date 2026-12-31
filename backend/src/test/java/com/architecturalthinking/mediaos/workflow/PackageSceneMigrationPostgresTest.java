@@ -23,7 +23,7 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("187",flyway.info().current().getVersion().toString());
+        assertEquals("189",flyway.info().current().getVersion().toString());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
@@ -325,6 +325,151 @@ class PackageSceneMigrationPostgresTest {
             .param("pkg",pkg).query(UUID.class).single());
         assertEquals(render,jdbc.sql("select previous_render_id from universal_scene_package_first_pass_inputs where shot_id=:shot")
             .param("shot",s2).query(UUID.class).single());
+        verifyAuthoredSceneProduction(jdbc,nested,pkg,s2,t2,render,ep,actor);
+        verifyAuthoredScene(jdbc,nested,pkg,s1,s2,t2,render,ep,actor);
+    }
+    // The actual Director endpoint service, worker claim and private media routes, rolled back afterwards.
+    private static void verifyAuthoredSceneProduction(JdbcClient jdbc,TransactionTemplate nested,UUID pkg,UUID s2,UUID take,
+            UUID locked,UUID ep,String actor){
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            String commit="d".repeat(40),worker="authored-worker";
+            var objects=org.mockito.Mockito.mock(MediaObjectStore.class);
+            var storage=org.mockito.Mockito.mock(com.architecturalthinking.mediaos.remotion.StorageHealthService.class);
+            var verifier=org.mockito.Mockito.mock(EpisodePackageCueTimingVerifier.class);
+            org.mockito.Mockito.when(objects.writable()).thenReturn(true);
+            org.mockito.Mockito.when(verifier.firstPassTimeline(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq(54)))
+                .thenReturn(new com.architecturalthinking.mediaos.control.PackageFirstPassTiming.Timeline(204,54,150,java.util.List.of(
+                    new com.architecturalthinking.mediaos.control.PackageFirstPassTiming.Beat("B1","beat-1","The approved narration",55,204))));
+            var json=new com.fasterxml.jackson.databind.ObjectMapper();
+            var service=new AuthoredSceneRenderService(jdbc,json,verifier,objects,storage);
+            try(var identity=org.mockito.Mockito.mockStatic(com.architecturalthinking.mediaos.system.DirectorIdentity.class)){
+                identity.when(com.architecturalthinking.mediaos.system.DirectorIdentity::requireDirector)
+                    .thenReturn(new com.architecturalthinking.mediaos.system.DirectorIdentity.Actor("fixture-issuer","fixture-subject",actor));
+                assertEquals(java.util.List.of("SCENE_NOT_IN_LIVE_WORKER"),service.state(pkg,"SHOT02").blockers());
+                assertTrue(service.state(pkg,"SHOT01").locked());
+                jdbc.sql("""
+                    insert into episode_factory_worker_capability(worker_id,source_commit,bundled_scenes,build_checked,
+                        universal_scene_build_checked,reviewed_release_protocol,reviewed_baseline)
+                    values(:worker,:commit,'["EP995-SHOT02"]'::jsonb,true,true,true,true)
+                    """).param("worker",worker).param("commit",commit).update();
+                var ready=service.state(pkg,"SHOT02");
+                assertTrue(ready.ready(),ready.blockers().toString());
+                UUID audit=UUID.randomUUID(),request=UUID.randomUUID();
+                jdbc.sql("insert into production_preflight_audit(id,episode_id,scope,action_key,rule_count,rule_ids,passed) values(:id,:ep,'ALL',:action,0,'[]',true)")
+                    .param("id",audit).param("ep",ep).param("action",("POST__API_V1_EPISODE_PACKAGES_"+pkg.toString().replace('-','_')+"_SHOTS_SHOT02_SCENE_RENDER").toUpperCase(java.util.Locale.ROOT)).update();
+                java.util.function.BiFunction<String,Boolean,AuthoredSceneRenderService.RenderRequest> ask=(source,consent)->
+                    new AuthoredSceneRenderService.RenderRequest(request,source,take,204,consent);
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.queue(pkg,"SHOT02",ask.apply(commit,false),audit));
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.queue(pkg,"SHOT02",ask.apply("a".repeat(40),true),audit));
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.queue(pkg,"SHOT01",ask.apply(commit,true),audit));
+                // The shared CI fixture leaves one unrelated older job; the real guard admits one active job only.
+                jdbc.sql("update remotion_render set status='FAILED' where status in ('QUEUED','RUNNING')").update();
+                var queued=service.queue(pkg,"SHOT02",ask.apply(commit,true),audit);
+                assertEquals("QUEUED",queued.render().get("status"));
+                UUID render=UUID.fromString((String)queued.render().get("renderId"));
+                // Same approval replayed after a lost response: same job, no second CPU charge.
+                assertEquals(render.toString(),service.queue(pkg,"SHOT02",ask.apply(commit,true),audit).render().get("renderId"));
+                assertEquals(1,jdbc.sql("select count(*) from authored_scene_render_receipt").query(Integer.class).single());
+
+                var cpu=new com.architecturalthinking.mediaos.remotion.RemotionCpuWorkerController(jdbc,json,storage,"qa-key");
+                assertEquals(204,cpu.claim("qa-key",worker,"a".repeat(40),"REVIEWED-SCENE").getStatusCode().value());
+                var claimed=cpu.claim("qa-key",worker,commit,"REVIEWED-SCENE");
+                assertEquals(200,claimed.getStatusCode().value());
+                assertEquals(render,claimed.getBody().get("renderId"));
+                assertEquals(true,((java.util.Map<?,?>)claimed.getBody().get("inputProps")).get("authoredScene"));
+
+                byte[] voice={1,2,3},film={4,5,6};
+                org.mockito.Mockito.when(objects.downloadVerified("mediaos/media/voice/v1/EP995/SHOT02/"+take+".mp3","b".repeat(64),1024L)).thenReturn(voice);
+                org.mockito.Mockito.when(objects.downloadVideoVerified(MediaObjectStore.videoKey(locked),"c".repeat(64),2048L)).thenReturn(film);
+                var media=new com.architecturalthinking.mediaos.remotion.EpisodeFactoryWorkerMediaController(jdbc,"qa-key",objects);
+                assertArrayEquals(voice,media.voice(render,"qa-key",worker).getBody());
+                assertArrayEquals(film,media.source(render,locked,"qa-key",worker).getBody());
+                assertThrows(org.springframework.web.server.ResponseStatusException.class,()->media.voice(render,"qa-key","another-worker"));
+
+                completeFixtureRender(jdbc,render,"e".repeat(64));
+                var done=service.state(pkg,"SHOT02");
+                assertEquals("/api/v1/remotion/renders/"+render+"/video",done.render().get("videoUrl"));
+                assertEquals(false,done.locked());
+                jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:pkg,'SHOT02',:render)")
+                    .param("pkg",pkg).param("render",render).update();
+                var after=service.state(pkg,"SHOT02");
+                assertTrue(after.locked());assertFalse(after.ready());assertEquals(true,after.render().get("locked"));
+            }
+        });
+    }
+    // V189: the hand-written SHOT02 follows the locked graph SHOT01 through the same worker, LOCK and film contracts.
+    private static void verifyAuthoredScene(JdbcClient jdbc,TransactionTemplate nested,UUID pkg,UUID s1,UUID s2,UUID take,
+            UUID locked,UUID ep,String actor){
+        String commit="d".repeat(40);
+        String cues="[{\"beatId\":\"beat-1\",\"anchor\":\"The approved narration\",\"startFrame\":55,\"endFrame\":204}]";
+        String manifest=jdbc.sql("select authored_scene_manifest(:shot,:actor,cast(:cues as jsonb),:commit,300)::text")
+            .param("shot",s2).param("actor",actor).param("cues",cues).param("commit",commit).query(String.class).single();
+        assertTrue(jdbc.sql("select cast(:m as jsonb) @> jsonb_build_object('durationInFrames',204,'audioOffsetFrames',54,'previousRenderId',cast(:previous as uuid),'previousLastEncodedFrame',149)")
+            .param("m",manifest).param("previous",locked).query(Boolean.class).single());
+        assertTrue(jdbc.sql("select authored_scene_manifest(:shot,:actor,cast(:cues as jsonb),:commit,300)::text")
+            .param("shot",s1).param("actor",actor).param("cues",cues).param("commit",commit).query(String.class).optional().isEmpty());
+        UUID project=UUID.fromString("11111111-1111-1111-1111-111111111111"),render=UUID.randomUUID();
+        java.util.function.BiConsumer<UUID,String> job=(id,m)->{
+            insertRender(jdbc,id,project,null,m,"QUEUED");
+            jdbc.sql("update remotion_render set duration_in_frames=204 where id=:id").param("id",id).update();
+        };
+        UUID audit=UUID.randomUUID(),wrongAudit=UUID.randomUUID();
+        String base="POST__API_V1_EPISODE_PACKAGES_"+pkg.toString().replace('-','_').toUpperCase(java.util.Locale.ROOT)+"_SHOTS_SHOT0";
+        for(var e:java.util.Map.of(audit,base+"2_SCENE_RENDER",wrongAudit,base+"1_SCENE_RENDER").entrySet())
+            jdbc.sql("insert into production_preflight_audit(id,episode_id,scope,action_key,rule_count,rule_ids,passed) values(:id,:ep,'ALL',:action,0,'[]',true)")
+                .param("id",e.getKey()).param("ep",ep).param("action",e.getValue()).update();
+        interface Receipt{void insert(UUID render,UUID audit,String manifest,String by);}
+        Receipt receipt=(id,approval,m,by)->jdbc.sql("""
+            insert into authored_scene_render_receipt(render_id,shot_id,request_id,audit_id,actor_id,actor_issuer,actor_subject,
+                source_commit,voice_take_id,frames,maximum_frames,input_manifest,manifest)
+            select :id,c.shot_id,gen_random_uuid(),:audit,:by,'fixture-issuer','fixture-subject',:commit,:take,204,300,
+                c.input_manifest,cast(:m as jsonb) from universal_scene_package_first_pass_inputs c where c.shot_id=:shot
+            """).param("id",id).param("audit",approval).param("by",by).param("commit",commit).param("take",take)
+            .param("m",m).param("shot",s2).update();
+        job.accept(render,manifest);
+        assertFalse(admitted(jdbc,render,manifest));
+        // Even without a receipt an authored marker can never fall back to a legacy render.
+        assertTrue(jdbc.sql("select universal_scene_render_required(gen_random_uuid(),'{\"authoredScene\":false}'::jsonb)").query(Boolean.class).single());
+        assertFalse(jdbc.sql("select universal_scene_render_required(gen_random_uuid(),'{}'::jsonb)").query(Boolean.class).single());
+        for(String forged:java.util.List.of(manifest.replace("\"startFrame\": 55","\"startFrame\": 40"),
+                manifest.replace("The approved narration","Invented cue"),manifest.replace("\"endFrame\": 204","\"endFrame\": 190"),
+                manifest.replace("\"voiceBytes\": 1024","\"voiceBytes\": 1025"))){
+            assertNotEquals(manifest,forged);
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->{
+                UUID other=UUID.randomUUID();job.accept(other,forged);receipt.insert(other,audit,forged,actor);}));
+        }
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->receipt.insert(render,wrongAudit,manifest,actor)));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->receipt.insert(render,audit,manifest,"another-actor")));
+        receipt.insert(render,audit,manifest,actor);
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            jdbc.sql("update authored_scene_render_receipt set maximum_frames=9000 where render_id=:id").param("id",render).update()));
+        assertTrue(admitted(jdbc,render,manifest));
+        assertFalse(admitted(jdbc,render,"{}"));
+        assertEquals(take,jdbc.sql("select voice_take_id from universal_first_pass_render_source where render_id=:id").param("id",render).query(UUID.class).single());
+        // A changed script withdraws admission before CPU.
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            jdbc.sql("insert into episode_package_shot_revision(id,shot_id,revision,narration,voice_direction,actor_issuer,actor_subject) values(gen_random_uuid(),:shot,2,'A changed script needs a new approved voice Take.','Natural documentary voice','fixture-issuer','fixture-subject')")
+                .param("shot",s2).update();
+            assertFalse(admitted(jdbc,render,manifest));
+            assertEquals(1,retire(jdbc,project));
+        });
+        Runnable lock=()->jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:pkg,'SHOT02',:render)")
+            .param("pkg",pkg).param("render",render).update();
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->lock.run()));
+        completeFixtureRender(jdbc,render,"e".repeat(64));
+        assertTrue(admitted(jdbc,render,manifest));
+        lock.run();
+        assertFalse(admitted(jdbc,render,manifest));
+        assertTrue(jdbc.sql("select universal_scene_render_admitted(:render,cast(:manifest as jsonb),true)")
+            .param("render",render).param("manifest",manifest).query(Boolean.class).single());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(tx->
+            jdbc.sql("delete from episode_director_shot_lock where package_id=:pkg and shot_key='SHOT02'").param("pkg",pkg).update()));
+        assertEquals(java.util.List.of(locked,render),jdbc.sql("select render_id from universal_first_pass_locked_film_source where package_id=:pkg order by shot_key")
+            .param("pkg",pkg).query(UUID.class).list());
+        assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_first_pass_inputs where package_id=:pkg").param("pkg",pkg).query(Integer.class).single());
     }
 
     /** Actual V178 SQL contract, synthetic rows in the rollback-only fixture. */

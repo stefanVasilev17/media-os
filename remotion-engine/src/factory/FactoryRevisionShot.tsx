@@ -5,7 +5,8 @@ import {Box3, OrthographicCamera, Vector3} from 'three';
 import {isPremiumShape, revisionBeatAtFrame, revisionTimeline} from './revision-shot-contract.mjs';
 import {AssetV4, StudioLighting} from '../components/architectural-thinking/ATPremiumPaymentAssetsV4';
 import type {RevisionObject, RevisionShotProps, TimedBeat} from './revision-shot-contract.mjs';
-import {hasUniversalRender,decodeUniversalRender} from '../../universal-scene-render-contract.mjs';
+import {factoryScenes} from './generated-scene-registry';
+import {hasUniversalRender,decodeUniversalRender,hasAuthoredScene,verifyAuthoredScene} from '../../universal-scene-render-contract.mjs';
 import {UniversalSceneVisual} from '../universal/UniversalSceneVisual';
 
 // Preserve the established premium background without pulling the legacy component tree into this composition.
@@ -110,4 +111,11 @@ const UniversalRevisionShot:React.FC<RevisionShotProps>=(props)=>{
      style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:Math.min(1,(54-frame)/36)}}/>}
  </AbsoluteFill>;
 };
-export const FactoryRevisionShot:React.FC<RevisionShotProps>=(props)=>(hasUniversalRender(props)||props.packageFirstPass===true)?<UniversalRevisionShot {...props}/>:<LegacyRevisionShot {...props}/>;
+// Hand-written ShotNNGeneratedScene. It receives the real cues and the exact predecessor frame and
+// owns the whole picture, including the seam (see PredecessorHandoff).
+const AuthoredShot:React.FC<RevisionShotProps>=(props)=>{
+ const Scene=useMemo(()=>factoryScenes[verifyAuthoredScene(props,Object.keys(factoryScenes))],[props]);
+ if(props.audioOffsetFrames===54&&!props.previousLastFrameDataUri?.startsWith('data:image/png;base64,'))throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_REQUIRED');
+ return <Scene {...props}/>;
+};
+export const FactoryRevisionShot:React.FC<RevisionShotProps>=(props)=>hasAuthoredScene(props)?<AuthoredShot {...props}/>:(hasUniversalRender(props)||props.packageFirstPass===true)?<UniversalRevisionShot {...props}/>:<LegacyRevisionShot {...props}/>;

@@ -10,6 +10,8 @@ const uuid=value=>typeof value==='string'&&value.length===36&&UUID.test(value);
 const sha=value=>typeof value==='string'&&value.length===64&&SHA.test(value);
 export const hasUniversalRender=props=>!!props&&Object.keys(props).some(k=>k.startsWith('universal'));
 export const isPackageFirstPass=props=>props?.packageFirstPass===true;
+// Presence, not truth: a malformed marker must reach the strict validator, never a fallback.
+export const hasAuthoredScene=props=>!!props&&Object.hasOwn(props,'authoredScene');
 
 // Semantic validation only: the worker must still obtain its admitted receipt and verify private media.
 function verifyPackageFirstPass(props){
@@ -88,4 +90,25 @@ export function decodeUniversalRender(props){
  projectUniversalFrame(graph,0,cues,EP003_DATABASE.id,EP003_DATABASE.blobSha,approvedNativeProfiles,approvedFlatProfiles);
  verifyWorldBounds(graph);
  return {graph,cues};
+}
+
+/** Hand-written scene compiled into this worker. Same voice, cue, predecessor and CPU contract as a
+ * reviewed graph, but the picture is unrestricted Remotion/Three.js source pinned by commit. */
+export function verifyAuthoredScene(props,sceneKeys){
+ valid(props?.authoredScene===true&&isPackageFirstPass(props)&&!hasUniversalRender(props)
+  &&props.packageSceneRevision!==true&&!Object.hasOwn(props,'sourceRevisionId')&&!Object.hasOwn(props,'reviewedReleaseId')
+  &&!Object.keys(props).some(k=>k.startsWith('dynamic')));
+ valid(typeof props.episodeKey==='string'&&/^EP[0-9]{3,}$/.test(props.episodeKey)
+  &&typeof props.shotKey==='string'&&/^SHOT(?:0[1-9]|[1-9][0-9])$/.test(props.shotKey)
+  &&props.workspaceShotKey==='SHOT '+props.shotKey.slice(4));
+ verifyPackageFirstPass(props);
+ valid(uuid(props.voiceTakeId)&&sha(props.audioSha256));
+ const cues=props.verifiedCues;
+ valid(Array.isArray(cues)&&cues.length>0&&cues.length<=40&&cues[0].startFrame>=props.audioOffsetFrames);
+ cues.forEach((cue,i)=>valid(cue&&cue.beatId==='beat-'+(i+1)&&typeof cue.anchor==='string'&&cue.anchor.trim().length>0
+  &&Number.isInteger(cue.startFrame)&&Number.isInteger(cue.endFrame)&&cue.endFrame>cue.startFrame
+  &&cue.endFrame===(cues[i+1]?.startFrame??props.durationInFrames)));
+ const key=props.episodeKey+'-'+props.shotKey;
+ if(!sceneKeys.includes(key))throw Error('AUTHORED_SCENE_NOT_BUILT_FOR_THIS_WORKER_'+key);
+ return key;
 }

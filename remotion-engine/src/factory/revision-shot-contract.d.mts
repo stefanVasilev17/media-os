@@ -20,6 +20,7 @@ export type RevisionShotProps = {
   episodeKey: string;
   packageSceneRevision?: boolean;
   packageFirstPass?: boolean;
+  authoredScene?: boolean;
   audioOffsetFrames?: number;
   packageId?: string;
   sourceSha256?: string;

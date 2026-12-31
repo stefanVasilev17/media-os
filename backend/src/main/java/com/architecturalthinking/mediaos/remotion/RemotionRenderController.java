@@ -1862,6 +1862,9 @@ public class RemotionRenderController {
                 select exists(select 1 from episode_package_scene_render q join episode_package_shot s on s.id=q.shot_id
                     join episode_package_import p on p.id=s.package_id where q.render_id=:render
                     and p.director_issuer=:issuer and p.director_subject=:subject)
+                  or exists(select 1 from universal_first_pass_render_source q join episode_package_shot s on s.id=q.shot_id
+                    join episode_package_import p on p.id=s.package_id where q.render_id=:render
+                    and p.director_issuer=:issuer and p.director_subject=:subject)
                 """).param("render",renderId).param("issuer",actor.issuer()).param("subject",actor.subject()).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Package revision render not found.");
     }

@@ -1,3 +1,9 @@
+# 2026-12-31 — V189 general hand-written scene render path (working branch, NOT deployed)
+
+Parent: V187 `56bd4948b087b9ee7e8e44401376127428e9225d`, branch `claude/exciting-cori-pi80ns`. One data-driven render path for `ShotNNGeneratedScene.tsx` of any imported episode SHOT, extending V181–V184 instead of adding another per-SHOT service. No LOCK, Take, historical render or prior migration changed. No deployment, paid render, voice or provider call. Current status, evidence and known pre-existing test failures: `docs/claude/STATE.md`. New session entry point: `CLAUDE.md`.
+
+---
+
 # 2026-12-22 — V171 trusted-only Backend recovery
 
 Parent `c570ff49f86b4ebba0f58a7e8fabe0fe55db7dd1`; Railway Backend build `41061b78-bdcf-4207-bb7f-f3227e4ac876` failed closed at Syd preflight with LinuxError ENOSYS. Owner explicitly approved standard network-capable build/test ONLY for manually reviewed trusted Backend application source, with scrubbed environment and offline Maven compile/tests. Generated DeepSeek execution remains blocked; this is not a candidate execution waiver. All prior frontend/Maven/PostgreSQL test commands and runtime stage preserved. Dependency acquisition scrubbed as well. Four exact-source frontend Node contracts passed. No generated source or paid operations run. Runtime Worker synthetic unprivileged UID 65534 Node probe: allowed workspace read/write, denied host sentinel read/write EACCES; earlier network denial passed. This is not a complete Remotion isolation attestation. Backend candidate build pending.

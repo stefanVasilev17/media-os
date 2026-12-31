@@ -57,8 +57,7 @@ public class EpisodeFactoryWorkerMediaController {
         requireWorker(key,worker);
         var firstPass=jdbc.sql("""
             select t.content_type,t.audio_object_key,t.audio_sha256,t.audio_size_bytes
-            from remotion_render r join universal_scene_render_receipt q on q.render_id=r.id
-            join universal_scene_package_first_pass_origin o on o.stream_id=q.stream_id
+            from remotion_render r join universal_first_pass_render_source o on o.render_id=r.id
             join episode_package_voice_take t on t.id=o.voice_take_id
             where r.id=:render and r.worker_id=:worker and r.status='RUNNING'
               and universal_scene_first_pass_render_admitted(r.id,r.input_props,false)
@@ -167,8 +166,7 @@ public class EpisodeFactoryWorkerMediaController {
         requireWorker(key,worker);
         var predecessor=jdbc.sql("""
             select source.media_type,source.video_object_key,source.video_sha256,source.video_object_bytes
-            from remotion_render target join universal_scene_render_receipt q on q.render_id=target.id
-            join universal_scene_stream s on s.id=q.stream_id
+            from remotion_render target join universal_first_pass_render_source s on s.render_id=target.id
             join universal_scene_package_first_pass_inputs c on c.shot_id=s.shot_id and c.actor_id=s.actor_id
             join remotion_render source on source.id=c.previous_render_id
             where target.id=:target and target.worker_id=:worker and target.status='RUNNING'

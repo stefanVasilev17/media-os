@@ -1,8 +1,12 @@
 import {FACTORY_REVISION_SHOT, revisionTimeline} from './src/factory/revision-shot-contract.mjs';
 import {createHash} from 'node:crypto';
-import {hasUniversalRender,decodeUniversalRender,isPackageFirstPass} from './universal-scene-render-contract.mjs';
+import {readFileSync} from 'node:fs';
+import {hasUniversalRender,decodeUniversalRender,isPackageFirstPass,hasAuthoredScene,verifyAuthoredScene} from './universal-scene-render-contract.mjs';
 
-export function validateRevisionRenderJob(job, sourceCommit) {
+// Written by `npm run generate:factory` in the same build as the scene bundle.
+const bundledSceneKeys=()=>JSON.parse(readFileSync(new URL('./factory-scenes.json',import.meta.url),'utf8')).sceneKeys;
+
+export function validateRevisionRenderJob(job, sourceCommit, sceneKeys=bundledSceneKeys) {
   if (job.compositionId !== FACTORY_REVISION_SHOT) throw Error('FACTORY_REVISION_COMPOSITION_REQUIRED');
   const props = job.inputProps;
   if (!/^[a-f0-9]{40}$/.test(sourceCommit) || props?.expectedSourceCommit !== sourceCommit) {
@@ -25,7 +29,8 @@ export function validateRevisionRenderJob(job, sourceCommit) {
   }
   if(isPackageFirstPass(props)){
     if(Object.hasOwn(props,'previousLastFrameDataUri'))throw Error('PACKAGE_FIRST_PASS_PREDECESSOR_MUST_BE_WORKER_DERIVED');
-    if(!hasUniversalRender(props))throw Error('PACKAGE_FIRST_PASS_REVIEWED_GRAPH_REQUIRED');
+    if(hasAuthoredScene(props))verifyAuthoredScene(props,sceneKeys());
+    else if(!hasUniversalRender(props))throw Error('PACKAGE_FIRST_PASS_REVIEWED_GRAPH_REQUIRED');
     if(!Number.isInteger(props.maximumFrames)||props.maximumFrames<job.durationInFrames||props.maximumFrames>9054)throw Error('PACKAGE_FIRST_PASS_CPU_BOUND_REQUIRED');
   }else revisionTimeline(props);
   if(hasUniversalRender(props)){

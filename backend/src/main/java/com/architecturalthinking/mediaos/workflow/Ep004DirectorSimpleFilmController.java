@@ -56,10 +56,7 @@ public class Ep004DirectorSimpleFilmController {
         return jdbc.sql("select universal_first_pass_package(:package)").param("package",packageId).query(Boolean.class).single();
     }
     private boolean firstPassShot(UUID packageId,String shotKey){
-        return jdbc.sql("""
-            select exists(select 1 from universal_scene_package_first_pass_origin o join universal_scene_stream s on s.id=o.stream_id
-              join episode_package_shot sh on sh.id=s.shot_id where sh.package_id=:package and sh.shot_key=:shot)
-            """).param("package",packageId).param("shot",shotKey).query(Boolean.class).single();
+        return jdbc.sql("select universal_first_pass_shot(:package,:shot)").param("package",packageId).param("shot",shotKey).query(Boolean.class).single();
     }
     private void requireEpisode(UUID packageId){
         var actor=DirectorIdentity.requireDirector();
