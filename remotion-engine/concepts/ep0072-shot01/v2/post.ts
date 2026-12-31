@@ -35,6 +35,6 @@ export class Post {
     let src = this.dof;
     this.down.forEach((x, i) => {const q = this.mDown.uniforms; q.t.value = src.texture; q.px.value.set(1 / src.width, 1 / src.height); q.th.value = i ? 0 : .7; this.pass(this.mDown, x); src = x;});
     for (let i = this.down.length - 2; i >= 0; i--) {const q = this.mUp.uniforms; q.t.value = src.texture; q.b.value = this.down[i].texture; q.px.value.set(1 / src.width, 1 / src.height); this.pass(this.mUp, this.up[i]); src = this.up[i];}
-    const o = this.mOut.uniforms; o.t.value = this.dof.texture; o.b.value = src.texture; o.bl.value = l.bloom; o.ex.value = l.exposure; o.fl.value = l.flash; o.fc.value.set(l.flashColor); o.fr.value = l.fringe; o.sd.value = (frame * .137) % 1; o.fd.value = l.fade; this.pass(this.mOut, null);
+    const o = this.mOut.uniforms; o.t.value = this.dof.texture; o.b.value = src.texture; o.bl.value = l.bloom * .32; o.ex.value = l.exposure; o.fl.value = l.flash * .45; o.fc.value.set(l.flashColor); o.fr.value = l.fringe * .25; o.sd.value = (frame * .137) % 1; o.fd.value = l.fade; this.pass(this.mOut, null);
   }
 }

@@ -20,8 +20,8 @@ const IMPACT: [number, number] = [.55, .35];
 export const makeCafe = (r: T.WebGLRenderer) => {
   const s = new T.Scene(); s.background = new T.Color('#02060b'); s.environment = studio(r); s.fog = new T.Fog('#02060b', 60, 130);
   const art = (b: boolean) => {const t = canvas(PX, PY, g => cardArt(g, b), !b); t.repeat.set(1 / W, 1 / H); t.offset.set(.5, .5); return t;};
-  const face = new T.MeshPhysicalMaterial({map: art(false), bumpMap: art(true), bumpScale: 3, metalness: .72, roughness: .3, clearcoat: 1, clearcoatRoughness: .2, envMapIntensity: 1.35});
-  const rim = new T.MeshStandardMaterial({color: '#8fe9f7', metalness: 1, roughness: .2, emissive: '#1d8fae', emissiveIntensity: .7});
+  const face = new T.MeshPhysicalMaterial({map: art(false), bumpMap: art(true), bumpScale: 3, metalness: .25, roughness: .58, clearcoat: .15, clearcoatRoughness: .6, envMapIntensity: 1.5});
+  const rim = new T.MeshStandardMaterial({color: '#8fe9f7', metalness: .4, roughness: .55, emissive: '#1d8fae', emissiveIntensity: .15});
   const hot = new T.MeshStandardMaterial({color: '#2a0705', emissive: '#ff3a16', emissiveIntensity: 0, roughness: .6});
   const card = new T.Group(), whole = new T.Group(), broken = new T.Group(); s.add(card); card.add(whole, broken);
   whole.add(slab(W, H, .13, .36, .025, [face, rim]));
@@ -33,15 +33,15 @@ export const makeCafe = (r: T.WebGLRenderer) => {
     if (Math.abs(p[0]) < W / 2 && Math.abs(p[1]) < H / 2 && Math.hypot((p[0] - CHIP[0]) / 1.95, (p[1] - CHIP[1]) / 1.6) > 1 && seeds.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) > (near ? .3 : .75))) seeds.push(p); if (i > 9000) break;}
   const shards = shatter(W, H, .36, .13, seeds, face, hot, IMPACT);
   shards.forEach((q, j) => {broken.add(q.mesh); if (j === 0) {const c1 = chipPart(); c1.position.set(CHIP[0] - q.c.x, CHIP[1] - q.c.y, .075); q.mesh.add(c1);}});
-  const dust = new T.InstancedMesh(new T.TetrahedronGeometry(.07), new T.MeshStandardMaterial({color: '#6fd8ee', metalness: .9, roughness: .25, emissive: '#ff4a1c', emissiveIntensity: .35}), 420); dust.frustumCulled = false; card.add(dust);
+  const dust = new T.InstancedMesh(new T.TetrahedronGeometry(.07), new T.MeshStandardMaterial({color: '#6fd8ee', metalness: .2, roughness: .6, emissive: '#ff4a1c', emissiveIntensity: .1}), 420); dust.frustumCulled = false; card.add(dust);
   const heart = new T.PointLight('#ff4a1e', 0, 26, 1.6); heart.position.set(IMPACT[0], IMPACT[1], -.9); card.add(heart);
   const front = new T.PointLight('#ff6a35', 0, 18, 1.8); front.position.set(IMPACT[0], IMPACT[1], 1.6); card.add(front);
 
   // Counter, terminal, coffee.
   const grain = canvas(1024, 1024, g => {g.fillStyle = '#777'; g.fillRect(0, 0, 1024, 1024); for (let k = 0; k < 2600; k++) {g.fillStyle = `rgba(${random('g' + k) > .5 ? 255 : 0},${random('g' + k) > .5 ? 255 : 0},${random('g' + k) > .5 ? 255 : 0},.05)`; g.fillRect(random('gx' + k) * 1024, random('gy' + k) * 1024, 40 + random('gw' + k) * 420, 1 + random('gh' + k) * 3);}}, false); grain.wrapS = grain.wrapT = T.RepeatWrapping; grain.repeat.set(5, 3);
-  const top = new T.Mesh(new T.BoxGeometry(150, 2, 46), new T.MeshPhysicalMaterial({color: '#160d08', metalness: .1, roughness: .34, roughnessMap: grain, bumpMap: grain, bumpScale: 1.4, clearcoat: .75, clearcoatRoughness: .22})); top.position.set(0, -1, -4); top.receiveShadow = true; s.add(top);
+  const top = new T.Mesh(new T.BoxGeometry(150, 2, 46), new T.MeshPhysicalMaterial({color: '#160d08', metalness: .1, roughness: .75, roughnessMap: grain, bumpMap: grain, bumpScale: 1.4, clearcoat: .1, clearcoatRoughness: .6})); top.position.set(0, -1, -4); top.receiveShadow = true; s.add(top);
   const term = new T.Group(); s.add(term); term.position.set(0, 4.7, 0); term.rotation.x = -.82;
-  const shell = new T.MeshPhysicalMaterial({color: '#141d26', metalness: .35, roughness: .38, clearcoat: .6, clearcoatRoughness: .25}), dark = new T.MeshPhysicalMaterial({color: '#04080c', metalness: .3, roughness: .12, clearcoat: 1});
+  const shell = new T.MeshPhysicalMaterial({color: '#141d26', metalness: .35, roughness: .6, clearcoat: .1, clearcoatRoughness: .5}), dark = new T.MeshPhysicalMaterial({color: '#04080c', metalness: .3, roughness: .12, clearcoat: 1});
   const add = (m: T.Mesh, x: number, y: number, z: number, p: T.Object3D = term) => {m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; p.add(m); return m;};
   add(slab(8.7, 17, 1.7, 1.1, .28, shell), 0, 0, 0); add(slab(7.7, 8.1, .12, .5, .05, dark), 0, 3.7, .86);
   const foot = add(new T.Mesh(new T.BoxGeometry(6.6, 9, 3.4), shell), 0, -1.6, -2); foot.castShadow = true;
@@ -54,7 +54,7 @@ export const makeCafe = (r: T.WebGLRenderer) => {
   const green = new T.PointLight('#38ff9a', 0, 17, 1.2); green.position.set(0, 3.6, 4.2); term.add(green);
   const waves = [0, 1, 2].map(() => {const m = new T.Mesh(new T.TorusGeometry(1, .02, 8, 72), new T.MeshBasicMaterial({color: '#7deaff', transparent: true, depthWrite: false, blending: T.AdditiveBlending})); term.add(m); return m;});
   const cup = new T.Group(); cup.position.set(-10.5, 0, -2.5); s.add(cup);
-  const china = new T.MeshPhysicalMaterial({color: '#7d8488', roughness: .32, clearcoat: .7, side: T.DoubleSide});
+  const china = new T.MeshPhysicalMaterial({color: '#7d8488', roughness: .6, clearcoat: .15, side: T.DoubleSide});
   add(new T.Mesh(new T.LatheGeometry([[0, .5], [2.1, .5], [2.5, .9], [3.1, 2.8], [3.5, 5.4], [3.62, 5.6], [3.42, 5.6], [3.2, 5], [2.9, 3]].map(p => new T.Vector2(...p as [number, number])), 56), china), 0, 0, 0, cup);
   add(new T.Mesh(new T.LatheGeometry([[0, .1], [3, .1], [5.4, .75], [5.5, .9], [3, .45], [0, .45]].map(p => new T.Vector2(...p as [number, number])), 56), china), 0, 0, 0, cup);
   add(new T.Mesh(new T.CircleGeometry(3.28, 48), new T.MeshPhysicalMaterial({color: '#3a1a08', roughness: .12, clearcoat: 1})), 0, 5.1, 0, cup).rotation.x = -Math.PI / 2;
@@ -62,7 +62,7 @@ export const makeCafe = (r: T.WebGLRenderer) => {
   const dot = softDot(), steam = Array.from({length: 26}, () => {const m = new T.Sprite(new T.SpriteMaterial({map: dot, color: '#cfe3ee', transparent: true, depthWrite: false})); s.add(m); return m;});
   // Out-of-focus street and cafe lights: real discs, like a fast lens.
   const disc = canvas(128, 128, g => {const q = g.createRadialGradient(64, 64, 0, 64, 64, 62); q.addColorStop(0, 'rgba(255,255,255,.6)'); q.addColorStop(.86, 'rgba(255,255,255,.75)'); q.addColorStop(.93, 'rgba(255,255,255,1)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128);});
-  Array.from({length: 88}, (_, k) => {const col = ['#ff9a3d', '#ffbe6b', '#ff7a2a', '#46cfff', '#ffd9a0', '#3f7dff'][Math.floor(random('bc' + k) * 6)], m = new T.Sprite(new T.SpriteMaterial({map: disc, color: new T.Color(col).multiplyScalar(.35 + random('bi' + k) * .8), transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, fog: false})), z = 2 + random('bs' + k) * 5.5; m.scale.set(z, z, 1); m.position.set((random('bx' + k) - .5) * 130, 1 + random('by' + k) ** 1.6 * 46, -38 - random('bz' + k) * 34); s.add(m);});
+  Array.from({length: 88}, (_, k) => {const col = ['#ff9a3d', '#ffbe6b', '#ff7a2a', '#46cfff', '#ffd9a0', '#3f7dff'][Math.floor(random('bc' + k) * 6)], m = new T.Sprite(new T.SpriteMaterial({map: disc, color: new T.Color(col).multiplyScalar(.18 + random('bi' + k) * .38), transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, fog: false})), z = 2 + random('bs' + k) * 5.5; m.scale.set(z, z, 1); m.position.set((random('bx' + k) - .5) * 130, 1 + random('by' + k) ** 1.6 * 46, -38 - random('bz' + k) * 34); s.add(m);});
   const key = new T.SpotLight('#dff2ff', 1500, 90, .55, .7, 1.7); key.position.set(-14, 34, 26); key.target.position.set(0, 6, 2); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -.0006; key.shadow.normalBias = .05; key.shadow.camera.near = 10; s.add(key, key.target);
   const warm = new T.PointLight('#ff9440', 420, 70, 1.6); warm.position.set(24, 14, -8); s.add(warm);
   const cool = new T.PointLight('#38b8ff', 300, 60, 1.6); cool.position.set(-22, 12, -10); s.add(cool);
@@ -84,7 +84,7 @@ export const makeCafe = (r: T.WebGLRenderer) => {
       v.set(c.x - IMPACT[0], c.y - IMPACT[1], 0).normalize(); mesh.position.set(c.x + v.x * go * 1.25 + k[1] * go * .4, c.y + v.y * go * 1.05 + k[2] * go * .4 + w, (k[3] * 1.4 + .75) * go * 1.5);
       mesh.rotation.set(k[4] * spin + (go < .02 ? k[4] * go * .7 : 0), k[5] * spin + w, k[0] * spin * .7);});
     const shock = t > 0 && !still ? Math.exp(-t / 16) : 0, beat = still ? .5 + .5 * Math.pow(Math.max(0, Math.sin((f - 686) / 30 * 3.6)), 6) : 0;
-    hot.emissiveIntensity = f < 78 ? 0 : still ? 1.5 + beat * 4 : 2.4 * ss(f, 78, 112) + shock * 9 + ss(f, 142, 180) * .8; heart.intensity = still ? 60 + beat * 260 : 30 * ss(f, 80, 112) + shock * 1500 + (t > 0 ? 55 : 0); front.intensity = shock * 420;
+    hot.emissiveIntensity = f < 78 ? 0 : still ? 1 + beat * .8 : 1.3 * ss(f, 78, 112) + shock * 2 - ss(f, 142, 180) * .3; heart.intensity = still ? 25 + beat * 50 : 15 * ss(f, 80, 112) + shock * 420 + (t > 0 ? 25 : 0); front.intensity = shock * 130;
     dust.visible = t > 0 && f < 200; if (dust.visible) for (let k = 0; k < 420; k++) {const a = random('da' + k) * 6.283, sp = random('dv' + k), g = (1 - Math.exp(-t / 9)) * (2 + sp * 9) + t * .012; v.set(IMPACT[0] + Math.cos(a) * g, IMPACT[1] + Math.sin(a) * g * .8 - t * t * .0011, (random('dz' + k) - .28) * g * 1.5); e.set(t * .06 * sp + k, k, t * .05); one.setScalar((.4 + random('ds' + k) * 1.7) * (1 - ss(f, 160, 198))); dust.setMatrixAt(k, m4.compose(v, q4.setFromEuler(e), one));} dust.instanceMatrix.needsUpdate = true;
     const ok = still ? 0 : ss(f, OK, OK + 5); idle.opacity = still ? 0 : (1 - ok) * (.75 + .25 * Math.sin(f / 6)); yes.opacity = ok; yes.color.setScalar(1 + 1.6 * Math.exp(-Math.max(0, f - OK) / 9) * ok); green.intensity = ok * (150 + 420 * Math.exp(-Math.max(0, f - OK) / 10));
     waves.forEach((m, k) => {const p = clamp((tap - k * 9) / 30); m.position.set(0, 1.2, 2 + p); m.scale.setScalar(.5 + p * 6.5); (m.material as T.MeshBasicMaterial).opacity = p > 0 && p < 1 ? (1 - p) * .9 : 0;});
