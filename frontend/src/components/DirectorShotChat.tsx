@@ -165,7 +165,7 @@ export function DirectorShotChat({packageId,episodeId,shotKey,locked,disabled,on
    if(!target)throw Error('The editable revision could not be confirmed.');
   }
   if(effectiveGraph&&target.baseCommit!==effectiveGraph.rootCommit)throw Error('Scene root changed.');
-  const task:Task={id:crypto.randomUUID(),instruction:graphChatInstruction(message,effectiveGraph,studioProposal),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
+  const task:Task={id:crypto.randomUUID(),instruction:graphChatInstruction(message,graphHead,studioProposal),...(effectiveGraph?GRAPH_BUDGET:isPlanShot?{maxCalls:3,maxMicros:1000000}:budget),sourceRevisionId:target.id,...(effectiveGraph?{sceneVersionId:effectiveGraph.versionId}:{})};
   const preview=await post<Preview>(runs+'/preview',task);
   const approvedTask=resolvePreviewTask(preview,task,target.baseCommit);
   if(!approvedTask)throw Error('The source, scene version or quoted budget could not be confirmed.');

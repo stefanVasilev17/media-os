@@ -810,7 +810,7 @@ final class UniversalSceneVersionStore {
     /** Read only settled, same-owner answers on the exact current version. Never inject historical grants. */
     List<Map<String,String>> studioConversation(UUID selected,String actor,UUID excludeRun){
         return jdbc.sql("""
-            select r.instruction,r.summary
+            select r.instruction,p.result_json,r.summary
             from universal_scene_edit_grant g join universal_scene_stream u on u.id=g.stream_id
             join ai_engineering_run r on r.id=g.run_id
             join universal_scene_settled_step p on p.run_id=r.id and p.seq=1 and p.role='universal_scene_edit'
@@ -821,13 +821,17 @@ final class UniversalSceneVersionStore {
             order by r.updated_at desc,r.id desc limit 4
             """).param("selected",selected).param("actor",actor).param("exclude",excludeRun).param("prefix",StudioAgent.PREFIX)
             .query((row,index)->{
-                String request=StudioAgent.instruction(row.getString(1)),answer=row.getString(2);
+                String request=StudioAgent.instruction(row.getString(1));
+                String answer=UniversalSceneResponseCompiler.studioAnswer(row.getString(2));
+                if(answer==null||!answer.equals(row.getString(3)))return Map.<String,String>of();
                 return Map.of("request",boundedConversation(request,1200),"answer",boundedConversation(answer,1500));
-            }).list().reversed();
+            }).list().reversed().stream().filter(item->!item.isEmpty()).toList();
     }
     private static String boundedConversation(String value,int limit){
         if(value==null||ControlAutonomousService.containsCredential(value))return "[Unavailable]";
-        return value.substring(0,Math.min(value.length(),limit));
+        int end=Math.min(value.length(),limit);
+        if(end>0&&end<value.length()&&Character.isHighSurrogate(value.charAt(end-1)))end--;
+        return value.substring(0,end);
     }
     /** Complete a scoped Studio question without writing a version or review receipt. */
     void completeStudioAnswer(UUID revision,UUID run,String actor,UUID selected,String response){

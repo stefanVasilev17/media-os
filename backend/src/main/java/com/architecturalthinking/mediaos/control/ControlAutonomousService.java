@@ -1158,8 +1158,11 @@ public class ControlAutonomousService {
                 diagnostic="RAW_RESPONSE_PERSISTENCE";
                 // The gateway has already settled the provider charge. Commit evidence
                 // independently, even if usage bookkeeping or decoding subsequently fails.
+                // An answer-only Studio response is durable evidence, not a recoverable scene patch.
+                boolean patchEvidence=responseFailure==null&&(!StudioAgent.selected(job.instruction())||
+                    UniversalSceneResponseCompiler.studioAnswer(r.text())==null);
                 tx.executeWithoutResult(status->UniversalSceneProviderEvidence.persist(
-                    jdbc,job.id(),lease.seq(),lease.call(),r.text(),responseFailure==null));
+                    jdbc,job.id(),lease.seq(),lease.call(),r.text(),patchEvidence));
             }
             diagnostic="USAGE_RECORDING";
             Usage u=r.usage();policy.recordUsage(lease.call(),Math.toIntExact(u.inputTokens()),Math.toIntExact(u.outputTokens()),

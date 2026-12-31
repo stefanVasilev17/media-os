@@ -11,8 +11,57 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class UniversalSceneSavedRecoveryChecks {
     private UniversalSceneSavedRecoveryChecks(){}
     public static void verify(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor){
+        verifyStudioAnswer(jdbc,nested,seed,stream,selected,actor);
         verifyMode(jdbc,nested,seed,stream,selected,actor,false);
         verifyMode(jdbc,nested,seed,stream,selected,actor,true);
+    }
+    /** Exercise the actual answer persistence and settled-context retrieval against disposable PostgreSQL. */
+    private static void verifyStudioAnswer(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor){
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            var store=new UniversalSceneVersionStore(jdbc,nested.getTransactionManager());
+            UUID run=UUID.randomUUID(),revision=UUID.randomUUID(),auditId=audit(jdbc,actor);
+            long cap=EngineeringDailyPolicy.cap(EngineeringDailyPolicy.FLASH,4096);
+            String request="Which objects are in this scene?",answer="The fixture is an initial empty graph.";
+            String response=UniversalSceneResponseCompiler.compileStudioScene(ControlAutonomousPolicy.json(java.util.Map.of("answer",answer)));
+            jdbc.sql("""
+                insert into ai_engineering_run(id,actor_id,audit_id,approval_id,instruction,base_commit,max_calls,max_micros,
+                    used_calls,committed_micros,state,phase,expires_at)
+                values(:id,:actor,:audit,gen_random_uuid(),:instruction,repeat('a',40),3,950000,1,:cap,
+                    'RUNNING','UNIVERSAL_SCENE_EDIT',now()+interval '30 minutes')
+                """).param("id",run).param("actor",actor).param("audit",auditId)
+                .param("instruction",StudioAgent.PREFIX+request).param("cap",cap).update();
+            cloneRevision(jdbc,seed,revision,run);
+            jdbc.sql("""
+                insert into universal_scene_edit_grant(run_id,source_revision_id,stream_id,selected_version)
+                values(:run,:revision,:stream,:selected)
+                """).param("run",run).param("revision",revision).param("stream",stream).param("selected",selected).update();
+            UUID call=step(jdbc,run,1,"universal_scene_edit",response,cap);
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,selected,response)));
+            settle(jdbc,call,actor,cap);
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,"wrong-owner",selected,response)));
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,UUID.randomUUID(),response)));
+            assertThrows(IllegalArgumentException.class,()->nested.executeWithoutResult(t->
+                store.completeStudioAnswer(revision,run,actor,selected,"{\"answer\":\"different\"}")));
+            store.completeStudioAnswer(revision,run,actor,selected,response);
+            assertEquals("STUDIO_SCENE_ANSWER",jdbc.sql("select phase from ai_engineering_run where id=:run")
+                .param("run",run).query(String.class).single());
+            assertEquals("READY",jdbc.sql("select state from ai_engineering_run where id=:run").param("run",run).query(String.class).single());
+            assertEquals(selected,head(jdbc,stream));assertEquals(1,countSteps(jdbc,run));
+            assertEquals(0,jdbc.sql("select count(*) from universal_scene_version where run_id=:run").param("run",run).query(Integer.class).single());
+            assertEquals(0,eligible(jdbc,run,actor));
+            assertEquals(java.util.List.of(java.util.Map.of("request",request,"answer",answer)),
+                store.studioConversation(selected,actor,UUID.randomUUID()));
+            assertTrue(store.studioConversation(selected,"wrong-owner",UUID.randomUUID()).isEmpty());
+            assertTrue(store.studioConversation(UUID.randomUUID(),actor,UUID.randomUUID()).isEmpty());
+            assertTrue(store.studioConversation(selected,actor,run).isEmpty());
+            jdbc.sql("update ai_engineering_run set summary='tampered' where id=:run").param("run",run).update();
+            assertTrue(store.studioConversation(selected,actor,UUID.randomUUID()).isEmpty());
+            assertEquals(selected,head(jdbc,stream));
+        });
     }
     private static void verifyMode(JdbcClient jdbc,TransactionTemplate nested,UUID seed,UUID stream,UUID selected,String actor,boolean rawEvidence){
         nested.executeWithoutResult(tx->{
