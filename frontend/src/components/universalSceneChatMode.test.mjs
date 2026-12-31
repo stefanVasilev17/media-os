@@ -119,3 +119,15 @@ test('direct graph conversation uses a single scoped Flash request without chang
  assert.equal(directorMessageText('Legacy'),'Legacy');
  assert.equal(directorMessageText(null),null);
 });
+
+test('native Studio proposal preserves the exact persisted shot key and never crosses scopes',()=>{
+ const proposal={revision:b,version:a,packageId:null,episodeId:b,shot:'SHOT 05',instruction:'Move the label'};
+ assert.equal(studioProposalMatches(head,proposal),true);
+ assert.equal(studioProposalMatches(head,{...proposal,shot:'SHOT 105'}),true);
+ for(const shot of ['SHOT05','SHOT 5','SHOT 0005','SHOT  05','SHOT 05 ','../SHOT 05'])
+  assert.equal(studioProposalMatches(head,{...proposal,shot}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b,episodeId:null}),false);
+ assert.equal(studioProposalMatches(head,{...proposal,packageId:b,episodeId:null,shot:'SHOT05'}),true);
+ assert.equal(studioProposalMatches({...head,versionId:b},proposal),false);
+});

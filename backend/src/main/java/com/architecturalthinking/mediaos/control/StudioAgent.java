@@ -97,8 +97,8 @@ final class StudioAgent {
                 var node=parse(output);
                 if(!"PROPOSED_ONLY".equals(node.path("status").asText())||!node.path("renderAuthorized").isBoolean()||node.path("renderAuthorized").asBoolean())continue;
                 var p=JSON.treeToValue(node.path("proposal"),SceneEditProposal.class);
-                if(p.revision()==null||p.version()==null||(p.packageId()==null)==(p.episodeId()==null)||
-                    p.shot()==null||!p.shot().matches("SHOT[0-9]{2,4}")||!validSceneInstruction(p.instruction()))continue;
+                if(p.revision()==null||p.version()==null||
+                    !StudioSceneIdentity.valid(p.packageId(),p.episodeId(),p.shot())||!validSceneInstruction(p.instruction()))continue;
                 latest=p;
             }
             return latest;

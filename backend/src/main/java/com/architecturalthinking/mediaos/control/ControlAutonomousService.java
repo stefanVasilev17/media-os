@@ -1675,6 +1675,8 @@ public class ControlAutonomousService {
                             return new StudioAgent.SceneEditProposal(revision,version,row.getObject(2,UUID.class),
                                 row.getObject(3,UUID.class),row.getString(4),instruction);
                         }).optional().orElseThrow(IllegalArgumentException::new);
+                    if(!StudioSceneIdentity.valid(proposal.packageId(),proposal.episodeId(),proposal.shot()))
+                        throw new IllegalArgumentException();
                     var output=Map.of("status","PROPOSED_ONLY","proposal",proposal,"renderAuthorized",false);
                     // The complete proposal must fit in the immutable bounded tool receipt.
                     if(json(output).length()>3000)throw new IllegalArgumentException();

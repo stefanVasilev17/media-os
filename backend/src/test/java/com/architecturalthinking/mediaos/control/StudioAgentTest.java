@@ -102,6 +102,20 @@ class StudioAgentTest {
         assertFalse(StudioAgent.validSceneInstruction("x".repeat(1201)));
         assertNull(StudioAgent.sceneEditProposal(null));
     }
+    @Test void sceneHandoffPreservesNativeShotKeyAndRejectsCrossScopeKeys(){
+        var revision=UUID.randomUUID();var version=UUID.randomUUID();var episode=UUID.randomUUID();
+        var proposal=new StudioAgent.SceneEditProposal(revision,version,null,episode,"SHOT 05","Move the existing label.");
+        String output=ControlAutonomousPolicy.json(Map.of("status","PROPOSED_ONLY","proposal",proposal,"renderAuthorized",false));
+        var result=StudioAgent.accept(tools("native","prepare_scene_edit",ControlAutonomousPolicy.json(Map.of(
+            "revision",revision.toString(),"version",version.toString(),"instruction",proposal.instruction()))),(n,a)->output);
+        assertEquals(proposal,StudioAgent.sceneEditProposal(result.receipt()));
+        assertTrue(StudioSceneIdentity.valid(null,episode,"SHOT 105"));
+        assertTrue(StudioSceneIdentity.valid(episode,null,"SHOT05"));
+        assertFalse(StudioSceneIdentity.valid(null,episode,"SHOT05"));
+        assertFalse(StudioSceneIdentity.valid(episode,null,"SHOT 05"));
+        assertFalse(StudioSceneIdentity.valid(episode,episode,"SHOT05"));
+        assertFalse(StudioSceneIdentity.valid(null,null,"SHOT05"));
+    }
     @Test void validatesWholeBatchBeforeDispatch(){
         var calls=List.of(new ToolCall("a","task_status","{}"),new ToolCall("b","read_source","{\"path\":\"x\",\"actor\":\"other\"}"));
         var result=new Result("synthetic","",calls,new Usage(1,1),"tool_calls","synthetic");

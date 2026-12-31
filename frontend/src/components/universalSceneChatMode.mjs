@@ -53,8 +53,9 @@ export function graphRenderBlocker(selection,history){
 export function studioProposalMatches(head,proposal){
  return !!head?.editable&&!!proposal&&uuid(proposal.revision)&&uuid(proposal.version)&&
      head.sourceRevisionId===proposal.revision&&head.versionId===proposal.version&&
-     ((uuid(proposal.packageId)&&proposal.episodeId==null)||(uuid(proposal.episodeId)&&proposal.packageId==null))&&
-     typeof proposal.shot==='string'&&/^SHOT[0-9]{2,4}$/.test(proposal.shot)&&
+     typeof proposal.shot==='string'&&
+     ((uuid(proposal.packageId)&&proposal.episodeId==null&&/^SHOT[0-9]{2,4}$/.test(proposal.shot))||
+      (uuid(proposal.episodeId)&&proposal.packageId==null&&/^SHOT [0-9]{2,3}$/.test(proposal.shot)))&&
      typeof proposal.instruction==='string'&&!!proposal.instruction.trim()&&proposal.instruction.length<=1200;
 }
 
