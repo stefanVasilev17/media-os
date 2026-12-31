@@ -1,3 +1,9 @@
+# 2026-12-31 — EP0072 SHOT05 three concepts shown (no scene code, NOT deployed)
+
+Concepts A/B/C are in `remotion-engine/concepts/ep0072-shot05/` for Director selection; not registered in the factory. The 617 digits are an illustrative 2048-bit product whose factors were discarded.
+
+---
+
 # 2026-12-31 — V189 general hand-written scene render path (working branch, NOT deployed)
 
 Parent: V187 `56bd4948b087b9ee7e8e44401376127428e9225d`, branch `claude/exciting-cori-pi80ns`. One data-driven render path for `ShotNNGeneratedScene.tsx` of any imported episode SHOT, extending V181–V184 instead of adding another per-SHOT service. No LOCK, Take, historical render or prior migration changed. No deployment, paid render, voice or provider call. Current status, evidence and known pre-existing test failures: `docs/claude/STATE.md`. New session entry point: `CLAUDE.md`.
