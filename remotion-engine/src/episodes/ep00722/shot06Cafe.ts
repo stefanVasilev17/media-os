@@ -2,7 +2,7 @@ import * as T from 'three';
 import {makeCafe} from './shot01Cafe';
 import {canvas, keys, slab, ss} from './shot01Kit';
 import {C, cover, F, grow, lens, mat, pop, sign, v, world} from './shot04Kit';
-import {CAFE, labels, thiefCard} from './shot06Ground';
+import {CAFE, labels, thiefCard} from './shot06Kit';
 type Row = [string, string, number, number];
 const FALL = 1300;
 /** The cafe of SHOT01 again. The terminal keeps working; the tree of trust hanging above it does not. */

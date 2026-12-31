@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT06 V2 is ready, not deployed
+
+The first half is now a bowling lane with a factoring machine (`shot06Lane.ts`); the cafe part, voice and timing are unchanged. Seam 39.5 dB, 30/30 distinct frames, no frozen samples, 33/33 tests. Worker still runs V1 from `d86c5d051ec3155b7ad87335fb67695ab61aa905`.
+
+---
+
 # 2026-12-31 — EP00722 SHOT06: the Director rejected 0:00–0:30
 
 The field of keys is dropped; voice and the cafe part stay. Three new concepts await selection in `remotion-engine/concepts/ep00722-shot06-v2/`.

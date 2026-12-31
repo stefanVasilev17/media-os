@@ -24,3 +24,9 @@ test('missing, renamed or disordered cues stop the render',()=>{
  assert.throws(()=>shot06Clock(cues.map((c,i)=>i===3?{...c,beatId:'beat-9'}:c),duration));
  assert.throws(()=>shot06Clock(cues.map((c,i)=>i===3?{...c,startFrame:5}:c),duration));
 });
+test('every number on the lane is a product of two different primes and none repeats',()=>{
+ const src=readFileSync(new URL('./src/episodes/ep00722/shot06Lane.ts',import.meta.url),'utf8');
+ const pairs=JSON.parse(src.match(/PAIRS[^=]*= (\[\[.*?\]\]);/)[1]);const prime=n=>{for(let d=2;d*d<=n;d++)if(n%d===0)return false;return n>1;};
+ assert.equal(pairs.length,20);assert.deepEqual(pairs[0],[17,23]);
+ for(const [p,q] of pairs)assert.ok(prime(p)&&prime(q)&&p<q,`${p}x${q}`);assert.equal(new Set(pairs.map(([p,q])=>p*q)).size,20);
+});
