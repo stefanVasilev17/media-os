@@ -1,3 +1,9 @@
+# 2026-12-31 — EP00722 SHOT06 scene ready (NOT deployed)
+
+SHOT06 combines the common ground and the tree of trust chosen by the Director and returns to the SHOT01 cafe. Local tests, stills and the simulated worker seam pass. Awaiting the Director's voice approval and deploy order.
+
+---
+
 # 2026-12-31 — EP00722 SHOT05 LOCKED by the Director, SHOT06 concepts ready
 
 Three animated SHOT06 concepts await selection in `remotion-engine/concepts/ep00722-shot06/`. No production change.
