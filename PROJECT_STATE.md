@@ -1,3 +1,9 @@
+# 2026-12-31 — EP0072 SHOT05 concepts A–C rejected, motion studies D–F shown (NOT deployed)
+
+Director asked for a radically different, modern, moving look. Three silent 10 s studies are in `remotion-engine/concepts/ep0072-shot05/v2/`; none selected, no scene code.
+
+---
+
 # 2026-12-31 — EP0072 SHOT05 three concepts shown (no scene code, NOT deployed)
 
 Concepts A/B/C are in `remotion-engine/concepts/ep0072-shot05/` for Director selection; not registered in the factory. The 617 digits are an illustrative 2048-bit product whose factors were discarded.
