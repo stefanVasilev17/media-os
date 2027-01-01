@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT08 is ready, not deployed
+
+The Director chose concept A + B with the ending of C. Seam to SHOT07 38.0 dB, 30/30 distinct opening frames, no black or frozen samples, 41/41 tests, validator PASS 130 files. Timing was checked with synthetic cues, not the real voice.
+
+---
+
 # 2026-12-31 — EP00722 SHOT07 LOCK, SHOT08 concepts
 
 The Director locked SHOT07 (render `5404b9ae-c9cf-4a6a-9570-aee9a07108e9` per the worker log). Three SHOT08 concepts await selection in `remotion-engine/concepts/ep00722-shot08/`.
