@@ -44,6 +44,7 @@ class EpisodeDistributionPostgresTest {
             var sql=new JdbcTemplate(ds);
             sql.execute("create table episode_package_import(id uuid primary key,episode_key text,shot_count int,director_issuer text,director_subject text)");
             sql.execute("create table episode_director_film(package_id uuid primary key,film_id uuid,sha256 text,duration_in_frames int,shot_count int,render_ids text)");
+            sql.execute("create view episode_current_film as select * from episode_director_film");
             sql.execute("create table episode_director_shot_lock(package_id uuid,shot_key text,render_id uuid)");
             sql.execute("create table episode_publishing_revision(package_id uuid,field_key text,revision int,state text,master_sha256 text,recorded_at timestamptz default now())");
             UUID other=UUID.randomUUID(),render=UUID.randomUUID();

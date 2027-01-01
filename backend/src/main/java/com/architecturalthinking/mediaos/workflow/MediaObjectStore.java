@@ -215,7 +215,7 @@ public final class MediaObjectStore implements AutoCloseable {
         }
     }
 
-    static String sha256(Path path) throws IOException {
+    public static String sha256(Path path) throws IOException {
         try{
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             try(InputStream in=Files.newInputStream(path)){

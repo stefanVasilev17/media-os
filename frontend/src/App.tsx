@@ -20,6 +20,7 @@ import {Ep003Shot09V3DirectorReview} from './components/Ep003Shot09V3DirectorRev
 import {Ep003CumulativeFullVideo} from './components/Ep003CumulativeFullVideo';
 import {Ep003CorrectedTenShotFullWip} from './components/Ep003CorrectedTenShotFullWip';
 import { SettingsPage } from './pages/SettingsPage';
+import { PublishingCalendarPage } from './pages/PublishingCalendarPage';
 import { ControlCenterHome, ControlCenterPage } from './pages/ControlCenterPage';
 import { AutonomousDevelopmentPage } from './pages/AutonomousDevelopmentPage';
 import { EpisodePreparationPage } from './pages/EpisodePreparationPage';
@@ -158,6 +159,8 @@ export function App() {
   const controlPath = /^#\/episodes\/([0-9a-fA-F-]{36})\/control(?:\?|$)/.exec(hash);
   if (hash === '#/settings') {
     page = <SettingsPage />;
+  } else if (hash === '#/calendar' || hash.startsWith('#/calendar?')) {
+    page = <PublishingCalendarPage connection={routeParams.get('youtube')} />;
   } else if (hash === '#/control') {
     page = <ControlCenterHome />;
   } else if (controlPath || hash.startsWith('#/control/development')) {

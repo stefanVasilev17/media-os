@@ -67,7 +67,7 @@ public class EpisodeReviewService {
             where p.director_issuer=:issuer and p.director_subject=:subject and p.id<>:id
               and p.episode_key<:episode order by r.package_id,r.item_id,r.revision desc
           )
-          select l.* from latest l join episode_director_film f on f.package_id=l.package_id and f.sha256=l.master_sha256
+          select l.* from latest l join episode_current_film f on f.package_id=l.package_id and f.sha256=l.master_sha256
             join episode_package_import p on p.id=l.package_id
           where l.state='APPROVED' and ((l.scope='CHANNEL' and l.kind in ('LESSON','RULE','RECOMMENDATION')) or l.kind='CONCLUSION')
             and f.shot_count=p.shot_count and f.duration_in_frames>0

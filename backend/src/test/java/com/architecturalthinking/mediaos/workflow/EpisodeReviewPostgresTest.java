@@ -43,6 +43,7 @@ class EpisodeReviewPostgresTest {
             var sql=new JdbcTemplate(ds);
             sql.execute("create table episode_package_import(id uuid primary key,episode_key text,shot_count int,director_issuer text,director_subject text)");
             sql.execute("create table episode_director_film(package_id uuid primary key,film_id uuid,sha256 text,duration_in_frames int,shot_count int,render_ids text)");
+            sql.execute("create view episode_current_film as select * from episode_director_film");
             sql.execute("create table episode_director_shot_lock(package_id uuid,shot_key text,render_id uuid)");
             UUID id=UUID.randomUUID(),next=UUID.randomUUID(),other=UUID.randomUUID(),film=UUID.randomUUID(),render=UUID.randomUUID(),item=UUID.randomUUID(),audit=UUID.randomUUID();
             for(var p:List.of(id,next,other))sql.update("insert into episode_package_import values(?,?,?,?,?)",p,p.equals(id)?"EP004":"EP005",1,"https://review.test",p.equals(other)?"other":"owner");

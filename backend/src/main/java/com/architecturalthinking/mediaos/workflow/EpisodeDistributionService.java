@@ -54,7 +54,7 @@ public class EpisodeDistributionService {
     }
     private String master(UUID id){
         return jdbc.sql("""
-          select f.sha256 from episode_director_film f join episode_package_import p on p.id=f.package_id
+          select f.sha256 from episode_current_film f join episode_package_import p on p.id=f.package_id
           where f.package_id=:id and f.shot_count=p.shot_count and f.duration_in_frames>0
           and f.render_ids=(select string_agg(l.render_id::text,',' order by l.shot_key)
             from episode_director_shot_lock l where l.package_id=f.package_id)
@@ -204,5 +204,36 @@ public class EpisodeDistributionService {
             .param("title",title).param("body",body).param("sources",sources).param("assets",assets).param("dest",dest).param("day",day)
             .param("state",state).param("evidence",evidence).param("url",url).param("date",date).param("sha",sha).param("actor",o.actor().auditName()).update();
         return snapshot(id,o);
+    }
+
+    /** Why this saved article cannot be approved for publishing yet, or null. Same rules as the manual review. */
+    public static String reviewProblem(Item i,boolean qa,String master){
+        if(!qa)return "Finish the accuracy and rights checks in Publishing first.";
+        if(!Objects.equals(i.masterSha256(),master))return "The Full Video changed. Open the article and save it again.";
+        try{
+            requireReview(new Change(i.id(),i.revision(),"APPROVE",null,null,null,null,null,null,null,null,
+                "Read in full by the Director.",true,true,true,true,true,null,null),platform(i.platform()),i,qa,master);
+            return null;
+        }catch(ResponseStatusException e){return e.getReason();}
+    }
+    /** Called by the publishing calendar before sending: the approved revision must still be the latest one. */
+    @Transactional(readOnly=true)
+    public boolean stillReady(UUID id,UUID item,int revision){
+        return jdbc.sql("""
+          select coalesce((select r.revision=:rev and r.state='READY_TO_PUBLISH' from episode_distribution_revision r
+            where r.package_id=:id and r.item_id=:item order by r.revision desc limit 1),false)
+          """).param("id",id).param("item",item).param("rev",revision).query(Boolean.class).single();
+    }
+    /** Records the real address of an article the calendar published from this approved revision. */
+    @Transactional
+    public boolean recordScheduled(UUID id,UUID item,int revision,String url,LocalDate day){
+        if(!stillReady(id,item,revision))return false;
+        return jdbc.sql("""
+          insert into episode_distribution_revision(package_id,item_id,revision,platform,kind,title,body,sources,assets,destination,
+            launch_day,state,evidence,published_url,published_on,master_sha256,actor)
+          select package_id,item_id,revision+1,platform,kind,title,body,sources,assets,destination,launch_day,'PUBLISHED',
+            evidence,:url,:day,master_sha256,'MEDIAOS_PUBLISHING_CALENDAR'
+          from episode_distribution_revision where package_id=:id and item_id=:item and revision=:rev and revision<100
+          """).param("id",id).param("item",item).param("rev",revision).param("url",https(url,false)).param("day",day).update()==1;
     }
 }

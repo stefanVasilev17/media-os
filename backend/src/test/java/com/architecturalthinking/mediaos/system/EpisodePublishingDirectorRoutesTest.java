@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class EpisodePublishingDirectorRoutesTest {
     @Test void onlyExactPublishingWritesAreAllowlisted(){
         var paths=Arrays.stream(EpisodeFactoryDirectorRoutes.POST_PATHS)
-            .filter(x->x.contains("/publishing")).toList();
+            .filter(x->x.contains("/publishing")&&x.startsWith("/api/v1/episode-packages/")).toList();
         assertEquals(3,paths.size());
         assertTrue(paths.contains("/api/v1/episode-packages/{packageId}/publishing/items/{fieldKey}"));
         assertTrue(paths.contains("/api/v1/episode-packages/{packageId}/publishing/thumbnail"));

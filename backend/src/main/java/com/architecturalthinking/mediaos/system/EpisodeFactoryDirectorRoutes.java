@@ -10,6 +10,13 @@ final class EpisodeFactoryDirectorRoutes {
             "/api/v1/episode-packages/{packageId}/shots/SHOT06/scene-chat/render",
             "/api/v1/episode-packages/{packageId}/shots/SHOT06/scene-chat/lock",
 
+            "/api/v1/publishing/posts",
+            "/api/v1/publishing/posts/{postId}/move",
+            "/api/v1/publishing/posts/{postId}/cancel",
+            "/api/v1/publishing/posts/{postId}/resolve",
+            "/api/v1/publishing/pause",
+            "/api/v1/publishing/youtube/connect",
+            "/api/v1/publishing/youtube/disconnect",
             "/api/v1/episode-packages/import",
             "/api/v1/episode-packages/{packageId}/publishing/items/{fieldKey}",
             "/api/v1/episode-packages/{packageId}/publishing/thumbnail",

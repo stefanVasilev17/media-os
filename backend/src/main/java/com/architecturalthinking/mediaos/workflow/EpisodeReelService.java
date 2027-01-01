@@ -45,7 +45,7 @@ public class EpisodeReelService {
     public record Reel(UUID id,UUID filmId,String title,int startFrame,int endFrame,String state,
                        String method,String issue,String sha256,Long byteCount,String videoUrl){}
     record Job(UUID id,UUID packageId,UUID filmId,String sha,int first,int end){}
-    record Media(String key,String sha,long bytes){}
+    public record Media(String key,String sha,long bytes){}
     public record View(String episodeKey,Master master,List<Candidate> candidates,List<Reel> reels,String message){}
     public record Extract(String masterSha256,Integer startFrame,Integer endFrame,String title,Boolean confirm){}
     public record Lock(String sha256,Boolean confirm){}
@@ -61,7 +61,7 @@ public class EpisodeReelService {
     private Source source(UUID id,int shots){
         return jdbc.sql("""
           select film_id,sha256,object_key,byte_count,duration_in_frames,shot_count,render_ids
-          from episode_director_film f where package_id=:id and shot_count=:count
+          from episode_current_film f where package_id=:id and shot_count=:count
             and render_ids=(select string_agg(l.render_id::text,',' order by l.shot_key)
                 from episode_director_shot_lock l where l.package_id=f.package_id)
             and sha256 ~ '^[a-f0-9]{64}$' and duration_in_frames>0
@@ -217,7 +217,7 @@ public class EpisodeReelService {
               update episode_reel set state='READY',object_key=:key,sha256=:sha,byte_count=:bytes,method=:method,
                 lease_until=null,issue=null,updated_at=now()
               where id=:id and state='RUNNING' and film_id=:film and master_sha256=:master
-                and exists(select 1 from episode_director_film f where f.package_id=episode_reel.package_id
+                and exists(select 1 from episode_current_film f where f.package_id=episode_reel.package_id
                    and f.film_id=:film and f.sha256=:master)
               """).param("key",saved.key()).param("sha",saved.sha256()).param("bytes",saved.byteCount())
                 .param("method",method).param("id",job.id()).param("film",job.filmId()).param("master",job.sha()).update();
@@ -339,7 +339,7 @@ public class EpisodeReelService {
     private VerticalSource verticalSource(UUID id,UUID reel){
         return jdbc.sql("""
           select r.id,r.package_id,r.title,r.end_frame-r.start_frame,r.object_key,r.sha256,r.byte_count,r.start_frame,r.end_frame
-          from episode_reel r join episode_director_film f on f.package_id=r.package_id
+          from episode_reel r join episode_current_film f on f.package_id=r.package_id
           join episode_package_import p on p.id=r.package_id
           where r.package_id=:id and r.id=:reel and r.state='LOCKED' and r.film_id=f.film_id
             and r.master_sha256=f.sha256 and f.shot_count=p.shot_count
@@ -361,7 +361,7 @@ public class EpisodeReelService {
             where l.package_id=:id and r.status='SUCCEEDED' and r.fps=30
           )
           select greatest(0,o.first_frame+1368-:first) as focus
-          from ordered o join episode_director_film f on f.package_id=:id
+          from ordered o join episode_current_film f on f.package_id=:id
           join episode_package_import p on p.id=f.package_id
           where p.episode_key='EP004' and o.shot_key='SHOT07'
             and o.render_id=cast('c51cbbda-f832-4c46-8a37-cc3116f50e1f' as uuid)
@@ -439,6 +439,24 @@ public class EpisodeReelService {
     @Transactional(readOnly=true)
     public Media authorizedVerticalMedia(UUID id,UUID reel,String version){owner(id,false);return verticalMedia(id,reel,version);}
 
+    /** For the publishing calendar, which runs without a signed-in Director: the exact locked file, only
+        while the approved text and the locked clip are still the ones the Director scheduled. */
+    @Transactional(readOnly=true)
+    public java.util.Optional<Media> approvedShort(UUID id,UUID reel,int revision,String sha){
+        boolean approved=jdbc.sql("""
+          select exists(select 1 from episode_short_publishing_revision m where m.reel_id=:reel and m.vertical_sha256=:sha
+            and m.revision=:revision and m.approved and not exists(select 1 from episode_short_publishing_revision n
+              where n.reel_id=m.reel_id and n.vertical_sha256=m.vertical_sha256 and n.revision>m.revision))
+          """).param("reel",reel).param("sha",sha).param("revision",revision).query(Boolean.class).single();
+        if(!approved)return java.util.Optional.empty();
+        return jdbc.sql("""
+          select v.object_key,v.sha256,v.byte_count from episode_reel_vertical v join episode_reel r on r.id=v.reel_id
+          where r.package_id=:id and r.id=:reel and r.state='LOCKED' and v.state='LOCKED'
+            and v.template_version='AT_VERTICAL_V2' and v.source_sha256=r.sha256 and v.sha256=:sha
+          """).param("id",id).param("reel",reel).param("sha",sha)
+            .query((rs,i)->new Media(rs.getString(1),rs.getString(2),rs.getLong(3))).optional();
+    }
+
     // Called only by the existing direct reel scheduler when no direct extraction is available.
     private void processVertical(){
         VerticalJob job=null;Path dir=null;MediaObjectStore.Stored saved=null;boolean committed=false;
@@ -484,7 +502,7 @@ public class EpisodeReelService {
               update episode_reel_vertical v set state='READY',object_key=:key,sha256=:sha,byte_count=:bytes,
                 lease_until=null,issue=null,updated_at=now()
               where reel_id=:reel and template_version=:version and state='RUNNING' and source_sha256=:source
-                and exists(select 1 from episode_reel r join episode_director_film f on f.package_id=r.package_id
+                and exists(select 1 from episode_reel r join episode_current_film f on f.package_id=r.package_id
                   where r.id=v.reel_id and r.state='LOCKED' and r.sha256=:source and r.film_id=f.film_id and r.master_sha256=f.sha256)
               """).param("key",saved.key()).param("sha",saved.sha256()).param("bytes",saved.byteCount())
                 .param("reel",reel).param("version",version).param("source",expected).update();

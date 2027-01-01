@@ -27,7 +27,8 @@ public final class DirectorVoiceCueAccessDeniedHandler implements AccessDeniedHa
                        AccessDeniedException denied) throws IOException, ServletException {
         String path=request.getRequestURI();
         boolean voice=path.matches("^/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])$");
-        boolean publishing=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/publishing/(thumbnail|items/[A-Z_]+)$");
+        boolean publishing=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/publishing/(thumbnail|items/[A-Z_]+)$")
+            ||path.startsWith("/api/v1/publishing/");
         boolean shorts=path.matches("^/api/v1/episode-packages/[0-9a-fA-F-]{36}/reels/[0-9a-fA-F-]{36}/publishing$");
         boolean scene=path.matches("^/api/v1/(?:episode-packages/[0-9a-fA-F-]{36}/shots/[A-Z0-9_-]+/scene-chat/coding-revisions|episodes/[0-9a-fA-F-]{36}/shots/[A-Z0-9_-]+/scene-chat/revisions)$");
         if (!"POST".equals(request.getMethod()) || (!voice && !publishing && !shorts && !scene)) {

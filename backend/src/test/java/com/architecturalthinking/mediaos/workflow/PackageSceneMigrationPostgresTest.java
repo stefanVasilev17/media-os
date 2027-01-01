@@ -23,7 +23,7 @@ class PackageSceneMigrationPostgresTest {
         }
         flyway.migrate();
         flyway.validate();
-        assertEquals("189",flyway.info().current().getVersion().toString());
+        assertEquals("190",flyway.info().current().getVersion().toString());
         assertNotNull(jdbc.sql("select to_regclass('universal_scene_package_first_pass_origin')::text").query(String.class).single());
         assertNotNull(jdbc.sql("select to_regclass('ep0072_shot04_visual_lock_candidate')::text").query(String.class).single());
         assertEquals(0,jdbc.sql("select count(*) from ep0072_shot04_visual_lock_candidate").query(Integer.class).single());
@@ -48,6 +48,21 @@ class PackageSceneMigrationPostgresTest {
         var claim=new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(tx->worker.claim("qa-reviewed-key","no-reviewed-capability","a".repeat(40),"REVIEWED-SCENE"));
         assertEquals(204,claim.getStatusCode().value());
         assertFalse(jdbc.sql("select ep0072_shot04_revision_admitted(' {\"sourceRevisionId\": \"synthetic\"}'::jsonb)").query(Boolean.class).single());
+        new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            // A film from the shared scene path (EP00722) must be visible to Publishing, Reels and Distribution.
+            jdbc.sql("set local session_replication_role=replica").update();
+            UUID pkg=UUID.randomUUID(),film=UUID.randomUUID();
+            jdbc.sql("insert into episode_director_first_pass_film(package_id,film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames) values(:p,:f,'film',:sha,5000,1,'r',900)")
+                .param("p",pkg).param("f",film).param("sha","a".repeat(64)).update();
+            assertEquals(0,jdbc.sql("select count(*) from episode_current_film where package_id=:p").param("p",pkg).query(Integer.class).single());
+            UUID shot=UUID.randomUUID();
+            jdbc.sql("insert into episode_package_shot(id,package_id,shot_key,shot_index,title,original_narration,original_voice_direction,original_visual_story,editorial_seconds) values(:s,:p,'SHOT01',1,'t','n','v','{}',30)")
+                .param("s",shot).param("p",pkg).update();
+            jdbc.sql("insert into authored_scene_render_receipt(render_id,shot_id,request_id,audit_id,actor_id,actor_issuer,actor_subject,source_commit,voice_take_id,frames,maximum_frames,input_manifest,manifest) values(:r,:s,:r,:r,'a','i','s',:sha,:r,900,900,'{}','{}')")
+                .param("r",UUID.randomUUID()).param("s",shot).param("sha","a".repeat(40)).update();
+            assertEquals(film,jdbc.sql("select film_id from episode_current_film where package_id=:p").param("p",pkg).query(UUID.class).single());
+        });
         new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
             tx.setRollbackOnly();
             UUID ep=UUID.randomUUID(),project=UUID.randomUUID(),take=UUID.randomUUID();

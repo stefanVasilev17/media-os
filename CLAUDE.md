@@ -24,7 +24,7 @@ Claude Code е инженерът и творческият изпълнител
 Нов SHOT **не изисква** нов Java service, route, worker клон или React панел. Общият път е описан по-долу.
 
 ## Забранено без отделно изрично съгласие
-- Платен CPU render, платен глас, платени AI заявки, публикуване.
+- Платен CPU render, платен глас, платени AI заявки, публикуване. Изключение: календарът сам публикува само одобреното от Director с „Approve & schedule“ (`docs/publishing/AT_PUBLISHING_CALENDAR_V1.md`). Claude не насрочва вместо Director.
 - Deploy или промяна в Railway. Нови услуги, bucket, volume, staging или worker.
 - GitHub Actions (никога). Pull request, ако не е поискан.
 - Промяна на LOCKED SHOT, MP4, voice Take, cue време или приложена Flyway миграция.

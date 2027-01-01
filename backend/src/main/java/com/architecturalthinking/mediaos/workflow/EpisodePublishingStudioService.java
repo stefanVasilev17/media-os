@@ -71,7 +71,7 @@ public class EpisodePublishingStudioService {
             select f.film_id,f.sha256,f.duration_in_frames,f.shot_count,
               f.render_ids=(select string_agg(l.render_id::text,',' order by l.shot_key)
                 from episode_director_shot_lock l where l.package_id=f.package_id) as exact_locks
-            from episode_director_film f where f.package_id=:id
+            from episode_current_film f where f.package_id=:id
             """).param("id",packageId).query((rs,i)->new Master(
                 rs.getObject("film_id",UUID.class),rs.getString("sha256"),
                 rs.getInt("duration_in_frames"),rs.getInt("shot_count"),

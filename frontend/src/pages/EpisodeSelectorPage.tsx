@@ -5,6 +5,7 @@ import {importedEpisodeRoute, listImportedEpisodePackages, type ImportedEpisodeS
 import {episodeHomeFeed} from '../lib/episodeHomeFeed';
 import {nextShotKey} from '../lib/shotProgress';
 import {ep001, ep002} from '../lib/episodeProductionLibrary';
+import {needsDirector, type CalendarView} from '../lib/publishingCalendar';
 import '../styles/home.css';
 
 type Film = {locks: {shotKey: string; renderId: string}[]; state: string; videoUrl: string | null};
@@ -65,6 +66,7 @@ export function EpisodeSelectorPage() {
   const [films, setFilms] = useState<Record<string, Film | null>>({});
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [stuckPosts, setStuckPosts] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +82,10 @@ export function EpisodeSelectorPage() {
           .then(response => response.ok ? response.json() as Promise<Film> : null).catch(() => null)
           .then(film => {if (active) setFilms(old => ({...old, [episode.packageId]: film}));}));
     });
+    // Only a post that waits for the Director is worth a line here.
+    void fetch('/api/v1/publishing/calendar', {cache: 'no-store'})
+      .then(response => response.ok ? response.json() as Promise<CalendarView> : null).catch(() => null)
+      .then(calendar => {if (active && calendar) setStuckPosts(calendar.posts.filter(needsDirector).length);});
     return () => {active = false;};
   }, []);
 
@@ -93,6 +99,7 @@ export function EpisodeSelectorPage() {
 
   return <main className="home">
     {error && <p role="alert" className="home-error">{error}</p>}
+    {stuckPosts > 0 && <p className="home-error"><a href="#/calendar">{stuckPosts === 1 ? 'One scheduled post needs you' : stuckPosts + ' scheduled posts need you'}. Open the calendar.</a></p>}
     {busy && <p className="home-loading" role="status">Loading episodes…</p>}
     {hero && <a className="home-now" href={hero.href}>
       <Art key={hero.poster ?? hero.key} card={hero}/>

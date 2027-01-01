@@ -36,3 +36,14 @@ server:
   forward-headers-strategy: framework
 
   
+
+# Publishing calendar. Without these values nothing can be connected or sent.
+mediaos:
+  publishing:
+    encryption-key: ${MEDIAOS_PUBLISHING_KEY:}
+    public-url: ${MEDIA_OS_PUBLIC_URL:https://${RAILWAY_PUBLIC_DOMAIN:localhost:8080}}
+    dev:
+      api-key: ${DEV_TO_API_KEY:}
+    youtube:
+      client-id: ${YOUTUBE_CLIENT_ID:}
+      client-secret: ${YOUTUBE_CLIENT_SECRET:}

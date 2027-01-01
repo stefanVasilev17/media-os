@@ -48,6 +48,7 @@ class EpisodePublishingStudioPostgresTest {
             var jdbc=JdbcClient.create(ds);
             sql.execute("create table episode_package_import(id uuid primary key, episode_key text not null, shot_count integer not null, director_issuer text not null, director_subject text not null)");
             sql.execute("create table episode_director_film(package_id uuid primary key references episode_package_import(id), film_id uuid not null, sha256 varchar(64) not null, duration_in_frames int not null, shot_count int not null, render_ids text not null)");
+            sql.execute("create view episode_current_film as select * from episode_director_film");
             sql.execute("create table episode_director_shot_lock(package_id uuid not null, shot_key text not null, render_id uuid not null, primary key(package_id,shot_key))");
             sql.update("insert into episode_package_import values(?,?,?,?,?)",EP004,"EP004",15,"https://publishing.test","director");
             UUID other=UUID.randomUUID();
