@@ -12,6 +12,10 @@ spring:
   session:
     jdbc:
       initialize-schema: never
+  mvc:
+    async:
+      # Streamed MP4 downloads only. The container default (30 s) cuts every slow download.
+      request-timeout: 60m
   servlet:
     multipart:
       max-file-size: 100MB

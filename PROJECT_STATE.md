@@ -1,3 +1,9 @@
+# 2027-01-01 — Slow Full Video downloads are cut at 30 s, fixed, not deployed
+
+Production log shows repeated `AsyncRequestTimeoutException` on streamed responses, matching the Director's failed download. Fix: 60 minute async timeout and a strong ETag so browsers can resume. New `SlowVideoDownloadTest` reproduces the cut and the fix. Full backend suite: only the known `RevisionRenderIntegrationTest` failure. Deploy awaits Director consent.
+
+---
+
 # 2027-01-01 — EP00722 thumbnail approved, new channel reference
 
 The Director supplied and approved the final thumbnail: `docs/publishing/thumbnails/EP00722_thumbnail_APPROVED.webp` (SHA-256 `68af65b5f309387091568aae6a63b70a6eef1494d822d29995608d6e71407ca4` of the chat copy). It is the reference for future thumbnails; rules in `docs/claude/VISUAL_RULES.md`. Director-approved title: "Why VISA Might Survive the Day RSA Breaks". Logo rights and description pending. Nothing published.

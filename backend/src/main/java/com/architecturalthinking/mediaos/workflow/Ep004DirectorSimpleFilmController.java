@@ -1545,7 +1545,11 @@ public class Ep004DirectorSimpleFilmController {
         final long first=start,last=end;
         HttpHeaders headers=new HttpHeaders();
         headers.setContentType(MediaType.valueOf("video/mp4"));
-        if(filename!=null)headers.set(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"");
+        if(filename!=null){
+            headers.set(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+filename+"\"");
+            // The URL pins one immutable film, so a browser may safely resume an interrupted download.
+            headers.setETag("\""+film.sha256()+"\"");
+        }
         headers.setCacheControl("private, no-store");
         headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");
         headers.setContentLength(last-first+1);
