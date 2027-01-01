@@ -51,7 +51,16 @@ class PackageSceneMigrationPostgresTest {
         new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
             tx.setRollbackOnly();
             // A film from the shared scene path (EP00722) must be visible to Publishing, Reels and Distribution.
-            jdbc.sql("set local session_replication_role=replica").update();
+            // Only these rows matter here, so their links and guards are lifted inside this rolled-back transaction.
+            jdbc.sql("""
+                do $$ declare c record; begin
+                  for c in select conrelid::regclass t,conname from pg_constraint where contype='f'
+                      and conrelid in ('episode_director_first_pass_film'::regclass,'episode_package_shot'::regclass,'authored_scene_render_receipt'::regclass)
+                  loop execute format('alter table %s drop constraint %I',c.t,c.conname); end loop;
+                end $$
+                """).update();
+            for(String table:java.util.List.of("episode_director_first_pass_film","episode_package_shot","authored_scene_render_receipt"))
+                jdbc.sql("alter table "+table+" disable trigger user").update();
             UUID pkg=UUID.randomUUID(),film=UUID.randomUUID();
             jdbc.sql("insert into episode_director_first_pass_film(package_id,film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames) values(:p,:f,'film',:sha,5000,1,'r',900)")
                 .param("p",pkg).param("f",film).param("sha","a".repeat(64)).update();

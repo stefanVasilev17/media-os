@@ -47,6 +47,8 @@
 ## Познати стари неуспехи (същите и на чист V187)
 - Remotion `tsc`: `ep001/.../Shot10SessionCreationPresentationV8.tsx(198,48)`. Файлът е защитен.
 - Backend: `RevisionRenderIntegrationTest.cpuClaimRejectsFinalCompositionAndFailsClosedWithoutPrivateStore`.
+- Backend: 4 теста в `ControlAutonomousHttpTest`. Пускат се само при `CI_POSTGRES_URL` с `127.0.0.1` и падат и на `de82e123` (липсва `UniversalSceneVersionStore` в тестовия контекст).
+- Тестове за Docker build-а: базата се казва `media_os`, а потребителят е обикновен, не superuser. Иначе локалната проверка пропуска или скрива грешки.
 - Frontend vitest: 3 файла, които не се зареждат, защото са за `node --test` (`DirectorShotChat.history`, `universalSceneChatMode`, `PackageShotWorkspace.contract`). С `node --test` падат 4 теста в `DirectorShotChat.history` и 2 в `PackageShotWorkspace.contract`, всички за скрития чат.
 - Remotion Node: 2 от 780 теста, във файловете `ep003-shot08-sharding-v3-p0`, `shot02-render-contract`.
 
