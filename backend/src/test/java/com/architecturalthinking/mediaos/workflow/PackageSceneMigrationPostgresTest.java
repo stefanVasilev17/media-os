@@ -470,6 +470,36 @@ class PackageSceneMigrationPostgresTest {
         assertEquals(java.util.List.of(locked,render),jdbc.sql("select render_id from universal_first_pass_locked_film_source where package_id=:pkg order by shot_key")
             .param("pkg",pkg).query(UUID.class).list());
         assertEquals(0,jdbc.sql("select count(*) from universal_scene_package_first_pass_inputs where package_id=:pkg").param("pkg",pkg).query(Integer.class).single());
+        verifyAuthoredFilm(jdbc,nested,pkg,ep,locked+","+render);
+    }
+    // Full Video of an episode with hand-written scenes: exact audit, exact sequence, exact frames, then one immutable film.
+    private static void verifyAuthoredFilm(JdbcClient jdbc,TransactionTemplate nested,UUID pkg,UUID ep,String sequence){
+        int frames=jdbc.sql("select frames from universal_first_pass_assembly_inputs where package_id=:pkg and render_ids=:sequence and shot_count=2")
+            .param("pkg",pkg).param("sequence",sequence).query(Integer.class).single();
+        String action="POST__API_V1_EPISODE_PACKAGES_"+pkg.toString().replace('-','_').toUpperCase(java.util.Locale.ROOT)+"_FILM_";
+        UUID audit=UUID.randomUUID(),wrong=UUID.randomUUID();
+        for(var e:java.util.Map.of(audit,action+"ASSEMBLE",wrong,action+"RETRY").entrySet())
+            jdbc.sql("insert into production_preflight_audit(id,episode_id,scope,action_key,rule_count,rule_ids,passed) values(:id,:ep,'ALL',:action,0,'[]',true)")
+                .param("id",e.getKey()).param("ep",ep).param("action",e.getValue()).update();
+        interface Approval{void insert(UUID audit,String sequence,int maximum);}
+        Approval approval=(by,order,maximum)->jdbc.sql("insert into episode_director_first_pass_assembly_approval(package_id,audit_id,render_ids,maximum_frames) values(:pkg,:audit,:sequence,:maximum)")
+            .param("pkg",pkg).param("audit",by).param("sequence",order).param("maximum",maximum).update();
+        java.util.function.IntConsumer film=count->jdbc.sql("""
+            insert into episode_director_first_pass_film(package_id,film_id,object_key,sha256,byte_count,shot_count,render_ids,duration_in_frames)
+            select :pkg,f.id,'mediaos/media/video/v1/'||f.id||'.mp4',:sha,4096,2,:sequence,:frames from (select gen_random_uuid() id) f
+            """).param("pkg",pkg).param("sha","f".repeat(64)).param("sequence",sequence).param("frames",count).update();
+        String reversed=sequence.substring(37)+","+sequence.substring(0,36);
+        nested.executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(x->film.accept(frames)));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(x->approval.insert(wrong,sequence,frames)));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(x->approval.insert(audit,reversed,frames)));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(x->approval.insert(audit,sequence,frames-1)));
+            approval.insert(audit,sequence,frames);
+            jdbc.sql("insert into episode_director_film_job(package_id,render_ids,status) values(:pkg,:sequence,'QUEUED')").param("pkg",pkg).param("sequence",sequence).update();
+            assertThrows(org.springframework.dao.DataAccessException.class,()->nested.executeWithoutResult(x->film.accept(frames-1)));
+            film.accept(frames);
+        });
     }
 
     /** Actual V178 SQL contract, synthetic rows in the rollback-only fixture. */

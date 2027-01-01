@@ -6,10 +6,16 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AuthoredSceneRouteTest {
-    private static boolean allowed(String suffix) {
+    private static boolean allowed(String suffix) { return allowedInPackage("shots/"+suffix); }
+    private static boolean allowedInPackage(String suffix) {
         var matcher=new AntPathMatcher();
         return Arrays.stream(EpisodeFactoryDirectorRoutes.POST_PATHS).anyMatch(p->matcher.match(p,
-            "/api/v1/episode-packages/11111111-2222-3333-4444-555555555555/shots/"+suffix));
+            "/api/v1/episode-packages/11111111-2222-3333-4444-555555555555/"+suffix));
+    }
+    @Test void theDirectorCanApproveTheFinalAssemblyThroughOneExactRoute() {
+        assertTrue(allowedInPackage("film/assemble"));
+        for(String bad:new String[]{"film","film/assemble/now","film/assemble-all","film/download","film/x/assemble"})
+            assertFalse(allowedInPackage(bad),bad);
     }
     @Test void everyShotUsesOneExactRenderRouteAndNothingBroader() {
         for(String shot:new String[]{"SHOT01","SHOT05","SHOT12"})assertTrue(allowed(shot+"/scene-render"));
