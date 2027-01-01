@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 Full Video assembled
+
+The Director approved the assembly in MediaOS (`POST film/assemble` 200). Package `90ec7d6c-1c36-4576-973c-622ca62fd0b4`: 12 SHOTs joined losslessly in one attempt, MP4 VERIFIED and READY at 16:06:43 UTC per the backend log. Input frames 972+1199+1029+1406+878+1614+906+1605+822+1722+904+1770 = 14827 at 30 fps, 8:14. SHOT starts (ceil of cumulative frames/30): 00:00, 00:33, 01:13, 01:47, 02:34, 03:03, 03:57, 04:27, 05:21, 05:48, 06:46, 07:16. Director viewing, audio QA, post-production review and the publishing package are PENDING. Nothing is published.
+
+---
+
 # 2027-01-01 — Backend release: Full Video assembly route
 
 Director-approved backend deployment `3023b6af-6e57-48ec-b2c6-66d4d9ef5cc9` SUCCESS from `2a82a4c2253ad9285b2b38b50eb5f842ad3a77a5`: idle check PASS, schema stays at V189, health UP, unauthenticated film request 401. Worker unchanged. Rollback `8abe82e2be9db6c4dc18494de59540e421e5e920` (also restore both SHAs in the backend pre-deploy command). The Director's assembly approval for EP00722 is pending.
