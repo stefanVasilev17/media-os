@@ -1,6 +1,8 @@
-# 2027-01-01 — Publishing calendar, built, not deployed
+# 2027-01-01 — Publishing calendar, live
 
-Director consent: MediaOS may publish by itself, but only posts the Director approved, at the chosen time. Built for YouTube Shorts and DEV: `#/calendar`, `V190`, `publishing` package, encrypted YouTube connection, no second send after an unclear answer. `episode_current_film` also makes EP00722 visible in Publishing, Reels, Distribution and Review. Tested against local stand-ins only; no real post, no Railway change. See `docs/publishing/AT_PUBLISHING_CALENDAR_V1.md`.
+Director-approved backend deployment `d5df9890-fd74-41ab-8c37-82980241c03c` SUCCESS from `4d2db1ed9a8580e7856cc68c84ef71b6c515eda5`, schema V190, idle check PASS, health UP. Rollback `de82e12365e0491cdc4ba38ada7d559860005d9a` with both pre-deploy SHAs. No platform keys are set yet, so nothing can be published.
+
+Director consent: MediaOS may publish by itself, but only posts the Director approved, at the chosen time. Built for YouTube Shorts and DEV: `#/calendar`, `V190`, `publishing` package, encrypted YouTube connection, no second send after an unclear answer. `episode_current_film` also makes EP00722 visible in Publishing, Reels, Distribution and Review. Tested against local stand-ins only; no real post. See `docs/publishing/AT_PUBLISHING_CALENDAR_V1.md`.
 
 ---
 
