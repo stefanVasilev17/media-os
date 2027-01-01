@@ -1,6 +1,6 @@
-# 2027-01-01 — MediaOS redesign, not deployed
+# 2027-01-01 — MediaOS redesign, live
 
-Director request: MediaOS is boring and not useful, change the colours, remove noise text, hide the Director chat. Frontend only on `claude/great-darwin-886ls0`: new theme (lime = next move, violet = finished), new home with one next action, film strip and video-first SHOT screen, shorter texts, chat hidden by `DIRECTOR_CHAT_VISIBLE`. Paid consent, LOCK and API calls unchanged. Checked in a real browser with sample data only. Deploy awaits Director consent.
+Director request: MediaOS is boring and not useful, change the colours, remove noise text, hide the Director chat. Frontend only on `claude/great-darwin-886ls0`: new theme (lime = next move, violet = finished), new home with one next action, film strip and video-first SHOT screen, shorter texts, chat hidden by `DIRECTOR_CHAT_VISIBLE`. Paid consent, LOCK and API calls unchanged. Checked in a real browser with sample data only. Director-approved backend deployment `dcbe6d15-1047-4565-abae-be680c0ee959` SUCCESS from `de82e12365e0491cdc4ba38ada7d559860005d9a`: idle check PASS, schema V189 unchanged, health UP, new page served, unauthenticated API 401. Worker unchanged. Rollback `fbad5251684a4225f12d4dad994fa1bb8fe0b773` with both pre-deploy SHAs. Signed-in screens are not yet confirmed by the Director.
 
 ---
 
