@@ -4,12 +4,16 @@
 Full Video: Director го прие в чата („Супер е full video!“). Package `90ec7d6c-1c36-4576-973c-622ca62fd0b4`, 12 SHOT-а, 14827 кадъра, 30 fps, 8:14. SHA-256 на филма не е прочетен тук, пази се в MediaOS.
 
 ## 1. Заглавие (Director избира)
-1. **What Happens to Your Visa Card If RSA Breaks?** (препоръка: зрителят е вътре в заглавието)
-2. Could Visa Survive If RSA Encryption Was Broken? (работното заглавие на епизода)
-3. RSA Breaks. Your Visa Card Still Says Approved.
+Искане на Director: гръмко, интересно, с RSA и VISA още в началото.
+1. **If RSA Falls, Does VISA Fall With It?** (препоръка)
+2. VISA Without RSA: Is Your Money Still Safe?
+3. RSA Breaks. VISA Says "Approved". Now What?
 
-## 2. Thumbnail (посока, картинка още няма)
-Матова карта със счупен чип и терминал, който свети „APPROVED“. Текст: **RSA IS BROKEN**. Горе вляво ARCHITECTURAL THINKING с cyan линия. Логото на Visa не се ползва, докато правата не са проверени.
+## 2. Thumbnail (Director избира)
+Три посоки от 3D моделите на филма, `remotion-engine/concepts/ep00722-thumbnail/`, 1280×720. VISA е обикновен текст, не официалното лого.
+- **A. RSA BREAKS:** пробита карта VISA, а терминалът свети APPROVED (препоръка, същата загадка като първите 10 секунди).
+- **B. STILL SAFE?:** стената RSA се взривява зад цяла карта VISA.
+- **C. 1 WEAK SPOT:** отблизо златният чип с надпис RSA се пропуква върху карта VISA.
 
 ## 3. Description
 ```text

@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 titles and three thumbnail directions
+
+The Director asked for a louder title with RSA and VISA up front and a highly clickable thumbnail. Three titles and three rendered 1280x720 thumbnail directions await a choice: `remotion-engine/concepts/ep00722-thumbnail/`. Nothing uploaded or published.
+
+---
+
 # 2027-01-01 — EP00722 Full Video accepted, publishing package drafted
 
 The Director accepted the Full Video in chat. Draft package and review: `docs/publishing/EP00722_PUBLISHING_PACKAGE_AND_REVIEW_DRAFT_20270101.md` (not approved, nothing published). Found: Publishing, Reels, Distribution and Review read only `episode_director_film`, so first-pass films are invisible to them. Fix not started. The 901M daily figure is Visa fiscal 2025; fiscal 2026 is 973M.
