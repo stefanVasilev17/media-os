@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 Full Video accepted, publishing package drafted
+
+The Director accepted the Full Video in chat. Draft package and review: `docs/publishing/EP00722_PUBLISHING_PACKAGE_AND_REVIEW_DRAFT_20270101.md` (not approved, nothing published). Found: Publishing, Reels, Distribution and Review read only `episode_director_film`, so first-pass films are invisible to them. Fix not started. The 901M daily figure is Visa fiscal 2025; fiscal 2026 is 973M.
+
+---
+
 # 2027-01-01 — EP00722 Full Video assembled
 
 The Director approved the assembly in MediaOS (`POST film/assemble` 200). Package `90ec7d6c-1c36-4576-973c-622ca62fd0b4`: 12 SHOTs joined losslessly in one attempt, MP4 VERIFIED and READY at 16:06:43 UTC per the backend log. Input frames 972+1199+1029+1406+878+1614+906+1605+822+1722+904+1770 = 14827 at 30 fps, 8:14. SHOT starts (ceil of cumulative frames/30): 00:00, 00:33, 01:13, 01:47, 02:34, 03:03, 03:57, 04:27, 05:21, 05:48, 06:46, 07:16. Director viewing, audio QA, post-production review and the publishing package are PENDING. Nothing is published.
