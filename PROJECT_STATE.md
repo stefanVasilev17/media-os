@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT09 LOCK, SHOT10 concepts
+
+The Director locked SHOT09 (render `36d03192-796d-43ce-ae06-8294989d9f22` per the worker log). Three SHOT10 concepts await selection in `remotion-engine/concepts/ep00722-shot10/`.
+
+---
+
 # 2027-01-01 — EP00722 SHOT09 is live on the worker
 
 The Director chose concept A + B. Seam to SHOT08 38.2 dB, 30/30 distinct opening frames, no black or frozen samples, 45/45 tests, validator PASS 135 files. Timing was checked with synthetic cues, not the real voice. Worker deployment `53060fb9-a22b-4301-b8ce-e2f9fbe07d62` runs `e2b8645d8838ab4f66c4cae69472b445bc284592`; rollback `d1f500ba4184ad4aa384d7ca3507accee5e74474`. Backend unchanged. Awaiting render and LOCK.
