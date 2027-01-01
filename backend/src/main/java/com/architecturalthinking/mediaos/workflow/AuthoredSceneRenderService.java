@@ -1,5 +1,6 @@
 package com.architecturalthinking.mediaos.workflow;
 
+import com.architecturalthinking.mediaos.control.PackageFirstPassTiming;
 import com.architecturalthinking.mediaos.remotion.StorageHealthService;
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -44,8 +45,8 @@ public class AuthoredSceneRenderService {
     public record State(boolean available, boolean ready, boolean locked, String shotKey, String sourceCommit,
             String voiceTakeId, int durationInFrames, List<Map<String, Object>> cues, List<String> blockers,
             Map<String, Object> render) {}
-    private record Input(UUID take, String narration, String story, String alignment, BigDecimal seconds, int shotIndex) {}
-    private record Plan(String commit, Input input, int frames, List<Map<String, Object>> cues, List<String> blockers) {}
+    record Input(UUID take, String narration, String story, String alignment, BigDecimal seconds, int shotIndex) {}
+    record Plan(String commit, Input input, int frames, List<Map<String, Object>> cues, List<String> blockers) {}
 
     private static ResponseStatusException denied(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT, reason);
@@ -62,7 +63,7 @@ public class AuthoredSceneRenderService {
     }
 
     /** The commit of the newest live worker whose verified bundle contains this exact scene. */
-    private String workerCommit(UUID shot) {
+    public String workerCommit(UUID shot) {
         return jdbc.sql("""
             select c.source_commit from episode_factory_worker_capability c
             join episode_package_shot s on s.id=:shot join episode_package_import p on p.id=s.package_id
@@ -73,14 +74,15 @@ public class AuthoredSceneRenderService {
             """).param("shot", shot).query(String.class).optional().orElse(null);
     }
 
-    private Plan plan(UUID shot) {
+    /** Used by the Director's click and by Render all, which acts on the identity stored in its approval. */
+    public Plan plan(UUID shot, String actor) {
         var blockers = new ArrayList<String>();
         String commit = workerCommit(shot);
         if (commit == null) blockers.add("SCENE_NOT_IN_LIVE_WORKER");
         Input in = jdbc.sql("""
             select voice_take_id,narration,story,alignment,duration_seconds,shot_index
             from universal_scene_package_first_pass_inputs where shot_id=:shot and actor_id=:actor
-            """).param("shot", shot).param("actor", DirectorIdentity.requireDirector().auditName())
+            """).param("shot", shot).param("actor", actor)
             .query((r, n) -> new Input(r.getObject(1, UUID.class), r.getString(2), r.getString(3), r.getString(4),
                 r.getBigDecimal(5), r.getInt(6))).optional().orElse(null);
         int frames = 0;
@@ -91,8 +93,7 @@ public class AuthoredSceneRenderService {
             blockers.add("APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED");
         } else {
             try {
-                var timeline = verifier.firstPassTimeline(in.narration(), in.story(), in.alignment(), in.seconds(),
-                        in.shotIndex() == 1 ? 0 : 54);
+                var timeline = timeline(in);
                 frames = timeline.durationInFrames();
                 cues = timeline.factoryCues();
             } catch (IllegalArgumentException invalid) {
@@ -102,6 +103,10 @@ public class AuthoredSceneRenderService {
         }
         if (!objects.writable()) blockers.add("PRIVATE_VIDEO_STORAGE_NOT_WRITABLE");
         return new Plan(commit, in, frames, cues, List.copyOf(blockers));
+    }
+
+    public PackageFirstPassTiming.Timeline timeline(Input in) {
+        return verifier.firstPassTimeline(in.narration(), in.story(), in.alignment(), in.seconds(), in.shotIndex() == 1 ? 0 : 54);
     }
 
     private Map<String, Object> latest(UUID shot) {
@@ -129,10 +134,12 @@ public class AuthoredSceneRenderService {
             select exists(select 1 from episode_director_shot_lock where package_id=:package and shot_key=:shot)
             """).param("package", packageId).param("shot", shotKey).query(Boolean.class).single();
         var render = latest(shot);
-        Plan plan = plan(shot);
-        return new State(plan.commit() != null || render != null, !locked && plan.blockers().isEmpty(), locked, shotKey,
+        Plan plan = plan(shot, DirectorIdentity.requireDirector().auditName());
+        // While Render all is open it owns the unlocked SHOTs; two paths must never pay for the same one.
+        List<String> blockers = locked ? List.of("SHOT_ALREADY_LOCKED") : renderAllOpen(packageId) ? List.of("RENDER_ALL_OPEN") : plan.blockers();
+        return new State(plan.commit() != null || render != null, blockers.isEmpty(), locked, shotKey,
                 plan.commit(), plan.input() == null ? null : plan.input().take().toString(), plan.frames(), plan.cues(),
-                locked ? List.of("SHOT_ALREADY_LOCKED") : plan.blockers(), render);
+                blockers, render);
     }
 
     /** Exactly one explicitly approved CPU review render. Never generates voice, never retries, never LOCKs. */
@@ -161,41 +168,57 @@ public class AuthoredSceneRenderService {
             """).param("shot", shot).param("commit", before.sourceCommit()).param("take", request.expectedVoiceTakeId())
                 .query(Boolean.class).single())
             throw denied("This exact scene version is already rendered. Review the existing video.");
-        if (jdbc.sql("""
+        if (productionBusy()) throw denied("Another production job is active.");
+        insert(shot, actor.auditName(), request.requestId(), audit, null, before.sourceCommit(), before.cues(),
+                before.durationInFrames(), request.maximumFrames());
+        return state(packageId, shotKey);
+    }
+
+    public boolean renderAllOpen(UUID packageId) {
+        return jdbc.sql("select exists(select 1 from render_all_run where package_id=:package and state in ('RUNNING','STOPPED','REVIEW'))")
+                .param("package", packageId).query(Boolean.class).single();
+    }
+
+    public boolean productionBusy() {
+        return jdbc.sql("""
             select exists(select 1 from remotion_render where status in ('QUEUED','RUNNING'))
               or exists(select 1 from ai_engineering_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
               or exists(select 1 from director_scene_release where state in ('APPROVED','DISPATCHING','PENDING','UNCERTAIN'))
-            """).query(Boolean.class).single()) throw denied("Another production job is active.");
-        storage.requireRenderHeadroom();
+            """).query(Boolean.class).single();
+    }
 
+    /** Queues one CPU job with its immutable receipt. The caller holds the production lock and a Director approval. */
+    public UUID insert(UUID shot, String actor, UUID request, UUID audit, UUID run, String commit, List<Map<String, Object>> cues,
+            int frames, int maximum) {
+        storage.requireRenderHeadroom();
         String manifest = jdbc.sql("select authored_scene_manifest(:shot,:actor,cast(:cues as jsonb),:commit,:maximum)::text")
-                .param("shot", shot).param("actor", actor.auditName()).param("cues", json(before.cues()))
-                .param("commit", before.sourceCommit()).param("maximum", request.maximumFrames())
+                .param("shot", shot).param("actor", actor).param("cues", json(cues))
+                .param("commit", commit).param("maximum", maximum)
                 .query(String.class).optional().orElseThrow(() -> denied("Approved SHOT inputs changed."));
         UUID id = UUID.randomUUID();
         String hash = FactoryShotSceneCompiler.sha256(
-                ("AT_AUTHORED_SCENE_V1\n" + request.requestId() + "\n" + manifest).getBytes(StandardCharsets.UTF_8));
+                ("AT_AUTHORED_SCENE_V1\n" + request + "\n" + manifest).getBytes(StandardCharsets.UTF_8));
         jdbc.sql("""
             insert into remotion_render(id,project_id,composition_id,render_key,engine_version,input_props,render_hash,
                 profile,status,width,height,fps,duration_in_frames,progress)
             values(:id,:project,'AT-FACTORY-REVISION-SHOT',:key,'AT_FACTORY_REVISION_SHOT_V1',cast(:manifest as jsonb),:hash,
                 'REVIEW','QUEUED',1920,1080,30,:frames,0)
-            """).param("id", id).param("project", PROJECT_ID).param("key", "authored-" + request.requestId())
-            .param("manifest", manifest).param("hash", hash).param("frames", before.durationInFrames()).update();
+            """).param("id", id).param("project", PROJECT_ID).param("key", "authored-" + request)
+            .param("manifest", manifest).param("hash", hash).param("frames", frames).update();
         jdbc.sql("""
             insert into authored_scene_render_receipt(render_id,shot_id,request_id,audit_id,actor_id,actor_issuer,actor_subject,
-                source_commit,voice_take_id,frames,maximum_frames,input_manifest,manifest)
+                source_commit,voice_take_id,frames,maximum_frames,input_manifest,manifest,run_id)
             select :id,c.shot_id,:request,:audit,c.actor_id,c.director_issuer,c.director_subject,:commit,c.voice_take_id,
-                :frames,:maximum,c.input_manifest,cast(:manifest as jsonb)
+                :frames,:maximum,c.input_manifest,cast(:manifest as jsonb),cast(:run as uuid)
             from universal_scene_package_first_pass_inputs c where c.shot_id=:shot and c.actor_id=:actor
-            """).param("id", id).param("request", request.requestId()).param("audit", audit)
-            .param("commit", before.sourceCommit()).param("frames", before.durationInFrames())
-            .param("maximum", request.maximumFrames()).param("manifest", manifest).param("shot", shot)
-            .param("actor", actor.auditName()).update();
+            """).param("id", id).param("run", run, java.sql.Types.OTHER).param("request", request).param("audit", audit)
+            .param("commit", commit).param("frames", frames)
+            .param("maximum", maximum).param("manifest", manifest).param("shot", shot)
+            .param("actor", actor).update();
         if (!jdbc.sql("select authored_scene_render_admitted(:id,cast(:manifest as jsonb),false)")
                 .param("id", id).param("manifest", manifest).query(Boolean.class).single())
             throw denied("Exact scene render admission failed.");
-        return state(packageId, shotKey);
+        return id;
     }
 
     private String json(Object value) {

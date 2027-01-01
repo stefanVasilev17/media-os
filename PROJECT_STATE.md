@@ -1,3 +1,9 @@
+# 2027-01-01 — Render all, ready in branch, not deployed
+
+Director-approved development: one paid approval renders every SHOT of an episode in order, then one LOCK for the whole film. A finished (not locked) predecessor is enough inside the run; the LOCK stays with the Director. `V191`, `RenderAllService`, `RenderAllPanel`. Rehearsed in a real local app with a stand-in worker: failure, continue, correction with one dependent re-render, LOCK, assembled film. No paid render, no deploy, no Railway change. See `docs/production/AT_RENDER_ALL_V1.md`.
+
+---
+
 # 2027-01-01 — Publishing calendar, live
 
 Director-approved backend deployment `d5df9890-fd74-41ab-8c37-82980241c03c` SUCCESS from `4d2db1ed9a8580e7856cc68c84ef71b6c515eda5`, schema V190, idle check PASS, health UP. Rollback `de82e12365e0491cdc4ba38ada7d559860005d9a` with both pre-deploy SHAs. No platform keys are set yet, so nothing can be published.

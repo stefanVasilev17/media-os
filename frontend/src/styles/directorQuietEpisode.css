@@ -28,6 +28,7 @@
 .film-strip button[data-state=voiced]{border-top-style:dashed;border-color:var(--violet)}
 .film-strip button[data-state=locked]{border-color:var(--violet);color:var(--ink)}
 .film-strip button[data-state=next]{border-color:var(--lime);color:var(--lime)}
+.film-strip button[data-state=failed]{border-color:var(--bad);color:var(--bad)}
 .film-strip button[aria-current=page]{background:var(--ink);color:var(--bg)}
 .film-strip b{font-size:16px;font-weight:800}
 .film-strip small{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -112,6 +113,23 @@
 
 .full-video{display:flex;flex-direction:column;gap:18px;max-width:1240px;margin:0 auto}
 .full-video>.director-minimal-video{width:auto;max-width:100%;max-height:max(300px,calc(100dvh - 340px));margin:0 auto}
+.render-all{display:flex;flex-direction:column;gap:18px}
+.render-all>.director-minimal-error{margin:0}
+.render-all-player{width:min(100%,calc((100dvh - 450px)*16/9));min-width:min(100%,520px);margin:0 auto;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.render-all-player video{width:100%;height:100%;display:block}
+.render-all-player video[hidden]{display:none}
+.render-all .shot-heading{margin:0}
+.render-all-progress,.render-all-approve{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+.render-all-progress p{margin:0;flex:1 1 300px;font-size:15px;line-height:1.5;color:var(--muted)}
+.render-all-progress p b{color:var(--ink)}
+.render-all-progress progress{order:3}
+.render-all-approve p{margin:0;font-size:14px;line-height:1.5}
+.render-all:not(.director-minimal-empty) .render-all-approve{background:var(--panel);border-radius:14px;padding:16px 20px}
+.render-all:not(.director-minimal-empty) .render-all-approve .director-minimal-primary{align-self:center}
+.render-all.director-minimal-empty .render-all-approve{flex-direction:column}
+.render-all.director-minimal-empty .director-minimal-subtle{align-self:center}
+.render-all-leave{align-self:flex-start;background:none;border:0;padding:0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.render-all-leave:hover{color:var(--ink)}
 .full-video-downloads{justify-content:center;display:flex;flex-wrap:wrap;gap:10px}
 
 @media(max-width:1020px){.shot-workspace[data-now=voice] .shot-copy{grid-template-columns:minmax(0,1fr)}.shot-workspace{grid-template-columns:minmax(0,1fr)}.shot-video{position:static}}

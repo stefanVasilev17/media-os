@@ -17,6 +17,11 @@ class AuthoredSceneRouteTest {
         for(String bad:new String[]{"film","film/assemble/now","film/assemble-all","film/download","film/x/assemble"})
             assertFalse(allowedInPackage(bad),bad);
     }
+    @Test void renderAllHasFourExactActionsAndNothingBroader() {
+        for(String good:new String[]{"render-all","render-all/stop","render-all/close","render-all/lock"})assertTrue(allowedInPackage(good),good);
+        for(String bad:new String[]{"render-all/start","render-all/lock/all","render-all/SHOT01","render-all/stop/now","render"})
+            assertFalse(allowedInPackage(bad),bad);
+    }
     @Test void everyShotUsesOneExactRenderRouteAndNothingBroader() {
         for(String shot:new String[]{"SHOT01","SHOT05","SHOT12"})assertTrue(allowed(shot+"/scene-render"));
         for(String bad:new String[]{"SHOT05/scene-render/lock","SHOT05/scene-render-all","SHOT05","SHOT05/x/scene-render"})

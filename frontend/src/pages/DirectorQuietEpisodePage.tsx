@@ -25,6 +25,8 @@ import {Ep007Shot04RenderPanel} from '../components/Ep007Shot04RenderPanel';
 import {Ep007Shot05RenderPanel} from '../components/Ep007Shot05RenderPanel';
 import {Ep007Shot06RenderPanel} from '../components/Ep007Shot06RenderPanel';
 import {AuthoredSceneRenderPanel} from '../components/AuthoredSceneRenderPanel';
+import {RenderAllPanel} from '../components/RenderAllPanel';
+import type {RenderAllState} from '../lib/renderAll';
 
 type Shot={shotKey:string;title:string};
 type Episode={packageId:string;episodeKey:string;title:string;shots:Shot[]};
@@ -96,6 +98,8 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   const [filmChecked,setFilmChecked]=useState(!!remembered?.film);
   const [voices,setVoices]=useState<ShotVoice[]|null>(remembered?.voices??null);
   const [filmError,setFilmError]=useState('');
+  const [renderAll,setRenderAll]=useState<RenderAllState|null>(null);
+  const [reviewShot,setReviewShot]=useState<string|null>(null);
   const [exportError,setExportError]=useState('');
   const [exporting,setExporting]=useState('');
   const [fullPlaybackError,setFullPlaybackError]=useState('');
@@ -461,6 +465,9 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   const progress=shotProgress(episode?.shots??[],archived?(episode?.shots??[]).map(s=>s.shotKey):(film?.locks??[]).map(l=>l.shotKey),voices??[]);
   const lockedCount=progress.filter(s=>s.stage==='LOCKED').length;
   const upcoming=filmChecked&&voices?nextShot(progress):undefined;
+  // The general scene path only: historical episodes keep their own panels, and a complete film has nothing left to render.
+  const renderAllPossible=!!episode&&!archived&&filmChecked&&!filmError&&lockedCount<episode.shots.length
+    &&!['EP001','EP002','EP003','EP004','EP005'].includes(episode.episodeKey);
   const runtime=progress.every(s=>s.seconds!==null)?progress.reduce((sum,s)=>sum+(s.seconds??0),0):null;
   const position=progress.findIndex(s=>s.shotKey===activeShot);
   const currentTakes=voice?.takes.filter(t=>t.revision===voice.revision)??[];
@@ -524,19 +531,23 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
         {(tab==='SHOT'||tab==='FULL')&&<nav className="film-strip" aria-label="Choose SHOT">
           <div className="film-strip-track">
             {progress.map((shot,index)=>{
-              const state=shot.stage==='LOCKED'?'locked':shot.shotKey===upcoming?.shotKey?'next':voices&&shot.stage==='VIDEO'?'voiced':undefined;
-              const words=state==='locked'?'locked':state==='next'?'next':state==='voiced'?'voice approved':'not started';
+              // While Render all is open, the strip shows the run and chooses what the player shows.
+              const made=tab==='FULL'&&renderAll?.run?renderAll.shots.find(item=>item.shotKey===shot.shotKey):undefined;
+              const watching=!!made?.videoUrl&&(reviewShot??renderAll?.shots.find(item=>item.videoUrl)?.shotKey)===shot.shotKey;
+              const rendering=made?.state==='RENDERING'||made?.state==='QUEUED';
+              const state=made?rendering?'next':made.state==='READY'||made.state==='LOCKED'?'locked':made.state==='FAILED'?'failed':'voiced':shot.stage==='LOCKED'?'locked':shot.shotKey===upcoming?.shotKey?'next':voices&&shot.stage==='VIDEO'?'voiced':undefined;
+              const words=made?rendering?'rendering':made.state==='READY'?'rendered':made.state.toLowerCase():state==='locked'?'locked':state==='next'?'next':state==='voiced'?'voice approved':'not started';
               return <button type="button" key={shot.shotKey} data-state={state}
                 style={{flexGrow:shot.seconds??30}} title={shot.title}
                 aria-label={shot.shotKey+', '+shot.title+', '+words}
-                aria-current={activeShot===shot.shotKey&&tab==='SHOT'?'page':undefined}
-                onClick={()=>openShot(shot.shotKey)}>
+                aria-current={watching||activeShot===shot.shotKey&&tab==='SHOT'?'page':undefined}
+                onClick={()=>made?.videoUrl?setReviewShot(shot.shotKey):openShot(shot.shotKey)}>
                 <b>{String(index+1).padStart(2,'0')}</b>
                 <small>{shot.seconds===null?'–':clock(shot.seconds)}</small>
               </button>;
             })}
           </div>
-          <p className="film-strip-total">{archived?'Finished':lockedCount+' of '+episode.shots.length+' locked'}{runtime!==null&&<>, {clock(runtime)}</>}</p>
+          <p className="film-strip-total">{archived?'Finished':tab==='FULL'&&renderAll?.run?renderAll.shots.filter(item=>item.videoUrl).length+' of '+episode.shots.length+' rendered':lockedCount+' of '+episode.shots.length+' locked'}{runtime!==null&&<>, {clock(runtime)}</>}</p>
         </nav>}
         <div className="director-minimal-main">
           {(tab==='SHOT'||tab==='FULL')&&error&&<p className="director-minimal-error" role="alert">{error}</p>}
@@ -574,7 +585,9 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
               {!film?.preferOriginalPlayback&&<button type="button" className="director-minimal-subtle"
                 onClick={()=>{setFallbackIndex(null);setFullPlaybackError('');}}>Return to Full Video</button>}
             </div>}
-            {(!fullUrl||film?.assemblyAvailable)&&filmChecked&&!filmError&&<div className="director-minimal-empty">
+            {renderAllPossible&&<RenderAllPanel key={packageId} packageId={packageId} current={reviewShot} onCurrent={setReviewShot} onState={setRenderAll}
+              onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}/>}
+            {(!fullUrl||film?.assemblyAvailable)&&filmChecked&&!filmError&&!(renderAllPossible&&renderAll?.available)&&<div className="director-minimal-empty">
               {film?.assemblyAvailable?<>
                 <p>All {film.locks.length} SHOTs are locked.</p>
                 <button type="button" className="director-minimal-primary" disabled={!!busy} onClick={()=>void assembleFirstPass()}>Assemble Full Video, {clock((film.assemblyFrames??0)/30)}</button>

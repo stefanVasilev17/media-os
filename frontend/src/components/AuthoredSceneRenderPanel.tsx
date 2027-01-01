@@ -10,7 +10,8 @@ type Props = {packageId: string; shotKey: string; refreshVersion: string; disabl
 
 const REASONS: Record<string, string> = {
   SCENE_NOT_IN_LIVE_WORKER: 'the scene is not on the render worker yet',
-  APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED: 'approve the voice and lock the previous SHOTs first',
+  APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED: 'approve the voice and lock the previous SHOTs first, or use Render all in Full Video',
+  RENDER_ALL_OPEN: 'this SHOT is part of Render all, open Full Video',
   PRIVATE_VIDEO_STORAGE_NOT_WRITABLE: 'private video storage is unavailable',
 };
 const reason = (code: string) => REASONS[code] ?? code;
@@ -79,13 +80,15 @@ export function AuthoredSceneRenderPanel({packageId, shotKey, refreshVersion, di
     finally {setBusy(false);}
   }
 
+  // Render all owns the unlocked SHOTs until it is locked or closed.
+  const inRun = !!state?.blockers.includes('RENDER_ALL_OPEN');
   const seconds = state ? (state.durationInFrames / 30).toFixed(1) + ' s' : '';
   const stale = !!render?.videoUrl && !state?.locked && !current && !!state?.sourceCommit;
   return <div className="director-minimal-render authored-render">
     {render?.videoUrl && <video key={render.videoUrl} controls playsInline preload="metadata" className="director-minimal-video"
       src={render.videoUrl} aria-label={shotKey + ' review video'}/>}
     {stale && <p role="status">This video is from an earlier version of the scene.</p>}
-    {render?.videoUrl && !state?.locked && <button type="button" className={stale ? 'director-minimal-subtle' : 'director-minimal-primary'}
+    {render?.videoUrl && !state?.locked && !inRun && <button type="button" className={stale ? 'director-minimal-subtle' : 'director-minimal-primary'}
       disabled={busy || disabled} onClick={() => void lock()}>Lock {shotKey}</button>}
     {running && <><p role="status">{render?.status === 'QUEUED' ? 'Waiting for the render worker…' : 'Rendering, ' + render?.progress + '%'}</p>
       <progress max={100} value={render?.progress ?? 0} aria-label={shotKey + ' render progress'}/></>}

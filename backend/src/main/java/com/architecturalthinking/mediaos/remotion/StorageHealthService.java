@@ -31,6 +31,9 @@ public class StorageHealthService {
         long walBytes;
         boolean walMeasured = true;
         try {
+            // Asked first: a refused query would abort the surrounding transaction, and the fallback with it.
+            if (!Boolean.TRUE.equals(jdbc.sql("select has_function_privilege('pg_ls_waldir()','execute')").query(Boolean.class).single()))
+                throw new IllegalStateException("WAL size is not readable for this database user.");
             walBytes = jdbc.sql("select coalesce(sum(size), 0) from pg_ls_waldir()")
                     .query(Long.class).single();
         } catch (Exception unavailable) {

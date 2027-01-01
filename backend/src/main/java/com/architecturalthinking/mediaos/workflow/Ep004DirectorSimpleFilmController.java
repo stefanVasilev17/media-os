@@ -782,6 +782,9 @@ public class Ep004DirectorSimpleFilmController {
             jdbc.sql("select id from episode_package_shot where package_id=:package and shot_key=:shot for update")
                 .param("package",packageId).param("shot",shotKey).query(UUID.class).single();
             VideoSource source=firstPassLockCandidate(packageId,shotKey,request.renderId());
+            if(jdbc.sql("select exists(select 1 from render_all_run where package_id=:package and state in ('RUNNING','STOPPED','REVIEW'))")
+                .param("package",packageId).query(Boolean.class).single())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Render all is open. Use its common LOCK in Full Video.");
             store.downloadVideoVerified(source.objectKey(),source.sha256(),source.bytes());
             if(!source.equals(firstPassLockCandidate(packageId,shotKey,request.renderId())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Reviewed first-pass receipt changed.");
@@ -1042,6 +1045,10 @@ public class Ep004DirectorSimpleFilmController {
         Object audit=http.getAttribute("MEDIA_OS_CREATION_PREFLIGHT");
         if(!(audit instanceof Map<?,?> receipt)||!(receipt.get("auditId") instanceof UUID auditId))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Audited final assembly required.");
+        return assembleFirstPass(packageId,request.maximumFrames(),auditId);
+    }
+    /** Bounded lossless join of the complete LOCKED sequence; also approved by the common LOCK of Render all. */
+    public Map<String,Object> assembleFirstPass(UUID packageId,int maximumFrames,UUID auditId){
         jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,i)->true).single();
         var all=locks(packageId);var prefix=consecutive(all);
         if(prefix.size()!=all.size()||prefix.isEmpty()||!store.writable())
@@ -1055,12 +1062,12 @@ public class Ep004DirectorSimpleFilmController {
             frames=Math.addExact(frames,source.frames());bytes=Math.addExact(bytes,source.bytes());
             store.verifyVideoManifest(source.objectKey(),source.sha256(),source.bytes());
         }
-        if(frames>request.maximumFrames()||bytes>MAX_INPUT_BYTES)throw new ResponseStatusException(HttpStatus.CONFLICT,"Assembly exceeds approved bounds.");
+        if(frames>maximumFrames||bytes>MAX_INPUT_BYTES)throw new ResponseStatusException(HttpStatus.CONFLICT,"Assembly exceeds approved bounds.");
         if(assemblyState(packageId)!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Existing assembly job must not be replaced.");
         jdbc.sql("""
             insert into episode_director_first_pass_assembly_approval(package_id,audit_id,render_ids,maximum_frames)
             values(:package,:audit,:sequence,:maximum)
-            """).param("package",packageId).param("audit",auditId).param("sequence",identity(prefix)).param("maximum",request.maximumFrames()).update();
+            """).param("package",packageId).param("audit",auditId).param("sequence",identity(prefix)).param("maximum",maximumFrames).update();
         if(prefix.size()==1){
             var only=firstPassLockedSource(packageId,prefix.getFirst().shotKey(),prefix.getFirst().renderId());
             saveFirstPassFilm(packageId,UUID.randomUUID(),only.objectKey(),only.sha256(),only.bytes(),1,identity(prefix),only.frames());
