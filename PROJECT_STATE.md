@@ -1,3 +1,9 @@
+# 2027-01-01 — Backend release: slow download fix
+
+Director-approved backend deployment `c55722eb-dd32-4ded-8d58-4bcd6ee94f73` SUCCESS from `fbad5251684a4225f12d4dad994fa1bb8fe0b773`: idle check PASS, schema V189 unchanged, health UP. Rollback `2a82a4c2253ad9285b2b38b50eb5f842ad3a77a5` with both pre-deploy SHAs. The Director's real download is not confirmed yet.
+
+---
+
 # 2027-01-01 — Slow Full Video downloads are cut at 30 s, fixed, not deployed
 
 Production log shows repeated `AsyncRequestTimeoutException` on streamed responses, matching the Director's failed download. Fix: 60 minute async timeout and a strong ETag so browsers can resume. New `SlowVideoDownloadTest` reproduces the cut and the fix. Full backend suite: only the known `RevisionRenderIntegrationTest` failure. Deploy awaits Director consent.
