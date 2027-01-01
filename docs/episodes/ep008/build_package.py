@@ -140,7 +140,7 @@ for n, s in enumerate(S, 1):
 def script():
     t, out = 0, []
     total = sum(secs(s[3]) for s in S)
-    out.append(f"# EP008: {TITLE}\n\nЧернова за одобрение от Director. Гласът е на английски, бележките са на български. "
+    out.append(f"# EP008: {TITLE}\n\n**Сценарият и заглавието са одобрени от Director на 01.01.2027.** Визуалните идеи под всеки SHOT са отхвърлени: идват нови, high-tech и анимирани. Гласът е на английски. "
                f"{len(S)} SHOT-а, {sum(words(s[3]) for s in S)} думи, около {clock(total)} по темпото на EP00722. Точното време идва от гласа.\n")
     out.append("**Обещание към зрителя:** ще разбереш как една страница може да стигне до входовете ти, защо новата парола не стига и кое наистина те пази.\n")
     for n, s in enumerate(S, 1):
@@ -173,6 +173,8 @@ def package():
         "shortsCandidates": [{"title": a, "shotKeys": k, "hook": h} for a, k, h in SHORTS]}
 
 (HERE / "SCRIPT.md").write_text(script(), encoding="utf-8")
+VISUALS_APPROVED = False  # Director, 01.01.2027: the script is approved, the visual ideas are not
 if "--approved" in sys.argv:
+    assert VISUALS_APPROVED, "Rewrite the visual ideas from the chosen concepts first"
     (HERE / "EP008_package.json").write_text(json.dumps(package(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print([(words(s[3]), secs(s[3]), len(s[7])) for s in S], sum(words(s[3]) for s in S), clock(sum(secs(s[3]) for s in S)))
