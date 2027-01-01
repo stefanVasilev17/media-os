@@ -1,6 +1,6 @@
-# 2027-01-01 — EP00722 SHOT10 is ready, not deployed
+# 2027-01-01 — EP00722 SHOT10 is live on the worker
 
-The Director chose concepts A + B + C together. Seam to SHOT09 38.8 dB, 30/30 distinct opening frames, no black or frozen samples, 49/49 tests, validator PASS 141 files. Timing was checked with synthetic cues, not the real voice.
+The Director chose concepts A + B + C together. Seam to SHOT09 38.8 dB, 30/30 distinct opening frames, no black or frozen samples, 49/49 tests, validator PASS 141 files. Timing was checked with synthetic cues, not the real voice. Worker deployment `e929f1fa-6d2c-431c-a34e-e0839156833e` runs `4ff82aab7965d2c22a4bbbdd3dcb0366e054927b`; rollback `e2b8645d8838ab4f66c4cae69472b445bc284592`. Backend unchanged. Awaiting render and LOCK.
 
 ---
 
