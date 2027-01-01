@@ -1,0 +1,343 @@
+Imagine the math that proves your
+Visa card is real just broke.
+
+You tap for coffee. The
+terminal still says: approved.
+
+That math is called RSA, and chip cards
+can use it to prove they are genuine.
+
+Visa-branded payments happen about
+nine hundred million times a day.
+
+If RSA falls, a public key could
+reveal the private key behind it.
+
+So, is your money still safe?
+The answer may surprise you.
+
+Let's follow your payment.
+
+Here is the first surprise.
+Your money is not inside Visa.
+
+When you tap, the terminal sends
+out a question: can this card pay?
+
+The shop's payment provider picks it
+up. Visa carries it to your bank.
+
+And normally, your bank decides.
+
+So the word approved hides two
+questions. Is this card real?
+
+And is this purchase allowed? A
+real card can still be declined.
+
+And approved does not mean the
+money has moved. That comes later.
+
+But the first question can be answered
+right here, by this tiny chip.
+
+How can a terminal trust a card it has
+never seen, without calling your bank?
+
+It does not keep a list
+of every card's secrets.
+
+Instead, the card shows its papers:
+a chain of digital certificates,
+
+each one signed by someone more trusted.
+
+At the top is a key the
+terminal already knows.
+
+If every signature checks out, it
+can trust your card's public key.
+
+That proves the card, not the payment.
+
+And those signatures can use RSA.
+
+Break RSA, and the papers can be forged.
+
+But papers can be copied. So
+the terminal sets a test.
+
+It sends the chip a fresh,
+unpredictable number.
+
+Inside the chip is a private
+key, designed never to leave.
+
+The chip signs the number, and
+sends back only the signature.
+
+The terminal checks it with
+the public key. It matches.
+
+The card is genuine. Now imagine
+a thief recorded that answer.
+
+Next time, the number is different,
+so the old answer fails.
+
+One terminal can check card after
+card, without storing a single secret.
+
+But it all rests on one promise:
+
+nobody can work out the private
+key from the public one.
+
+So, what is stopping them?
+
+Take two primes, seventeen
+and twenty three.
+
+Their product is three
+hundred and ninety one.
+
+Reversing this tiny example is easy.
+
+But a two thousand and
+forty eight bit RSA modulus
+
+has six hundred and
+seventeen decimal digits.
+
+This much larger number can be public.
+
+Finding its prime factors is
+intended to be extremely difficult.
+
+Recovering them would undermine
+the private key's protection.
+
+Stealing one private key
+compromises that key.
+
+A practical general break of RSA would
+be a different kind of emergency.
+
+If recovering private keys from their
+
+public counterparts
+became feasible at scale,
+
+replacing affected keys
+with more keys of the same
+
+vulnerable kind would not
+solve the underlying problem.
+
+The weakness would live in
+the mathematical assumption,
+
+not just in one damaged chip.
+
+Return to the coffee shop
+in our hypothetical crisis.
+
+An affected RSA signature
+might still pass its
+
+mathematical check while no
+longer proving genuine origin.
+
+And a compromised
+certificate signing key can
+
+affect the identities certified
+beneath it, not just one card.
+
+The terminal has not necessarily
+stopped functioning.
+
+Its ability to rely on that
+particular evidence has changed.
+
+That is a trust failure.
+
+Now the engineers face a difficult choice.
+
+Affected local verification cannot
+simply be treated as trustworthy.
+
+Where the rules and capabilities allow,
+
+a payment path could require
+stronger online checks;
+
+another path might need to be suspended.
+
+A shop with poor connectivity could then
+
+lose the ability to accept some payments.
+
+The cost of protecting customers
+may be reduced availability,
+
+even though the hardware still works.
+
+Here is the second layer. In
+a typical online EMV flow,
+
+the chip can generate a transaction
+specific cryptogram for the issuer.
+
+This uses a symmetric secret,
+separate from the RSA signing key.
+
+The proof travels through the payment
+network with the transaction data.
+
+At the other end,
+
+the issuer can verify it using its
+own corresponding secret information.
+
+This check is not RSA.
+
+A valid looking RSA signature cannot
+substitute for a valid issuer cryptogram.
+
+Recovering an RSA key alone does not
+reveal the separate symmetric secret.
+
+But even a genuine cryptogram is not proof
+
+that you personally agreed to a purchase.
+
+Cardholder verification and risk
+controls have their own roles.
+
+A broken algorithm is therefore not the
+
+same as unlimited access
+to everyone's money.
+
+Even with a valid cryptogram, a
+failed communication channel can stop
+
+the payment before the issuer receives it.
+
+The terminal, acquiring systems
+and network must all function.
+
+Imagine the issuer check still works,
+
+but the communication channel
+loses its trusted identity.
+
+The bank cannot rely on that path.
+
+The problem is no longer the chip
+itself. It is the system around it.
+
+Visa's developer guide describes
+a different use of RSA.
+
+Its public key encrypts a
+randomly generated AES key,
+
+while AES protects the
+sensitive API message itself.
+
+This is separate from our coffee payment.
+
+The guide specifies two thousand
+and forty eight bit RSA with OAEP,
+
+alongside AES in Galois Counter Mode.
+
+Here, RSA protects a secret rather
+than proving a card's identity.
+
+Strong AES cannot save that extra
+layer if its key protection fails.
+
+If someone has the protected
+message and can recover
+
+the AES key through the
+hypothetical RSA break,
+
+the contents become exposed
+without breaking AES itself.
+
+Contrast that with RSA signatures
+in secure connections,
+
+where the direct problem is identity.
+
+The same broken algorithm has different
+consequences depending on its role.
+
+Changing one system is not enough if its
+
+partner cannot understand the replacement.
+
+Visa and its partners would need to locate
+affected cryptography across cards,
+
+terminals, certificates
+and software interfaces.
+
+Some devices may need
+updates or replacement.
+
+Each new mechanism must be
+tested with its counterpart.
+
+The challenge is coordination:
+
+restore secure paths without allowing
+the vulnerable ones back in.
+
+This ability to change cryptography while
+
+maintaining secure operation
+is called crypto agility.
+
+NIST has standardized
+post quantum mechanisms:
+
+ML-KEM for key establishment
+and ML-DSA for signatures.
+
+Each has a different job.
+
+A sufficiently capable
+quantum computer could
+
+also threaten elliptic curve cryptography,
+
+so swapping RSA for
+another traditional public
+
+key algorithm is not a
+universal quantum solution.
+
+Migration needs preparation before
+a crisis. So, could Visa survive?
+
+Potentially, yes. Your coffee payment
+could still be approved if its
+
+remaining protections and
+trusted paths were intact.
+
+Other payments might have to stop.
+
+Because the strongest
+payment architecture is
+
+not one that depends on
+mathematics never failing.
+
+It is one that can survive when
+its mathematics must be replaced.
