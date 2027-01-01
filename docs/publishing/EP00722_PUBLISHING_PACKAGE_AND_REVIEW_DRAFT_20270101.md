@@ -3,17 +3,14 @@
 **Статус: ЧЕРНОВА. Не е одобрена от Director и не е разрешение за публикуване.** 01.01.2027.
 Full Video: Director го прие в чата („Супер е full video!“). Package `90ec7d6c-1c36-4576-973c-622ca62fd0b4`, 12 SHOT-а, 14827 кадъра, 30 fps, 8:14. SHA-256 на филма не е прочетен тук, пази се в MediaOS.
 
-## 1. Заглавие (Director избира)
-Искане на Director: гръмко, с RSA и VISA в началото. Издадените видеа на канала следват формата „Why …“.
-1. **Why VISA Might Survive the Day RSA Breaks** (препоръка: форматът на канала, спори с въпроса от картинката)
-2. If RSA Falls, Does VISA Fall With It?
-3. VISA Without RSA: Is Your Money Still Safe?
+## 1. Заглавие
+Текстът в одобрения thumbnail е **Why VISA Might Survive the Day RSA Breaks**. Отделното заглавие в YouTube чака потвърждение от Director:
+1. If RSA Falls, Does VISA Fall With It? (препоръка: не повтаря картинката)
+2. Why VISA Might Survive the Day RSA Breaks (същото като картинката)
 
-## 2. Thumbnail (Director избира)
-Първите три (`concepts/ep00722-thumbnail/`) са отхвърлени: твърде различни от издадените видеа. Нови три в стила на канала, 1280×720, `remotion-engine/concepts/ep00722-thumbnail-v2/`. VISA е обикновен текст, не официалното лого.
-- **A. IF RSA BREAKS / IS VISA NEXT?** Поток от карти се влива в напукан катинар RSA (препоръка).
-- **B. VISA WITHOUT RSA / STILL SAFE?** Горящ катинар RSA вляво, светеща карта VISA вдясно.
-- **C. IF RSA BREAKS / STILL APPROVED?** Счупена карта VISA и терминал с APPROVED.
+## 2. Thumbnail: ОДОБРЕН от Director, 01.01.2027
+„Ето това е thumbnail-a ни!“ Изображението е дадено от Director: `docs/publishing/thumbnails/EP00722_thumbnail_APPROVED.webp`, SHA-256 `68af65b5f309387091568aae6a63b70a6eef1494d822d29995608d6e71407ca4` на копието, получено в чата. Оригиналният файл остава при Director. Вариантите в `concepts/ep00722-thumbnail/` и `-v2/` не се използват.
+PENDING: правата за логото на Visa. На картинката е по-старият знак със златния ъгъл.
 
 ## 3. Description
 ```text
@@ -93,7 +90,8 @@ What would you need to know before choosing? I'd love to hear from people who ha
 | Картина и ред на SHOT-овете | PASS: 12 LOCK-а, MediaOS провери MP4, Director прие филма |
 | Звук (ниво, пикове, преходи) | PENDING: MP4 не е измерван |
 | Английски SRT | PENDING: трябва реалното време на думите |
-| Заглавие, thumbnail, описание | PENDING: избор и одобрение от Director |
+| Thumbnail | PASS: одобрен от Director |
+| Заглавие в YouTube и описание | PENDING: одобрение от Director |
 | Права за името и знака Visa | PENDING |
 | Reels | PENDING |
 | Private upload и публикуване | PENDING: само с изрично съгласие |

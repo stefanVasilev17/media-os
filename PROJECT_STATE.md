@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 thumbnail approved, new channel reference
+
+The Director supplied and approved the final thumbnail: `docs/publishing/thumbnails/EP00722_thumbnail_APPROVED.webp` (SHA-256 `68af65b5f309387091568aae6a63b70a6eef1494d822d29995608d6e71407ca4` of the chat copy). It is the reference for future thumbnails; rules in `docs/claude/VISUAL_RULES.md`. Logo rights, YouTube title and description pending. Nothing published.
+
+---
+
 # 2027-01-01 — EP00722 thumbnails rebuilt in the channel style
 
 The Director rejected the first three thumbnails as inconsistent with the published videos. Three new directions follow the channel style: `remotion-engine/concepts/ep00722-thumbnail-v2/`. Style rule recorded in `docs/claude/VISUAL_RULES.md`. Choice pending, nothing published.
