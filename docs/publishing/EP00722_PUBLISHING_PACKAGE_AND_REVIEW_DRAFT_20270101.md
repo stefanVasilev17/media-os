@@ -4,16 +4,16 @@
 Full Video: Director го прие в чата („Супер е full video!“). Package `90ec7d6c-1c36-4576-973c-622ca62fd0b4`, 12 SHOT-а, 14827 кадъра, 30 fps, 8:14. SHA-256 на филма не е прочетен тук, пази се в MediaOS.
 
 ## 1. Заглавие (Director избира)
-Искане на Director: гръмко, интересно, с RSA и VISA още в началото.
-1. **If RSA Falls, Does VISA Fall With It?** (препоръка)
-2. VISA Without RSA: Is Your Money Still Safe?
-3. RSA Breaks. VISA Says "Approved". Now What?
+Искане на Director: гръмко, с RSA и VISA в началото. Издадените видеа на канала следват формата „Why …“.
+1. **Why VISA Might Survive the Day RSA Breaks** (препоръка: форматът на канала, спори с въпроса от картинката)
+2. If RSA Falls, Does VISA Fall With It?
+3. VISA Without RSA: Is Your Money Still Safe?
 
 ## 2. Thumbnail (Director избира)
-Три посоки от 3D моделите на филма, `remotion-engine/concepts/ep00722-thumbnail/`, 1280×720. VISA е обикновен текст, не официалното лого.
-- **A. RSA BREAKS:** пробита карта VISA, а терминалът свети APPROVED (препоръка, същата загадка като първите 10 секунди).
-- **B. STILL SAFE?:** стената RSA се взривява зад цяла карта VISA.
-- **C. 1 WEAK SPOT:** отблизо златният чип с надпис RSA се пропуква върху карта VISA.
+Първите три (`concepts/ep00722-thumbnail/`) са отхвърлени: твърде различни от издадените видеа. Нови три в стила на канала, 1280×720, `remotion-engine/concepts/ep00722-thumbnail-v2/`. VISA е обикновен текст, не официалното лого.
+- **A. IF RSA BREAKS / IS VISA NEXT?** Поток от карти се влива в напукан катинар RSA (препоръка).
+- **B. VISA WITHOUT RSA / STILL SAFE?** Горящ катинар RSA вляво, светеща карта VISA вдясно.
+- **C. IF RSA BREAKS / STILL APPROVED?** Счупена карта VISA и терминал с APPROVED.
 
 ## 3. Description
 ```text

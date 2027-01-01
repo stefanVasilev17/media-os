@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 thumbnails rebuilt in the channel style
+
+The Director rejected the first three thumbnails as inconsistent with the published videos. Three new directions follow the channel style: `remotion-engine/concepts/ep00722-thumbnail-v2/`. Style rule recorded in `docs/claude/VISUAL_RULES.md`. Choice pending, nothing published.
+
+---
+
 # 2027-01-01 — EP00722 titles and three thumbnail directions
 
 The Director asked for a louder title with RSA and VISA up front and a highly clickable thumbnail. Three titles and three rendered 1280x720 thumbnail directions await a choice: `remotion-engine/concepts/ep00722-thumbnail/`. Nothing uploaded or published.
