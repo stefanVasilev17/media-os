@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT11 scene written (A + B), not deployed
+
+Plug and socket for the opening sentence, then the table of devices. Local checks: seam from SHOT10 37.9 dB, 30/30 distinct first frames, no black or frozen stretches, 53/53 tests, source validator 146 files. Awaiting voice approval and deploy consent.
+
+---
+
 # 2027-01-01 — EP00722 SHOT10 LOCK, SHOT11 concepts
 
 The Director locked SHOT10 (render `01a511a5-996c-46c3-b139-a5e4ffcbb6cc` per the worker log). Three SHOT11 concepts await selection in `remotion-engine/concepts/ep00722-shot11/`.
