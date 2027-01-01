@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT12 (finale) scene written (B + C + A), not deployed
+
+Machine with replaceable parts, two shops, then the first cafe; two machines return before the last sentence. Local checks: seam from SHOT11 38.3 dB, 30/30 distinct first frames, no black or frozen stretches, 57/57 tests, source validator 152 files. Awaiting voice approval and deploy consent.
+
+---
+
 # 2027-01-01 — EP00722 SHOT11 LOCK, SHOT12 concepts
 
 The Director locked SHOT11 (render `b8e847ce-535b-4239-a0d9-abf901a656a0` per the worker log, 904 frames). Three concepts for the final SHOT12 await selection in `remotion-engine/concepts/ep00722-shot12/`.

@@ -1,0 +1,19 @@
+import * as T from 'three';
+import {keys, slab, ss} from './shot01Kit';
+import {mat} from './shot04Kit';
+import {AMB, BAD, face, metal, OK, Row, SOFT, swap, TXT} from './shot09Kit';
+import {desk, room} from './shot11Kit';
+import type {World} from './shot12Kit';
+import {CAFE, CRISIS, EARLY, SHOPS} from './shot12Timing';
+/** Two shops on the same day. One changed its cryptography before the crisis. */
+export const makeShops = (r: T.WebGLRenderer): World => {
+  const w = room(r), {s, put, box, lamp} = w; desk(w); box(1.4, 52, 34, mat('#22303a', 0, .9), 0, 22, -14); const warm = [lamp('#ffc88c', 900, -24, 32, 8, 46), lamp('#ffc88c', 900, 24, 32, 8, 46)], cols = ['#31464f', '#4a3f38'];
+  const shop = (x: number, k: number) => {const g = new T.Group(); g.position.x = x; s.add(g); box(100, 70, .8, mat(cols[k], 0, .95), k ? 27.6 : -27.6, 35, -18, g); [12, 20].forEach((y, j) => {box(15, .6, 5, mat('#5a4230', 0, .85), 12, y, -15, g); for (let i = 0; i < 4; i++) w.cyl(1.1, .9, 2.6, mat(['#8b938f', '#7c6a55', '#5f7b86'][(i + j) % 3], 0, .8), 7 + i * 3.3, y + 1.6, -15, g);});
+    const t = new T.Group(); t.position.set(-2, 0, 4); t.rotation.x = -.1; g.add(t); put(slab(13.6, 21, 2.4, 1.4, .2, metal('#3a4953')), 0, 10.8, 0, t); for (let i = 0; i < 9; i++) put(slab(2.9, 1.3, .5, .3, .06, mat('#8496a0')), -3.6 + (i % 3) * 3.6, 6.2 - Math.floor(i / 3) * 1.9, 1.5, t); const scr = (rows: Row[]) => {const m = face(11.8, 10.6, rows); m.position.set(0, 14.4, 1.5); t.add(m); return m;}, gl = new T.PointLight(OK, 0, 24, 1.4); gl.position.set(0, 15, 8); t.add(gl);
+    const sg = new T.Group(); sg.position.set(k ? 17 : 12, k ? 31 : 29.5, -12); g.add(sg); put(slab(13, 6, .6, .7, .06, metal('#26323b')), 0, 0, 0, sg); const op = face(12.2, 5.2, [['OPEN', '#08130d', 330, 270]], OK), cl = face(12.2, 5.2, [['CLOSED', '#1c0b08', 270, 270]], BAD); [op, cl].forEach(m => {m.position.z = .45; sg.add(m);}); [-5, 5].forEach(q => box(.14, 8, .14, mat('#9aa4a8'), q, 6.6, 0, sg));
+    const tg = new T.Group(); tg.position.set(-2, 25.2, 4); g.add(tg); put(slab(13, 4.6, .6, .6, .06, metal('#26323b')), 0, 0, 0, tg); const a = face(12.4, 4, [['OLD RSA', '#1a1408', 240, 208]], AMB), b = face(12.4, 4, [['NEW', '#08130d', 260, 208]], OK); [a, b].forEach(m => {m.position.z = .42; tg.add(m);}); return {g, scr, gl, sg, op, cl, tg, a, b};};
+  const L = shop(-23, 0), R = shop(23, 1), pay: Row[] = [['COFFEE', SOFT, 170, 340], ['$4.50', TXT, 330, 660]], l: Parameters<typeof swap>[0] = [[0, L.scr(pay)], [CRISIS + 2, L.scr([['$4.50', SOFT, 190, 320], ['APPROVED', OK, 200, 680]])]], q: Parameters<typeof swap>[0] = [[0, R.scr(pay)], [CRISIS + 2, R.scr([['PAYMENTS', SOFT, 190, 340], ['STOPPED', BAD, 240, 660]])]], c1 = w.card('#1c5c83', .34), c2 = w.card('#1c5c83', .34); s.add(c1, c2);
+  const tap = (o: T.Group, x: number, f: number, a: number, z: number) => {const k = ss(f, a, a + 16), e = ss(f, z, z + 18); o.visible = k > 0 && e < 1; o.position.set(x + Math.sign(x) * 44 * (1 - k + e), 4.6 + 3 * Math.sin(Math.PI * k), 15); o.rotation.set(-.3, 0, 0);};
+  return {scene: s, ap: 1.5, cam: f => keys(f, [[SHOPS, -25, 14.6, 13, -25, 14.4, 5, 42], [EARLY, -15, 21, 58, -17, 18, 0, 44], [EARLY + 14, -11, 21, 62, -12, 18, 0, 44], [CRISIS, 1, 22, 77, 0, 17.6, 0, 45], [1066, 2, 22, 74, 0, 17.6, 0, 45], [CAFE, -25, 14.6, 13, -25, 14.4, 5, 42]]), update: f => {
+    const k = ss(f, EARLY, EARLY + 14); L.tg.rotation.x = Math.PI * 2 * k; L.a.visible = k < .5; L.b.visible = k >= .5; R.b.visible = false; swap(l, f); swap(q, f); tap(c1, -25, f, CRISIS - 18, 1046); tap(c2, 21, f, CRISIS - 18, 1052); const c = ss(f, CRISIS + 14, CRISIS + 30); R.sg.rotation.x = Math.PI * 2 * c; R.op.visible = c < .5; R.cl.visible = c >= .5; L.cl.visible = false; const red = f > CRISIS + 2; L.gl.intensity = red ? 70 : 0; R.gl.color.set(BAD); R.gl.intensity = red ? 70 : 0; warm[1].intensity = 900 * (1 - .72 * ss(f, CRISIS + 16, CRISIS + 38));}};
+};
