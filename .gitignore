@@ -9,3 +9,7 @@ frontend/node_modules/
 frontend/dist/
 backend/target/
 *.log
+
+# Local npm install output; the worker build installs its own packages
+remotion-engine/node_modules/
+remotion-engine/package-lock.json
