@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT12 worker release
+
+The Director approved the SHOT12 voice and the worker deploy. Deployment `4253f09c-c8fc-4fe3-8fe9-872c252da192` from `7b798888f3d706acb00955e466885296f0069e2c`: 85/85 build tests, source validator 152 files, capability confirmed with 51 scenes. Rollback `e08611a721f5cd10e0f058f59cda2ae9e610fa08` (also reset `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA`). Awaiting render and LOCK, then Full Video.
+
+---
+
 # 2027-01-01 — EP00722 SHOT12 (finale) scene written (B + C + A), not deployed
 
 Machine with replaceable parts, two shops, then the first cafe; two machines return before the last sentence. Local checks: seam from SHOT11 38.3 dB, 30/30 distinct first frames, no black or frozen stretches, 57/57 tests, source validator 152 files. Awaiting voice approval and deploy consent.
