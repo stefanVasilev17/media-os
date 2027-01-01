@@ -1,3 +1,9 @@
+# 2027-01-01 — EP00722 SHOT11 worker release
+
+The Director approved the SHOT11 voice and the worker deploy. Deployment `e1b0f5d9-bd27-43f5-be36-d16ecf60266d` from `e08611a721f5cd10e0f058f59cda2ae9e610fa08`: 85/85 build tests, source validator 146 files, capability confirmed with 50 scenes. Rollback `4ff82aab7965d2c22a4bbbdd3dcb0366e054927b` (also reset `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA`). Awaiting render and LOCK.
+
+---
+
 # 2027-01-01 — EP00722 SHOT11 scene written (A + B), not deployed
 
 Plug and socket for the opening sentence, then the table of devices. Local checks: seam from SHOT10 37.9 dB, 30/30 distinct first frames, no black or frozen stretches, 53/53 tests, source validator 146 files. Awaiting voice approval and deploy consent.
