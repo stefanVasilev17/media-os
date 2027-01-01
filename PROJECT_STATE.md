@@ -1,3 +1,9 @@
+# 2027-01-01 — Backend release: Full Video assembly route
+
+Director-approved backend deployment `3023b6af-6e57-48ec-b2c6-66d4d9ef5cc9` SUCCESS from `2a82a4c2253ad9285b2b38b50eb5f842ad3a77a5`: idle check PASS, schema stays at V189, health UP, unauthenticated film request 401. Worker unchanged. Rollback `8abe82e2be9db6c4dc18494de59540e421e5e920` (also restore both SHAs in the backend pre-deploy command). The Director's assembly approval for EP00722 is pending.
+
+---
+
 # 2027-01-01 — EP00722 SHOT12 LOCK, Full Video route gap fixed, not deployed
 
 The Director locked SHOT12 (render `f2d40eae-be7e-4fb3-a35b-dad91ca67344` per the worker log, 1770 frames) and ordered the Full Video. `POST /api/v1/episode-packages/{packageId}/film/assemble` was missing from the Director allowlist, so the UI button would have been denied. Added as one exact route with a route test and a PostgreSQL test of the assembly approval and final film guards for authored scenes. Backend suite: 865 tests, 1 failure (the known `RevisionRenderIntegrationTest`), 81 skipped. Backend deploy awaits Director consent.
