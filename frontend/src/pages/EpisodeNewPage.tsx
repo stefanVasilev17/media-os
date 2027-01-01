@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { episodePreparationApi } from '../api/episodePreparationApi';
 import {ep002} from '../lib/episodeProductionLibrary';
 import '../styles/episodeDirectorHub.css';
@@ -41,14 +40,8 @@ export function EpisodeNewPage() {
 
   return (
     <main className="media-os-page episode-hub episode-preparation">
-      <nav className="episode-preparation-nav">
-        <button type="button" onClick={() => { window.location.hash = '#/episodes'; }}>
-          <ArrowLeft size={18}/> Episodes
-        </button>
-      </nav>
       <header className="episode-preparation-header">
-        <h1>New Episode</h1>
-        {number && <p>{number}</p>}
+        <h1>New episode{number && ' ' + number}</h1>
         {isEp002Template && <p>Approved EP002 brief and GitHub sources are prefilled. Review them before creating the production workspace. This does not generate voice or import native LOCKs.</p>}
         {isEp002Template && number && number !== 'EP002' && <p role="alert">The next available episode is {number}, not EP002. No duplicate or wrongly numbered episode will be created. Return to the catalog and open the existing EP002 if present.</p>}
       </header>
@@ -64,7 +57,7 @@ export function EpisodeNewPage() {
         <label htmlFor="new-episode-brief">Episode idea</label>
         <textarea id="new-episode-brief" rows={7} maxLength={10000} value={brief} required
           onChange={event => setBrief(event.target.value)}
-          placeholder="Опиши какво искаш да научи зрителят и какви архитектурни проблеми ще покажем." />
+          placeholder="What should the viewer learn, and which architecture problem do we show?" />
         <button className="episode-preparation-secondary" type="button"
           aria-expanded={showSources} onClick={() => setShowSources(value => !value)}>
           {showSources ? 'Hide sources' : 'Add sources'}
@@ -73,11 +66,11 @@ export function EpisodeNewPage() {
           <label htmlFor="new-episode-sources">Technical sources</label>
           <textarea id="new-episode-sources" rows={4} maxLength={12000}
             value={sources} onChange={event => setSources(event.target.value)}
-            placeholder="One reference or technical source per line." />
+            placeholder="One source per line" />
         </>}
         <button className="episode-preparation-primary" type="submit"
           disabled={saving || !number || !title.trim() || brief.trim().length < 20 || (isEp002Template && number !== 'EP002')}>
-          {saving ? 'Creating…' : 'Create Episode'}
+          {saving ? 'Creating…' : 'Create episode'}
         </button>
       </form>
     </main>

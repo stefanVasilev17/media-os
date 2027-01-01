@@ -182,11 +182,11 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
     {!data&&<p className="director-minimal-muted">{busy?'Loading your publishing package…':'Publishing metadata could not be loaded. Refresh to try again.'}</p>}
     {data&&<>
       <div className="publishing-intro"><div><strong>{data.releaseRecorded?'Release approved':data.readyForDirectorRelease?'Ready for final approval':'Prepare your YouTube upload'}</strong>
-        <p>{master?.complete?'Full Video is complete.':'Full Video is not yet complete.'} {data.releaseRecorded?'Publication remains manual.':data.readyForDirectorRelease?'Record your final release approval below.':'Copy the prepared content, add the missing files, then review the final checks.'}</p></div>
+        <p>{!master?.complete?'The Full Video is not ready yet.':data.releaseRecorded?'You can upload it to YouTube.':data.readyForDirectorRelease?'Give the final approval below.':pendingChecks+' checks left before release.'}</p></div>
         <span className="publishing-status" data-state={data.readyForDirectorRelease?'done':'pending'}>{data.releaseRecorded?'Approved':data.readyForDirectorRelease?'Ready for review':'Not released'}</span>
       </div>
       <section className="publishing-step" aria-label="Title and thumbnail">
-        <h3><span>01</span> Title & thumbnail</h3>
+        <h3>Title & thumbnail</h3>
         <div className="publishing-hero">
           <div className="publishing-field"><div className="publishing-field-head"><strong>Title</strong>{status('TITLE')}</div>
             <p className="publishing-title-value">{title?.value||'No title added yet.'}</p>
@@ -200,17 +200,17 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
         </div>
       </section>
       <section className="publishing-step" aria-label="YouTube description">
-        <h3><span>02</span> Description</h3>
+        <h3>Description</h3>
         <div className="publishing-field">
           <div className="publishing-field-head"><strong>Complete YouTube description</strong>{copyButton(description,'Copy complete description')}</div>
-          <p className="publishing-help">Includes the description, chapters, technical sources, disclaimer and hashtags. {['DESCRIPTION','CHAPTERS','SOURCES','DISCLAIMER','HASHTAGS'].every(k=>friendlyState(get(k))==='Approved')?'All sections approved.':'Some sections still need review.'}</p>
+          <p className="publishing-help">{['DESCRIPTION','CHAPTERS','SOURCES','DISCLAIMER','HASHTAGS'].every(k=>friendlyState(get(k))==='Approved')?'All sections approved.':'Some sections still need review.'}</p>
           <pre className="publishing-description">{description||'No description added yet.'}</pre>
           <div className="publishing-field-head"><small className="publishing-help">{description.length} / 5000 characters</small><button type="button" className="publishing-text-button" disabled={!description} onClick={()=>downloadText(data.episodeKey+'-youtube-description.txt',description)}><Download size={14}/> Download text</button></div>
           <details className="publishing-more"><summary>Edit description sections</summary>{['DESCRIPTION','CHAPTERS','SOURCES','DISCLAIMER','HASHTAGS'].map(row)}</details>
         </div>
       </section>
       <section className="publishing-step" aria-label="Tags and pinned comment">
-        <h3><span>03</span> Tags & pinned comment</h3>
+        <h3>Tags & pinned comment</h3>
         <div className="publishing-field"><div className="publishing-field-head"><div><strong>SEO tags</strong> {status('TAGS')}</div><div className="publishing-actions">{copyButton(tags?.value??'')}{edit('TAGS')}</div></div>
           <p className="publishing-value">{tags?.value||'No tags added yet.'}</p>
         </div>
@@ -219,7 +219,7 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
         </div>
       </section>
       <section className="publishing-step" aria-label="Files and settings">
-        <h3><span>04</span> Captions & upload settings</h3>
+        <h3>Captions & upload settings</h3>
         <div className="publishing-field">
           <div className="publishing-field-head"><div><strong>English subtitles (.srt)</strong><p className="publishing-help">{srt?.value?'Review the saved subtitles before upload.':'Synchronized subtitles still need to be added.'}</p></div>{status('SUBTITLES_SRT')}</div>
           <div className="publishing-actions">{edit('SUBTITLES_SRT',srt?.value?'Review subtitles':'Add subtitles')}{srt?.value&&<button type="button" className="publishing-copy" onClick={()=>downloadText(data.episodeKey+'-subtitles.srt',srt.value)}><Download size={15}/> Download SRT</button>}</div>
@@ -227,10 +227,10 @@ export function EpisodePublishingStudio({packageId}:{packageId:string}){
         </div>
       </section>
       <section className="publishing-step" aria-label="Final review">
-        <h3><span>05</span> Final review</h3>
+        <h3>Final review</h3>
         <div className="publishing-field">
           <div className="publishing-field-head"><strong>{pendingChecks?pendingChecks+' checks to review':'Technical checks recorded'}</strong>{status('QA_RELEASE')}</div>
-          <p className="publishing-help">Confirm the actual video, captions and rights before release. No action here publishes externally.</p>
+          <p className="publishing-help">Nothing here publishes to YouTube.</p>
           <details className="publishing-more"><summary>Review checklist</summary>{reviewKeys.map(row)}{row('QA_RELEASE')}</details>
           <details className="publishing-more"><summary>All remaining requirements ({data.blockers.length})</summary>
             {data.blockers.length===0?<p className="publishing-help">All requirements recorded for this master.</p>:<ul>{data.blockers.map((x,i)=><li key={i}>{x.replace(/^([A-Z_]+):/,(m,k)=>labels[k]?labels[k]+':':m)} {labels[x.split(':')[0]]&&edit(x.split(':')[0],'Resolve')}</li>)}</ul>}

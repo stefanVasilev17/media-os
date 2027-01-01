@@ -28,7 +28,7 @@ function IntervalPlayer({master,segment}:{master:Master;segment:Segment}){
       onPlay={e=>{const v=e.currentTarget;if(v.currentTime<start||v.currentTime>=end)v.currentTime=start;}}
       onTimeUpdate={e=>{const v=e.currentTarget;if(v.currentTime>=end){v.pause();v.currentTime=end;}}}
       onSeeked={e=>{const v=e.currentTarget;if(v.currentTime<start-.04||v.currentTime>end+.04)v.currentTime=start;}}/>
-    <p>Source preview · {clock(segment.startFrame)} – {clock(segment.endFrame)} · This is not an exported clip.</p>
+    <p>Source preview · {clock(segment.startFrame)} – {clock(segment.endFrame)} · not exported yet</p>
   </div>;
 }
 export function EpisodeReelsStudio({packageId}:{packageId:string}){
@@ -127,9 +127,8 @@ export function EpisodeReelsStudio({packageId}:{packageId:string}){
     {data&&mode==='vertical'&&<VerticalReelsPanel root={root} sources={current}/>}
     {data&&mode==='publishing'&&<ShortsPublishingPanel root={root}/>}
     {data&&mode==='original'&&<>
-      <div className="reels-intro"><div><strong>{locked} locked clips</strong><p>Minimum 3. More are encouraged whenever they stand alone. Cut directly from Full Video, without new creative work.</p></div>
+      <div className="reels-intro"><div><strong>{locked} locked clips</strong><p>Minimum 3, cut from the Full Video in 16:9. For YouTube Shorts, use Vertical packaging.</p></div>
         <button type="button" className="director-minimal-subtle" disabled={!master||busy} onClick={()=>editRange()}><Plus size={16}/> Custom cut</button></div>
-      <p className="reels-format">Original 16:9 extracts. Vertical or square packaging requires separate approval; these are not automatically eligible YouTube Shorts.</p>
       {data.message&&<p className="director-minimal-muted">{data.message}</p>}
       {custom&&master&&<article className="reels-card reels-custom">
         <div className="reels-row"><h3>Custom cut</h3><button type="button" className="publishing-text-button" onClick={()=>setCustom(false)} aria-label="Close custom cut"><X size={18}/></button></div>
@@ -143,7 +142,7 @@ export function EpisodeReelsStudio({packageId}:{packageId:string}){
       </article>}
       {current.length>0&&<section className="reels-section"><h3>Extracted & requested</h3>{current.map(r=>extracted(r))}</section>}
       {master&&recommended.length>0&&<section className="reels-section"><h3>Recommended cuts <small>{recommended.length}</small></h3>
-        <p className="director-minimal-muted">Full SHOT candidates. Preview and shorten where needed before final approval.</p>{recommended.map(candidate)}</section>}
+        {recommended.map(candidate)}</section>}
       {master&&others.length>0&&<details className="reels-other"><summary>Other SHOTs to review ({others.length})</summary><div className="reels-section">{others.map(candidate)}</div></details>}
       {previous.length>0&&<details className="reels-other"><summary>Earlier master extracts ({previous.length})</summary><div className="reels-section">{previous.map(r=>extracted(r,true))}</div></details>}
       {master&&<details className="publishing-lineage"><summary><Film size={14}/> Source details</summary><p>{master.frames} frames at 30 fps · {clock(master.frames)}</p><p>SHA-256: {master.sha256}</p></details>}

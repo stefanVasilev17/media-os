@@ -25,7 +25,7 @@
 }
 
 .revision-video-panel li {
-  border: 1px solid #354355;
+  border: 1px solid var(--line);
   border-radius: 9px;
   padding: 0.75rem;
   overflow-wrap: anywhere;
@@ -34,5 +34,5 @@
 .revision-video-panel video {
   display: block;
   width: min(100%, 48rem);
-  background: #000;
+  background: var(--well);
 }

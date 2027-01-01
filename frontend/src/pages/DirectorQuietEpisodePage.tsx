@@ -1,11 +1,13 @@
 import {directorMutation} from '../auth/localSession';
 import {DirectorShotChat} from '../components/DirectorShotChat';
+import {DIRECTOR_CHAT_VISIBLE} from '../lib/directorChat';
+import {clock,nextShot,shotProgress,wordCount,type ShotVoice} from '../lib/shotProgress';
 import {PackageShotSceneHistory} from '../components/PackageShotSceneChat';
 import {importedEpisodeRoute} from '../api/episodePackageApi';
 import { episodePreparationApi } from '../api/episodePreparationApi';
 import { listEpisodeWorkspaces } from '../api/episodeWorkspaceApi';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,Check,ChevronRight,Download,Film,Headphones,Play,RefreshCw,Save,Volume2} from 'lucide-react';
+import {Check,ChevronLeft,ChevronRight,Download,Play,RefreshCw} from 'lucide-react';
 import '../styles/directorQuietEpisode.css';
 import {EpisodePublishingStudio} from '../components/EpisodePublishingStudio';
 import {EpisodeReelsStudio} from '../components/EpisodeReelsStudio';
@@ -46,6 +48,11 @@ type ShotLock={shotKey:string;renderId:string;lockedAt:string};
 type FilmState={locks:ShotLock[];shotCount:number;videoUrl:string|null;
   state:string;renderIds:string[];durationInFrames:number;error?:string;preferOriginalPlayback?:boolean;filmId?:string|null;firstPassProduction?:boolean;assemblyAvailable?:boolean;assemblyFrames?:number};
 
+type Tab='SHOT'|'FULL'|'PUBLISHING'|'REELS'|'DISTRIBUTION'|'REVIEW';
+const tabs:[Tab,string][]=[['SHOT','SHOTs'],['FULL','Full Video'],['PUBLISHING','Publishing'],['REELS','Reels'],['DISTRIBUTION','Distribution'],['REVIEW','Review']];
+// Every SHOT opens as a fresh screen so paid request IDs never cross SHOTs. This keeps that switch from flashing empty.
+const seen=new Map<string,{episode:Episode;film:FilmState|null;voices:ShotVoice[]|null}>();
+
 const base='/api/v1/episode-packages';
 const compositions:Record<string,string>={
   SHOT01:'EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL',
@@ -72,10 +79,11 @@ const errorText=(cause:unknown)=>cause instanceof Error?cause.message:String(cau
 const lockedVideoUrl=(renderId:string)=>
   '/api/v1/remotion/renders/'+encodeURIComponent(renderId)+'/video';
 
-export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:string;requestedShot?:string|null}){
-  const [episode,setEpisode]=useState<Episode|null>(null);
+export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:{packageId:string;requestedShot?:string|null;requestedTab?:string|null}){
+  const remembered=seen.get(packageId);
+  const [episode,setEpisode]=useState<Episode|null>(remembered?.episode??null);
   const [activeShot,setActiveShot]=useState(requestedShot??'SHOT01');
-  const [tab,setTab]=useState<'SHOT'|'FULL'|'PUBLISHING'|'REELS'|'DISTRIBUTION'|'REVIEW'>('SHOT');
+  const [tab,setTab]=useState<Tab>(()=>tabs.find(([key])=>key===requestedTab?.toUpperCase())?.[0]??'SHOT');
   const [voice,setVoice]=useState<Voice|null>(null);
   const [script,setScript]=useState('');
   const [direction,setDirection]=useState('');
@@ -84,7 +92,9 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
   const [render,setRender]=useState<Render|null>(null);
   const [savedRenders,setSavedRenders]=useState<SavedRender[]>([]);
   const [checkingSaved,setCheckingSaved]=useState(false);
-  const [film,setFilm]=useState<FilmState|null>(null);
+  const [film,setFilm]=useState<FilmState|null>(remembered?.film??null);
+  const [filmChecked,setFilmChecked]=useState(!!remembered?.film);
+  const [voices,setVoices]=useState<ShotVoice[]|null>(remembered?.voices??null);
   const [filmError,setFilmError]=useState('');
   const [exportError,setExportError]=useState('');
   const [exporting,setExporting]=useState('');
@@ -249,7 +259,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
 
   useEffect(()=>{
     let active=true;
-    setFilm(null);setFilmError('');
+    setFilm(seen.get(packageId)?.film??null);setFilmError('');
     if(!episode)return;
     const filmRequest=episode.episodeKey==='EP003'
       ?fetch('/api/v1/remotion/renders/ep003/cumulative/latest-successful',
@@ -260,9 +270,21 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
           durationInFrames:legacy.durationInFrames??0} as FilmState))
       :fetch(root+'/film',{cache:'no-store'}).then(r=>r.status===404?null:result<FilmState>(r));
     void filmRequest.then(f=>{if(active)setFilm(f);})
-      .catch(e=>{if(active)setFilmError(errorText(e));});
+      .catch(e=>{if(active)setFilmError(errorText(e));})
+      .finally(()=>{if(active)setFilmChecked(true);});
     return()=>{active=false;};
   },[root,episode?.episodeKey]);
+
+  // Durations and voice approvals for the film strip. Production never depends on this read.
+  useEffect(()=>{
+    if(!episode||episode.episodeKey==='EP003')return;
+    let active=true;
+    void fetch(root+'/voice-readiness',{cache:'no-store'}).then(result<{shots:ShotVoice[]}>)
+      .then(value=>{if(active)setVoices(value.shots);}).catch(()=>undefined);
+    return()=>{active=false;};
+  },[root,episode?.episodeKey,voice?.revision,voice?.selectedTakeId,voice?.approvedCurrentRevision]);
+
+  useEffect(()=>{if(episode)seen.set(packageId,{episode,film,voices});},[packageId,episode,film,voices]);
 
   useEffect(()=>{
     if(tab!=='FULL'||(!film?.firstPassProduction&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005')
@@ -436,116 +458,92 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
     ?scopedVideos.find(item=>item.renderId===locked.renderId)
     :(scopedVideos.find(item=>item.canLock)??scopedVideos[0]);
   const shotVideoUrl=locked?lockedVideoUrl(locked.renderId):selectedVideo?.videoUrl??null;
+  const progress=shotProgress(episode?.shots??[],archived?(episode?.shots??[]).map(s=>s.shotKey):(film?.locks??[]).map(l=>l.shotKey),voices??[]);
+  const lockedCount=progress.filter(s=>s.stage==='LOCKED').length;
+  const upcoming=filmChecked&&voices?nextShot(progress):undefined;
+  const runtime=progress.every(s=>s.seconds!==null)?progress.reduce((sum,s)=>sum+(s.seconds??0),0):null;
+  const position=progress.findIndex(s=>s.shotKey===activeShot);
+  const currentTakes=voice?.takes.filter(t=>t.revision===voice.revision)??[];
+  const earlierTakes=voice?.takes.filter(t=>t.revision!==voice.revision)??[];
+  const sealed=!!locked||!!archived;
+  const chosen=currentTakes.find(take=>take.id===chosenTake);
+  const now=!voice||!filmChecked||sealed?null:editing?'SCRIPT':voice.approvedCurrentRevision?'VIDEO':'VOICE';
+  const step=(name:string,done:boolean)=>now===name?'now':done?'done':undefined;
+  const leave=()=>!editing||window.confirm('Discard unsaved script edits?');
+  function openTab(next:Tab){
+    if(next===tab||!leave())return;
+    if(editing&&voice){setScript(voice.narration);setDirection(voice.voiceDirection);}
+    setTab(next);setError('');setNotice('');
+    if(next==='FULL')void refreshFilm().catch(e=>setFilmError(errorText(e)));
+  }
+  function openShot(shotKey:string){
+    if(shotKey===activeShot){openTab('SHOT');return;}
+    if(!leave())return;
+    setTab('SHOT');window.location.hash=importedEpisodeRoute(packageId,shotKey);
+  }
+  const takeRow=(take:Take)=><div className="director-minimal-take" key={take.id}>
+    <label><input type="radio" name={'take-'+activeShot} value={take.id}
+      checked={chosenTake===take.id}
+      disabled={!!busy||editing||take.revision!==voice?.revision}
+      onChange={()=>setChosenTake(take.id)}/>
+      Take {take.takeNumber}
+      {take.durationSeconds!==null&&<small className="director-minimal-muted">{clock(take.durationSeconds)}</small>}
+      {take.id===voice?.selectedTakeId&&voice.approvedCurrentRevision&&<span className="shot-state" data-state="done"><Check size={14}/> Approved</span>}
+    </label>
+    <audio controls preload="none" src={shotRoot+'/voice/takes/'
+      +encodeURIComponent(take.id)+'/audio'} aria-label={'Listen to Take '+take.takeNumber}/>
+  </div>;
+  const generate=<div className="director-minimal-generate">
+    <label className="director-minimal-confirm">
+      <input type="checkbox" checked={voiceConsent}
+        disabled={!!archived||!voice?.canGenerateSlow||editing||!!busy}
+        onChange={e=>setVoiceConsent(e.target.checked)}/>
+      I approve one paid ElevenLabs Take
+    </label>
+    <button type="button" className={currentTakes.length?'director-minimal-subtle':'director-minimal-primary'}
+      disabled={!!archived||!voice?.canGenerateSlow||!voiceConsent||editing||!!busy}
+      onClick={()=>void generateVoice()}>
+      {busy==='voice'?'Generating…':'Generate voice'}
+    </button>
+    {voice?.blockedReason&&!voice.canGenerateSlow&&<p className="director-minimal-muted">{voice.blockedReason}</p>}
+  </div>;
   return <main className="director-minimal">
-    <header className="director-minimal-top">
-      <button type="button" className="director-minimal-back"
-        onClick={()=>{window.location.hash='#/episodes';}}><ArrowLeft size={18}/> Episodes</button>
-      <span className="director-minimal-mark">MediaOS · Director</span>
-    </header>
-    {loading&&<p className="director-minimal-muted">Opening episode…</p>}
+    {!episode&&loading&&<p className="director-minimal-muted">Opening episode…</p>}
+    {!episode&&error&&<p className="director-minimal-error" role="alert">{error}</p>}
     {episode&&<>
       <header className="director-minimal-heading">
-        <div><p className="director-minimal-eyebrow">{episode.episodeKey}</p>
-          <h1>{episode.title}</h1></div>
-        <span className="director-minimal-counter">
-          {archived?'Finished episode':(film?.locks.length??0)+' / '+episode.shots.length+' locked'}
-        </span>
+        <h1><span>{episode.episodeKey}</span> {episode.title}</h1>
+        <nav className="episode-tabs" aria-label="Episode workspace">
+          {tabs.map(([key,name])=><button type="button" key={key} aria-current={tab===key?'page':undefined}
+            onClick={()=>openTab(key)}>{name}</button>)}
+          {DIRECTOR_CHAT_VISIBLE&&/^EP(?:009|0[1-9][0-9]|[1-9][0-9]{2})$/.test(episode.episodeKey)&&
+            <button type="button" disabled={!!busy} onClick={()=>void openFactoryWorkspace()}>Open Director production workspace</button>}
+        </nav>
       </header>
-      <div className={'director-minimal-body'+((tab==='PUBLISHING'||tab==='REELS'||tab==='DISTRIBUTION'||tab==='REVIEW')?' director-publishing-body':'')}>
-        {(tab==='PUBLISHING'||tab==='REELS'||tab==='DISTRIBUTION'||tab==='REVIEW')&&<nav className="publishing-episode-nav" aria-label="Episode workspace">
-          <button type="button" className="director-minimal-subtle" onClick={()=>setTab('SHOT')}>Shots</button>
-          <button type="button" className="director-minimal-subtle" onClick={()=>{setTab('FULL');void refreshFilm().catch(e=>setFilmError(errorText(e)));}}><Film size={16}/> Full Video</button>
-          {tab==='PUBLISHING'?<span aria-current="page">Publishing</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('PUBLISHING')}>Publishing</button>}
-          {tab==='REELS'?<span aria-current="page">Reels</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('REELS')}>Reels</button>}
-          {tab==='DISTRIBUTION'?<span aria-current="page">Distribution</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('DISTRIBUTION')}>Distribution</button>}
-          {episode && /^EP(?:009|0[1-9][0-9]|[1-9][0-9]{2})$/.test(episode.episodeKey) &&
-            <button type="button" className="director-minimal-subtle" disabled={!!busy}
-              onClick={() => void openFactoryWorkspace()}>Open Director production workspace</button>}
-          {tab==='REVIEW'?<span aria-current="page">Review</span>:<button type="button" className="director-minimal-subtle" onClick={()=>setTab('REVIEW')}>Review</button>}
+      <div className={'director-minimal-body'+(tab!=='SHOT'&&tab!=='FULL'?' director-publishing-body':'')}>
+        {(tab==='SHOT'||tab==='FULL')&&<nav className="film-strip" aria-label="Choose SHOT">
+          <div className="film-strip-track">
+            {progress.map((shot,index)=>{
+              const state=shot.stage==='LOCKED'?'locked':shot.shotKey===upcoming?.shotKey?'next':voices&&shot.stage==='VIDEO'?'voiced':undefined;
+              const words=state==='locked'?'locked':state==='next'?'next':state==='voiced'?'voice approved':'not started';
+              return <button type="button" key={shot.shotKey} data-state={state}
+                style={{flexGrow:shot.seconds??30}} title={shot.title}
+                aria-label={shot.shotKey+', '+shot.title+', '+words}
+                aria-current={activeShot===shot.shotKey&&tab==='SHOT'?'page':undefined}
+                onClick={()=>openShot(shot.shotKey)}>
+                <b>{String(index+1).padStart(2,'0')}</b>
+                <small>{shot.seconds===null?'–':clock(shot.seconds)}</small>
+              </button>;
+            })}
+          </div>
+          <p className="film-strip-total">{archived?'Finished':lockedCount+' of '+episode.shots.length+' locked'}{runtime!==null&&<>, {clock(runtime)}</>}</p>
         </nav>}
-        <aside className="director-minimal-sidebar" aria-label="Choose SHOT">
-          <p className="director-minimal-eyebrow">Shots</p>
-          {episode.shots.map((shot,index)=>{
-            const isLocked=film?.locks.some(l=>l.shotKey===shot.shotKey);
-            return <button type="button" key={shot.shotKey}
-              aria-current={activeShot===shot.shotKey&&tab==='SHOT'?'page':undefined}
-              className={'director-minimal-shot'+(activeShot===shot.shotKey&&tab==='SHOT'?' selected':'')}
-              onClick={()=>{
-                if(editing&&!window.confirm('Discard unsaved script edits?'))return;
-                setTab('SHOT');window.location.hash=importedEpisodeRoute(packageId,shot.shotKey);
-              }}>
-              <span className="director-minimal-shot-number">{String(index+1).padStart(2,'0')}</span>
-              <span className="director-minimal-shot-name"><strong>{shot.shotKey}</strong>
-                <small>{shot.title}</small></span>
-              {isLocked?<Check size={17} aria-label="Locked"/>:<ChevronRight size={16}/>}
-            </button>;
-          })}
-          <button type="button"
-            className={'director-minimal-full'+(tab==='FULL'?' selected':'')}
-            onClick={()=>{
-              if(editing&&!window.confirm('Discard unsaved script edits?'))return;
-              setTab('FULL');void refreshFilm().catch(e=>setFilmError(errorText(e)));
-            }}><Film size={18}/> Full Video</button>
-          <button type="button" className={'director-minimal-full'+(tab==='PUBLISHING'?' selected':'')}
-            aria-current={tab==='PUBLISHING'?'page':undefined}
-            onClick={()=>{if(editing&&!window.confirm('Discard unsaved script edits?'))return;setTab('PUBLISHING');}}>Publishing</button>
-          <button type="button" className={'director-minimal-full'+(tab==='REELS'?' selected':'')} aria-current={tab==='REELS'?'page':undefined}
-            onClick={()=>{if(editing&&!window.confirm('Discard unsaved script edits?'))return;setTab('REELS');}}>Reels</button>
-          <button type="button" className={'director-minimal-full'+(tab==='DISTRIBUTION'?' selected':'')} aria-current={tab==='DISTRIBUTION'?'page':undefined}
-            onClick={()=>{if(editing&&!window.confirm('Discard unsaved script edits?'))return;setTab('DISTRIBUTION');}}>Distribution</button>
-          <button type="button" className={'director-minimal-full'+(tab==='REVIEW'?' selected':'')} aria-current={tab==='REVIEW'?'page':undefined}
-            onClick={()=>{if(editing&&!window.confirm('Discard unsaved script edits?'))return;setTab('REVIEW');}}>Review</button>
-        </aside>
         <div className="director-minimal-main">
-          {tab!=='PUBLISHING'&&tab!=='REELS'&&tab!=='DISTRIBUTION'&&tab!=='REVIEW'&&error&&<p className="director-minimal-error" role="alert">{error}</p>}
-          {tab!=='PUBLISHING'&&tab!=='REELS'&&tab!=='DISTRIBUTION'&&tab!=='REVIEW'&&notice&&<p className="director-minimal-success" role="status">{notice}</p>}
-          {tab==='REVIEW'?<EpisodeReviewStudio key={packageId} packageId={packageId}/>:tab==='DISTRIBUTION'?<EpisodeDistributionStudio key={packageId} packageId={packageId}/>:tab==='REELS'?<EpisodeReelsStudio key={packageId} packageId={packageId}/>:tab==='PUBLISHING'?<EpisodePublishingStudio key={packageId} packageId={packageId}/>:tab==='FULL'?<section className="director-minimal-panel">
-            <div className="director-minimal-section-head">
-              <div><p className="director-minimal-eyebrow">Your finished shots</p>
-                <h2>Full Video</h2></div>
-              <button type="button" className="director-minimal-subtle"
-                onClick={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}>
-                <RefreshCw size={15}/> Refresh</button>
-            </div>
-            <p className="director-minimal-muted">
-              {episode.episodeKey==='EP003'
-                ?'The finished Director-approved episode.'
-                :(film?.locks.length??0)+' locked SHOTs. Only the combined MP4 of the currently locked sequence is shown.'}
-            </p>
+          {(tab==='SHOT'||tab==='FULL')&&error&&<p className="director-minimal-error" role="alert">{error}</p>}
+          {(tab==='SHOT'||tab==='FULL')&&notice&&<p className="director-minimal-success" role="status">{notice}</p>}
+          {tab==='REVIEW'?<EpisodeReviewStudio key={packageId} packageId={packageId}/>:tab==='DISTRIBUTION'?<EpisodeDistributionStudio key={packageId} packageId={packageId}/>:tab==='REELS'?<EpisodeReelsStudio key={packageId} packageId={packageId}/>:tab==='PUBLISHING'?<EpisodePublishingStudio key={packageId} packageId={packageId}/>:tab==='FULL'?<section className="full-video">
             {filmError&&<p role="alert" className="director-minimal-error">Full Video could not be loaded: {filmError}</p>}
-            {!film?.firstPassProduction&&episode.episodeKey!=='EP003'&&episode.episodeKey!=='EP004'&&episode.episodeKey!=='EP005'&&episode.episodeKey!=='EP0072'&&
-              <p className="director-minimal-muted">Full Video production is not configured for this episode yet. Script and voice remain available.</p>}
-            {film?.assemblyAvailable&&<button type="button" className="director-minimal-primary" disabled={!!busy} onClick={()=>void assembleFirstPass()}>Approve final film assembly · {film.assemblyFrames} frames</button>}
-            {!fullUrl&&film?.firstPassProduction&&!film.assemblyAvailable&&film.state==='ASSEMBLING'&&<p role="status">Assembling the complete locked sequence…</p>}
-            {!fullUrl&&!film?.firstPassProduction&&episode.episodeKey==='EP0072'&&(film?.locks.length??0)>=2&&
-              <p role="status" className="director-minimal-muted">Both original locked MP4s are preserved. No combined MP4 has been assembled. Separate Director assembly approval is required.</p>}
-            {!fullUrl&&!film?.firstPassProduction&&episode.episodeKey!=='EP0072'&&(film?.locks.length??0)>=2
-              &&film?.state!=='ASSEMBLY_FAILED'&&
-              <p role="status" className="director-minimal-muted">
-                Preparing one continuous Full Video from the locked SHOTs.
-                The combined MP4 will appear automatically in this single player.
-              </p>}
-            {fullUrl&&<p role="status" className="director-minimal-muted">
-              {film?.preferOriginalPlayback?'The combined MP4 is under repair. Review the original locked SHOTs below.':'Full Video is ready. Watch the complete continuous MP4 below.'}
-            </p>}
-            {film?.firstPassProduction&&film.state==='READY'&&film.filmId&&fullUrl&&!film.preferOriginalPlayback&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length&&<a className="director-minimal-subtle" href={exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
-              <Download size={16}/> Download Full Video (MP4)
-            </a>}
-            {exportReady&&<div role="group" aria-label="Full Video downloads" style={{display:'flex',flexWrap:'wrap',gap:12,margin:'12px 0'}}>
-              <a className="director-minimal-subtle" href={exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
-                <Download size={16}/> Download Full Video (MP4)
-              </a>
-              <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('subtitles')}>
-                <Download size={16}/> {exporting==='subtitles'?'Preparing…':'Download Subtitles (SRT)'}
-              </button>
-              <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('transcript')}>
-                <Download size={16}/> {exporting==='transcript'?'Preparing…':'Download Transcript (TXT)'}
-              </button>
-            </div>}
-            {exportError&&<p role="alert" className="director-minimal-error">{exportError}</p>}
-            {episode.episodeKey==='EP003'&&fullUrl&&<a className="director-minimal-subtle" href={fullUrl} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
-              <Download size={16}/> Download Full Video (MP4)
-            </a>}
+            {film?.preferOriginalPlayback&&<p role="status" className="director-minimal-muted">The combined MP4 is under repair. The original locked SHOTs play below.</p>}
             {fullUrl&&!fallbackClip&&<video key={fullUrl} controls playsInline preload="metadata"
               className="director-minimal-video" src={fullUrl}
               onError={event=>setFullPlaybackError('Playback error '+(event.currentTarget.error?.code??'unknown')+
@@ -576,158 +574,109 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
               {!film?.preferOriginalPlayback&&<button type="button" className="director-minimal-subtle"
                 onClick={()=>{setFallbackIndex(null);setFullPlaybackError('');}}>Return to Full Video</button>}
             </div>}
-            {!fullUrl&&(episode.episodeKey==='EP003'||episode.episodeKey==='EP004'||episode.episodeKey==='EP005'||episode.episodeKey==='EP0072')&&(film?.locks.length??0)===0&&
-              <p className="director-minimal-empty">No SHOTs are locked yet. The full film appears here when consecutive SHOTs starting with SHOT01 are locked.</p>}
-            {!fullUrl&&(film?.locks.length??0)>0&&film?.state!=='ASSEMBLY_FAILED'&&
-              <p className="director-minimal-muted">Locked SHOTs are preserved. Only the complete combined MP4 will appear here.</p>}
-            {film?.state==='ASSEMBLY_FAILED'&&<>
-              <p role="alert" className="director-minimal-error">
-                Assembly needs attention. Locked SHOT MP4s are preserved. {film.error}</p>
+            {(!fullUrl||film?.assemblyAvailable)&&filmChecked&&!filmError&&<div className="director-minimal-empty">
+              {film?.assemblyAvailable?<>
+                <p>All {film.locks.length} SHOTs are locked.</p>
+                <button type="button" className="director-minimal-primary" disabled={!!busy} onClick={()=>void assembleFirstPass()}>Assemble Full Video, {clock((film.assemblyFrames??0)/30)}</button>
+              </>:film?.state==='ASSEMBLY_FAILED'?null:film?.state==='ASSEMBLING'?<p role="status">Joining the locked SHOTs. The video appears here by itself.</p>
+                :!film?<p>Full Video is not set up for this episode.</p>
+                :<p>{lockedCount} of {episode.shots.length} SHOTs locked. Full Video appears when they are ready to join.</p>}
+            </div>}
+            {film?.state==='ASSEMBLY_FAILED'&&<div role="alert" className="director-minimal-error">
+              <p>Joining failed. All locked SHOT MP4s are safe. {film.error}</p>
               {!film?.firstPassProduction&&<button type="button" className="director-minimal-subtle"
-                disabled={!!busy} onClick={()=>void retryFilm()}>
-                <RefreshCw size={15}/> Retry joining Full Video
-              </button>}
-            </>}
-          </section>:<div className="director-minimal-sections">
-            <div className="director-minimal-shot-heading">
-              <div><p className="director-minimal-eyebrow">{activeShot}</p>
-                <h2>{active?.title}</h2></div>
-              {locked&&<span className="director-minimal-locked"><Check size={14}/> Locked MP4</span>}
+                disabled={!!busy} onClick={()=>void retryFilm()}>Retry joining Full Video</button>}
+            </div>}
+            {fullUrl&&(exportReady||archived||film?.firstPassProduction&&film.state==='READY'&&film.filmId&&!film.preferOriginalPlayback&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length)&&
+              <div role="group" aria-label="Full Video downloads" className="full-video-downloads">
+                <a className="director-minimal-primary" href={archived?fullUrl:exportUrl('download')} download={episode.episodeKey+'_FULL_VIDEO.mp4'}>
+                  <Download size={16}/> Download MP4</a>
+                {exportReady&&<>
+                  <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('subtitles')}>
+                    {exporting==='subtitles'?'Preparing…':'Subtitles (SRT)'}</button>
+                  <button type="button" className="director-minimal-subtle" disabled={!!exporting} onClick={()=>void exportText('transcript')}>
+                    {exporting==='transcript'?'Preparing…':'Transcript (TXT)'}</button>
+                </>}
+              </div>}
+            {exportError&&<p role="alert" className="director-minimal-error">{exportError}</p>}
+          </section>:<>
+            <div className="shot-heading">
+              <h2><span>{activeShot.replace('SHOT','')}</span> {active?.title}</h2>
+              {locked&&<span className="shot-state" data-state="done"><Check size={16}/> Locked</span>}
+              <div className="shot-steps">
+                {locked&&upcoming&&upcoming.shotKey!==activeShot&&<button type="button" className="director-minimal-primary" onClick={()=>openShot(upcoming.shotKey)}>Continue with {upcoming.shotKey}</button>}
+                {locked&&filmChecked&&voices&&!upcoming&&<button type="button" className="director-minimal-primary" onClick={()=>openTab('FULL')}>Open Full Video</button>}
+                <button type="button" className="icon-button-quiet" aria-label="Previous SHOT" disabled={position<1}
+                  onClick={()=>openShot(progress[position-1].shotKey)}><ChevronLeft size={20}/></button>
+                <button type="button" className="icon-button-quiet" aria-label="Next SHOT" disabled={position<0||position>=progress.length-1}
+                  onClick={()=>openShot(progress[position+1].shotKey)}><ChevronRight size={20}/></button>
+              </div>
             </div>
-            <section className="director-minimal-panel">
+            <div className="shot-workspace" data-now={now==='VOICE'||now==='SCRIPT'?'voice':undefined}>
+            <section className="director-minimal-panel shot-video" aria-label="Video">
               <div className="director-minimal-section-head">
-                <div><p className="director-minimal-eyebrow">01 · Script</p><h3>Your narration</h3></div>
-                <button type="button" className="director-minimal-primary"
-                  disabled={!!archived||!editing||!!busy||script.trim().length<20||direction.trim().length<8}
-                  onClick={()=>void saveScript()}><Save size={17}/> Save script</button>
-              </div>
-              <textarea aria-label="SHOT narration" value={script}
-                onChange={e=>setScript(e.target.value)} disabled={!!archived||!voice||!!busy}
-                className="director-minimal-script" rows={11}/>
-              {voice&&<p className="director-minimal-muted">
-                Revision {voice.revision}.
-                {episode.episodeKey==='EP003'
-                  ?' This archived episode keeps its original locked source.'
-                  :' You can edit your script anytime. Saving a new revision does not delete audio or locked videos.'}
-              </p>}
-              <details className="director-minimal-advanced">
-                <summary>Voice direction</summary>
-                <textarea aria-label="Voice direction" value={direction}
-                  onChange={e=>setDirection(e.target.value)} disabled={!!archived||!voice||!!busy} rows={3}/>
-              </details>
-            </section>
-            <section className="director-minimal-panel">
-              <div className="director-minimal-section-head">
-                <div><p className="director-minimal-eyebrow">02 · Voice</p>
-                  <h3>ElevenLabs</h3></div>
-                <button type="button" className="director-minimal-subtle"
-                  disabled={!!busy} onClick={()=>void refreshVoice().catch(e=>setError(errorText(e)))}>
-                  <RefreshCw size={15}/> Refresh</button>
-              </div>
-              <label className="director-minimal-confirm">
-                <input type="checkbox" checked={voiceConsent}
-                  disabled={!!archived||!voice?.canGenerateSlow||editing||!!busy}
-                  onChange={e=>setVoiceConsent(e.target.checked)}/>
-                I approve one paid ElevenLabs voice generation.
-              </label>
-              <button type="button" className="director-minimal-primary"
-                disabled={!!archived||!voice?.canGenerateSlow||!voiceConsent||editing||!!busy}
-                onClick={()=>void generateVoice()}>
-                <Volume2 size={17}/>{busy==='voice'?'Generating…':'Generate voice'}
-              </button>
-              {voice&&voice.takes.length===0&&<p className="director-minimal-muted">
-                No recorded Takes yet.</p>}
-              {voice?.takes.map(take=><div className="director-minimal-take" key={take.id}>
-                <label><input type="radio" name={'take-'+activeShot} value={take.id}
-                  checked={chosenTake===take.id}
-                  disabled={!!busy||editing||take.revision!==voice.revision}
-                  onChange={()=>setChosenTake(take.id)}/>
-                  Take {take.takeNumber} {take.id===voice.selectedTakeId&&voice.approvedCurrentRevision?' · Approved':''}
-                </label>
-                <audio controls preload="none" src={shotRoot+'/voice/takes/'
-                  +encodeURIComponent(take.id)+'/audio'} aria-label={'Listen to Take '+take.takeNumber}/>
-              </div>)}
-              {!!voice?.takes.length&&<button type="button" className="director-minimal-subtle"
-                disabled={!!busy||editing||!chosenTake||
-                  voice?.takes.every(t=>t.id!==chosenTake||t.revision!==voice.revision)||
-                  (voice.approvedCurrentRevision&&chosenTake===voice.selectedTakeId)}
-                onClick={()=>void approveVoice()}>
-                <Check size={16}/> {voice?.approvedCurrentRevision&&chosenTake===voice.selectedTakeId
-                  ?'Voice approved':'Approve selected Take'}
-              </button>}
-              {voice?.blockedReason&&!voice.canGenerateSlow&&<p className="director-minimal-muted">
-                {voice.blockedReason}</p>}
-            </section>
-            <section className="director-minimal-panel">
-              <div className="director-minimal-section-head">
-                <div><p className="director-minimal-eyebrow">03 · Video</p>
-                  <h3>Video</h3></div>
-                {target&&<button type="button" className="director-minimal-subtle"
+                <h3 data-step={step('VIDEO',sealed)}>Video</h3>
+                {target&&<button type="button" className="icon-button-quiet" aria-label="Refresh videos"
                   disabled={!!busy||checkingSaved}
                   onClick={()=>{
                     if(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005')void refreshSavedRenders().catch(e=>setError(errorText(e)));
                     void refreshRender().catch(e=>setError(errorText(e)));
-                  }}><RefreshCw size={15}/> Refresh videos</button>}
+                  }}><RefreshCw size={16}/></button>}
               </div>
-              <DirectorShotChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
-                locked={!!locked} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} onSelection={(id,legacy,graph)=>setCodingSelection({scope:codingScope,id,legacy,graph})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>
+              {DIRECTOR_CHAT_VISIBLE&&<DirectorShotChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
+                locked={!!locked} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} onSelection={(id,legacy,graph)=>setCodingSelection({scope:codingScope,id,legacy,graph})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>}
+              {!filmChecked?<p role="status" className="director-minimal-muted">Loading video…</p>:locked&&!target?<video key={locked.renderId} controls playsInline preload="metadata"
+                className="director-minimal-video" src={lockedVideoUrl(locked.renderId)} aria-label={activeShot+' locked video'}/>:<>
               {!selectedUnadmitted&&ep007Shot06&&<PackageShotSceneHistory key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} disabled={editing||!!busy}/>}
               {authoredShot&&<AuthoredSceneRenderPanel key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} refreshVersion={(voice?.revision??0)+':'+(voice?.selectedTakeId??'')+':'+(locked?.renderId??'')} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}/>}
-              {selectedUnadmitted||ep0072Shot04&&codingSelection?.scope!==codingScope?null:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
+              {selectedUnadmitted||DIRECTOR_CHAT_VISIBLE&&ep0072Shot04&&codingSelection?.scope!==codingScope?null:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
                 directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot+':'+(graphSelection?.versionId??sourceRevisionId??'original')} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} lockedVideoUrl={locked?lockedVideoUrl(locked.renderId):undefined} sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId} universalVersionId={graphSelection?.versionId} disabled={editing||!!busy||!!graphSelection?.busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?null:<>
-                {checkingSaved&&<p className="director-minimal-muted" role="status">
-                  Finding previously rendered videos. No new rendering is needed.
-                </p>}
+                {checkingSaved&&<p className="director-minimal-muted" role="status">Looking for saved videos…</p>}
                 {shotVideoUrl&&<div className="director-minimal-render">
-                  <p className="director-minimal-muted">
-                    {locked?'This SHOT is locked and included in Full Video.'
-                      :'Video ready to review. Lock it to include it in Full Video.'}
-                  </p>
                   <video key={shotVideoUrl} controls playsInline preload="metadata"
                     src={shotVideoUrl} className="director-minimal-video"
                     aria-label={activeShot+' video preview'}/>
-                  {locked?<span className="director-minimal-locked">
-                    <Check size={14}/> SHOT locked</span>:
+                  {locked?null:
                     selectedVideo?.canLock?<button type="button"
-                      className="director-minimal-lock" disabled={!!busy}
+                      className="director-minimal-primary" disabled={!!busy}
                       onClick={()=>void lockShot(selectedVideo.renderId)}>
-                      <Check size={16}/> {episode.episodeKey==='EP005'?'Lock all 12 SHOTs & assemble Full Video':'Lock SHOT & add to Full Video'}
+                      {episode.episodeKey==='EP005'?'Lock all 12 SHOTs & assemble Full Video':'Lock SHOT & add to Full Video'}
                     </button>:
                     <p className="director-minimal-muted">
-                      {episode.episodeKey==='EP005'&&activeShot!=='SHOT12'?'This SHOT is sealed through the exact reviewed SHOT12 predecessor chain.':'This video cannot be locked because its original voice approval could not be verified. No new render has been started.'}
+                      {episode.episodeKey==='EP005'&&activeShot!=='SHOT12'?'Locked together with SHOT12.':'This video cannot be locked because its original voice approval could not be verified.'}
                     </p>}
                 </div>}
                 <details className="director-minimal-advanced"
                   open={!checkingSaved&&!shotVideoUrl}>
                   <summary>{shotVideoUrl
-                    ?'Render new video (optional)'
-                    :'No saved MP4 available — render video'}</summary>
+                    ?'Render a new video'
+                    :'Render video'}</summary>
                   <div className="director-minimal-render director-minimal-new-render">
                     <p className="director-minimal-muted">
-                      {readiness?.ready?'Ready for a new Director render'
+                      {readiness?.ready?'Ready to render'
                         :readiness?.blockers.length
                           ?'Not ready: '+readiness.blockers.join(' · ')
-                          :'Approve the current voice Take to render a new version.'}
+                          :'Approve a voice Take first.'}
                     </p>
                     <label className="director-minimal-confirm">
                       <input type="checkbox" checked={cpuConsent}
                         disabled={!renderMatches||!!busy||editing}
                         onChange={e=>setCpuConsent(e.target.checked)}/>
-                      I approve one new video render using Railway CPU.
+                      I approve one paid video render
                     </label>
                     <button type="button" className="director-minimal-primary"
                       disabled={!cpuConsent||!renderMatches||!!busy||editing}
-                      onClick={()=>void startRender()}><Play size={16}/>
+                      onClick={()=>void startRender()}>
                       {busy==='render'?'Queuing…':'Render video'}</button>
                     {render&&<div className="director-minimal-render">
-                      <p role="status">New video: {render.status}
+                      <p role="status">{render.status==='READY'?'New video':render.status.toLowerCase()}
                         {typeof render.progress==='number'?' · '+render.progress+'%':''}</p>
                       {render.videoUrl&&<video key={render.videoUrl} controls playsInline
                         preload="metadata" className="director-minimal-video"
                         src={render.videoUrl}
                         aria-label={'Newly rendered '+activeShot+' video'}/>}
                       {(episode.episodeKey==='EP004'||(episode.episodeKey==='EP005'&&activeShot==='SHOT12'))&&render.status==='READY'&&
-                        <button type="button" className="director-minimal-lock"
+                        <button type="button" className="director-minimal-primary"
                           disabled={!!busy||locked?.renderId===render.renderId}
                           onClick={()=>void lockShot(render.renderId)}>
                           <Check size={16}/>
@@ -737,9 +686,47 @@ export function DirectorQuietEpisodePage({packageId,requestedShot}:{packageId:st
                     </div>}
                   </div>
                 </details>
-              </>}
+              </>}</>}
             </section>
-          </div>}
+            <div className="shot-copy">
+            <section className="director-minimal-panel" aria-label="Script">
+              <div className="director-minimal-section-head">
+                <h3 data-step={step('SCRIPT',!!voice&&!editing&&(voice.approvedCurrentRevision||sealed))}>Script</h3>
+                {editing&&<button type="button" className="director-minimal-primary"
+                  disabled={!!archived||!!busy||script.trim().length<20||direction.trim().length<8}
+                  onClick={()=>void saveScript()}>{busy==='save'?'Saving…':'Save script'}</button>}
+                {!editing&&voice&&<small className="director-minimal-muted">v{voice.revision}, {wordCount(script)} words</small>}
+              </div>
+              <textarea aria-label="SHOT narration" value={script}
+                onChange={e=>setScript(e.target.value)} disabled={!!archived||!voice||!!busy}
+                className="director-minimal-script" rows={9}/>
+              <details className="director-minimal-advanced">
+                <summary>Voice direction</summary>
+                <textarea aria-label="Voice direction" value={direction}
+                  onChange={e=>setDirection(e.target.value)} disabled={!!archived||!voice||!!busy} rows={3}/>
+              </details>
+            </section>
+            <section className="director-minimal-panel" aria-label="Voice">
+              <div className="director-minimal-section-head">
+                <h3 data-step={step('VOICE',!!voice&&(voice.approvedCurrentRevision||sealed))}>Voice</h3>
+                <button type="button" className="icon-button-quiet" aria-label="Refresh voice"
+                  disabled={!!busy} onClick={()=>void refreshVoice().catch(e=>setError(errorText(e)))}>
+                  <RefreshCw size={16}/></button>
+              </div>
+              {editing&&<p className="director-minimal-muted">Save the script first.</p>}
+              {currentTakes.map(takeRow)}
+              {currentTakes.length>0&&!archived&&!(voice?.approvedCurrentRevision&&(!chosen||chosenTake===voice.selectedTakeId))&&
+                <button type="button" className="director-minimal-primary" disabled={!!busy||editing||!chosen}
+                  onClick={()=>void approveVoice()}>{busy==='approve'?'Approving…':chosen?'Approve Take '+chosen.takeNumber:'Select a Take to approve'}</button>}
+              {voice&&!archived&&(currentTakes.length===0?generate:<details className="director-minimal-advanced">
+                <summary>New Take</summary>{generate}</details>)}
+              {earlierTakes.length>0&&<details className="director-minimal-advanced">
+                <summary>Takes from earlier scripts ({earlierTakes.length})</summary>
+                <div className="director-minimal-sections">{earlierTakes.map(takeRow)}</div></details>}
+            </section>
+            </div>
+            </div>
+          </>}
         </div>
       </div>
     </>}

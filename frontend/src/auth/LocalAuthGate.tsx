@@ -158,19 +158,15 @@ export function LocalAuthGate({ children }: { children: ReactNode }) {
 
   return <main className="local-director-screen">
     <section className="local-director-card" aria-live="polite">
-      <div className="local-director-eyebrow">MEDIAOS / DIRECTOR</div>
-      <h1>{state === 'checking' ? 'Checking session' : state === 'unavailable' ? 'Login unavailable' : 'Director Login'}</h1>
-      {state === 'checking' && <p>Checking your secure session…</p>}
-      {state === 'unavailable' && <p>Director authentication could not be verified. No production actions are available.</p>}
+      <h1>{state === 'checking' ? 'Checking session' : state === 'unavailable' ? 'Login unavailable' : 'Sign in to MediaOS'}</h1>
+      {state === 'unavailable' && <p>MediaOS could not verify your login. Reload the page to try again.</p>}
       {state === 'google-login' && <>
-        <p>Use your approved Google account to access the Director workspace. No separate MediaOS password is required.</p>
         {message && <p className="local-director-error" role="alert">{message}</p>}
         <button type="button" onClick={() => window.location.assign('/oauth2/authorization/google')}>Continue with Google</button>
       </>}
       {state === 'login' && <>
-        <p>Sign in with your Director password and the six-digit code from your authenticator.</p>
         <form onSubmit={event => void submit(event)}>
-          <label htmlFor="local-username">Director username</label>
+          <label htmlFor="local-username">Username</label>
           <input id="local-username" autoComplete="username" value={username}
             onChange={event => setUsername(event.target.value)} required maxLength={80} />
           <label htmlFor="local-password">Password</label>
@@ -186,9 +182,8 @@ export function LocalAuthGate({ children }: { children: ReactNode }) {
               onChange={event => setRememberDevice(event.target.checked)} />
             <span>Remember this device for 30 days</span>
           </label>
-          <p className="local-director-remember-note">For your private device only. You can sign out at any time.</p>
           {message && <p className="local-director-error" role="alert">{message}</p>}
-          <button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Sign in securely'}</button>
+          <button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</button>
         </form>
       </>}
     </section>

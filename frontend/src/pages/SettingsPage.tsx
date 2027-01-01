@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, RefreshCw, RotateCcw, Settings2, ShieldCheck } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { loadAiControl, updateAiControl, type AiControlState } from '../api/aiControlApi';
 import { loadSystemVersionInfo, type SystemVersionInfo } from '../api/systemApi';
 import { hardRefreshApplication } from '../lib/cacheRefresh';
@@ -89,46 +89,29 @@ export function SettingsPage() {
 
   return (
     <main className="media-os-page media-os-settings-page">
-      <header className="media-os-page-header compact">
-        <div>
-          <a href="#/control">← AI Control Center</a>
-          <span className="media-os-eyebrow">SETTINGS</span>
-          <h1>System & safety</h1>
-          <p>Keep Media OS predictable: paid model calls stay blocked until you explicitly enable them.</p>
-        </div>
-        <Settings2 size={28} />
-      </header>
+      <h1>Settings</h1>
 
       {error && <div className="media-os-inline-error">{error}</div>}
 
       <section className="media-os-settings-card policy-card">
-        <ShieldCheck size={20} />
         <div>
-          <span>AI SPENDING</span>
-          <h2>{aiControl?.paidAiEnabled ? 'Paid AI is ON' : 'Zero-spend mode'}</h2>
-          <p>
-            {aiControl?.paidAiEnabled
-              ? 'Paid model calls are allowed within the configured server policy. Every call is written to the AI ledger before the request starts.'
-              : 'All paid model calls are blocked on the server before a provider request can be sent.'}
-          </p>
-          <div className="media-os-safe-note">
-            Automatic repair is {aiControl?.autoRepairEnabled ? 'ON and may add extra paid calls.' : 'OFF, so failed validation cannot silently trigger another paid model call.'}
-          </div>
+          <h2>{!aiControl ? 'Paid AI' : aiControl.paidAiEnabled ? 'Paid AI is on' : 'Paid AI is off'}</h2>
+          <p>{!aiControl ? 'Checking…' : aiControl.paidAiEnabled
+            ? 'AI calls that cost money can run.' + (aiControl.autoRepairEnabled ? ' Automatic repair is on and can add more of them.' : '')
+            : 'AI calls that cost money are blocked.'}</p>
         </div>
         <button disabled={aiBusy || !aiControl} onClick={() => void setPaidAi(!aiControl?.paidAiEnabled)}>
           {aiBusy ? 'Updating…' : aiControl?.paidAiEnabled ? 'Disable paid AI' : 'Enable paid AI'}
         </button>
       </section>
 
-      {aiControl?.safetyMode==='ENGINEERING_TRIAL' && <p>One bounded engineering trial only. Other paid AI routes and automatic repair remain disabled.</p>}
-      {aiControl?.safetyMode==='ENGINEERING_DAILY' && <p>Daily engineering: no aggregate ceiling. Each AI request requires explicit approval with its own maximum charge. Automatic repair remains disabled.</p>}
+      {aiControl?.safetyMode==='ENGINEERING_TRIAL' && <p>Only one engineering trial can run. Everything else paid is blocked.</p>}
+      {aiControl?.safetyMode==='ENGINEERING_DAILY' && <p>You approve every AI request with its own maximum charge. There is no daily limit.</p>}
       {aiControl?.paidAiEnabled && aiControl.safetyMode!=='ENGINEERING_TRIAL' && aiControl.safetyMode!=='ENGINEERING_DAILY' && (
         <section className="media-os-settings-card policy-card">
-          <ShieldCheck size={20} />
           <div>
-            <span>EXTRA CALLS</span>
             <h2>Automatic repair</h2>
-            <p>Keep this OFF while we tune the agents. When ON, autonomous Script and Scene validation may each trigger one extra repair call.</p>
+            <p>When on, a failed check can trigger one extra paid call.</p>
           </div>
           <button disabled={aiBusy} onClick={() => void setAutoRepair(!aiControl.autoRepairEnabled)}>
             {aiControl.autoRepairEnabled ? 'Disable auto-repair' : 'Allow auto-repair'}
@@ -140,8 +123,7 @@ export function SettingsPage() {
         <section className="media-os-settings-card release-card">
           <div className="media-os-card-heading">
             <div>
-              <span>AI CALL LEDGER · THIS MONTH</span>
-              <strong>{formatTokens(aiControl.month.totalTokens)} exact tokens</strong>
+              <h2>AI use this month</h2>
             </div>
             <button disabled={aiBusy} onClick={() => void refreshAiControl()}>
               <RefreshCw size={16} className={aiBusy ? 'spin' : ''} />
@@ -150,10 +132,9 @@ export function SettingsPage() {
           </div>
 
           <dl className="media-os-settings-grid">
+            <div><dt>Tokens</dt><dd>{formatTokens(aiControl.month.totalTokens)}</dd></div>
             <div><dt>Paid calls</dt><dd>{aiControl.month.succeeded}</dd></div>
-            <div><dt>Input tokens</dt><dd>{formatTokens(aiControl.month.inputTokens)}</dd></div>
-            <div><dt>Output tokens</dt><dd>{formatTokens(aiControl.month.outputTokens)}</dd></div>
-            <div><dt>Blocked before spend</dt><dd>{aiControl.month.blocked}</dd></div>
+            <div><dt>Blocked calls</dt><dd>{aiControl.month.blocked}</dd></div>
           </dl>
 
           {aiControl.recentCalls.length > 0 && (
@@ -174,10 +155,7 @@ export function SettingsPage() {
 
       <section className="media-os-settings-card release-card">
         <div className="media-os-card-heading">
-          <div>
-            <span>CURRENT RELEASE</span>
-            <strong>{system?.release ?? 'Checking…'}</strong>
-          </div>
+          <div><h2>Version</h2></div>
           <button disabled={loading} onClick={() => void refreshVersion()}>
             <RefreshCw size={16} className={loading ? 'spin' : ''} />
             Check now
@@ -185,43 +163,23 @@ export function SettingsPage() {
         </div>
 
         <dl className="media-os-settings-grid">
-          <div><dt>Media OS version</dt><dd>{system ? `v${system.version}` : '—'}</dd></div>
-          <div><dt>Commit</dt><dd className="mono">{system?.commitSha ?? '—'}</dd></div>
-          <div><dt>Built</dt><dd>{formatDate(system?.buildTime)}</dd></div>
           <div><dt>Running since</dt><dd>{formatDate(system?.startedAt)}</dd></div>
-          <div><dt>Environment</dt><dd>{system?.environment ?? '—'}</dd></div>
-          <div><dt>Deployment</dt><dd className="mono">{system?.deploymentId ?? '—'}</dd></div>
+          <div><dt>Commit</dt><dd className="mono">{system?.commitSha?.slice(0, 8) ?? '—'}</dd></div>
+          {system?.commitMessage && <div className="wide"><dt>Last change</dt><dd>{system.commitMessage.split('\n')[0]}</dd></div>}
         </dl>
-
-        {system?.commitMessage && (
-          <div className="media-os-release-message">
-            <span>Release note</span>
-            <strong>{system.commitMessage}</strong>
-          </div>
-        )}
-      </section>
-
-      <section className="media-os-settings-card cache-card">
-        <div className="media-os-cache-icon"><RotateCcw size={23} /></div>
-        <div className="media-os-cache-copy">
-          <span>BROWSER RECOVERY</span>
-          <h2>Hard refresh Media OS</h2>
-          <p>Use this after a deployment if your phone still shows an older UI. Media OS will remove app caches and registered service workers, request the latest app shell, then reload with a unique cache-busting URL.</p>
-          <div className="media-os-safe-note"><ShieldCheck size={15} /> Server project data and agent history are not deleted.</div>
-        </div>
-        <button className="media-os-hard-refresh" disabled={refreshingApp} onClick={() => void hardRefresh()}>
-          <RotateCcw size={17} className={refreshingApp ? 'spin' : ''} />
-          {refreshingApp ? 'Refreshing…' : 'Hard refresh app'}
-        </button>
       </section>
 
       <section className="media-os-settings-card policy-card">
-        <CheckCircle2 size={20} />
         <div>
-          <strong>Stale app-shell protection enabled</strong>
-          <p>The server sends the Media OS HTML shell with a no-store policy, so new deployments should normally appear without manual intervention. Hard Refresh remains available as a recovery tool.</p>
+          <h2>Old screen after an update?</h2>
+          <p>Clears this browser's copy of MediaOS and reloads it. Your episodes stay as they are.</p>
         </div>
+        <button disabled={refreshingApp} onClick={() => void hardRefresh()}>
+          {refreshingApp ? 'Reloading…' : 'Reload MediaOS'}
+        </button>
       </section>
+
+      <p className="media-os-settings-more"><a href="#/control">AI Control Center</a></p>
     </main>
   );
 }

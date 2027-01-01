@@ -1,6 +1,15 @@
 # Състояние
 
-Обновено: 2026-12-31
+Обновено: 2027-01-01
+
+## Нов изглед на MediaOS (в клон `claude/great-darwin-886ls0`, НЕ е deploy-нат)
+- Само frontend. Без промяна в Java, SQL, маршрути, LOCK или платени стъпки.
+- Цветове в `frontend/src/styles/theme.css`, взети от одобрения thumbnail. Правило: лайм = следващата стъпка, виолетово = готово/LOCKED. Нов цвят с друго значение не се добавя.
+- Начален екран (`EpisodeSelectorPage`, `home.css`): текущият епизод с кадър, напредък и един бутон „Continue with SHOTnn“.
+- Екран на епизода: лента с SHOT-ове, широки според времетраенето, видео вляво, текст и глас вдясно. Докато няма глас, текстът и гласът са първи. `&view=full|publishing|reels|distribution|review` отваря направо раздела.
+- Director чатът е скрит с `DIRECTOR_CHAT_VISIBLE=false` в `frontend/src/lib/directorChat.ts`. Кодът не е трит.
+- Излишният обяснителен текст е махнат. Съгласието за платен глас и render остава.
+- Прегледан в истински браузър с примерни данни (23 екрана, телефон и десктоп), не с данните от production.
 
 ## Клонове
 - Production от 31.12.2026: Backend `810bb9a2` от commit `8abe82e2be9db6c4dc18494de59540e421e5e920` и Worker `99eb1c72` от commit `a02e173ee1f2caf91f7e90ad4f30121df57d8848`, и двата SUCCESS, схема V189, 39 сцени в worker.
@@ -30,7 +39,7 @@
 ## Познати стари неуспехи (същите и на чист V187)
 - Remotion `tsc`: `ep001/.../Shot10SessionCreationPresentationV8.tsx(198,48)`. Файлът е защитен.
 - Backend: `RevisionRenderIntegrationTest.cpuClaimRejectsFinalCompositionAndFailsClosedWithoutPrivateStore`.
-- Frontend vitest: 4 теста в `DirectorQuietEpisodePage.test.mjs` и 3 файла, които не се зареждат (`DirectorShotChat.history`, `universalSceneChatMode`, `PackageShotWorkspace.contract`).
+- Frontend vitest: 3 файла, които не се зареждат, защото са за `node --test` (`DirectorShotChat.history`, `universalSceneChatMode`, `PackageShotWorkspace.contract`). С `node --test` падат 4 теста в `DirectorShotChat.history` и 2 в `PackageShotWorkspace.contract`, всички за скрития чат.
 - Remotion Node: 2 от 780 теста, във файловете `ep003-shot08-sharding-v3-p0`, `shot02-render-contract`.
 
 ## Блокирано

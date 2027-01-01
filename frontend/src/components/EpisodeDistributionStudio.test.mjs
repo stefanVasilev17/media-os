@@ -6,7 +6,7 @@ const page=readFileSync(new URL('../pages/DirectorQuietEpisodePage.tsx',import.m
 describe('Distribution Studio',()=>{
   it('shows compact product-like publication cards and opens one complete reader',()=>{
     expect(page).toContain('<EpisodeDistributionStudio key={packageId} packageId={packageId}/>');
-    expect(page).toContain("setTab('DISTRIBUTION')");
+    expect(page).toContain("['DISTRIBUTION','Distribution']");
     const cards=studio.slice(studio.indexOf('<div className="distribution-publications"'),studio.indexOf('    </>}\n    <dialog'));
     expect(studio).toContain('const publications=[...articles,...posts]');
     expect(cards).toContain('visible.items.map');

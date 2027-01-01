@@ -16,7 +16,8 @@
     "react": "latest",
     "react-dom": "latest",
     "lucide-react": "latest",
-    "@splinetool/runtime": "2.0.55"
+    "@splinetool/runtime": "2.0.55",
+    "@fontsource-variable/manrope": "5.2.8"
   },
   "devDependencies": {
     "@types/react": "latest",

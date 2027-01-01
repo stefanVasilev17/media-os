@@ -5,20 +5,20 @@ const page=readFileSync(new URL('../pages/DirectorQuietEpisodePage.tsx',import.m
 describe('Direct Reels Studio',()=>{
   it('uses the existing content-first workspace, no nested menu',()=>{
     expect(page).toContain('<EpisodeReelsStudio key={packageId} packageId={packageId}/>');
-    expect(page).toContain("setTab('REELS')");
+    expect(page).toContain("['REELS','Reels']");
     expect(studio).toContain('Recommended cuts');
     expect(studio).toContain('Other SHOTs to review');
-    expect(studio).toContain('Minimum 3. More are encouraged');
+    expect(studio).toContain('Minimum 3, cut from the Full Video in 16:9.');
     expect(studio).not.toContain('localStorage');
   });
   it('previews source intervals but only exports and locks actual verified clips',()=>{
-    expect(studio).toContain('This is not an exported clip');
+    expect(studio).toContain('not exported yet');
     expect(studio).toContain('masterSha256:data.master.sha256');
     expect(studio).toContain('startFrame:s.startFrame,endFrame:s.endFrame');
     expect(studio).toContain("r.state==='READY'&&!old");
     expect(studio).toContain("r.state==='LOCKED'");
     expect(studio).toContain('?download=true');
-    expect(studio).toContain('not automatically eligible YouTube Shorts');
+    expect(studio).toContain('For YouTube Shorts, use Vertical packaging');
     expect(studio).toContain('No new animation, voice, or aspect-ratio change');
   });
 });

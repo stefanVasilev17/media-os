@@ -61,15 +61,14 @@ export function EpisodeReviewStudio({packageId}:{packageId:string}){
    </section>
    <section className="distribution-section"><div className="distribution-row"><h3>Previous episode conclusions</h3><button type="button" disabled={!previous.length} className="director-minimal-subtle" onClick={()=>void copyPrevious()}><Copy size={15}/> Copy approved records</button></div>
     <div className="distribution-card"><div className="distribution-form"><label>Filter by category<select value={category} onChange={e=>void filter(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{label(c)}</option>)}</select></label></div>
-    <p className="distribution-meta">Latest 50 applicable approved records, permanent rules first. Review these before planning; hypotheses are not binding rules.</p>
-    {!previous.length&&<p>No matching approved records in Media OS. Existing GitHub production rules remain mandatory.</p>}
+    {!previous.length&&<p className="distribution-meta">Nothing saved yet.</p>}
     {previous.map(p=><details className="distribution-details" key={p.packageId+p.item.id}><summary>{p.episodeKey} · {p.item.title} — {label(p.item.kind)}</summary><p>{label(p.item.category)} · {label(p.item.classification)}</p>{display(p.item)}</details>)}</div>
    </section>
    {sections.map(s=>{const list=data.items.filter(i=>i.kind===s.kind&&i.state!=='RETIRED');return <section className="distribution-section" key={s.kind}>
     <div className="distribution-row"><h3>{s.name}</h3><button type="button" className="director-minimal-subtle" disabled={busy||!data.masterSha256||(s.kind==='ANALYTICS'&&!data.launchRecorded)} onClick={()=>open(null,s.kind)}><Plus size={15}/> Add</button></div>
-    {s.kind==='ANALYTICS'&&<p className="distribution-meta">{data.launchRecorded?'Manual source-backed observations only. Suggested review periods: 24–48 hours, 7 days, 30 days or later.':'Awaiting recorded public launch. No analytics have been inferred.'}</p>}
-    {s.kind==='CONCLUSION'&&<p className="distribution-meta">{currentConclusion?'Current conclusion approved.':'Conclusion pending or requires refreshed review.'} Production conclusions do not need future analytics and never authorize release.</p>}
-    {!list.length&&<p className="distribution-meta">No records yet.</p>}
+    {s.kind==='ANALYTICS'&&<p className="distribution-meta">{data.launchRecorded?'Good moments to check: 24–48 hours, 7 days and 30 days after launch.':'Opens after the video is public.'}</p>}
+    {s.kind==='CONCLUSION'&&<p className="distribution-meta">{currentConclusion?'Approved.':'Not approved yet.'}</p>}
+    {!list.length&&s.kind!=='ANALYTICS'&&s.kind!=='CONCLUSION'&&<p className="distribution-meta">Nothing saved yet.</p>}
     {list.map(i=><article className="distribution-card" key={i.id}><div className="distribution-row"><div className="distribution-info"><p className="distribution-meta">{label(i.category)} · {label(i.classification)} · {label(i.scope)}</p><h3>{i.title}</h3><span className="distribution-state" data-state={stale(i)?'Review again':i.state==='APPROVED'?'Approved':'Draft'}>{stale(i)?'Review again':label(i.state)}</span></div><button type="button" className="director-minimal-subtle" disabled={busy} onClick={()=>open(i,i.kind)}><FileText size={15}/> Open</button></div><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{i.body}</p></article>)}
     </section>;})}
    {data.items.some(i=>i.state==='RETIRED')&&<details className="distribution-details"><summary>Retired records</summary>{data.items.filter(i=>i.state==='RETIRED').map(i=><p key={i.id}><button type="button" className="director-minimal-subtle" onClick={()=>open(i,i.kind)}>{i.title}</button></p>)}</details>}

@@ -5,7 +5,7 @@ const page=readFileSync(new URL('../pages/DirectorQuietEpisodePage.tsx',import.m
 describe('Review and Learning content-first integration',()=>{
  it('uses the native episode workspace, separate from media actions',()=>{
   expect(page).toContain("<EpisodeReviewStudio key={packageId} packageId={packageId}/>");
-  expect(page).toContain("tab==='DISTRIBUTION'||tab==='REVIEW'");
+  expect(page).toContain("['REVIEW','Review']");
   expect(ui).toContain('Episode review');
   expect(ui).not.toContain('confirmCpuRender');
   expect(ui).not.toContain('confirmPaidElevenLabs');
@@ -21,7 +21,7 @@ describe('Review and Learning content-first integration',()=>{
   expect(ui).toContain('expectedRevision:selected?.revision??0');
   expect(ui).toContain('Approve this exact saved review revision?');
   expect(ui).toContain('!data.launchRecorded');
-  expect(ui).toContain('No analytics have been inferred.');
-  expect(ui).toContain('never authorize release');
+  expect(ui).toContain('Opens after the video is public.');
+  expect(ui).toContain('Not approved yet.');
  });
 });

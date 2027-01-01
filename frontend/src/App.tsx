@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { AppBar } from './components/AppBar';
 import { EpisodeSelectorPage } from './pages/EpisodeSelectorPage';
 import {ThreeFinishedEpisodes} from './pages/ThreeFinishedEpisodes';
 import { EpisodeNewPage } from './pages/EpisodeNewPage';
@@ -169,7 +170,7 @@ export function App() {
     const packageId=packageParams.get('packageId');
     const requestedShot=packageParams.get('shot');
     page=packageId&&/^[0-9a-fA-F-]{36}$/.test(packageId)
-      ?<DirectorQuietEpisodePage key={packageId+':'+(requestedShot??'default')} packageId={packageId} requestedShot={requestedShot}/>
+      ?<DirectorQuietEpisodePage key={packageId+':'+(requestedShot??'default')} packageId={packageId} requestedShot={requestedShot} requestedTab={packageParams.get('view')}/>
       :<EpisodePackageImportPage />;
   } else if (hash === '#/episodes/new' || hash.startsWith('#/episodes/new?')) {
     page = <EpisodeNewPage />;
@@ -211,6 +212,7 @@ export function App() {
 
   return (
     <div className="media-os-product-shell">
+      <AppBar hash={hash} />
       {page}
     </div>
   );

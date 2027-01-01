@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('package SHOT pages are derived from data and chat remounts on package/shot change',()=>{
   const page=read('./DirectorQuietEpisodePage.tsx');
-  assert.match(page,/episode\.shots\.map/);
-  assert.match(page,/importedEpisodeRoute\(packageId,shot\.shotKey\)/);
+  assert.match(page,/shotProgress\(episode\?\.shots/);
+  assert.match(page,/importedEpisodeRoute\(packageId,shotKey\)/);
   assert.equal((page.match(/<DirectorShotChat\b/g)||[]).length,1);
   assert.match(page,/<DirectorShotChat key=\{packageId\+':'\+activeShot\}/);
 });

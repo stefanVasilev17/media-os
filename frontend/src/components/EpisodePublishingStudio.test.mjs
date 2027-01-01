@@ -6,7 +6,7 @@ const page=readFileSync(new URL('../pages/DirectorQuietEpisodePage.tsx',import.m
 describe('Publishing Studio integrated into the actual Director workspace',()=>{
   it('uses the existing package and separate Publishing tab without replacing Full Video or SHOT',()=>{
     expect(page).toContain("'SHOT'|'FULL'|'PUBLISHING'");
-    expect(page).toContain("setTab('PUBLISHING')");
+    expect(page).toContain("['PUBLISHING','Publishing']");
     expect(page).toContain('<EpisodePublishingStudio key={packageId} packageId={packageId}/>');
     expect(page).toContain('src={fullUrl}');
     expect(page).toContain('src={shotVideoUrl}');
@@ -25,14 +25,14 @@ describe('Publishing Studio integrated into the actual Director workspace',()=>{
     expect(studio).toContain('No thumbnail image uploaded yet');
     expect(studio).toContain('readyForDirectorRelease');
     expect(studio).toContain('data.blockers.map');
-    expect(studio).toContain('No action here publishes externally');
+    expect(studio).toContain('Nothing here publishes to YouTube.');
     expect(studio).toContain('Copy complete description');
   });
 });
 
 describe('Director feedback: quiet content-first publishing',()=>{
   it('shows the five practical steps in order, without a nested field menu',()=>{
-    const order=['Title & thumbnail','02</span> Description','Tags & pinned comment','Captions & upload settings','Final review</h3>'];
+    const order=['Title & thumbnail','<h3>Description</h3>','Tags & pinned comment','Captions & upload settings','Final review</h3>'];
     const positions=order.map(x=>studio.indexOf(x));
     expect(positions.every(x=>x>=0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a,b)=>a-b));

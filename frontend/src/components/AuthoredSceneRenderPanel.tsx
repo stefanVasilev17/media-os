@@ -9,11 +9,12 @@ type State = {available: boolean; ready: boolean; locked: boolean; shotKey: stri
 type Props = {packageId: string; shotKey: string; refreshVersion: string; disabled?: boolean; onLocked?: () => void};
 
 const REASONS: Record<string, string> = {
-  SCENE_NOT_IN_LIVE_WORKER: 'the scene is not in the running render worker yet',
-  APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED: 'approve the current voice Take and lock the previous SHOTs first',
+  SCENE_NOT_IN_LIVE_WORKER: 'the scene is not on the render worker yet',
+  APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED: 'approve the voice and lock the previous SHOTs first',
   PRIVATE_VIDEO_STORAGE_NOT_WRITABLE: 'private video storage is unavailable',
 };
 const reason = (code: string) => REASONS[code] ?? code;
+const sentence = (text: string) => text ? text[0].toUpperCase() + text.slice(1) + '.' : 'Not ready to render yet.';
 
 async function checked<T>(response: Response): Promise<T> {
   if (!response.ok) throw Error('MediaOS ' + response.status + ': ' + (await response.text()).slice(0, 300));
@@ -78,26 +79,29 @@ export function AuthoredSceneRenderPanel({packageId, shotKey, refreshVersion, di
     finally {setBusy(false);}
   }
 
-  return <div className="director-minimal-render director-minimal-new-render">
-    {state && <p className="director-minimal-muted" role="status">
-      {state.locked ? shotKey + ' is locked.'
-        : running ? 'Rendering · ' + render?.progress + '%'
-          : state.ready ? 'Ready to render · ' + (state.durationInFrames / 30).toFixed(1) + ' s'
-            : 'Not ready: ' + state.blockers.map(reason).join(' · ')}</p>}
+  const seconds = state ? (state.durationInFrames / 30).toFixed(1) + ' s' : '';
+  const stale = !!render?.videoUrl && !state?.locked && !current && !!state?.sourceCommit;
+  return <div className="director-minimal-render authored-render">
+    {render?.videoUrl && <video key={render.videoUrl} controls playsInline preload="metadata" className="director-minimal-video"
+      src={render.videoUrl} aria-label={shotKey + ' review video'}/>}
+    {stale && <p role="status">This video is from an earlier version of the scene.</p>}
+    {render?.videoUrl && !state?.locked && <button type="button" className={stale ? 'director-minimal-subtle' : 'director-minimal-primary'}
+      disabled={busy || disabled} onClick={() => void lock()}>Lock {shotKey}</button>}
+    {running && <><p role="status">{render?.status === 'QUEUED' ? 'Waiting for the render worker…' : 'Rendering, ' + render?.progress + '%'}</p>
+      <progress max={100} value={render?.progress ?? 0} aria-label={shotKey + ' render progress'}/></>}
+    {state && !running && !state.locked && !current && !state.ready &&
+      <><p role="status">{sentence(state.blockers.map(reason).join('. '))}</p>
+        {!state.blockers.includes('APPROVED_VOICE_AND_LOCKED_PREDECESSORS_REQUIRED') &&
+          <button type="button" className="director-minimal-subtle" disabled={busy} onClick={() => void refresh()}>Check again</button>}</>}
+    {render?.status === 'FAILED' && <p role="alert">Last render failed: {render.error ?? 'unknown reason'}</p>}
     {canRender && <>
       <label className="director-minimal-confirm">
         <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>
-        I approve one video render using Railway CPU and the approved voice.</label>
-      <button type="button" className="director-minimal-primary" disabled={!consent} onClick={() => void start()}>
+        I approve one paid render, {seconds}</label>
+      <button type="button" className={render?.videoUrl && !stale ? 'director-minimal-subtle' : 'director-minimal-primary'} disabled={!consent} onClick={() => void start()}>
         Render {shotKey}</button></>}
-    {render?.status === 'FAILED' && <p role="alert">Last render failed: {render.error ?? 'unknown reason'}</p>}
-    {render?.videoUrl && <>
-      <video key={render.videoUrl} controls playsInline preload="metadata" className="director-minimal-video"
-        src={render.videoUrl} aria-label={shotKey + ' review video'}/>
-      {!state?.locked && !current && state?.sourceCommit && <p className="director-minimal-muted">This video is from an earlier scene version.</p>}
-      {!state?.locked && <button type="button" className="director-minimal-lock" disabled={busy || disabled} onClick={() => void lock()}>
-        Lock {shotKey}</button>}</>}
-    <button type="button" className="director-minimal-subtle" disabled={busy} onClick={() => void refresh()}>Refresh</button>
-    {error && <p role="alert">{error}</p>}
+    {!state && !error && <p role="status">Checking the scene…</p>}
+    {error && <><p role="alert">{error}</p>
+      <button type="button" className="director-minimal-subtle" disabled={busy} onClick={() => void refresh()}>Try again</button></>}
   </div>;
 }

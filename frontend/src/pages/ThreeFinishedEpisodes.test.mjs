@@ -27,7 +27,7 @@ describe('Three finished episodes only — erase standalone SHOT and voice media
   expect(app).toContain("hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003'");
   expect(app).toContain("page = <ThreeFinishedEpisodes episode=");
   expect(app).not.toContain("page = <EpisodeProductionLibraryPage");
-  expect(selector).toContain("window.location.hash='#/library/EP003'");
+  expect(selector).toContain("href: '#/library/EP003'");
  });
  it('EP003 source import page shows only full film, never old voice or SHOT widgets',()=>{
   expect(packages).toContain("details.episodeKey==='EP003'?<Ep003CumulativeFullVideo/>:<>");

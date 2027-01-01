@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,FileJson2,Upload,RotateCcw} from 'lucide-react';
+import {Upload} from 'lucide-react';
 import '../styles/episodePreparationQuiet.css';
 import '../styles/episodePackageImport.css';
 import {EpisodePackageVoiceStudioPanel} from '../components/EpisodePackageVoiceStudioPanel';
@@ -41,7 +41,6 @@ import {Ep003Shot11V1DirectorReview} from '../components/Ep003Shot11V1DirectorRe
 
 type Shot={shotKey:string;title:string;narration:string;voiceDirection:string;visualStory:unknown;voiceTaskStatus:string};
 type Imported={packageId:string;episodeKey:string;title:string;status:string;shotCount:number;beatCount:number;sourceSha256:string;shots:Shot[]};
-type Entry={packageId:string;episodeKey:string;title:string;status:string;shotCount:number;beatCount:number};
 type Preview={raw:string;hash:string;title:string;episodeKey:string;shots:number;beats:number};
 const BASE='/api/v1/episode-packages';
 
@@ -54,7 +53,6 @@ export function EpisodePackageImportPage(){
   const [file,setFile]=useState<File|null>(null);
   const [preview,setPreview]=useState<Preview|null>(null);
   const [confirmed,setConfirmed]=useState(false);
-  const [saved,setSaved]=useState<Entry[]>([]);
   const [details,setDetails]=useState<Imported|null>(null);
   const [activeVoiceShot,setActiveVoiceShot]=useState<string|null>(null);
   const [readinessRefresh,setReadinessRefresh]=useState(0);
@@ -64,7 +62,6 @@ export function EpisodePackageImportPage(){
   const requestId=useRef<string|null>(null);
   const inFlight=useRef(false);
 
-  async function refresh(){setSaved(await json<Entry[]>(await fetch(BASE,{cache:'no-store'})));}
   useEffect(()=>{
     const params=new URLSearchParams(window.location.hash.split('?',2)[1]||'');
     const packageId=params.get('packageId');
@@ -75,10 +72,7 @@ export function EpisodePackageImportPage(){
         return;
       }
       setBusy(true);
-      void Promise.all([
-        fetch(BASE+'/'+encodeURIComponent(packageId),{cache:'no-store'}).then(json<Imported>),
-        refresh()
-      ]).then(([episode])=>{
+      void fetch(BASE+'/'+encodeURIComponent(packageId),{cache:'no-store'}).then(json<Imported>).then(episode=>{
         setDetails(episode);
         setActiveVoiceShot(requestedShot&&episode.shots.some(s=>s.shotKey===requestedShot)
           ?requestedShot:null);
@@ -91,9 +85,8 @@ export function EpisodePackageImportPage(){
         setDetails(episode);
         setActiveVoiceShot('SHOT01');
         setNotice('EP003 prepared: 11 Director-locked voice SHOTs. Generate Slow Intake one SHOT at a time; paid calls require your approval.');
-        return refresh();
       }).catch(e=>setError(String(e))).finally(()=>setBusy(false));
-    }else{void refresh().catch(e=>setError(String(e)));}
+    }
   },[]);
 
   async function choose(next:File|null){
@@ -118,8 +111,7 @@ export function EpisodePackageImportPage(){
 
   async function importPackage(){
     if(!file||!preview||!confirmed||busy||inFlight.current)return;
-    if(!window.confirm('Import '+preview.episodeKey+' and prepare '+preview.shots+
-      ' PENDING_VOICE tasks? No OpenAI, ElevenLabs or render will run.'))return;
+    if(!window.confirm('Import '+preview.episodeKey+' with '+preview.shots+' SHOTs? Nothing paid will run.'))return;
     const id=requestId.current??window.crypto.randomUUID();
     requestId.current=id;inFlight.current=true;setBusy(true);setError('');
     try{
@@ -129,10 +121,9 @@ export function EpisodePackageImportPage(){
           expectedSha256:preview.hash,confirmSourceImport:true}),
       }));
       requestId.current=null;setPreview(null);setFile(null);setConfirmed(false);
-      await refresh();
       window.location.hash='#/episode-packages/import?packageId='
         +encodeURIComponent(result.packageId)+'&shot=SHOT01';
-    }catch(e){setError(String(e)+' Retry the same file to reuse the pending request ID.');}
+    }catch(e){setError(String(e)+' Try the same file again; it will not be imported twice.');}
     finally{inFlight.current=false;setBusy(false);}
   }
 
@@ -144,50 +135,29 @@ export function EpisodePackageImportPage(){
   }
 
   return <main className="media-os-page episode-hub episode-preparation episode-package-import">
-    <nav className="episode-preparation-nav"><button type="button"
-      onClick={()=>{window.location.hash='#/episodes';}}><ArrowLeft size={17}/> Episodes</button></nav>
     <header className="episode-preparation-header">
-      <h1>Import Episode Package</h1>
-      <p>Upload one Director-approved JSON file containing the complete script and visual story.
-        All SHOT and voice preparation tasks are created together. Import makes no paid calls.</p>
+      <h1>Import an episode</h1>
+      <p>Importing is free. It creates the SHOTs and their scripts.</p>
     </header>
     {error&&<p role="alert" className="episode-hub-error">{error}</p>}
     {notice&&<p role="status" className="episode-package-notice">{notice}</p>}
     <section className="episode-package-panel">
-      <h2><FileJson2 size={22}/> New source file</h2>
-      <label htmlFor="episode-package-file">Episode Package v1 (.json, up to 512 KiB)</label>
+      <label htmlFor="episode-package-file">Episode package (.json, up to 512 KB)</label>
       <input id="episode-package-file" type="file" accept=".json,application/json"
         disabled={busy} onChange={e=>void choose(e.target.files?.[0]??null)}/>
       {preview&&<>
         <div className="episode-package-overview">
           <strong>{preview.episodeKey} · {preview.title}</strong>
-          <p>{preview.shots} SHOTs · {preview.beats} HEAR → SEE beats</p>
-          <small>SHA-256: {preview.hash}</small>
+          <p>{preview.shots} SHOTs, {preview.beats} beats</p>
         </div>
         <label className="episode-package-confirm"><input type="checkbox" checked={confirmed}
           onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/>
-          I approve importing this source as immutable. Voice generation and OpenAI Agent Executor
-          require separate future authorization.</label>
+          The script in this file is final. It can't be edited after import.</label>
         <button type="button" className="episode-preparation-primary"
           disabled={!confirmed||busy} onClick={()=>void importPackage()}>
-          <Upload size={17}/> {busy?'Importing…':'Import all SHOTs · No paid calls'}
+          <Upload size={17}/> {busy?'Importing…':'Import '+preview.shots+' SHOTs'}
         </button>
       </>}
-    </section>
-    <section className="episode-package-panel">
-      <div className="episode-package-heading">
-        <h2>Imported episode packages</h2>
-        <button type="button" className="episode-preparation-secondary"
-          onClick={()=>void refresh().catch(e=>setError(String(e)))}>
-          <RotateCcw size={15}/> Refresh</button>
-      </div>
-      {saved.length===0?<p>No imported sources yet. EP001 and EP002 remain untouched.</p>
-        :saved.map(x=><button className="episode-package-entry" type="button" key={x.packageId}
-          onClick={()=>{window.location.hash='#/episode-packages/import?packageId='
-            +encodeURIComponent(x.packageId)+'&shot=SHOT01';}}>
-          <strong>{x.episodeKey} · {x.title}</strong>
-          <span>{x.shotCount} SHOTs · {x.beatCount} beats · {x.status}</span>
-        </button>)}
     </section>
     {details&&<section className="episode-package-panel">
        {details.episodeKey==='EP003'?<Ep003CumulativeFullVideo/>:<>

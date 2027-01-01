@@ -2,13 +2,18 @@ import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const page=readFileSync(new URL('./DirectorQuietEpisodePage.tsx',import.meta.url),'utf8');
 const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+const chatSwitch=readFileSync(new URL('../lib/directorChat.ts',import.meta.url),'utf8');
+const nativeShot=readFileSync(new URL('./EpisodeShotWorkspacePage.tsx',import.meta.url),'utf8');
 describe('MediaOS minimal Director surface is built from exact native operations',()=>{
-  it('uses one mutually exclusive Director Chat and resets render consent on revision changes',()=>{
+  it('keeps the Director Chat hidden but intact behind one switch',()=>{
+    expect(chatSwitch).toContain('DIRECTOR_CHAT_VISIBLE: boolean = false');
+    expect(page).toContain('{DIRECTOR_CHAT_VISIBLE&&<DirectorShotChat');
+    expect(nativeShot).toContain('{DIRECTOR_CHAT_VISIBLE && <div id="native-director-shot-chat"');
     expect(page.match(/<DirectorShotChat\b/g)).toHaveLength(1);
     expect(page).toMatch(/<DirectorShotChat[^>]*shotKey=\{activeShot\}/);
     expect(page).toContain("activeShot==='SHOT04'");
-    expect(page).toContain("(sourceRevisionId??'original')");
-    expect(page).toContain('sourceRevisionId={sourceRevisionId}');
+    expect(page).toContain("sourceRevisionId??'original')");
+    expect(page).toContain('sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId}');
   });
   it('preserves episode selector and sends imported packages to one quiet screen',()=>{
     expect(app).toContain('EpisodeSelectorPage');
@@ -16,7 +21,7 @@ describe('MediaOS minimal Director surface is built from exact native operations
     expect(app).toContain("hash === '#/'");
   });
   it('shows only a script editor, ElevenLabs, render and full film without factory panels',()=>{
-    expect(page).toContain('Your narration');
+    expect(page).toContain('aria-label="SHOT narration"');
     expect(page).toContain('Generate voice');
     expect(page).toContain('Render video');
     expect(page).toContain('Lock SHOT & add to Full Video');
@@ -39,7 +44,7 @@ describe('MediaOS minimal Director surface is built from exact native operations
     expect(page).toContain('lockShot(selectedVideo.renderId)');
     expect(page).toContain('key={fullUrl}');
     expect(page).toContain('src={fullUrl}');
-    expect(page).toContain('episode.shots.map');
+    expect(page).toContain('progress.map((shot,index)=>');
   });
 });
 
@@ -50,8 +55,7 @@ describe('Long episode Full Video remains one player and non-blocking',()=>{
     expect(page).toContain('(film?.locks.length??0)<2');
     expect(page).toContain('window.setInterval');
     expect(page).toContain('window.clearInterval');
-    expect(page).toContain('The combined MP4 will appear automatically in this single player.');
-    expect(page).toContain('Full Video is ready.');
+    expect(page).toContain('Joining the locked SHOTs. The video appears here by itself.');
     expect(page).toContain('src={fullUrl}');
     expect(page).toContain('key={fullUrl}');
   });
@@ -59,7 +63,7 @@ describe('Long episode Full Video remains one player and non-blocking',()=>{
     expect(page).toContain("film?.state==='ASSEMBLY_FAILED'");
     expect(page).toContain("root+'/film/retry'");
     expect(page).toContain('confirmRetry:true');
-    expect(page).toContain('Locked SHOT MP4s are preserved.');
+    expect(page).toContain('All locked SHOT MP4s are safe.');
     expect(page).toContain('no new Remotion or ElevenLabs call');
   });
 });
@@ -67,8 +71,8 @@ describe('Long episode Full Video remains one player and non-blocking',()=>{
 describe('Director sees only one current SHOT preview and one Full Video tab',()=>{
   it('never shows a visible render-version history or older video label',()=>{
     expect(page).toContain('const selectedVideo=locked');
-    expect(page).toContain('savedRenders.find(item=>item.renderId===locked.renderId)');
-    expect(page).toContain('savedRenders.find(item=>item.canLock)');
+    expect(page).toContain('lockedVideoUrl(locked.renderId)');
+    expect(page).toContain('scopedVideos.find(item=>item.canLock)');
     expect(page).toContain('src={shotVideoUrl}');
     expect(page).not.toContain('savedRenders.map(');
     expect(page).not.toContain('Earlier completed video');
@@ -77,7 +81,7 @@ describe('Director sees only one current SHOT preview and one Full Video tab',()
     expect(page).not.toContain('Existing videos & Lock');
   });
   it('Full Video shows only latest Director-locked SHOTs and one assembled film player',()=>{
-    expect(page).toContain('> Full Video</button>');
+    expect(page).toContain("['FULL','Full Video']");
     expect(page).toContain('src={fullUrl}');
     expect(page).toContain('key={fullUrl}');
     expect(page).not.toContain('lockedClipsToPreview=(film?.locks??[]).filter');
@@ -85,15 +89,14 @@ describe('Director sees only one current SHOT preview and one Full Video tab',()
     expect(page).not.toContain('lockedClipsToPreview.map(item=>');
     expect(page).not.toContain('src={lockedVideoUrl(item.renderId)}');
     expect(page).toContain('Locked');
-    expect(page).toContain('Only the combined MP4 of the currently locked sequence is shown.');
   });
   it('does not auto lock or start any new paid render from the Full Video tab',()=>{
     expect(page).toContain('lockShot(selectedVideo.renderId)');
     expect(page).toContain('confirmLock:true');
-    expect(page).toContain('Render new video (optional)');
+    expect(page).toContain('Render a new video');
     expect(page).toContain('open={!checkingSaved&&!shotVideoUrl}');
     expect(page).toContain('confirmCpuRender:true');
-    expect(page).toContain('I approve one new video render using Railway CPU.');
+    expect(page).toContain('I approve one paid video render');
     expect(page).toContain('This video cannot be locked because its original voice approval');
   });
 });
@@ -120,10 +123,9 @@ describe('New episode voice intake is independent of EP004 film support',()=>{
     expect(page).toContain('if(active)setFilmError(errorText(e))');
   });
   it('does not use EP004 film endpoints or render compositions for unconfigured episodes',()=>{
-    expect(page).toContain("if(episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'){setFilm(null);return;}");
-    expect(page).toContain("if(episode?.episodeKey!=='EP003'&&episode?.episodeKey!=='EP004'&&episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072')return;");
+    expect(page).toContain("r.status===404?null:result<FilmState>(r)");
     expect(page).toContain("const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;");
-    expect(page).toContain('Full Video production is not configured for this episode yet.');
+    expect(page).toContain('Full Video is not set up for this episode.');
   });
 });
 
@@ -188,7 +190,6 @@ describe('EP0072 approved V10 historical asset lock integration',()=>{
   expect(ep0072Panel).not.toContain('confirmCpuRender:true');
  });
  it('updates the shared Full Video and locked shot count while keeping export disabled',()=>{
-  expect(page).toContain("episode?.episodeKey!=='EP005'&&episode?.episodeKey!=='EP0072'");
   expect(page).toContain('onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}');
   expect(page).toContain("episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length");
  });
@@ -214,7 +215,7 @@ describe('EP0072 SHOT02 immutable V3 approval integration',()=>{
   expect(ep0072Shot02Panel).toContain('film.locks[0].renderId!==PREVIOUS_RENDER');
   expect(ep0072Shot02Panel).toContain('film.locks[1].renderId!==APPROVED_RENDER');
   expect(ep0072Shot02Panel).toContain('film.videoUrl!==null');
-  expect(page).toContain('No combined MP4 has been assembled.');
+  expect(page).toContain('SHOTs locked. Full Video appears when they are ready to join.');
  });
 });
 

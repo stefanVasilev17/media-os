@@ -1,0 +1,32 @@
+/*
+ * MediaOS theme. Taken from the channel's own thumbnails: ink-violet night, lime highlight, violet glow.
+ * One rule for colour: lime is always your next move, violet is always finished work.
+ */
+:root{
+  --bg:#0d0a14;--well:#09070f;--panel:#15111f;--raised:#1f1a2d;--hover:#292239;
+  --line:#2c2540;--line-strong:#4a3e6b;
+  --ink:#f5f2fb;--muted:#a79fbd;
+  --lime:#c4f52c;--lime-hover:#d6ff4f;--lime-ink:#151b00;
+  --violet:#8a6bff;--violet-soft:#c3b4ff;--violet-bg:#261c49;
+  --bad:#ff8378;--bad-bg:#3a1519;--bad-line:#7d2f33;
+  --warn:#ffc65c;
+  --font:"Manrope Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-family:var(--font);color:var(--ink);background:var(--bg);color-scheme:dark;
+}
+html,body,#root{background:var(--bg)}
+body{font-family:var(--font)}
+.media-os-product-shell{background:var(--bg);color:var(--ink);padding-bottom:48px;min-height:100dvh}
+:where(.media-os-product-shell) :is(button,a,input,textarea,select,summary,video):focus-visible{
+  outline:2px solid var(--lime);outline-offset:2px}
+::selection{background:var(--lime);color:var(--lime-ink)}
+
+.app-bar{height:60px;padding:0 clamp(16px,3vw,40px);display:flex;align-items:center;justify-content:space-between;
+  gap:16px;border-bottom:1px solid var(--line)}
+.app-bar.with-session{padding-right:128px}
+.app-mark{display:inline-flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;
+  font-size:15px;font-weight:800;letter-spacing:-.01em}
+.app-mark::before{content:"";width:5px;height:20px;border-radius:2px;background:var(--lime)}
+.app-links{display:flex;gap:4px}
+.app-links a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:8px}
+.app-links a:hover,.app-links a[aria-current=page]{color:var(--ink);background:var(--raised)}
+@media(max-width:600px){.app-bar{padding:0 16px;gap:8px}.app-bar.with-session{padding-right:96px}.app-links{gap:0}.app-links a{padding:8px 7px}}
