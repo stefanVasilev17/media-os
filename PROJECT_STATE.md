@@ -1,3 +1,9 @@
+# 2027-01-02 — EP009 LOCKED, publishing package drafted
+
+Director locked the whole film (13:24:52 UTC, 12 SHOTs). Full Video assembled, MediaOS sequence QA PASS, 18,143 frames. Publishing package, two thumbnails, caption text and Medium/DEV drafts are in `docs/publishing/` and await Director approval. Nothing uploaded or scheduled. Open: SRT export uses the wrong voice offset for new episodes, so its button stays hidden.
+
+---
+
 # 2027-01-02 — EP009 rendered by "Render all"
 
 First real run of the queue: 12/12 SHOTs succeeded on the first attempt, 12:22–13:19 UTC, 18,143 frames, READY FOR REVIEW. Facts re-checked against iVerify and Apple; no change needed. No LOCK yet: awaiting the Director's review of the whole film.
