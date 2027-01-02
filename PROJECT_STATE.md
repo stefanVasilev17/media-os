@@ -1,6 +1,6 @@
 # 2027-01-02 — EP006, EP007 and EP0072 retired, live
 
-On the Director's request the three unfinished episodes are hidden and can no longer be rendered, voiced or locked; their dedicated Java services, React panels and tests are removed (last version with them: `3577c1e`). Database rows, MP4s and voices are kept. EP005 is finished and on YouTube per the Director. No migration, no worker change. Live as `f28e2901-61d6-4f25-8a42-804b5744ec8f` from `acf8caf`. A Settings section that lists and permanently deletes their files is ready on the branch, not deployed. Details: `docs/claude/STATE.md`.
+On the Director's request the three unfinished episodes are hidden and can no longer be rendered, voiced or locked; their dedicated Java services, React panels and tests are removed (last version with them: `3577c1e`). Database rows, MP4s and voices are kept. EP005 is finished and on YouTube per the Director. No migration, no worker change. Live as `f28e2901-61d6-4f25-8a42-804b5744ec8f` from `acf8caf`. A Settings section that lists and permanently deletes their files is live as `85ac32fc-77c8-4b2a-963d-51eade12c28e` from `6b9ba02`; the Director has not used it yet. Details: `docs/claude/STATE.md`.
 
 ---
 
