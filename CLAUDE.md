@@ -53,7 +53,7 @@ LOCK дава само Director. „Тестовете минават“ не з
 - Гласът започва на кадър 54, при SHOT01 на кадър 0. Cue кадрите вече включват отместването.
 - Цял епизод: `/render-all`, `RenderAllService`, `V191`, `RenderAllPanel.tsx`. Докато редицата е отворена, единичният render и LOCK са спрени. Там предишният SHOT трябва да е SUCCEEDED, не LOCKED.
 - Всички гласове: `/voice-all`, `VoiceAllService`, `V192`, `VoiceAllPanel.tsx`. Генериран глас не е одобрен глас.
-- UI: `frontend/src/components/AuthoredSceneRenderPanel.tsx`. LOCK минава през съществуващия `/film/locks/{shotKey}`.
+- UI: `frontend/src/components/AuthoredSceneRenderPanel.tsx`. Екраните се избират в `frontend/src/routes/`; CSS на нова страница се добавя в `frontend/src/styles/pages.ts`. LOCK минава през съществуващия `/film/locks/{shotKey}`.
 
 Старите панели и маршрути за отделни SHOT-ове (EP004–EP0072 SHOT04) са история. Не ги копирай и не ги трий.
 
@@ -77,7 +77,7 @@ npm run build:factory
 node --test authored-scene-render.test.mjs package-first-pass-scene.test.mjs
 
 # Frontend
-cd frontend && npm install && npx tsc --noEmit && npx vitest run && npx vite build
+cd frontend && npm ci && npx tsc --noEmit && npx vitest run && npx vite build
 
 # Backend (Java 21)
 cd backend && mvn test

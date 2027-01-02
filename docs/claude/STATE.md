@@ -1,5 +1,20 @@
 # Състояние
 
+## Почистване на кода, памет и скорост (в клон `claude/busy-clarke-h03srz`, НЕ е deploy-нато)
+Поискано от Director на 02.01.2027. Без нова миграция, без промяна в сцени, LOCK, гласове, MP4, адреси на API или платени стъпки.
+- **Един контролер вместо много.** Глас и предишно видео за worker: `remotion/WorkerShotMediaController` (каталог `DedicatedShot`) вместо 70 класа. Render на SHOT-ове със собствена услуга: `workflow/DedicatedShotRenderController` вместо 37. Адресите са същите, а списъкът с разрешени POST пътища в `EpisodeFactoryDirectorRoutes` не е пипан.
+- **EP004 SHOT06–15**: общите проверки са в `workflow/Ep004ChainedShotRender`, всеки SHOT описва само своите данни.
+- **Допускане до платен render**: таблица `remotion/PreviewContract` вместо 34 метода.
+- Разделени са `RemotionCpuWorkerController.claim`, `GlobalCreationPreflightFilter`, `WorkloadRoute` и `EpisodeDirectorOverviewController`.
+- **Страница**: екраните се зареждат при отваряне (`frontend/src/routes/`). Стиловете остават общи и в същия ред (`frontend/src/styles/pages.ts`): нов CSS на страница се добавя и там. Файловете в `/assets` се пазят в браузъра, `index.html` не.
+- **Версии на пакети**: `frontend/package.json` вече няма `latest`, има `package-lock.json`.
+- **Памет**: `-XX:+UseSerialGC` в `docker-entrypoint.sh`, сменя се с `MEDIA_OS_JAVA_OPTS`. Проверката на SHA за MP4 е поточна, общият преглед не тегли аудио.
+- **Фонова работа**: махнати са 19 периодични проверки на заключени SHOT-ове. Скрит таб не пита сървъра.
+- **База**: 463 MB от 5000 MB, от тях 328 MB са трите финални филма EP001–EP003 в `remotion_render.video_data`. Местенето им в bucket иска съгласие от Director. След deploy дневният лог изброява осемте най-големи таблици.
+- Проверено: старият и новият код са сравнени с еднакви входове (заявки, права, допускане, готовност на SHOT, поемане от worker) без разлика; 24 екрана стар/нов изглеждат еднакво с примерни данни.
+- Не е проверено: Docker build в Railway, истински render и екраните с данните от production.
+- Следва: съгласие от Director за backend deploy. Worker-ът не е нужен.
+
 ## „Generate all voices“ (в production от 02.01.2027, по съгласие на Director)
 - **Backend в production: `2e4ff9df-5daf-4553-94ce-8c7b6699bd0d` SUCCESS от `545edb9bbbedc1f70ca4a84c4fcf84a5515b7b6a`** (схема V192). Idle проверка PASS, миграция V192 приложена, health UP, страницата съдържа новия екран, API без вход връща 401. Worker `4253f09c` от `7b798888` не е пипан и се свързва. Връщане назад: `5a7f709a88ca095ef6238ea8e3f3aaaaaf98cdc1`, заедно с двата SHA в pre-deploy командата.
 - Един бутон за всички липсващи гласове и едно общо одобрение след слушане. Поискано и одобрено от Director на 02.01.2027. Описание: `docs/production/AT_VOICE_ALL_V1.md`.
