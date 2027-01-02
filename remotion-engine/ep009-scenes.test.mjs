@@ -35,3 +35,6 @@ test('twelve scenes are found by file name and no frame shows production text',(
   const drawn=[...src.replace(/scene\('SHOT\d\d'/,'').matchAll(/'([^'\n]*)'/g)].map(m=>m[1]);
   for(const t of drawn)assert.doesNotMatch(t,/^(SHOT ?\d\d|debug|preview only)/i,`${k} ${t}`);}
 });
+test('the scenes pass the source safety check of the worker build',async()=>{
+ const {validateFactoryTree}=await import('./validate-factory-scenes.mjs');assert.ok(await validateFactoryTree()>=16);
+});

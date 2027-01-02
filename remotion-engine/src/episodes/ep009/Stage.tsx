@@ -40,16 +40,16 @@ const Enter: React.FC<{uri?: string; at: [number, number]}> = ({uri, at}) => {
 
 /** Turns the description of a SHOT into the component the render worker looks for. */
 export const scene = (shot: string, build: (t: T) => Film): React.FC<SceneProps> => ({verifiedCues, durationInFrames, previousLastFrameDataUri}) => {
-  const f = useCurrentFrame(), c = useRef<HTMLCanvasElement>(null), aux = useRef<HTMLCanvasElement[]>([]), [font, ready] = useState(false), [hold] = useState(() => delayRender('EP009 first paint'));
+  const f = useCurrentFrame(), c = useRef<HTMLCanvasElement>(null), layer = useRef<HTMLCanvasElement>(null), small = useRef<HTMLCanvasElement>(null), [font, ready] = useState(false), [hold] = useState(() => delayRender('EP009 first paint'));
   const film = useMemo(() => build(timeline(shot, verifiedCues, durationInFrames)), [verifiedCues, durationInFrames]);
   useLayoutEffect(() => {
-    if (!font || !c.current) return;
-    if (!aux.current.length) aux.current = [document.createElement('canvas'), document.createElement('canvas')];
-    paint(c.current.getContext('2d')!, f, film, aux.current[0], aux.current[1]); continueRender(hold);
+    if (!font || !c.current || !layer.current || !small.current) return;
+    paint(c.current.getContext('2d')!, f, film, layer.current, small.current); continueRender(hold);
   }, [f, film, font, hold]);
   return <AbsoluteFill style={{backgroundColor: '#05071A', overflow: 'hidden'}}>
     <ATPremiumTypographyGate onReady={() => ready(true)}/>
     <canvas ref={c} width={W} height={H} style={{width: '100%', height: '100%'}}/>
+    <canvas ref={layer} style={{display: 'none'}}/><canvas ref={small} style={{display: 'none'}}/>
     <Enter uri={previousLastFrameDataUri} at={film.enter ?? [W / 2, 470]}/>
   </AbsoluteFill>;
 };
