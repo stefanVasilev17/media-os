@@ -12,7 +12,7 @@
 | EP006 | 12 | Има код само за SHOT01 |
 | EP007 | – | Има код за SHOT01–06. SHOT05 V2 LOCKED. За SHOT06 не е намерен LOCK |
 | EP0072 | 12 | SHOT01–05 LOCKED (SHOT05 по думите на Director, 31.12.2026). Нова версия на SHOT01–04 по негово искане, започва се със SHOT01 |
-| EP009 | 12 | iPhone и d0wnp0ur. Гласовете и кадрите са одобрени, 12-те сцени са в production worker. Чака „Render all“ от Director (02.01.2027) |
+| EP009 | 12 | iPhone и d0wnp0ur. Гласовете и кадрите са одобрени, „Render all“ мина 12/12 на 02.01.2027. Чака преглед и LOCK от Director |
 
 ## EP0072: дигитално доверие при картови плащания
 Package `9dac04aa-6177-4a24-8f82-3b76d9242c68`. Източник: `docs/engineering/MEDIAOS_EX02_VERIFIED_PRODUCTION_INPUTS.md` (28.12.2026).

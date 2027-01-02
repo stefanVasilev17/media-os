@@ -1,3 +1,9 @@
+# 2027-01-02 — EP009 rendered by "Render all"
+
+First real run of the queue: 12/12 SHOTs succeeded on the first attempt, 12:22–13:19 UTC, 18,143 frames, READY FOR REVIEW. Facts re-checked against iVerify and Apple; no change needed. No LOCK yet: awaiting the Director's review of the whole film.
+
+---
+
 # 2027-01-02 — EP009 scenes live on the worker
 
 Director approved the frames and the deployment. Worker `8f2d766d-d794-4eb3-9cd6-ff8c19fa9e6c` SUCCESS from `9fc0d9b4e56bef7d9c1135376f0390b8754888ea`, capability confirmed with 63 scenes (12 new). Rollback `7b798888f3d706acb00955e466885296f0069e2c` (also reset `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA`). Backend untouched. No render started. Awaiting the Director's "Render all".
