@@ -18,6 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Set;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +32,227 @@ public class RemotionCpuWorkerController {
 
     private static final UUID PROJECT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final int MAX_VIDEO_BYTES = 256 * 1024 * 1024;
+
+    /** Compositions a scoped worker may ask for. An empty scope means "any queued render". */
+    private static final Set<String> CLAIM_SCOPES = Set.of(
+            RevisionRenderContract.SHOT,
+            "REVIEWED-SCENE",
+            "EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",
+            "EP007-SHOT01-RSA-TRUST-V1-VISUAL",
+            "EP0072-SHOT01-P2-V4-VISUAL",
+            "EP0072-SHOT02-P1-C03-V1-VISUAL",
+            "EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL",
+            "EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL",
+            "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL",
+            "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",
+            "EP007-SHOT04-RSA-MATH-V1-VISUAL",
+            "EP007-SHOT05-RSA-SCALE-V1-VISUAL",
+            "EP007-SHOT06-AUTHENTICATION-V1-VISUAL",
+            "EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
+            "EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
+            "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL",
+            "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL",
+            "EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL",
+            "EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL",
+            "EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL",
+            "EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL",
+            "EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL",
+            "EP005-SHOT03-COLD-CACHE-V1-VISUAL",
+            "EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL",
+            "EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL",
+            "EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL",
+            "EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL",
+            "EP002-DIRECTOR-V2-PIPELINE",
+            "EP002-DIRECTOR-MASTER",
+            "EP002-SHOT01-DRAFT",
+            "EP002-SHOT02-CANDIDATE",
+            "EP002-SHOT03-CANDIDATE",
+            "EP002-SHOT04-CANDIDATE",
+            "EP002-SHOT05-CANDIDATE",
+            "EP002-SHOT06-CANDIDATE",
+            "EP002-SHOT07-CANDIDATE",
+            "EP002-SHOT08-CANDIDATE",
+            "EP002-SHOT09-CANDIDATE",
+            "EP002-SHOT10-CANDIDATE",
+            "EP002-SHOT11-CANDIDATE",
+            "EP002-DIRECTOR-SHOT02-SHOT03",
+            "EP002-DIRECTOR-SHOT02-SHOT03-SHOT04",
+            "EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05",
+            "EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06",
+            "EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06-SHOT07",
+            "EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06-SHOT07-SHOT08",
+            "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL",
+            "EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL",
+            "EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL",
+            "EP004-SHOT06-SERVER-FLEET-V1-VISUAL",
+            "EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL",
+            "EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL",
+            "EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL",
+            "EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL",
+            "EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL",
+            "EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL",
+            "EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL",
+            "EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL",
+            "EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL");
+
+    /** One-shot CPU renders: an interrupted run fails and waits for a new Director request. */
+    private static final List<String> NO_RETRY_COMPOSITIONS = List.of(
+            "EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",
+            "EP007-SHOT01-RSA-TRUST-V1-VISUAL",
+            "EP0072-SHOT01-P2-V4-VISUAL",
+            "EP0072-SHOT02-P1-C03-V1-VISUAL",
+            "EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL",
+            "EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL",
+            "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL",
+            "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",
+            "EP007-SHOT04-RSA-MATH-V1-VISUAL",
+            "EP007-SHOT05-RSA-SCALE-V1-VISUAL",
+            "EP007-SHOT06-AUTHENTICATION-V1-VISUAL");
+
+    /** EP002 candidates whose voice and cues must still match when a CPU picks them up. */
+    private static final Map<String, String> STALE_EP002_ERRORS = Map.of(
+            "EP002-SHOT02-CANDIDATE", "SHOT02_SOURCE_OR_VOICE_STALE_BEFORE_CPU_CLAIM",
+
+            "EP002-SHOT03-CANDIDATE", "SHOT03_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT04-CANDIDATE", "SHOT04_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT05-CANDIDATE", "SHOT05_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT06-CANDIDATE", "SHOT06_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT07-CANDIDATE", "SHOT07_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT08-CANDIDATE", "SHOT08_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT09-CANDIDATE", "SHOT09_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT10-CANDIDATE", "SHOT10_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM",
+            "EP002-SHOT11-CANDIDATE", "SHOT11_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM");
+
+    /** Voice and preflight evidence that must still hold when a paid EP0072 render is accepted. */
+    private static final Map<String, String> EP0072_COMPLETION_PROOFS = Map.of(
+            "EP0072-SHOT01-P2-V4-VISUAL", """
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                  and r.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """,
+            "EP0072-SHOT02-P1-C03-V1-VISUAL", """
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                  and r.input_props->>'visualContract'='P1-C03-V1'
+                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT02'))
+                  and r.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
+                  and r.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
+                  and r.input_props->>'previousFrameCount'='929' and r.input_props->>'previousLastEncodedFrame'='928'
+                  and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
+
+                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
+                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
+                        and l.shot_key='SHOT01' and l.render_id='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'::uuid
+                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
+                        and prior.composition_id='EP0072-SHOT01-P2-V4-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
+                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=929
+                        and prior.input_props->>'expectedSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
+                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT01'
+                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
+                        and prior.video_object_key='mediaos/media/video/v1/f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4.mp4'
+                        and prior.video_object_bytes between 1024 and 33554432)
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT02_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT02'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """,
+            "EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL", """
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                  and r.input_props->>'visualContract'='LOCAL-TRUST-V1'
+                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT03'))
+                  and r.input_props->>'previousRenderId'='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'
+                  and r.input_props->>'previousSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
+                  and r.input_props->>'previousFrameCount'='1594' and r.input_props->>'previousLastEncodedFrame'='1593'
+                  and r.input_props->>'previousVideoSha256'='facb82054e666f068315b3e694e8a3fa232cbdeea32dfb801cadbe832186e90a' and r.input_props->>'previousPngSha256'='9eb3c672299b76b18dbfa946effc4604c60c1c4325d2ffdc370f9e7a42ffd063' and r.input_props->>'audioOffsetFrames'='54'
+
+                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
+                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
+                        and l.shot_key='SHOT02' and l.render_id='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'::uuid
+                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
+                        and prior.composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
+                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=1594
+                        and prior.input_props->>'expectedSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
+                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT02'
+                         and prior.input_props->>'visualContract'='P1-C03-V1' and prior.input_props->>'narrationSha256'='f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664'
+                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
+                        and prior.video_object_key='mediaos/media/video/v1/2c67e4b3-45e2-4fc5-a479-a233ba4005ec.mp4'
+                        and prior.video_object_bytes=6781914)
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT03_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT03'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)+54=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """,
+            "EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL", """
+                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
+                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
+                  and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
+                  and ep0072_shot04_revision_admitted(r.input_props)
+                  and r.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
+                  and r.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                  and r.input_props->>'previousFrameCount'='846' and r.input_props->>'previousLastEncodedFrame'='845'
+                  and r.input_props->>'previousVideoSha256'='bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf' and r.input_props->>'previousPngSha256'='28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239' and r.input_props->>'audioOffsetFrames'='54'
+
+                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
+                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
+                        and l.shot_key='SHOT03' and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid
+                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
+                        and prior.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
+                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=846
+                        and prior.input_props->>'expectedSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
+                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT03'
+                         and prior.input_props->>'visualContract'='LOCAL-TRUST-V1' and prior.input_props->>'narrationSha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
+                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
+                        and prior.video_object_key='mediaos/media/video/v1/78328b4d-6d3f-48e9-8ea9-5dc4beb86500.mp4'
+                        and prior.video_object_bytes=2044877)
+                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
+                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
+                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
+                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
+                         and t.revision::text=r.input_props->>'scriptRevision'
+                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
+                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
+                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
+                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
+                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
+                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
+                         and ceil(t.duration_seconds*30)+54=r.duration_in_frames
+                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
+                """);
 
     private final JdbcClient jdbc;
     private final ObjectMapper objectMapper;
@@ -64,47 +289,10 @@ public class RemotionCpuWorkerController {
         this(jdbc, mapper, storage, workerKey, null, null);
     }
 
-    static boolean isEp004Shot03Target(String scope) {
-        return "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot04Target(String scope) {
-        return "EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot05Target(String scope) {
-        return "EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL".equals(scope);
+    static boolean supportsScope(String scope) {
+        return scope.isEmpty() || CLAIM_SCOPES.contains(scope);
     }
 
-    static boolean isEp004Shot06Target(String scope) {
-        return "EP004-SHOT06-SERVER-FLEET-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot07Target(String scope) {
-        return "EP004-SHOT07-CASCADING-FAILURE-V1-VISUAL".equals(scope);
-    }
-
-    static boolean isEp004Shot08Target(String scope) {
-        return "EP004-SHOT08-REGIONAL-CONTAINMENT-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot09Target(String scope) {
-        return "EP004-SHOT09-HEALTH-VS-READINESS-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot10Target(String scope) {
-        return "EP004-SHOT10-CONTROLLED-RECOVERY-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot11Target(String scope) {
-        return "EP004-SHOT11-INCIDENT-CLOCK-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot12Target(String scope) {
-        return "EP004-SHOT12-CONTROLLED-RESTORATION-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot13Target(String scope) {
-        return "EP004-SHOT13-RESILIENT-DESIGN-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot14Target(String scope) {
-        return "EP004-SHOT14-ARCHITECTURE-PARADOX-V1-VISUAL".equals(scope);
-    }
-    static boolean isEp004Shot15Target(String scope) {
-        return "EP004-SHOT15-HUMAN-CONSEQUENCE-V1-VISUAL".equals(scope);
-    }
     public record ProgressRequest(int progress) {}
     public record FailureRequest(String error) {}
 
@@ -118,152 +306,71 @@ public class RemotionCpuWorkerController {
     ) {
         requireWorker(key, workerId);
         if(mediaObjects!=null)mediaObjects.requireWritable();
-        String scope=targetComposition==null?"":targetComposition.trim();
-        if (!scope.isEmpty() && !"REVIEWED-SCENE".equals(scope) && !RevisionRenderContract.SHOT.equals(scope) && !"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)
-                    && !"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)
-                    && !"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(scope)
-                    && !"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(scope)
-                    && !"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(scope)
-                && !"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT03-COLD-CACHE-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL".equals(scope)
-                && !"EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL".equals(scope)
-                && !"EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL".equals(scope)
-                && !"EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL".equals(scope)
-                && !isEp004Shot03Target(scope)
-                && !isEp004Shot04Target(scope)
-                && !isEp004Shot05Target(scope)
-                && !isEp004Shot06Target(scope)
-                && !isEp004Shot07Target(scope)
-                 && !isEp004Shot08Target(scope)
-                 && !isEp004Shot09Target(scope)
-                 && !isEp004Shot10Target(scope)
-                 && !isEp004Shot11Target(scope)
-                 && !isEp004Shot12Target(scope)
-                 && !isEp004Shot13Target(scope)
-                 && !isEp004Shot14Target(scope)
-                 && !isEp004Shot15Target(scope)
-                && !"EP002-DIRECTOR-V2-PIPELINE".equals(scope)
-                && !"EP002-DIRECTOR-MASTER".equals(scope)
-                && !"EP002-SHOT01-DRAFT".equals(scope)
-                && !"EP002-SHOT02-CANDIDATE".equals(scope)
-                && !"EP002-SHOT03-CANDIDATE".equals(scope)
-                && !"EP002-SHOT04-CANDIDATE".equals(scope)
-                && !"EP002-SHOT05-CANDIDATE".equals(scope)
-                && !"EP002-SHOT06-CANDIDATE".equals(scope)
-                && !"EP002-SHOT07-CANDIDATE".equals(scope)
-                && !"EP002-SHOT08-CANDIDATE".equals(scope)
-                && !"EP002-SHOT09-CANDIDATE".equals(scope)
-                && !"EP002-SHOT10-CANDIDATE".equals(scope)
-                && !"EP002-SHOT11-CANDIDATE".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06-SHOT07".equals(scope)
-                && !"EP002-DIRECTOR-SHOT02-SHOT03-SHOT04-SHOT05-SHOT06-SHOT07-SHOT08".equals(scope)) {
+        String scope = targetComposition == null ? "" : targetComposition.trim();
+        requireSupportedScope(scope);
+        retireInterruptedRenders(scope, sourceSha);
+        Map<String, Object> work = nextQueuedRender(scope, workerId, sourceSha);
+        if (work == null || failedStaleEp002Candidate(work) || !markRunning(work, workerId))
+            return ResponseEntity.noContent().build();
+        attachDynamicCandidate(work, workerId, sourceSha);
+        return ResponseEntity.ok(work);
+    }
+
+    private static void requireSupportedScope(String scope) {
+        if (!supportsScope(scope))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unsupported target composition for scoped CPU claim.");
-        }
+    }
 
-        if(scope.isEmpty()||"REVIEWED-SCENE".equals(scope)||RevisionRenderContract.SHOT.equals(scope))
+    private void retireInterruptedRenders(String scope, String sourceSha) {
+        boolean revision = RevisionRenderContract.SHOT.equals(scope);
+        boolean reviewed = "REVIEWED-SCENE".equals(scope);
+        if (scope.isEmpty() || reviewed || revision)
             jdbc.sql("select universal_scene_retire_stale_renders(:projectId)")
-                .param("projectId",PROJECT_ID).query(Integer.class).single();
-        if(RevisionRenderContract.SHOT.equals(scope)){
-            if(mediaObjects==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Private revision video storage is required.");
-            if(sourceSha==null || !sourceSha.matches("[a-f0-9]{40}"))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Revision worker source commit required.");
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='Revision worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='AT-FACTORY-REVISION-SHOT' and status='RUNNING'
-                  and not universal_scene_render_required(id,input_props)
-                  and updated_at<now()-interval '120 seconds'
-                """).param("projectId",PROJECT_ID).update();
+                    .param("projectId", PROJECT_ID).query(Integer.class).single();
+        if (revision) {
+            requireRevisionWorker(sourceSha);
+            failInterruptedRevisionRenders();
         }
-
-        // An interrupted EP002 preview is terminal until the Director explicitly
-        // requests another render. Never spend CPU repeatedly on stale voice mux failures.
-        if(scope.isEmpty()||"EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP006 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP006-SHOT01-HUMAN-ACTION-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT01-RSA-TRUST-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP0072-SHOT01-P2-V4-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP0072-SHOT01-P2-V4-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP0072 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT03-PUBLIC-KEY-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT04-RSA-MATH-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT05-RSA-SCALE-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
-        if(scope.isEmpty()||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(scope)){
-            jdbc.sql("""
-                update remotion_render set status='FAILED',progress=0,error='EP007 worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
-                where project_id=:projectId and composition_id='EP007-SHOT06-AUTHENTICATION-V1-VISUAL' and status='RUNNING' and updated_at<now()-interval '90 seconds'
-                """).param("projectId",PROJECT_ID).update();
-        }
+        failInterruptedOneShotRenders(scope);
         if (scope.isEmpty()) {
+            failInterruptedEp002Previews();
+            requeueInterruptedRenders();
+        }
+        if (reviewed) failInterruptedReviewedRenders();
+    }
+
+    private void requireRevisionWorker(String sourceSha) {
+        if (mediaObjects == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Private revision video storage is required.");
+        if (sourceSha == null || !sourceSha.matches("[a-f0-9]{40}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revision worker source commit required.");
+    }
+
+    private void failInterruptedRevisionRenders() {
+        jdbc.sql("""
+            update remotion_render set status='FAILED',progress=0,error='Revision worker heartbeat timeout. No automatic retry.',finished_at=now(),updated_at=now()
+            where project_id=:projectId and composition_id='AT-FACTORY-REVISION-SHOT' and status='RUNNING'
+              and not universal_scene_render_required(id,input_props)
+              and updated_at<now()-interval '120 seconds'
+            """).param("projectId",PROJECT_ID).update();
+    }
+
+    private void failInterruptedOneShotRenders(String scope) {
+        List<String> compositions = scope.isEmpty() ? NO_RETRY_COMPOSITIONS : List.of(scope);
+        if (!NO_RETRY_COMPOSITIONS.containsAll(compositions)) return;
+        jdbc.sql("""
+                update remotion_render set status='FAILED',progress=0,
+                    error=split_part(composition_id,'-',1)||' worker heartbeat timeout. No automatic retry.',
+                    finished_at=now(),updated_at=now()
+                where project_id=:projectId and composition_id in (:compositions)
+                  and status='RUNNING' and updated_at<now()-interval '90 seconds'
+                """).param("projectId", PROJECT_ID).param("compositions", compositions).update();
+    }
+
+    // An interrupted EP002 preview is terminal until the Director explicitly
+    // requests another render. Never spend CPU repeatedly on stale voice mux failures.
+    private void failInterruptedEp002Previews() {
         jdbc.sql("""
                 update remotion_render
                 set status='FAILED', progress=0,
@@ -277,7 +384,9 @@ public class RemotionCpuWorkerController {
                 """)
                 .param("projectId", PROJECT_ID)
                 .update();
+    }
 
+    private void requeueInterruptedRenders() {
         jdbc.sql("""
                 update remotion_render
                 set status='QUEUED', progress=0, worker_id=null,
@@ -292,15 +401,18 @@ public class RemotionCpuWorkerController {
                 """)
                 .param("projectId", PROJECT_ID)
                 .update();
+    }
 
-        }
-
-        if("REVIEWED-SCENE".equals(scope))jdbc.sql("""
+    private void failInterruptedReviewedRenders() {
+        jdbc.sql("""
                 update remotion_render set status='FAILED',error='Reviewed render interrupted; no automatic retry.',finished_at=now(),updated_at=now()
                 where project_id=:projectId and status='RUNNING' and input_props ?? 'sourceRevisionId'
                   and updated_at<now()-interval '90 seconds'
                 """).param("projectId",PROJECT_ID).update();
-        Map<String, Object> work = jdbc.sql(String.join("", """
+    }
+
+    private Map<String, Object> nextQueuedRender(String scope, String workerId, String sourceSha) {
+        return jdbc.sql(String.join("", """
                 select id, episode_id, composition_id, render_key, engine_version, input_props::text as input_props,
                        profile, width, height, fps, duration_in_frames
                 from remotion_render
@@ -1401,259 +1513,71 @@ public class RemotionCpuWorkerController {
                 .param("workerId",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
                 .param("targetComposition",scope)
-                .query((rs, rowNum) -> {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("renderId", rs.getObject("id", UUID.class));
-                    row.put("episodeId", rs.getObject("episode_id", UUID.class));
-                    row.put("compositionId", rs.getString("composition_id"));
-                    row.put("renderKey", rs.getString("render_key"));
-                    row.put("engineVersion", rs.getString("engine_version"));
-                    row.put("inputProps", readMap(rs.getString("input_props")));
-                    row.put("profile", rs.getString("profile"));
-                    row.put("width", rs.getInt("width"));
-                    row.put("height", rs.getInt("height"));
-                    row.put("fps", rs.getInt("fps"));
-                    row.put("durationInFrames", rs.getInt("duration_in_frames"));
-                    row.put("durationMs", Math.round(rs.getInt("duration_in_frames") * 1000d / rs.getInt("fps")));
-                    return row;
-                })
+                .query((rs, rowNum) -> claimedWork(rs))
                 .optional()
                 .orElse(null);
+    }
 
-        if (work == null) return ResponseEntity.noContent().build();
-        if ("EP002-SHOT02-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps = work.get("inputProps");
-            Map<?,?> props = rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision = props.get("scriptRevision");
-            int sourceFrames=Ep002Shot02EditorialPausePlan.sourceFramesForRender(
-                    props,(int) work.get("durationInFrames"));
-            boolean current = sourceFrames>0 && revision instanceof Number number && ep002Cues != null
-                    && ep002Cues.matchesCurrentShot02Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),sourceFrames);
-            if (!current) {
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT02_SOURCE_OR_VOICE_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
+    private Map<String, Object> claimedWork(ResultSet rs) throws SQLException {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("renderId", rs.getObject("id", UUID.class));
+        row.put("episodeId", rs.getObject("episode_id", UUID.class));
+        row.put("compositionId", rs.getString("composition_id"));
+        row.put("renderKey", rs.getString("render_key"));
+        row.put("engineVersion", rs.getString("engine_version"));
+        row.put("inputProps", readMap(rs.getString("input_props")));
+        row.put("profile", rs.getString("profile"));
+        row.put("width", rs.getInt("width"));
+        row.put("height", rs.getInt("height"));
+        row.put("fps", rs.getInt("fps"));
+        row.put("durationInFrames", rs.getInt("duration_in_frames"));
+        row.put("durationMs", Math.round(rs.getInt("duration_in_frames") * 1000d / rs.getInt("fps")));
+        return row;
+    }
+
+    /** True when the claimed EP002 candidate no longer matches the current voice and was failed instead. */
+    private boolean failedStaleEp002Candidate(Map<String, Object> work) {
+        String composition = String.valueOf(work.get("compositionId"));
+        String error = STALE_EP002_ERRORS.get(composition);
+        if (error == null || matchesCurrentEp002Voice(composition, work)) return false;
+        jdbc.sql("""
+                update remotion_render
+                set status='FAILED',progress=0,error=:error,finished_at=now(),updated_at=now()
+                where id=:id and project_id=:project and status='QUEUED'
+                """)
+                .param("error", error).param("id", work.get("renderId")).param("project", PROJECT_ID).update();
+        return true;
+    }
+
+    private boolean matchesCurrentEp002Voice(String composition, Map<String, Object> work) {
+        Map<?, ?> props = work.get("inputProps") instanceof Map<?, ?> map ? map : Map.of();
+        if (ep002Cues == null || !(props.get("scriptRevision") instanceof Number number)) return false;
+        return matchesCurrentEp002Voice(composition, props, String.valueOf(props.get("inputFingerprint")),
+                String.valueOf(props.get("voiceTakeId")), number.intValue(), (int) work.get("durationInFrames"));
+    }
+
+    private boolean matchesCurrentEp002Voice(String composition, Map<?, ?> props, String fingerprint, String take,
+                                             int revision, int frames) {
+        return switch (composition) {
+            case "EP002-SHOT02-CANDIDATE" -> {
+                int sourceFrames = Ep002Shot02EditorialPausePlan.sourceFramesForRender(props, frames);
+                yield sourceFrames > 0 && ep002Cues.matchesCurrentShot02Render(fingerprint, take, revision, sourceFrames);
             }
-        }
+            case "EP002-SHOT03-CANDIDATE" -> ep002Cues.matchesCurrentShot03Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT04-CANDIDATE" -> ep002Cues.matchesCurrentShot04Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT05-CANDIDATE" -> ep002Cues.matchesCurrentShot05Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT06-CANDIDATE" -> ep002Cues.matchesCurrentShot06Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT07-CANDIDATE" -> ep002Cues.matchesCurrentShot07Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT08-CANDIDATE" -> ep002Cues.matchesCurrentShot08Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT09-CANDIDATE" -> ep002Cues.matchesCurrentShot09Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT10-CANDIDATE" -> ep002Cues.matchesCurrentShot10Render(fingerprint, take, revision, frames);
+            case "EP002-SHOT11-CANDIDATE" -> ep002Cues.matchesCurrentShot11Render(fingerprint, take, revision, frames);
+            default -> true;
+        };
+    }
 
-        if ("EP002-SHOT03-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot03Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT03_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT04-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot04Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT04_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT05-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot05Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT05_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT06-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot06Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT06_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT07-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot07Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT07_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT08-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot08Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT08_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT09-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot09Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT09_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT10-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot10Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT10_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        if ("EP002-SHOT11-CANDIDATE".equals(work.get("compositionId"))) {
-            Object rawProps=work.get("inputProps");
-            Map<?,?> props=rawProps instanceof Map<?,?> map ? map : Map.of();
-            Object revision=props.get("scriptRevision");
-            int frames=(int)work.get("durationInFrames");
-            boolean current=revision instanceof Number number && ep002Cues!=null
-                    &&ep002Cues.matchesCurrentShot11Render(
-                        String.valueOf(props.get("inputFingerprint")),
-                        String.valueOf(props.get("voiceTakeId")),
-                        number.intValue(),frames);
-            if(!current){
-                jdbc.sql("""
-                    update remotion_render
-                    set status='FAILED',progress=0,
-                        error='SHOT11_SOURCE_VOICE_OR_CUES_STALE_BEFORE_CPU_CLAIM',
-                        finished_at=now(),updated_at=now()
-                    where id=:id and project_id=:project and status='QUEUED'
-                    """)
-                    .param("id",work.get("renderId")).param("project",PROJECT_ID).update();
-                return ResponseEntity.noContent().build();
-            }
-        }
-
-        UUID renderId = (UUID) work.get("renderId");
-        int claimed=jdbc.sql("""
+    private boolean markRunning(Map<String, Object> work, String workerId) {
+        return jdbc.sql("""
                 update remotion_render
                 set status='RUNNING', progress=5, worker_id=:workerId,
                     claimed_at=now(), started_at=now(), error=null, updated_at=now()
@@ -1662,24 +1586,23 @@ public class RemotionCpuWorkerController {
                        or universal_scene_render_admitted(id,input_props,false))
                 """)
                 .param("workerId", workerId.trim())
-                .param("id", renderId)
+                .param("id", work.get("renderId"))
                 .param("projectId", PROJECT_ID)
-                .update();
-        if(claimed!=1)return ResponseEntity.noContent().build();
+                .update() == 1;
+    }
 
-        // Transfer the exact reviewed overlay only to its authenticated, claimed Worker.
-        if(work.get("inputProps") instanceof Map<?,?> props&&props.containsKey("dynamicRuntimeCommit")){
-            String overlay=jdbc.sql("""
-                select e.dynamic_candidate_json from director_scene_render q join director_scene_ready_release e on e.id=q.release_id
-                join remotion_render r on r.id=q.render_id
-                where r.id=:id and r.status='RUNNING' and r.worker_id=:worker
-                  and e.runtime_commit=:source and e.dynamic_candidate_sha=r.input_props->>'dynamicCandidateSha256'
-                  and director_scene_render_admitted(r.id,r.input_props)
-                """).param("id",renderId).param("worker",workerId.trim()).param("source",sourceSha.trim())
-                .query(String.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Dynamic receipt no longer current."));
-            work.put("dynamicCandidateJson",overlay);
-        }
-        return ResponseEntity.ok(work);
+    // Transfer the exact reviewed overlay only to its authenticated, claimed Worker.
+    private void attachDynamicCandidate(Map<String, Object> work, String workerId, String sourceSha) {
+        if (!(work.get("inputProps") instanceof Map<?, ?> props) || !props.containsKey("dynamicRuntimeCommit")) return;
+        String overlay=jdbc.sql("""
+            select e.dynamic_candidate_json from director_scene_render q join director_scene_ready_release e on e.id=q.release_id
+            join remotion_render r on r.id=q.render_id
+            where r.id=:id and r.status='RUNNING' and r.worker_id=:worker
+              and e.runtime_commit=:source and e.dynamic_candidate_sha=r.input_props->>'dynamicCandidateSha256'
+              and director_scene_render_admitted(r.id,r.input_props)
+            """).param("id",work.get("renderId")).param("worker",workerId.trim()).param("source",sourceSha.trim())
+            .query(String.class).optional().orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Dynamic receipt no longer current."));
+        work.put("dynamicCandidateJson",overlay);
     }
 
     public ResponseEntity<Map<String, Object>> claim(String key,String workerId,String sourceSha) {
@@ -1828,99 +1751,7 @@ public class RemotionCpuWorkerController {
                 .param("worker",workerId.trim())
                 .param("sourceSha",sourceSha==null?"":sourceSha.trim())
                 .query((rs,n)->{
-                    if ("EP002-SHOT03-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot03Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT03 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT04-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot04Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT04 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT05-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot05Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT05 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT06-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot06Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT06 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT07-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot07Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT07 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT08-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot08Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT08 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT09-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot09Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT09 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT10-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot10Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT10 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT11-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        boolean current=ep002Cues!=null
-                                &&ep002Cues.matchesCurrentShot11Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    rs.getInt("duration_frames"));
-                        if(!current)throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT11 selected Take or Director voice cues changed during render.");
-                    }
-                    if ("EP002-SHOT02-CANDIDATE".equals(rs.getString("composition_id"))) {
-                        Map<String,Object> input=readMap(rs.getString("input_props_json"));
-                        int sourceFrames=Ep002Shot02EditorialPausePlan.sourceFramesForRender(
-                                input,rs.getInt("duration_frames"));
-                        boolean current=sourceFrames>0 && ep002Cues!=null
-                                && ep002Cues.matchesCurrentShot02Render(
-                                    rs.getString("fingerprint"),rs.getString("take_id"),
-                                    Integer.parseInt(rs.getString("script_revision")),
-                                    sourceFrames);
-                        if (!current) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "SHOT02 selected Take or source fingerprint changed during render.");
-                    }
+                    requireCurrentEp002Voice(rs);
                     return ResponseEntity.ok()
                             .contentType(MediaType.parseMediaType(rs.getString("content_type")))
                             .cacheControl(CacheControl.noStore())
@@ -1928,6 +1759,19 @@ public class RemotionCpuWorkerController {
                 })
                 .optional().orElseThrow(()->new ResponseStatusException(
                         HttpStatus.CONFLICT,"No valid selected voice for this worker-owned EP002 render."));
+    }
+
+    private void requireCurrentEp002Voice(ResultSet rs) throws SQLException {
+        String composition = rs.getString("composition_id");
+        if (!STALE_EP002_ERRORS.containsKey(composition)) return;
+        boolean current = ep002Cues != null && matchesCurrentEp002Voice(composition,
+                readMap(rs.getString("input_props_json")), rs.getString("fingerprint"), rs.getString("take_id"),
+                Integer.parseInt(rs.getString("script_revision")), rs.getInt("duration_frames"));
+        if (current) return;
+        String shot = composition.substring(6, 12);
+        throw new ResponseStatusException(HttpStatus.CONFLICT, shot + (shot.equals("SHOT02")
+                ? " selected Take or source fingerprint changed during render."
+                : " selected Take or Director voice cues changed during render."));
     }
 
     @PostMapping("/{renderId}/progress")
@@ -1985,150 +1829,7 @@ public class RemotionCpuWorkerController {
         if(Boolean.TRUE.equals(jdbc.sql("select composition_id='AT-FACTORY-REVISION-FINAL' from remotion_render where id=:render")
                 .param("render",renderId).query(Boolean.class).single()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Final assembly is not a CPU SHOT job.");
-        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT01-P2-V4-VISUAL").param("render",renderId).query(Boolean.class).single())){
-            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT01' for update of s").query(UUID.class).single();
-            if(!Boolean.TRUE.equals(jdbc.sql("""
-                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT01-P2-V4-VISUAL'
-                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
-                  and r.input_props->>'visualSha256'='358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f'
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT01_EP0072_RENDER')
-                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT01'
-                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
-                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                         and t.revision::text=r.input_props->>'scriptRevision'
-                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
-                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
-                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
-                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
-                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029'
-                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
-                         and ceil(t.duration_seconds*30)=r.duration_in_frames
-                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
-                """).param("render",renderId).query(Boolean.class).single()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
-        }
-        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT02-P1-C03-V1-VISUAL").param("render",renderId).query(Boolean.class).single())){
-            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT02' for update of s").query(UUID.class).single();
-            if(!Boolean.TRUE.equals(jdbc.sql("""
-                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL'
-                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
-                  and r.input_props->>'visualContract'='P1-C03-V1'
-                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT02'))
-                  and r.input_props->>'previousRenderId'='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'
-                  and r.input_props->>'previousSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
-                  and r.input_props->>'previousFrameCount'='929' and r.input_props->>'previousLastEncodedFrame'='928'
-                  and r.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'
-
-                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
-                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
-                        and l.shot_key='SHOT01' and l.render_id='f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4'::uuid
-                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
-                        and prior.composition_id='EP0072-SHOT01-P2-V4-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
-                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=929
-                        and prior.input_props->>'expectedSourceCommit'='8c17ae141f970610c1299475aab00ca82458b91e'
-                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT01'
-                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
-                        and prior.video_object_key='mediaos/media/video/v1/f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4.mp4'
-                        and prior.video_object_bytes between 1024 and 33554432)
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT02_EP0072_RENDER')
-                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT02'
-                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
-                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                         and t.revision::text=r.input_props->>'scriptRevision'
-                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
-                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
-                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
-                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
-                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664'
-                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
-                         and ceil(t.duration_seconds*30)=r.duration_in_frames
-                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
-                """).param("render",renderId).query(Boolean.class).single()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
-        }
-        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL").param("render",renderId).query(Boolean.class).single())){
-            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT03' for update of s").query(UUID.class).single();
-            if(!Boolean.TRUE.equals(jdbc.sql("""
-                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL'
-                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
-                  and r.input_props->>'visualContract'='LOCAL-TRUST-V1'
-                  and (director_scene_render_admitted(r.id,r.input_props) or not exists(select 1 from episode_director_shot_lock l where l.package_id::text=r.input_props->>'packageId' and l.shot_key='SHOT03'))
-                  and r.input_props->>'previousRenderId'='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'
-                  and r.input_props->>'previousSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
-                  and r.input_props->>'previousFrameCount'='1594' and r.input_props->>'previousLastEncodedFrame'='1593'
-                  and r.input_props->>'previousVideoSha256'='facb82054e666f068315b3e694e8a3fa232cbdeea32dfb801cadbe832186e90a' and r.input_props->>'previousPngSha256'='9eb3c672299b76b18dbfa946effc4604c60c1c4325d2ffdc370f9e7a42ffd063' and r.input_props->>'audioOffsetFrames'='54'
-
-                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
-                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
-                        and l.shot_key='SHOT02' and l.render_id='2c67e4b3-45e2-4fc5-a479-a233ba4005ec'::uuid
-                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
-                        and prior.composition_id='EP0072-SHOT02-P1-C03-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
-                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=1594
-                        and prior.input_props->>'expectedSourceCommit'='6d05981aba95d94a7a4d7468763fdc578f796a04'
-                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT02'
-                         and prior.input_props->>'visualContract'='P1-C03-V1' and prior.input_props->>'narrationSha256'='f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664'
-                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
-                        and prior.video_object_key='mediaos/media/video/v1/2c67e4b3-45e2-4fc5-a479-a233ba4005ec.mp4'
-                        and prior.video_object_bytes=6781914)
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT03_EP0072_RENDER')
-                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT03'
-                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
-                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                         and t.revision::text=r.input_props->>'scriptRevision'
-                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
-                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
-                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
-                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
-                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
-                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
-                         and ceil(t.duration_seconds*30)+54=r.duration_in_frames
-                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
-                """).param("render",renderId).query(Boolean.class).single()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
-        }
-        if(Boolean.TRUE.equals(jdbc.sql("select composition_id=:composition from remotion_render where id=:render").param("composition","EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL").param("render",renderId).query(Boolean.class).single())){
-            jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key='SHOT04' for update of s").query(UUID.class).single();
-            if(!Boolean.TRUE.equals(jdbc.sql("""
-                select exists(select 1 from remotion_render r where r.id=:render and r.composition_id='EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL'
-                  and r.profile='REVIEW' and r.episode_id is null and r.input_props->>'renderPurpose'='DIRECTOR_REVIEW'
-                  and r.input_props->>'visualContract'='CHALLENGE-PROOF-V1'
-                  and ep0072_shot04_revision_admitted(r.input_props)
-                  and r.input_props->>'previousRenderId'='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'
-                  and r.input_props->>'previousSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
-                  and r.input_props->>'previousFrameCount'='846' and r.input_props->>'previousLastEncodedFrame'='845'
-                  and r.input_props->>'previousVideoSha256'='bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf' and r.input_props->>'previousPngSha256'='28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239' and r.input_props->>'audioOffsetFrames'='54'
-
-                  and exists(select 1 from episode_director_shot_lock l join remotion_render prior on prior.id=l.render_id
-                      where l.package_id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and l.package_id::text=r.input_props->>'packageId'
-                        and l.shot_key='SHOT03' and l.render_id='78328b4d-6d3f-48e9-8ea9-5dc4beb86500'::uuid
-                        and prior.project_id='11111111-1111-1111-1111-111111111111'::uuid and prior.episode_id is null
-                        and prior.composition_id='EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
-                        and prior.width=1920 and prior.height=1080 and prior.fps=30 and prior.duration_in_frames=846
-                        and prior.input_props->>'expectedSourceCommit'='201ae58d7c65018858e13118af43aa2956e3be0f'
-                        and prior.input_props->>'packageId'=l.package_id::text and prior.input_props->>'sourceSha256'='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                        and prior.input_props->>'episodeKey'='EP0072' and prior.input_props->>'shotKey'='SHOT03'
-                         and prior.input_props->>'visualContract'='LOCAL-TRUST-V1' and prior.input_props->>'narrationSha256'='9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82'
-                        and prior.video_sha256=r.input_props->>'previousVideoSha256'
-                        and prior.video_object_key='mediaos/media/video/v1/78328b4d-6d3f-48e9-8ea9-5dc4beb86500.mp4'
-                        and prior.video_object_bytes=2044877)
-                  and exists(select 1 from production_preflight_audit a where a.id::text=r.input_props->>'preflightAuditId' and a.passed=true and a.action_key='POST__API_V1_EPISODE_PACKAGES_9DAC04AA_6177_4A24_8F82_3B76D9242C68_SHOTS_SHOT04_EP0072_RENDER')
-                  and exists(select 1 from episode_package_import p join episode_package_shot s on s.package_id=p.id and s.shot_key='SHOT04'
-                         join episode_package_voice_take t on t.shot_id=s.id and t.id::text=r.input_props->>'voiceTakeId'
-                         where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.id::text=r.input_props->>'packageId' and p.episode_key='EP0072' and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b'
-                         and t.revision::text=r.input_props->>'scriptRevision'
-                         and t.revision=(select max(revision) from episode_package_shot_revision where shot_id=s.id)
-                         and t.id=(select c.take_id from episode_package_voice_choice c where c.shot_id=s.id and c.revision=t.revision order by c.selected_at desc,c.id desc limit 1)
-                         and t.storage_status='OBJECT_VERIFIED' and t.audio_sha256=r.input_props->>'audioSha256'
-                         and t.audio_object_key is not null and t.audio_size_bytes between 512 and 25165824
-                         and t.generated_alignment->>'mediaos_spoken_script_sha256'='ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762'
-                         and ((t.content_type='audio/wav' and t.output_format like 'wav%') or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))
-                         and ceil(t.duration_seconds*30)+54=r.duration_in_frames
-                         and not exists(select 1 from episode_package_voice_request q where q.shot_id=s.id and q.status in ('IN_FLIGHT','UNCERTAIN'))))
-                """).param("render",renderId).query(Boolean.class).single()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
-        }
+        requireCurrentEp0072Evidence(renderId);
         if(!jdbc.sql("""
                 select not universal_scene_render_required(id,input_props) or universal_scene_render_admitted(id,input_props,false)
                 from remotion_render where id=:render
@@ -2174,6 +1875,16 @@ public class RemotionCpuWorkerController {
             }
             throw failure;
         }
+    }
+
+    private void requireCurrentEp0072Evidence(UUID renderId) {
+        String composition = jdbc.sql("select composition_id from remotion_render where id=:render")
+                .param("render", renderId).query(String.class).single();
+        String proof = EP0072_COMPLETION_PROOFS.get(composition);
+        if (proof == null) return;
+        jdbc.sql("select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id where p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.episode_key='EP0072' and s.shot_key=:shot for update of s").param("shot", composition.substring(7, 13)).query(UUID.class).single();
+        if (!Boolean.TRUE.equals(jdbc.sql(proof).param("render", renderId).query(Boolean.class).single()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072 approved current voice or preflight evidence changed before completion");
     }
 
     @PostMapping("/{renderId}/fail")

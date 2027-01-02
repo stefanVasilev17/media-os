@@ -1,30 +1,25 @@
 package com.architecturalthinking.mediaos.remotion;
 
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RemotionShot03ClaimTargetTest {
-    @Test
-    void shot04CanBeScopedWithoutWideningShot03Target() {
-        assertTrue(RemotionCpuWorkerController.isEp004Shot04Target(
-             "EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL"));
-        assertFalse(RemotionCpuWorkerController.isEp004Shot04Target(
-             "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL"));
-        assertFalse(RemotionCpuWorkerController.isEp004Shot04Target("SHOT04"));
+    @ParameterizedTest
+    @ValueSource(strings = {"", "AT-FACTORY-REVISION-SHOT", "REVIEWED-SCENE", "EP002-SHOT01-DRAFT",
+            "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL", "EP004-SHOT04-CONTINUOUS-GATEWAYS-V1-VISUAL",
+            "EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL"})
+    void exactKnownCompositionsCanBeClaimed(String scope) {
+        assertTrue(RemotionCpuWorkerController.supportsScope(scope));
     }
 
-    @Test
-    void onlyExactDirectorShot03CompositionIsTargetableOnExistingSharedWorker() {
-        assertTrue(RemotionCpuWorkerController.isEp004Shot03Target(
-                "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL"));
-        for(String bad:java.util.List.of(
-                "EP004-SHOT03-LIVING-WORLD-STORYBOARD-V1",
-                "EP004-SHOT02-TWO-GATEWAYS-V1-VISUAL",
-                "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL/extra",
-                "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL ",
-                "EP004-SHOT04-LIVING-GATEWAYS-V1-VISUAL",
-                "SHOT03","")) {
-            assertFalse(RemotionCpuWorkerController.isEp004Shot03Target(bad));
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"SHOT03", "SHOT04", "EP004-SHOT03-LIVING-WORLD-STORYBOARD-V1",
+            "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL/extra", "EP004-SHOT03-LIVING-GATEWAYS-V1-VISUAL ",
+            "EP004-SHOT04-LIVING-GATEWAYS-V1-VISUAL", "ep004-shot03-living-gateways-v1-visual"})
+    void similarNamesAreRefused(String scope) {
+        assertFalse(RemotionCpuWorkerController.supportsScope(scope));
     }
 }

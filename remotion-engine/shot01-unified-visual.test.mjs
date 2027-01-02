@@ -115,6 +115,6 @@ test('SHOT01 V2 is real-source-pinned manual 1080p REVIEW only; original locked 
   assert.match(worker,/inputProps\.expectedSourceCommit!==FACTORY_SOURCE_SHA/);
   assert.match(workerService,/r\.input_props->>'visualStylePass'='SHOT01_SHOT02_UNIFIED_V2'/);
   assert.match(workerService,/r\.profile='REVIEW'/);
-  assert.match(workerService,/!"EP002-SHOT01-DRAFT"\.equals\(scope\)/);
+  assert.match(workerService,/CLAIM_SCOPES = Set\.of\([^;]*"EP002-SHOT01-DRAFT"/);
   assert.doesNotMatch(shot,/visualSourceGitBlobSha\s*=/);
 });
