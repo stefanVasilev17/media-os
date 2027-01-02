@@ -8,14 +8,16 @@
 - Не е проверено: истински ElevenLabs глас през новия път и праговете на звуковата проверка върху истинска реч.
 - Следва: Director импортира EP009, генерира, слуша и одобрява 12-те гласа.
 
-## EP009: „How One Website Visit Can Hack an iPhone“ (сцените чакат преглед от Director)
+## EP009: „How One Website Visit Can Hack an iPhone“ (сцените са одобрени и са в production от 02.01.2027)
 - Package `e97305cf-7028-4d11-9af6-350a5226eeaa`. 12-те гласа са одобрени от Director на 02.01.2027 (потвърдено в лога на production).
 - 12-те сцени са в `remotion-engine/src/episodes/ep009/`: `Shot01`–`Shot12GeneratedScene.tsx`, `kit.ts` (рисуване), `Stage.tsx` (смени, надписи, вход от предишния SHOT), `timeline.ts` (думи към кадри), `narration.ts`. Посока: слоеве + жива карта.
 - Проверено локално: реалната композиция `AT-FACTORY-REVISION-SHOT`, 11-те прехода след истинско кодиране (PSNR 39.2–43.5, 30 от 30 различни кадъра), `ep009-scenes.test.mjs`, общите тестове за сцени, `build:factory`, темпо 12–21 знака в секунда, около 20 кадъра в секунда на 4 ядра.
 - Не е проверено: точните времена на истинските гласове (нямам достъп до тях) и звукът заедно с картината. Предварителният филм е с изчислено темпо и без звук.
 - Локален преглед: `remotion-engine/concepts/ep009-film/` показва избрани кадри от всички SHOT-ове.
 - Факти: сверени на 02.01.2027 по iVerify и Apple. Сверѝ пак преди публикуване.
-- Следва: Director гледа кадрите. След одобрение: отделно съгласие за един worker deploy, после Director натиска „Render all“.
+- Кадрите и worker deploy са одобрени от Director на 02.01.2027. **Worker в production: `8f2d766d-d794-4eb3-9cd6-ff8c19fa9e6c` SUCCESS от `9fc0d9b4e56bef7d9c1135376f0390b8754888ea`**, 63 сцени, 12 от тях за EP009, worker-ът се е свързал с backend. Връщане назад: `7b798888f3d706acb00955e466885296f0069e2c`, заедно с `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA` на Worker. Backend не е пипан.
+- Преди deploy: пусни и `node validate-factory-scenes.mjs`. Build-ът на worker-а отказва `document`, `window` и подобни в сцените; помощните canvas елементи се правят с React.
+- Следва: Director натиска „Render all“ в раздел Full Video, гледа филма и дава LOCK или казва кои SHOT-ове да се поправят.
 
 Обновено: 2027-01-02
 

@@ -1,3 +1,9 @@
+# 2027-01-02 — EP009 scenes live on the worker
+
+Director approved the frames and the deployment. Worker `8f2d766d-d794-4eb3-9cd6-ff8c19fa9e6c` SUCCESS from `9fc0d9b4e56bef7d9c1135376f0390b8754888ea`, capability confirmed with 63 scenes (12 new). Rollback `7b798888f3d706acb00955e466885296f0069e2c` (also reset `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA`). Backend untouched. No render started. Awaiting the Director's "Render all".
+
+---
+
 # 2027-01-02 — EP009 scenes written, waiting for the Director's review
 
 All 12 voices are approved by the Director. All 12 scenes exist in `remotion-engine/src/episodes/ep009/` and pass local checks through the real render composition, including the 11 encoded handoffs (PSNR 39.2 to 43.5). Real voice timing was not available locally; the preview uses estimated timing and has no sound. No paid render, no deployment.
