@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
-public class Ep007Shot02DirectorRenderService {
+public class Ep007Shot02DirectorRenderService implements DedicatedShotRender {
     public static final String DIRECTOR_LOCKED_SOURCE="c75e250899ecf8d6963bada1ea57a972d6b4ced5";
     public static final String COMPOSITION="EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL";
     public static final String SOURCE_SHA="7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104";
@@ -52,10 +52,6 @@ public class Ep007Shot02DirectorRenderService {
             @org.springframework.beans.factory.annotation.Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;this.verifier=verifier;this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,
@@ -129,6 +125,11 @@ public class Ep007Shot02DirectorRenderService {
               .param("source",SOURCE_SHA).param("render",UUID.fromString(PREVIOUS_RENDER))
               .param("composition",PREVIOUS_COMPOSITION).param("commit",PREVIOUS_SOURCE)
               .query((rs,n)->new Previous(rs.getString("video_sha256"))).optional().orElse(null);
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
     }
 
     public Readiness readiness(UUID packageId,String sourceCommit) {

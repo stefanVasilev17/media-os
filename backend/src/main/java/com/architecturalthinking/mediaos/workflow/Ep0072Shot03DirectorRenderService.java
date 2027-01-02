@@ -21,7 +21,7 @@ import static com.architecturalthinking.mediaos.workflow.Ep0072Shot03Timing.*;
 
 /** Dedicated EP0072/SHOT03 path. Dedicated isolated local trust path. */
 @Service
-public class Ep0072Shot03DirectorRenderService {
+public class Ep0072Shot03DirectorRenderService implements DedicatedShotRender {
     private final JdbcClient jdbc;
     private final RemotionRenderController renders;
     private final MediaObjectStore storage;
@@ -33,9 +33,6 @@ public class Ep0072Shot03DirectorRenderService {
             @Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit) {
         this.jdbc=jdbc; this.renders=renders; this.storage=storage; this.verifier=verifier; this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,String expectedSourceCommit,
-                             UUID expectedVoiceTakeId,int maximumFrames,Boolean confirmCpuRender) {}
     public record Readiness(boolean ready,String episodeKey,String shotKey,String packageId,String selectedTakeId,
                             String narrationSha256,String sourceSha256,int durationInFrames,Map<String,Integer> cueFrames,
                             String expectedSourceCommit,List<String> blockers,String nextAction) {}
@@ -111,6 +108,16 @@ public class Ep0072Shot03DirectorRenderService {
         try{storage.verifyVideoManifest(result.key(),result.sha(),result.bytes());return result;}
         catch(Exception unavailable){return null;}
     }
+    @Override
+    public String composition() {
+        return COMPOSITION;
+    }
+
+    @Override
+    public Readiness readiness(UUID packageId, String sourceCommit) {
+        return readiness(packageId);
+    }
+
     public Readiness readiness(UUID packageId) { return evaluate(packageId,selected(ownedShot(packageId,false),packageId)); }
 
     static boolean supportedReviewAudio(String contentType,String outputFormat) {

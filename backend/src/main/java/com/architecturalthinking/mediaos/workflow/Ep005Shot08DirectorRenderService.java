@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
-public class Ep005Shot08DirectorRenderService {
+public class Ep005Shot08DirectorRenderService implements DedicatedShotRender {
     public static final String COMPOSITION="EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL";
     public static final String SOURCE_SHA="778074b573861dde75b79386a69d806963399a8a74263301057e331c54b5304f";
     public static final int FPS=30;
@@ -73,10 +73,6 @@ public class Ep005Shot08DirectorRenderService {
             @org.springframework.beans.factory.annotation.Value("${MEDIA_OS_EP005_LOGO_SHA256:}") String assetSha){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;this.verifier=verifier;this.approvedCommit=approvedCommit;this.assetSha=assetSha;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,
@@ -165,6 +161,11 @@ public class Ep005Shot08DirectorRenderService {
               .query((rs,n)->new Previous(rs.getString("video_sha256"),rs.getString("props")))
               .optional().orElse(null);
     }
+    @Override
+    public String composition() {
+        return COMPOSITION;
+    }
+
     public Readiness readiness(UUID packageId,String sourceCommit) {
         var actor=DirectorIdentity.requireDirector();
         return readinessOwned(packageId,actor.issuer(),actor.subject());

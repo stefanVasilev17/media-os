@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
-public class Ep007Shot03DirectorRenderService {
+public class Ep007Shot03DirectorRenderService implements DedicatedShotRender {
     public static final String DIRECTOR_LOCKED_SOURCE="fd23437de4d2c0acaf7823c0062ee03f1ceb0f22";
     public static final String COMPOSITION="EP007-SHOT03-PUBLIC-KEY-V1-VISUAL";
     public static final String SOURCE_SHA="7a57d14b7ac3ef7eafbbc06eafca4700a48231245648887806a72ad392bd9104";
@@ -50,10 +50,6 @@ public class Ep007Shot03DirectorRenderService {
             @org.springframework.beans.factory.annotation.Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;this.verifier=verifier;this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,
@@ -142,6 +138,11 @@ public class Ep007Shot03DirectorRenderService {
             """).param("packageId",packageId).param("issuer",actor.issuer()).param("subject",actor.subject())
               .param("source",SOURCE_SHA).param("composition",COMPOSITION).param("lockedSource",DIRECTOR_LOCKED_SOURCE)
               .query(Boolean.class).single();
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
     }
 
     public Readiness readiness(UUID packageId,String sourceCommit) {

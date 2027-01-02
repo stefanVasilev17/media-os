@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
-public class Ep006Shot01DirectorRenderService {
+public class Ep006Shot01DirectorRenderService implements DedicatedShotRender {
     public static final String COMPOSITION="EP006-SHOT01-HUMAN-ACTION-V1-VISUAL";
     public static final String SOURCE_SHA="cf58a18e7ea3ae68505052be5a87491a994e5644e22f26460db359c70a3f83a6";
     public static final int FPS=30;
@@ -51,10 +51,6 @@ public class Ep006Shot01DirectorRenderService {
             @org.springframework.beans.factory.annotation.Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;this.verifier=verifier;this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,
@@ -106,6 +102,11 @@ public class Ep006Shot01DirectorRenderService {
                         rs.getString("delivery"),rs.getString("alignment"),
                         rs.getBigDecimal("duration_seconds"),rs.getString("audio_object_key"),rs.getString("audio_sha256"),rs.getString("spoken_sha"),rs.getBoolean("unresolved")))
                 .optional().orElse(null);
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
     }
 
     public Readiness readiness(UUID packageId,String sourceCommit) {

@@ -22,7 +22,7 @@ import static com.architecturalthinking.mediaos.workflow.Ep0072Shot02Timing.*;
 
 /** Dedicated EP0072/SHOT02 path. It never uses the EP007 V1 source, voice, or composition. */
 @Service
-public class Ep0072Shot02DirectorRenderService {
+public class Ep0072Shot02DirectorRenderService implements DedicatedShotRender {
     private final JdbcClient jdbc;
     private final RemotionRenderController renders;
     private final MediaObjectStore storage;
@@ -35,9 +35,6 @@ public class Ep0072Shot02DirectorRenderService {
             @Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit) {
         this.jdbc=jdbc; this.renders=renders; this.storage=storage; this.verifier=verifier; this.mapper=mapper; this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,String expectedSourceCommit,
-                             UUID expectedVoiceTakeId,int maximumFrames,Boolean confirmCpuRender) {}
     public record Readiness(boolean ready,String episodeKey,String shotKey,String packageId,String selectedTakeId,
                             String narrationSha256,String sourceSha256,int durationInFrames,Map<String,Integer> cueFrames,
                             String expectedSourceCommit,List<String> blockers,String nextAction) {}
@@ -117,6 +114,16 @@ public class Ep0072Shot02DirectorRenderService {
         if(!verified.verified())throw new IllegalArgumentException("DETAIL_PROVIDER_CUES_NOT_VERIFIED:"+verified.failureCode());
         return Ep0072Shot02Timing.details(take.duration(),verified.cues(),frames);
     }
+    @Override
+    public String composition() {
+        return COMPOSITION;
+    }
+
+    @Override
+    public Readiness readiness(UUID packageId, String sourceCommit) {
+        return readiness(packageId);
+    }
+
     public Readiness readiness(UUID packageId) { return evaluate(packageId,selected(ownedShot(packageId,false),packageId)); }
 
     static boolean supportedReviewAudio(String contentType,String outputFormat) {

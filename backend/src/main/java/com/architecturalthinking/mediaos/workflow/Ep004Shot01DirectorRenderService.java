@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-public final class Ep004Shot01DirectorRenderService {
+public final class Ep004Shot01DirectorRenderService implements DedicatedShotRender {
     public static final String COMPOSITION="EP004-SHOT01-ORDINARY-WORKDAY-V1-VISUAL";
     public static final String SOURCE_SHA="a47b5d2af200014828089bcfb0812017970a8ecfe623cefc67456359af4fe365";
     public static final int FPS=30;
@@ -41,10 +41,6 @@ public final class Ep004Shot01DirectorRenderService {
             RemotionRenderController renders,MediaObjectStore storage){
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;this.storage=storage;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,
@@ -96,6 +92,11 @@ public final class Ep004Shot01DirectorRenderService {
                         rs.getString("delivery"),rs.getString("alignment"),
                         rs.getBigDecimal("duration_seconds"),rs.getString("audio_object_key")))
                 .optional().orElse(null);
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
     }
 
     public Readiness readiness(UUID packageId,String sourceCommit) {

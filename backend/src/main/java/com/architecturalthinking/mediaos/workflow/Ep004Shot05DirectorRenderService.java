@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
-public final class Ep004Shot05DirectorRenderService {
+public final class Ep004Shot05DirectorRenderService implements DedicatedShotRender {
     public static final String COMPOSITION="EP004-SHOT05-LIVING-ROUTE-CAUSALITY-V1-VISUAL";
     public static final String SOURCE_SHA=Ep004Shot01DirectorRenderService.SOURCE_SHA;
     public static final int FPS=30;
@@ -38,10 +38,6 @@ public final class Ep004Shot05DirectorRenderService {
         this.jdbc=jdbc;this.mapper=mapper;this.renders=renders;
         this.storage=storage;this.voices=voices;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,
-            String expectedSourceCommit,UUID expectedVoiceTakeId,
-            int maximumFrames,Boolean confirmCpuRender) {}
     public record Readiness(boolean ready,String episodeKey,String shotKey,
             String selectedTakeId,String narrationSha256,String sourceSha256,
             int durationInFrames,Map<String,Integer> cueFrames,
@@ -111,6 +107,11 @@ public final class Ep004Shot05DirectorRenderService {
                   rs.getLong("video_object_bytes"),rs.getInt("duration_in_frames"),
                   rs.getString("source_commit"),rs.getInt("world_start")))
               .optional().orElse(null);
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
     }
 
     public Readiness readiness(UUID packageId,String sourceCommit) {

@@ -21,7 +21,7 @@ import static com.architecturalthinking.mediaos.workflow.Ep0072Shot01Timing.*;
 
 /** Dedicated EP0072/SHOT01 path. It never uses the EP007 V1 source, voice, or composition. */
 @Service
-public class Ep0072Shot01DirectorRenderService {
+public class Ep0072Shot01DirectorRenderService implements DedicatedShotRender {
     private final JdbcClient jdbc;
     private final RemotionRenderController renders;
     private final MediaObjectStore storage;
@@ -33,9 +33,6 @@ public class Ep0072Shot01DirectorRenderService {
             @Value("${RAILWAY_GIT_COMMIT_SHA:}") String approvedCommit) {
         this.jdbc=jdbc; this.renders=renders; this.storage=storage; this.verifier=verifier; this.approvedCommit=approvedCommit;
     }
-
-    public record CpuRequest(UUID requestId,String expectedNarrationSha256,String expectedSourceCommit,
-                             UUID expectedVoiceTakeId,int maximumFrames,Boolean confirmCpuRender) {}
     public record Readiness(boolean ready,String episodeKey,String shotKey,String packageId,String selectedTakeId,
                             String narrationSha256,String sourceSha256,int durationInFrames,Map<String,Integer> cueFrames,
                             String expectedSourceCommit,List<String> blockers,String nextAction) {}
@@ -74,6 +71,16 @@ public class Ep0072Shot01DirectorRenderService {
                         rs.getObject("take_id",UUID.class),rs.getString("alignment"),rs.getBigDecimal("duration_seconds"),rs.getString("audio_object_key"),
                         rs.getString("audio_sha256"),rs.getString("spoken_sha"),rs.getString("content_type"),rs.getString("output_format"),rs.getBoolean("unresolved")))
                 .optional().orElse(null);
+    }
+
+    @Override
+    public String composition() {
+        return COMPOSITION;
+    }
+
+    @Override
+    public Readiness readiness(UUID packageId, String sourceCommit) {
+        return readiness(packageId);
     }
 
     public Readiness readiness(UUID packageId) { return evaluate(packageId,selected(ownedShot(packageId,false),packageId)); }

@@ -23,16 +23,13 @@ import java.util.UUID;
  * Readiness and paid CPU request for the EP004 SHOTs that continue a pinned, Director-locked predecessor
  * (SHOT06 to SHOT15). A subclass only describes its SHOT; every check lives here once.
  */
-abstract class Ep004ChainedShotRender {
+abstract class Ep004ChainedShotRender implements DedicatedShotRender {
     public static final String SOURCE_SHA = Ep004Shot01DirectorRenderService.SOURCE_SHA;
     static final int FPS = 30;
     static final int BREATH_FRAMES = 72;
     private static final int MINIMUM_FRAMES = 600;
     private static final int MAXIMUM_FRAMES = 9000;
     private static final Logger LOG = LoggerFactory.getLogger(Ep004ChainedShotRender.class);
-
-    public record CpuRequest(UUID requestId, String expectedNarrationSha256, String expectedSourceCommit,
-                             UUID expectedVoiceTakeId, int maximumFrames, Boolean confirmCpuRender) {}
 
     public record Readiness(boolean ready, String episodeKey, String shotKey, String selectedTakeId,
                             String narrationSha256, String sourceSha256, int durationInFrames,
@@ -99,6 +96,12 @@ abstract class Ep004ChainedShotRender {
     /** Hands the verified properties to the exact preview method of this SHOT. */
     abstract Map<String, Object> ensurePreview(Map<String, Object> props);
 
+    @Override
+    public final String composition() {
+        return shot.composition();
+    }
+
+    @Override
     public Readiness readiness(UUID packageId, String sourceCommit) {
         var director = DirectorIdentity.requireDirector();
         var report = voices.reportOwnedPackage(packageId, director.issuer(), director.subject());
@@ -134,6 +137,7 @@ abstract class Ep004ChainedShotRender {
                 previous == null ? null : previous.sha256(), List.copyOf(blockers), nextAction(blockers.isEmpty()));
     }
 
+    @Override
     public Map<String, Object> queue(UUID packageId, CpuRequest request, UUID auditId) {
         var director = DirectorIdentity.requireDirector();
         requireExplicitApproval(request, auditId);
