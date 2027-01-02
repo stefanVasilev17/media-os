@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Serves the approved voice and the previous MP4 to the worker for every dedicated EP004-EP0072 SHOT.
+ * Serves the approved voice and the previous MP4 to the worker for every dedicated EP004 and EP005 SHOT.
  * Which SHOTs exist is decided by {@link DedicatedShot}; any other route answers 404.
  */
 @RestController

@@ -78,11 +78,11 @@ class WorkloadHttpAuthorizationTest {
         @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep002-selected-voice")
         String ep002SelectedVoice() { return "selected-voice"; }
 
-        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-previous-video")
-        String ep0072Shot03Predecessor() { return "predecessor"; }
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep005-shot03-previous-video")
+        String ep005Shot03Predecessor() { return "predecessor"; }
 
-        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep0072-shot03-selected-voice")
-        String ep0072Shot03Voice() { return "selected-voice"; }
+        @GetMapping("/api/v1/remotion/renders/worker/{renderId}/ep005-shot03-selected-voice")
+        String ep005Shot03Voice() { return "selected-voice"; }
 
         @PostMapping("/api/v1/episodes")
         String episode() { return "episode"; }
@@ -202,7 +202,7 @@ class WorkloadHttpAuthorizationTest {
             mvc.perform(get("/api/v1/remotion/renders/worker/" + renderId + "/ep002-selected-voice"))
                     .andExpect(status().isUnauthorized());
 
-            for (String op : java.util.List.of("/ep0072-shot03-previous-video", "/ep0072-shot03-selected-voice")) {
+            for (String op : java.util.List.of("/ep005-shot03-previous-video", "/ep005-shot03-selected-voice")) {
                 String path = "/api/v1/remotion/renders/worker/" + renderId + op;
                 mvc.perform(get(path)
                                 .header("X-Media-OS-Worker", cpuWorkerId)

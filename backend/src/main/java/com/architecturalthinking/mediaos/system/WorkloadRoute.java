@@ -93,11 +93,6 @@ public record WorkloadRoute(String scope, UUID jobId) {
         readable(methods, "ep004", 3, 15, "previous-video");
         readable(methods, "ep005", 1, 12, "selected-voice");
         readable(methods, "ep005", 2, 12, "previous-video");
-        readable(methods, "ep006", 1, 1, "selected-voice");
-        readable(methods, "ep007", 1, 6, "selected-voice");
-        readable(methods, "ep007", 2, 6, "previous-video");
-        readable(methods, "ep0072", 1, 4, "selected-voice");
-        readable(methods, "ep0072", 2, 4, "previous-video");
         return Map.copyOf(methods);
     }
 

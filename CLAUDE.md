@@ -55,7 +55,7 @@ LOCK дава само Director. „Тестовете минават“ не з
 - Всички гласове: `/voice-all`, `VoiceAllService`, `V192`, `VoiceAllPanel.tsx`. Генериран глас не е одобрен глас.
 - UI: `frontend/src/components/AuthoredSceneRenderPanel.tsx`. Екраните се избират в `frontend/src/routes/`; CSS на нова страница се добавя в `frontend/src/styles/pages.ts`. LOCK минава през съществуващия `/film/locks/{shotKey}`.
 
-Старите панели и маршрути за отделни SHOT-ове (EP004–EP0072 SHOT04) са история. Не ги копирай и не ги трий.
+Старите панели и маршрути за отделни SHOT-ове (EP004, EP005) са история. Не ги копирай и не ги трий. EP006, EP007 и EP0072 са премахнати от Director (`system/RetiredEpisodes`); не ги връщай.
 
 ## Карта
 | Път | Какво е |

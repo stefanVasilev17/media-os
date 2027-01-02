@@ -27,17 +27,6 @@ import com.architecturalthinking.mediaos.workflow.Ep005Shot09DirectorRenderServi
 import com.architecturalthinking.mediaos.workflow.Ep005Shot10DirectorRenderService;
 import com.architecturalthinking.mediaos.workflow.Ep005Shot11DirectorRenderService;
 import com.architecturalthinking.mediaos.workflow.Ep005Shot12DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep006Shot01DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot01Timing;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot02Timing;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot03Timing;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot01DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot02DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot03DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot04DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot05DirectorRenderService;
-import com.architecturalthinking.mediaos.workflow.Ep007Shot06DirectorRenderService;
 
 import java.util.Collection;
 import java.util.List;
@@ -48,12 +37,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * A SHOT of EP004-EP0072 that was rendered by its own composition.
+ * A SHOT of EP004 or EP005 that was rendered by its own composition.
  * New SHOTs use the authored scene path (V189) and must not be added here.
- *
- * @param narrationSha approved narration, or null for EP004 and EP005, which pin the delivery mode instead
  */
-record DedicatedShot(String episode, int number, String composition, String sourceSha, String narrationSha) {
+record DedicatedShot(String episode, int number, String composition, String sourceSha) {
     private static final Map<String, DedicatedShot> ALL = List.of(
             shot("EP004", 1, Ep004Shot01DirectorRenderService.COMPOSITION, Ep004Shot01DirectorRenderService.SOURCE_SHA),
             shot("EP004", 2, Ep004Shot02DirectorRenderService.COMPOSITION, Ep004Shot02DirectorRenderService.SOURCE_SHA),
@@ -81,27 +68,11 @@ record DedicatedShot(String episode, int number, String composition, String sour
             shot("EP005", 9, Ep005Shot09DirectorRenderService.COMPOSITION, Ep005Shot09DirectorRenderService.SOURCE_SHA),
             shot("EP005", 10, Ep005Shot10DirectorRenderService.COMPOSITION, Ep005Shot10DirectorRenderService.SOURCE_SHA),
             shot("EP005", 11, Ep005Shot11DirectorRenderService.COMPOSITION, Ep005Shot11DirectorRenderService.SOURCE_SHA),
-            shot("EP005", 12, Ep005Shot12DirectorRenderService.COMPOSITION, Ep005Shot12DirectorRenderService.SOURCE_SHA),
-            shot("EP006", 1, Ep006Shot01DirectorRenderService.COMPOSITION, Ep006Shot01DirectorRenderService.SOURCE_SHA, Ep006Shot01DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 1, Ep007Shot01DirectorRenderService.COMPOSITION, Ep007Shot01DirectorRenderService.SOURCE_SHA, Ep007Shot01DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 2, Ep007Shot02DirectorRenderService.COMPOSITION, Ep007Shot02DirectorRenderService.SOURCE_SHA, Ep007Shot02DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 3, Ep007Shot03DirectorRenderService.COMPOSITION, Ep007Shot03DirectorRenderService.SOURCE_SHA, Ep007Shot03DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 4, Ep007Shot04DirectorRenderService.COMPOSITION, Ep007Shot04DirectorRenderService.SOURCE_SHA, Ep007Shot04DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 5, Ep007Shot05DirectorRenderService.COMPOSITION, Ep007Shot05DirectorRenderService.SOURCE_SHA, Ep007Shot05DirectorRenderService.NARRATION_SHA),
-            shot("EP007", 6, Ep007Shot06DirectorRenderService.COMPOSITION, Ep007Shot06DirectorRenderService.SOURCE_SHA, Ep007Shot06DirectorRenderService.NARRATION_SHA),
-            shot("EP0072", 1, Ep0072Shot01Timing.COMPOSITION, Ep0072Shot01Timing.SOURCE_SHA, Ep0072Shot01Timing.NARRATION_SHA),
-            shot("EP0072", 2, Ep0072Shot02Timing.COMPOSITION, Ep0072Shot02Timing.SOURCE_SHA, Ep0072Shot02Timing.NARRATION_SHA),
-            shot("EP0072", 3, Ep0072Shot03Timing.COMPOSITION, Ep0072Shot03Timing.SOURCE_SHA, Ep0072Shot03Timing.NARRATION_SHA),
-            shot("EP0072", 4, Ep0072Shot04Timing.COMPOSITION, Ep0072Shot04Timing.SOURCE_SHA, Ep0072Shot04Timing.NARRATION_SHA)
+            shot("EP005", 12, Ep005Shot12DirectorRenderService.COMPOSITION, Ep005Shot12DirectorRenderService.SOURCE_SHA)
     ).stream().collect(Collectors.toUnmodifiableMap(DedicatedShot::slug, Function.identity()));
 
     private static DedicatedShot shot(String episode, int number, String composition, String sourceSha) {
-        return shot(episode, number, composition, sourceSha, null);
-    }
-
-    private static DedicatedShot shot(String episode, int number, String composition, String sourceSha,
-                                      String narrationSha) {
-        return new DedicatedShot(episode, number, composition, sourceSha, narrationSha);
+        return new DedicatedShot(episode, number, composition, sourceSha);
     }
 
     /** Finds a SHOT by its route names, for example {@code ep004} and {@code shot01}. */

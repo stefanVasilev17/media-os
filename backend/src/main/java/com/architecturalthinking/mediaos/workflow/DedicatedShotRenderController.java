@@ -25,9 +25,8 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/episode-packages/{packageId}/shots/{shotKey:SHOT\\d{2}}")
 final class DedicatedShotRenderController {
-    private static final Map<String, String> EPISODES = Map.of("", "EP004", "premium-", "EP005",
-            "ep006-", "EP006", "ep007-", "EP007", "ep0072-", "EP0072");
-    private static final String PREFIX = "{prefix:|premium-|ep006-|ep007-|ep0072-}";
+    private static final Map<String, String> EPISODES = Map.of("", "EP004", "premium-", "EP005");
+    private static final String PREFIX = "{prefix:|premium-}";
 
     private final Map<String, DedicatedShotRender> shots;
 

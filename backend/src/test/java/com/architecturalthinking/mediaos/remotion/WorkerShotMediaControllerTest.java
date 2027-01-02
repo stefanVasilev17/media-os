@@ -65,7 +65,7 @@ class WorkerShotMediaControllerTest {
     @Test
     void workerAllowListMatchesTheShotCatalogue() {
         List<String> operations = operations();
-        assertEquals(70, operations.size());
+        assertEquals(51, operations.size());
         for (String operation : operations)
             assertNotNull(WorkloadRoute.resolve("GET", ROUTES + RENDER + "/" + operation), operation);
         assertNull(WorkloadRoute.resolve("GET", ROUTES + RENDER + "/ep004-shot02-previous-video"));

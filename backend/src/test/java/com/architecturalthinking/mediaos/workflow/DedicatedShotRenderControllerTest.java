@@ -25,11 +25,11 @@ class DedicatedShotRenderControllerTest {
     private static final String APPROVAL = "{\"requestId\":\"" + UUID.randomUUID() + "\",\"maximumFrames\":900}";
 
     private final MockMvc http = MockMvcBuilders.standaloneSetup(new DedicatedShotRenderController(Stream.of(
-            shots("EP004", 15), shots("EP005", 12), shots("EP006", 1), shots("EP007", 6), shots("EP0072", 3))
+            shots("EP004", 15), shots("EP005", 12))
             .flatMap(List::stream).toList())).build();
 
     @ParameterizedTest
-    @CsvSource({"EP004,15,''", "EP005,12,premium-", "EP006,1,ep006-", "EP007,6,ep007-", "EP0072,3,ep0072-"})
+    @CsvSource({"EP004,15,''", "EP005,12,premium-"})
     void everyShotAnswersOnItsOwnPrefix(String episode, int count, String prefix) throws Exception {
         for (int shot = 1; shot <= count; shot++) {
             String key = "%02d".formatted(shot), composition = episode + "-SHOT" + key + "-X", path = SHOTS + "SHOT" + key + "/" + prefix;
@@ -49,7 +49,7 @@ class DedicatedShotRenderControllerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"SHOT01/ep008-render", "SHOT1/render", "shot01/render", "SHOT01/render/extra", "SHOT01/scene-render"})
+    @CsvSource({"SHOT01/ep008-render", "SHOT01/ep006-render", "SHOT01/ep007-render", "SHOT01/ep0072-render", "SHOT1/render", "shot01/render", "SHOT01/render/extra", "SHOT01/scene-render"})
     void otherAddressesAreNotCaptured(String path) throws Exception {
         http.perform(approve(SHOTS + path.replaceAll("render$", "")).contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound());

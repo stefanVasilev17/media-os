@@ -2,6 +2,7 @@ package com.architecturalthinking.mediaos.publishing;
 
 import com.architecturalthinking.mediaos.publishing.PublishingException.Kind;
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import com.architecturalthinking.mediaos.workflow.EpisodeDistributionService;
 import com.architecturalthinking.mediaos.workflow.EpisodeReelService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -78,7 +79,8 @@ public class PublishingCalendarService {
         List<Post> posts = posts(actor);
         var taken = posts.stream().filter(p -> !"FAILED".equals(p.state())).map(Post::sourceId).toList();
         record Episode(UUID id, String key) {}
-        var episodes = jdbc.sql("select id,episode_key from episode_package_import where director_issuer=:issuer and director_subject=:subject order by imported_at desc")
+        var episodes = jdbc.sql("select id,episode_key from episode_package_import where director_issuer=:issuer and director_subject=:subject and episode_key not in "
+                        + RetiredEpisodes.SQL_LIST + " order by imported_at desc")
                 .param("issuer", actor.issuer()).param("subject", actor.subject())
                 .query((rs, i) -> new Episode(rs.getObject(1, UUID.class), rs.getString(2))).list();
         List<Ready> ready = new ArrayList<>();

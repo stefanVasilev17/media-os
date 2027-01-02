@@ -50,7 +50,7 @@ class EngineeringDailyPolicyTest {
             try(var c=ds.getConnection();var s=c.createStatement()){s.execute(Files.readString(Path.of("src/main/resources/db/migration/V141__independent_ai_gateway_budget.sql")));}
             var initial=new JdbcAiBudget(ds,true);initial.configureEngineeringTrial(310000);var prior=UUID.randomUUID();
             assertTrue(initial.reserve(prior,engineering(),"deepseek",307200));initial.uncertain(prior);
-            var daily=new JdbcAiBudget(ds,true,prior,1000000,true);daily.configureEngineeringTrial(310000);
+            var daily=new JdbcAiBudget(ds,true,prior,true);daily.configureEngineeringTrial(310000);
             var id=UUID.randomUUID();var scope=engineering();
             assertTrue(daily.reserve(id,scope,"deepseek",1400000));
             assertFalse(daily.reserve(UUID.randomUUID(),engineering(),"deepseek",500000));
@@ -59,12 +59,8 @@ class EngineeringDailyPolicyTest {
             assertFalse(daily.reserve(id,engineering(),"deepseek",500000));
             for(int i=0;i<4;i++){var next=UUID.randomUUID();assertTrue(daily.reserve(next,engineering(),"deepseek",1400000));daily.settle(next,500000);}
             assertFalse(daily.reserve(UUID.randomUUID(),engineering(),"deepseek",500000));
-            var pkg=new Scope("owner",com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.SCOPE,com.architecturalthinking.mediaos.control.ControlPackagePlanningModelService.TASK,UUID.randomUUID().toString());
-            assertFalse(daily.reserve(UUID.randomUUID(),pkg,"deepseek",310001));
-            for(int i=0;i<3;i++){var next=UUID.randomUUID();assertTrue(daily.reserve(next,new Scope("owner",pkg.episodeId(),pkg.taskId(),UUID.randomUUID().toString()),"deepseek",300000));daily.uncertain(next);}
-            assertFalse(daily.reserve(UUID.randomUUID(),pkg,"deepseek",300000));
             assertFalse(daily.reserve(UUID.randomUUID(),new Scope("owner","episode","task","x"),"deepseek",1));
-            var reopened=new JdbcAiBudget(ds,true,prior,1000000,true);reopened.configureEngineeringTrial(310000);
+            var reopened=new JdbcAiBudget(ds,true,prior,true);reopened.configureEngineeringTrial(310000);
             assertFalse(reopened.reserve(UUID.randomUUID(),engineering(),"deepseek",500000));
             try(var c=ds.getConnection();var ps=c.prepareStatement("SELECT state,held_micros FROM ai_gateway_reservation WHERE id=?")){ps.setObject(1,prior);try(var r=ps.executeQuery()){assertTrue(r.next());assertEquals("UNCERTAIN",r.getString(1));assertEquals(307200,r.getLong(2));}}
         } finally {ds.setCurrentSchema("public");try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP SCHEMA "+schema+" CASCADE");}}

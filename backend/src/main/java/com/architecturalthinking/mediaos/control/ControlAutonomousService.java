@@ -1,5 +1,6 @@
 package com.architecturalthinking.mediaos.control;
 
+import com.architecturalthinking.mediaos.workflow.SceneHistory;
 import com.architecturalthinking.mediaos.ai.*;
 import com.architecturalthinking.mediaos.system.*;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -120,13 +121,13 @@ public class ControlAutonomousService {
     static boolean containsCredential(String s){
         return s!=null&&s.matches("(?s).*(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----).*");
     }
-    public com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState sceneRevisions(UUID shot){
+    public SceneHistory sceneRevisions(UUID shot){
         return sceneRevisions(shot,null,null,true);
     }
-    public com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState nativeSceneRevisions(UUID episode,String shotKey,boolean editable){
+    public SceneHistory nativeSceneRevisions(UUID episode,String shotKey,boolean editable){
         return sceneRevisions(null,episode,shotKey,editable);
     }
-    private com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState sceneRevisions(UUID shot,UUID episode,String shotKey,boolean editable){
+    private SceneHistory sceneRevisions(UUID shot,UUID episode,String shotKey,boolean editable){
         var items=jdbc.sql("""
             select s.id,(s.input_snapshot->>'lock')::uuid,s.base_commit,r.id,r.instruction,r.state,r.phase,r.summary,r.pr_number,r.commit_sha
             from director_scene_revision s left join ai_engineering_run r on r.id=s.run_id
@@ -134,7 +135,7 @@ public class ControlAutonomousService {
               and (s.run_id is not null or (s.root_commit=:root and s.input_snapshot=director_scene_current_snapshot(s)))
             order by s.created_at desc,s.id desc limit 100
             """).param("shot",shot).param("episode",episode).param("key",shotKey).param("root",sceneBaseCommit()).param("actor",DirectorIdentity.requireDirector().auditName()).query((r,i)->
-            new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
+            new SceneHistory.SourceRevision(
             r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,UUID.class),r.getString(5),
             r.getString(6),r.getString(7),r.getString(8),r.getObject(9,Integer.class),r.getString(10),false)).list();
         boolean enabled=editable&&sourceRevisionAvailable(sceneBaseCommit());
@@ -144,13 +145,13 @@ public class ControlAutonomousService {
             if(!"BLOCKED".equals(item.status())||item.runId()==null||
                     !UniversalScenePatchDiagnostics.isSchemaRejection(item.summary()))return item;
             String detail=UniversalScenePatchDiagnostics.diagnose(jdbc,item.runId(),actor);
-            return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SourceRevision(
+            return new SceneHistory.SourceRevision(
                 item.id(),item.lockedRenderId(),item.baseCommit(),item.runId(),item.message(),item.status(),item.phase(),
                 item.summary()+" Saved patch replay: "+detail,item.prNumber(),item.commitSha(),item.legacyRender());
         }).toList();
         var head=universal==null?null:shot==null?universal.head(episode,shotKey,actor,sceneBaseCommit(),enabled&&universalEdits)
                 :universal.packageHead(shot,actor,sceneBaseCommit(),enabled&&universalEdits);
-        return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.SceneState(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):(universal.canInitializePackage(shot,actor,sceneBaseCommit())||universal.canInitializeFirstPass(shot,actor,sceneBaseCommit()))),
+        return new SceneHistory(enabled,items,head,enabled&&universalEdits&&head==null&&universal!=null&&(shot==null?universal.canInitialize(episode,shotKey):universal.canInitializeFirstPass(shot,actor,sceneBaseCommit())),
             enabled&&universalEdits?UniversalSceneAssetCatalog.approvedProfiles().stream().map(UniversalSceneAssetCatalog.Profile::component).toList():List.of());
     }
     private record RenderedParent(UUID run,String root,String commit,String runtime,String payload,String digest){}
@@ -281,10 +282,6 @@ public class ControlAutonomousService {
             return revision;
         });
     }
-    public boolean packageUniversalCreationAvailable(UUID shot){
-        return universalEdits&&universal!=null&&sourceRevisionAvailable(sceneBaseCommit())
-            &&universal.canInitializePackage(shot,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit());
-    }
     public boolean packageFirstPassCreationAvailable(UUID shot){
         return universalEdits&&universal!=null&&sourceRevisionAvailable(sceneBaseCommit())
             &&universal.canInitializeFirstPass(shot,DirectorIdentity.requireDirector().auditName(),sceneBaseCommit());
@@ -296,20 +293,6 @@ public class ControlAutonomousService {
             if(!packageFirstPassCreationAvailable(shot))throw denied("Verified first-pass package creation unavailable.");
             UUID revision=forkScene(shot,null,audit);
             universal.seedFirstPass(revision,shot,actor);
-            return revision;
-        });
-    }
-    public UUID initializePackageScene(UUID shot,UUID audit,Map<String,Object> inputs,
-            com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.Timeline timeline){
-        String actor=DirectorIdentity.requireDirector().auditName();
-        return tx.execute(status->{
-            if(!packageUniversalCreationAvailable(shot))throw denied("Verified package graph creation unavailable.");
-            universal.lockForGrant();
-            if(!packageUniversalCreationAvailable(shot))throw denied("Verified package graph creation changed.");
-            var origin=universal.packageOrigin(shot,actor).orElseThrow(()->denied("Verified package origin unavailable."));
-            var plan=PackageV8Origin.verifiedPlan(origin,github);
-            UUID revision=forkScene(shot,null,audit);
-            universal.seedPackage(revision,actor,inputs,timeline,origin,plan);
             return revision;
         });
     }

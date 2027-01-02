@@ -3,8 +3,8 @@ package com.architecturalthinking.mediaos.remotion;
 import com.architecturalthinking.mediaos.workflow.ProductionMemoryService;
 import com.architecturalthinking.mediaos.workflow.MediaObjectStore;
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -54,17 +54,6 @@ public class RemotionRenderController {
     private static final String ENGINE_VERSION_PREFIX = "AT_REMOTION_";
 
     private static final Map<String, CompositionProfile> COMPOSITIONS = Map.ofEntries(
-            Map.entry("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL",new CompositionProfile("EP006_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1169,true)),
-            Map.entry("EP007-SHOT01-RSA-TRUST-V1-VISUAL",new CompositionProfile("EP007_SHOT01_APPROVED_VOICE_REVIEW",null,1920,1080,30,1050,true)),
-            Map.entry("EP0072-SHOT01-P2-V4-VISUAL",new CompositionProfile("EP0072_SHOT01_P2_V4_REVIEW",null,1920,1080,30,1,true)),
-            Map.entry("EP0072-SHOT02-P1-C03-V1-VISUAL",new CompositionProfile("EP0072_SHOT02_P1_C03_V1_REVIEW",null,1920,1080,30,1,true)),
-            Map.entry("EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL",new CompositionProfile("EP0072_SHOT03_LOCAL_TRUST_V1_REVIEW",null,1920,1080,30,1,true)),
-            Map.entry("EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL",new CompositionProfile("EP0072_SHOT04_LOCAL_TRUST_V1_REVIEW",null,1920,1080,30,1,true)),
-            Map.entry("EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL",new CompositionProfile("EP007_SHOT02_APPROVED_VOICE_REVIEW",null,1920,1080,30,1200,true)),
-            Map.entry("EP007-SHOT03-PUBLIC-KEY-V1-VISUAL",new CompositionProfile("EP007_SHOT03_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
-            Map.entry("EP007-SHOT04-RSA-MATH-V1-VISUAL",new CompositionProfile("EP007_SHOT04_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
-            Map.entry("EP007-SHOT05-RSA-SCALE-V1-VISUAL",new CompositionProfile("EP007_SHOT05_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
-            Map.entry("EP007-SHOT06-AUTHENTICATION-V1-VISUAL",new CompositionProfile("EP007_SHOT06_APPROVED_VOICE_REVIEW",null,1920,1080,30,1350,true)),
             Map.entry("EP005-SHOT12-REUSE-FINALE-V1-VISUAL",
                  new CompositionProfile("EP005_SHOT12_APPROVED_VOICE_REVIEW",null,1920,1080,30,1800,true)),
             Map.entry("EP005-SHOT11-DELIVERY-COST-V1-VISUAL",
@@ -297,18 +286,9 @@ public class RemotionRenderController {
             @PathVariable String compositionId,
             @RequestBody(required = false) RenderRequest request
     ) {
-        if ("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)
-                || "EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId)
-                || "EP0072-SHOT02-P1-C03-V1-VISUAL".equals(compositionId)
-                || "EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(compositionId)
-                || "EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(compositionId)
-                || "EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(compositionId)
+        if (RetiredEpisodes.ownsComposition(compositionId)
                 || "EP005-SHOT12-REUSE-FINALE-V1-VISUAL".equals(compositionId)
+                || "EP005-SHOT11-FINALE-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT11-DELIVERY-COST-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL".equals(compositionId)
                 || "EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL".equals(compositionId)
@@ -359,70 +339,6 @@ public class RemotionRenderController {
         if(contract==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Unknown reviewed composition.");
         contract.require(verifiedProps);
         return ensureVerifiedRender(compositionId,new RenderRequest("REVIEW",verifiedProps));
-    }
-
-    public Map<String,Object> ensureVerifiedEp0072Shot01Preview(Map<String,Object> verifiedProps){
-        DirectorIdentity.requireDirector();
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(verifiedProps) || !Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
-                || !Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
-                || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(verifiedProps.get("packageId")) || !"EP0072".equals(verifiedProps.get("episodeKey")) || !"SHOT01".equals(verifiedProps.get("shotKey"))
-                || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(verifiedProps.get("sourceSha256")) || !"1e6c9a07697991271b12dc824acdb6857413ad0853f43440ed6fecf5a1ff8029".equals(verifiedProps.get("narrationSha256"))
-                || !"358213ec1fa422e5481456a3c964ee853225492945dacf24c62ac6de70e4886f".equals(verifiedProps.get("visualSha256"))
-                || !verifiedProps.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames")))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_RENDER_ADMISSION_REQUIRED");
-        return ensureVerifiedRender("EP0072-SHOT01-P2-V4-VISUAL",new RenderRequest("REVIEW",verifiedProps));
-    }
-
-    public Map<String,Object> ensureVerifiedEp0072Shot02Preview(Map<String,Object> verifiedProps){
-        DirectorIdentity.requireDirector();
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(verifiedProps) || !Boolean.TRUE.equals(verifiedProps.get("directorCpuApproved"))
-                || !Boolean.FALSE.equals(verifiedProps.get("previewOnly"))
-                || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(verifiedProps.get("packageId")) || !"EP0072".equals(verifiedProps.get("episodeKey")) || !"SHOT02".equals(verifiedProps.get("shotKey"))
-                || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(verifiedProps.get("sourceSha256")) || !"f7fd6205809fff6f0d598ec4a9e09db6ddf0a9564c8dd49dfffb7c96ab135664".equals(verifiedProps.get("narrationSha256"))
-                || !"P1-C03-V1".equals(verifiedProps.get("visualContract"))
-                || !"f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4".equals(verifiedProps.get("previousRenderId")) || !"8c17ae141f970610c1299475aab00ca82458b91e".equals(verifiedProps.get("previousSourceCommit"))
-                || !Integer.valueOf(929).equals(verifiedProps.get("previousFrameCount")) || !Integer.valueOf(928).equals(verifiedProps.get("previousLastEncodedFrame"))
-                || !verifiedProps.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames","detailFrames","previousVideoSha256")))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_RENDER_ADMISSION_REQUIRED");
-        return ensureVerifiedRender("EP0072-SHOT02-P1-C03-V1-VISUAL",new RenderRequest("REVIEW",verifiedProps));
-    }
-
-    public Map<String,Object> ensureVerifiedEp0072Shot03Preview(Map<String,Object> p){
-        DirectorIdentity.requireDirector();
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(p)
-                || !Boolean.TRUE.equals(p.get("directorCpuApproved")) || !Boolean.FALSE.equals(p.get("previewOnly"))
-                || !"EP0072".equals(p.get("episodeKey")) || !"SHOT03".equals(p.get("shotKey"))
-                || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(p.get("packageId"))
-                || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(p.get("sourceSha256"))
-                || !"9a1258647d84c540ced49771ac50de5ade12284db6f3af42d2069bd9e5522b82".equals(p.get("narrationSha256"))
-                || !"LOCAL-TRUST-V1".equals(p.get("visualContract")) || !Integer.valueOf(54).equals(p.get("audioOffsetFrames"))
-                || !"2c67e4b3-45e2-4fc5-a479-a233ba4005ec".equals(p.get("previousRenderId"))
-                || !"6d05981aba95d94a7a4d7468763fdc578f796a04".equals(p.get("previousSourceCommit"))
-                || !"facb82054e666f068315b3e694e8a3fa232cbdeea32dfb801cadbe832186e90a".equals(p.get("previousVideoSha256"))
-                || !"9eb3c672299b76b18dbfa946effc4604c60c1c4325d2ffdc370f9e7a42ffd063".equals(p.get("previousPngSha256"))
-                || !Integer.valueOf(1594).equals(p.get("previousFrameCount")) || !Integer.valueOf(1593).equals(p.get("previousLastEncodedFrame"))
-                || !p.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames")))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_SHOT03_RENDER_ADMISSION_REQUIRED");
-        return ensureVerifiedRender("EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL",new RenderRequest("REVIEW",p));
-    }
-
-    public Map<String,Object> ensureVerifiedEp0072Shot04Preview(Map<String,Object> p){
-        DirectorIdentity.requireDirector();
-        if(!com.architecturalthinking.mediaos.workflow.Ep0072IndependentQaAdmission.isDirectorReview(p)
-                || !Boolean.TRUE.equals(p.get("directorCpuApproved")) || !Boolean.FALSE.equals(p.get("previewOnly"))
-                || !"EP0072".equals(p.get("episodeKey")) || !"SHOT04".equals(p.get("shotKey"))
-                || !"9dac04aa-6177-4a24-8f82-3b76d9242c68".equals(p.get("packageId"))
-                || !"acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b".equals(p.get("sourceSha256"))
-                || !"ac26a52d1c64429f04a5108a1d82930bd4d17c66ada4bc7f941a470ab38dc762".equals(p.get("narrationSha256"))
-                || !"CHALLENGE-PROOF-V1".equals(p.get("visualContract")) || !Integer.valueOf(54).equals(p.get("audioOffsetFrames"))
-                || !"78328b4d-6d3f-48e9-8ea9-5dc4beb86500".equals(p.get("previousRenderId"))
-                || !"201ae58d7c65018858e13118af43aa2956e3be0f".equals(p.get("previousSourceCommit"))
-                || !"bf5b578ae084992b96b40009d56f75b600d9308857692be26d42c313ba29eecf".equals(p.get("previousVideoSha256"))
-                || !"28672b36ef94dd31114814824351737888a5f314f8f1cf67564ecda048501239".equals(p.get("previousPngSha256"))
-                || !Integer.valueOf(846).equals(p.get("previousFrameCount")) || !Integer.valueOf(845).equals(p.get("previousLastEncodedFrame"))
-                || !p.keySet().containsAll(java.util.Set.of("preflightAuditId","renderRequestId","voiceTakeId","audioSha256","cueFrames")))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"EP0072_SHOT04_RENDER_ADMISSION_REQUIRED");
-        return ensureVerifiedRender("EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL",new RenderRequest("REVIEW",p));
     }
 
     public Map<String,Object> ensureVerifiedEp002Preview(Map<String,Object> verifiedProps) {
@@ -1242,31 +1158,14 @@ public class RemotionRenderController {
                         "reason","NO_VERIFIED_EP003_WIP_SHOT02_V4_FILM_YET"));
     }
 
-    private void requireEp006Owner(UUID renderId) {
+    private void requireRetiredOwner(UUID renderId) {
         DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
         boolean owned=jdbc.sql("""
             select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
-             where r.id=:id and p.episode_key='EP006' and p.director_issuer=:issuer and p.director_subject=:subject)
+             where r.id=:id and split_part(r.composition_id,'-',1)=p.episode_key
+               and p.director_issuer=:issuer and p.director_subject=:subject)
             """).param("id",renderId).param("issuer",director.issuer()).param("subject",director.subject()).query(Boolean.class).single();
-        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP006 render not found for this Director.");
-    }
-
-    private void requireEp0072Owner(UUID renderId) {
-        DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
-        boolean owned=jdbc.sql("""
-            select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
-             where r.id=:id and p.episode_key='EP0072' and p.id='9dac04aa-6177-4a24-8f82-3b76d9242c68'::uuid and p.source_sha256='acc5df8a42ac7d1ae289ab347ab47a522bfffc097645a4d98cd265baee267a5b' and r.composition_id in ('EP0072-SHOT01-P2-V4-VISUAL','EP0072-SHOT02-P1-C03-V1-VISUAL','EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL','EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL') and p.director_issuer=:issuer and p.director_subject=:subject)
-            """).param("id",renderId).param("issuer",director.issuer()).param("subject",director.subject()).query(Boolean.class).single();
-        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP0072 render not found for this Director.");
-    }
-
-    private void requireEp007Owner(UUID renderId) {
-        DirectorIdentity.Actor director=DirectorIdentity.requireDirector();
-        boolean owned=jdbc.sql("""
-            select exists(select 1 from remotion_render r join episode_package_import p on p.id::text=r.input_props->>'packageId'
-             where r.id=:id and p.episode_key='EP007' and p.director_issuer=:issuer and p.director_subject=:subject)
-            """).param("id",renderId).param("issuer",director.issuer()).param("subject",director.subject()).query(Boolean.class).single();
-        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"EP007 render not found for this Director.");
+        if(!owned)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Render not found for this Director.");
     }
 
     private void requirePackageSceneOwner(UUID renderId) {
@@ -1285,7 +1184,7 @@ public class RemotionRenderController {
     @GetMapping("/{renderId}")
     public Map<String, Object> render(@PathVariable UUID renderId) {
         return findById(renderId)
-                .map(row->{if(RevisionRenderContract.SHOT.equals(row.compositionId())){var episode=jdbc.sql("select episode_id from remotion_render where id=:id").param("id",renderId).query((r,n)->java.util.Optional.ofNullable(r.getObject(1,UUID.class))).single();if(episode.isPresent())com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,episode.get());else requirePackageSceneOwner(renderId);}if("EP0072-SHOT01-P2-V4-VISUAL".equals(row.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(row.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(row.compositionId()))requireEp0072Owner(renderId);if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(row.compositionId()))requireEp006Owner(renderId);if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(row.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(row.compositionId()))requireEp007Owner(renderId);return response(row);})
+                .map(row->{if(RevisionRenderContract.SHOT.equals(row.compositionId())){var episode=jdbc.sql("select episode_id from remotion_render where id=:id").param("id",renderId).query((r,n)->java.util.Optional.ofNullable(r.getObject(1,UUID.class))).single();if(episode.isPresent())com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,episode.get());else requirePackageSceneOwner(renderId);}if(RetiredEpisodes.ownsComposition(row.compositionId()))requireRetiredOwner(renderId);return response(row);})
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Remotion render was not found."));
     }
 
@@ -1296,9 +1195,6 @@ public class RemotionRenderController {
             @RequestParam(defaultValue = "") String sourceCommit
     ) {
         if(RevisionRenderContract.SHOT.equals(compositionId)||RevisionRenderContract.FINAL.equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped revision workspace.");
-        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP006 SHOT01 render status.");
-        if("EP0072-SHOT01-P2-V4-VISUAL".equals(compositionId)||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(compositionId)||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(compositionId)||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP0072 shot render status.");
-        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(compositionId)||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(compositionId)||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(compositionId)||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(compositionId)||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(compositionId)||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(compositionId))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Use the owner-scoped EP007 SHOT01 render status.");
         CompositionProfile composition = requireComposition(compositionId);
         String profileName = profile.trim().toUpperCase();
         requireOutputProfile(profileName, composition);
@@ -1407,14 +1303,9 @@ public class RemotionRenderController {
             else com.architecturalthinking.mediaos.workflow.EpisodeWorkspaceService.requireRevisionDirector(jdbc,artifact.episodeId());
             if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private revision video required.");
         }
-        if("EP0072-SHOT01-P2-V4-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT02-P1-C03-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT03-LOCAL-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL".equals(artifact.compositionId())){requireEp0072Owner(renderId);if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private EP0072 artifact required");}
-        if("EP006-SHOT01-HUMAN-ACTION-V1-VISUAL".equals(artifact.compositionId())){
-            requireEp006Owner(renderId);
-            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP006 video is required.");
-        }
-        if("EP007-SHOT01-RSA-TRUST-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT02-ENCRYPTION-CORRIDOR-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT03-PUBLIC-KEY-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT04-RSA-MATH-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT05-RSA-SCALE-V1-VISUAL".equals(artifact.compositionId())||"EP007-SHOT06-AUTHENTICATION-V1-VISUAL".equals(artifact.compositionId())){
-            requireEp007Owner(renderId);
-            if(artifact.objectKey()==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Verified private EP007 video is required.");
+        if(RetiredEpisodes.ownsComposition(artifact.compositionId())){
+            requireRetiredOwner(renderId);
+            if(artifact.objectKey()==null||artifact.objectKey().isBlank())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Private video required.");
         }
         HttpHeaders headers=new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(artifact.mediaType()));

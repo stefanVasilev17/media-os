@@ -1,7 +1,7 @@
 package com.architecturalthinking.mediaos.workflow;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -103,7 +102,7 @@ public class EpisodeFactoryRenderCoordinator {
                                    CpuApprovalRequest request,UUID auditId) {
         var actor=DirectorIdentity.requireDirector();
         var run=precondition(packageId,runId,true);
-        if("EP0072".equals(run.episodeKey()))throw conflict("EP0072 requires its dedicated Director render admission; generic factory CPU queue is disabled.");
+        if(RetiredEpisodes.contains(run.episodeKey()))throw conflict("This episode is retired.");
         var build=buildEvidence(run);
         if(!build.verified())throw conflict("The render worker has not proved an exact SHA-matching compilation of EVERY scene.");
         requireCpuApproval(request,run.totalFrames());
@@ -349,8 +348,7 @@ public class EpisodeFactoryRenderCoordinator {
     }
 
     private void assertAllApproved(EpisodeFactoryPostCodeService.Run run) {
-        if("EP0072".equals(run.episodeKey())&&!Ep0072IndependentQaAdmission.verified())
-            throw conflict("EP0072 final publication admission requires a verified independent QA receipt.");
+        if(RetiredEpisodes.contains(run.episodeKey()))throw conflict("This episode is retired.");
         if(run.shots()==0||run.renderedShots()!=run.shots()
                 ||run.approvedShots()!=run.shots())
             throw conflict("All SHOT MP4s must be rendered and explicitly Director-approved.");

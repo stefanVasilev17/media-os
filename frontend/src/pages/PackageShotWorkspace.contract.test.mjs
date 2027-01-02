@@ -11,15 +11,11 @@ test('package SHOT pages are derived from data and chat remounts on package/shot
 });
 test('chat requests exact SHOT and requires explicit paid and render decisions',()=>{
   const chat=read('../components/DirectorShotChat.tsx');
-  const history=read('../components/PackageShotSceneChat.tsx');
   assert.match(chat,/const shot='\/shots\/'\+encodeURIComponent\(shotKey\)\+'\/scene-chat\//);
   assert.match(chat,/encodeURIComponent\(packageId\)\+shot\+'coding-revisions'/);
   assert.match(chat,/parentRevisionId:current\?\.id\?\?null/);
   assert.match(chat,/X-MediaOS-AI-Max-Charge-Micros/);
   assert.match(chat,/token:pending\.preview\.token/);
-  assert.match(history,/DIRECTOR_APPROVE_VIDEO_RENDER/);
-  assert.match(history,/DIRECTOR_LOCK_VIDEO/);
-  assert.doesNotMatch(history,/<textarea/);
 });
 test('native SHOT page has one paid chat, retains video controls, and keeps manual history separate',()=>{
   const page=read('./EpisodeShotWorkspacePage.tsx');

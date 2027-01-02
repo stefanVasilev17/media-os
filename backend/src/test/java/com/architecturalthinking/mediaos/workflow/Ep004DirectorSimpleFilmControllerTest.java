@@ -36,37 +36,7 @@ class Ep004DirectorSimpleFilmControllerTest {
             Ep004DirectorSimpleFilmController.composition("EP005","SHOT12"));
         assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP005","SHOT13"));
         assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP006","SHOT01"));
-    }
-
-    @Test void ep0072OnlyAcceptsTheExactDirectorApprovedHistoricalV10Identity() {
-        UUID packageId=UUID.fromString(Ep0072Shot01Timing.PACKAGE);
-        UUID render=UUID.fromString(Ep0072Shot01Timing.DIRECTOR_APPROVED_RENDER);
-        String commit=Ep0072Shot01Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
-        assertEquals(Ep0072Shot01Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT01"));
-        assertEquals(Ep0072Shot02Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT02"));
-        assertEquals(Ep0072Shot03Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT03"));
-        assertEquals(Ep0072Shot04Timing.COMPOSITION,Ep004DirectorSimpleFilmController.composition("EP0072","SHOT04"));
-        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP0072","SHOT05"));
-        UUID third=UUID.fromString(Ep0072Shot03Timing.DIRECTOR_APPROVED_RENDER);
-        String thirdCommit=Ep0072Shot03Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
-        assertTrue(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT03",third,thirdCommit,846));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT03",third,thirdCommit,845));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT03",third,commit,846));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT03",UUID.randomUUID(),thirdCommit,846));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(UUID.randomUUID(),"SHOT03",third,thirdCommit,846));
-        UUID second=UUID.fromString(Ep0072Shot02Timing.DIRECTOR_APPROVED_RENDER);
-        String secondCommit=Ep0072Shot02Timing.DIRECTOR_APPROVED_VISUAL_COMMIT;
-        assertTrue(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT02",second,secondCommit,1594));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT02",second,secondCommit,1593));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT02",second,commit,1594));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",second,secondCommit,1594));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(UUID.randomUUID(),"SHOT02",second,secondCommit,1594));
-        assertTrue(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,commit,929));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,"f".repeat(40),929));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",UUID.randomUUID(),commit,929));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(UUID.randomUUID(),"SHOT01",render,commit,929));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT02",render,commit,929));
-        assertFalse(Ep004DirectorSimpleFilmController.isApprovedEp0072Identity(packageId,"SHOT01",render,commit,930));
+        assertThrows(ResponseStatusException.class,()->Ep004DirectorSimpleFilmController.composition("EP0072","SHOT01"));
     }
 
     @Test void filmNeverSkipsAnUnapprovedOrMissingIntermediateShot() {

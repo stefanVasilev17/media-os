@@ -1,6 +1,7 @@
 package com.architecturalthinking.mediaos.workflow;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,8 +77,8 @@ public class VoiceAllService {
 
     private void requireOwner(UUID packageId) {
         var actor = DirectorIdentity.requireDirector();
-        if (!jdbc.sql("select exists(select 1 from episode_package_import where id=:package and director_issuer=:issuer and director_subject=:subject)")
-                .param("package", packageId).param("issuer", actor.issuer()).param("subject", actor.subject()).query(Boolean.class).single())
+        if (!jdbc.sql("select exists(select 1 from episode_package_import where id=:package and director_issuer=:issuer and director_subject=:subject and episode_key not in "
+                + RetiredEpisodes.SQL_LIST + ")").param("package", packageId).param("issuer", actor.issuer()).param("subject", actor.subject()).query(Boolean.class).single())
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Director-owned episode was not found.");
     }
 

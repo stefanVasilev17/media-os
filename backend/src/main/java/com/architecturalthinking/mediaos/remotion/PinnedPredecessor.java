@@ -1,8 +1,5 @@
 package com.architecturalthinking.mediaos.remotion;
 
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot02Timing;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot03Timing;
-import com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing;
 
 import java.util.Map;
 import java.util.UUID;
@@ -11,9 +8,8 @@ import java.util.UUID;
  * Exact Director-LOCKED render that the first frame of a dedicated SHOT continues from.
  * Null means that the value was never pinned for this SHOT.
  */
-record PinnedPredecessor(String sourceCommit, UUID renderId, Integer frames, Long bytes,
-                         String videoSha, String pngSha) {
-    private static final PinnedPredecessor UNPINNED = new PinnedPredecessor(null, null, null, null, null, null);
+record PinnedPredecessor(String sourceCommit, UUID renderId, Integer frames, Long bytes) {
+    private static final PinnedPredecessor UNPINNED = new PinnedPredecessor(null, null, null, null);
 
     private static final Map<String, PinnedPredecessor> BY_SHOT = Map.ofEntries(
             Map.entry("ep004-shot03", pin("714d7c31affb84793780eee42bc5062387b069a7", null, 2124)),
@@ -34,27 +30,15 @@ record PinnedPredecessor(String sourceCommit, UUID renderId, Integer frames, Lon
             Map.entry("ep005-shot06", pin("0634a96bb1e57a99bbc043d2c8835e7585555701", "70d0641e-df98-4c7a-933c-3d342ccdecfb", 1745)),
             Map.entry("ep005-shot07", pin("c321d8a97335b76d387a892413ccc8b32ff58539", "0fe022bd-4142-4ddd-8069-4bba604b7d5f", 1728)),
             Map.entry("ep005-shot08", new PinnedPredecessor("ae4d3cfabad2c6e813b044b1bd4bf3a3c23473f1",
-                    UUID.fromString("c53ac399-d60b-4a1c-aa2e-429c06fd6688"), 1730, 6_405_303L, null, null)),
+                    UUID.fromString("c53ac399-d60b-4a1c-aa2e-429c06fd6688"), 1730, 6_405_303L)),
             Map.entry("ep005-shot09", pin("9948c3e1d228a1c9dc0cde62d81b477d9732fe55", null, null)),
             Map.entry("ep005-shot10", pin("b45162d77c6cad4781a664ae06202a044013ba8f", null, null)),
             Map.entry("ep005-shot11", pin("3e7009e708193b0eb8fd50ba935b2dd44a8a18eb", null, null)),
-            Map.entry("ep005-shot12", pin("428bee6dcab2f5995def651562e2726806a55810", null, null)),
-            Map.entry("ep007-shot02", pin("cb2585de3de7fe518d855da2477dfbd83c154e21", "5938d36f-14c2-4baa-af4b-9127a9ddab14", 1133)),
-            Map.entry("ep007-shot03", pin("c75e250899ecf8d6963bada1ea57a972d6b4ced5", null, null)),
-            Map.entry("ep007-shot04", pin("fd23437de4d2c0acaf7823c0062ee03f1ceb0f22", null, 1539)),
-            Map.entry("ep007-shot05", pin("bfefc24ac2831558f87392a5fb5f33345ca7b1ea", null, null)),
-            Map.entry("ep007-shot06", pin("b20d9386b269049c673ac2051236d3ccc13f55f8", null, null)),
-            Map.entry("ep0072-shot02", pin(Ep0072Shot02Timing.PREVIOUS_COMMIT, Ep0072Shot02Timing.PREVIOUS_RENDER, 929)),
-            Map.entry("ep0072-shot03", new PinnedPredecessor(Ep0072Shot03Timing.PREVIOUS_COMMIT,
-                    UUID.fromString(Ep0072Shot03Timing.PREVIOUS_RENDER), 1594, 6_781_914L,
-                    Ep0072Shot03Timing.PREVIOUS_VIDEO_SHA, Ep0072Shot03Timing.PREVIOUS_PNG_SHA)),
-            Map.entry("ep0072-shot04", new PinnedPredecessor(Ep0072Shot04Timing.PREVIOUS_COMMIT,
-                    UUID.fromString(Ep0072Shot04Timing.PREVIOUS_RENDER), 846, 2_044_877L,
-                    Ep0072Shot04Timing.PREVIOUS_VIDEO_SHA, Ep0072Shot04Timing.PREVIOUS_PNG_SHA)));
+            Map.entry("ep005-shot12", pin("428bee6dcab2f5995def651562e2726806a55810", null, null)));
 
     private static PinnedPredecessor pin(String sourceCommit, String renderId, Integer frames) {
         return new PinnedPredecessor(sourceCommit, renderId == null ? null : UUID.fromString(renderId),
-                frames, null, null, null);
+                frames, null);
     }
 
     static PinnedPredecessor of(DedicatedShot shot) {

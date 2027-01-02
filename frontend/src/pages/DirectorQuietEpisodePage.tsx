@@ -2,7 +2,6 @@ import {directorMutation} from '../auth/localSession';
 import {DirectorShotChat} from '../components/DirectorShotChat';
 import {DIRECTOR_CHAT_VISIBLE} from '../lib/directorChat';
 import {clock,nextShot,shotProgress,wordCount,type ShotVoice} from '../lib/shotProgress';
-import {PackageShotSceneHistory} from '../components/PackageShotSceneChat';
 import {importedEpisodeRoute} from '../api/episodePackageApi';
 import { episodePreparationApi } from '../api/episodePreparationApi';
 import { listEpisodeWorkspaces } from '../api/episodeWorkspaceApi';
@@ -13,17 +12,6 @@ import {EpisodePublishingStudio} from '../components/EpisodePublishingStudio';
 import {EpisodeReelsStudio} from '../components/EpisodeReelsStudio';
 import {EpisodeDistributionStudio} from '../components/EpisodeDistributionStudio';
 import {EpisodeReviewStudio} from '../components/EpisodeReviewStudio';
-import {Ep006Shot01RenderPanel} from '../components/Ep006Shot01RenderPanel';
-import {Ep007Shot01RenderPanel} from '../components/Ep007Shot01RenderPanel';
-import {Ep0072Shot01RenderPanel} from '../components/Ep0072Shot01RenderPanel';
-import {Ep0072Shot02RenderPanel} from '../components/Ep0072Shot02RenderPanel';
-import {Ep0072Shot03RenderPanel} from '../components/Ep0072Shot03RenderPanel';
-import {Ep0072Shot04RenderPanel} from '../components/Ep0072Shot04RenderPanel';
-import {Ep007Shot02RenderPanel} from '../components/Ep007Shot02RenderPanel';
-import {Ep007Shot03RenderPanel} from '../components/Ep007Shot03RenderPanel';
-import {Ep007Shot04RenderPanel} from '../components/Ep007Shot04RenderPanel';
-import {Ep007Shot05RenderPanel} from '../components/Ep007Shot05RenderPanel';
-import {Ep007Shot06RenderPanel} from '../components/Ep007Shot06RenderPanel';
 import {AuthoredSceneRenderPanel} from '../components/AuthoredSceneRenderPanel';
 import {RenderAllPanel} from '../components/RenderAllPanel';
 import {VoiceAllPanel} from '../components/VoiceAllPanel';
@@ -136,28 +124,13 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   const root=base+'/'+encodeURIComponent(packageId);
   const shotRoot=root+'/shots/'+encodeURIComponent(activeShot);
   const editing=!!voice&&(script!==voice.narration||direction!==voice.voiceDirection);
-  const ep006Shot01=episode?.episodeKey==='EP006'&&activeShot==='SHOT01';
-  const ep007Shot01=episode?.episodeKey==='EP007'&&activeShot==='SHOT01';
-  const ep0072Shot01=episode?.episodeKey==='EP0072'&&activeShot==='SHOT01';
-  const ep0072Shot02=episode?.episodeKey==='EP0072'&&activeShot==='SHOT02';
-  const ep0072Shot03=episode?.episodeKey==='EP0072'&&activeShot==='SHOT03';
-  const ep0072Shot04=episode?.episodeKey==='EP0072'&&activeShot==='SHOT04';
-  const [codingSelection,setCodingSelection]=useState<{scope:string;id:string|null;legacy:boolean;graph?:{versionId:string|null;busy:boolean}}>();
+  const [codingSelection,setCodingSelection]=useState<{scope:string;id:string|null}>();
   const codingScope=packageId+':'+activeShot;
-  const graphSelection=ep0072Shot04&&codingSelection?.scope===codingScope?codingSelection.graph:undefined;
-  const selectedUnadmitted=codingSelection?.scope===codingScope&&!!codingSelection.id&&!graphSelection?.versionId;
-  const [shot04Selection,setShot04Selection]=useState<{packageId:string;id:string|null}>();
-  const sourceRevisionId=ep0072Shot04&&shot04Selection?.packageId===packageId?shot04Selection?.id??null:null;
-  const ep007Shot02=episode?.episodeKey==='EP007'&&activeShot==='SHOT02';
-  const ep007Shot03=episode?.episodeKey==='EP007'&&activeShot==='SHOT03';
-  const ep007Shot04=episode?.episodeKey==='EP007'&&activeShot==='SHOT04';
-  const ep007Shot05=episode?.episodeKey==='EP007'&&activeShot==='SHOT05';
-  const ep007Shot06=episode?.episodeKey==='EP007'&&activeShot==='SHOT06';
+  const selectedUnadmitted=codingSelection?.scope===codingScope&&!!codingSelection.id;
   const premiumShot=episode?.episodeKey==='EP005'&&(activeShot==='SHOT01'||activeShot==='SHOT02'||activeShot==='SHOT03'||activeShot==='SHOT04'||activeShot==='SHOT05'||activeShot==='SHOT06'||activeShot==='SHOT07'||activeShot==='SHOT08'||activeShot==='SHOT09'||activeShot==='SHOT10'||activeShot==='SHOT11'||activeShot==='SHOT12');
   const target=episode?.episodeKey==='EP004'?compositions[activeShot]:premiumShot?(activeShot==='SHOT12'?'EP005-SHOT12-REUSE-FINALE-V1-VISUAL':activeShot==='SHOT11'?'EP005-SHOT11-DELIVERY-COST-V1-VISUAL':activeShot==='SHOT10'?'EP005-SHOT10-BYTE-HIT-RATIO-V1-VISUAL':activeShot==='SHOT09'?'EP005-SHOT09-FAILOVER-CORRECT-DESTINATION-V1-VISUAL':activeShot==='SHOT08'?'EP005-SHOT08-MULTI-REGION-RELEASE-V1-VISUAL':activeShot==='SHOT07'?'EP005-SHOT07-DOWNLOADING-IN-PIECES-V1-VISUAL':activeShot==='SHOT06'?'EP005-SHOT06-CACHE-KEY-TRAP-V1-VISUAL':activeShot==='SHOT05'?'EP005-SHOT05-RIGHT-TO-DOWNLOAD-V1-VISUAL':activeShot==='SHOT04'?'EP005-SHOT04-DUPLICATE-WORK-V1-VISUAL':activeShot==='SHOT03'?'EP005-SHOT03-COLD-CACHE-V1-VISUAL':activeShot==='SHOT02'?'EP005-SHOT02-ENGINEERING-TIME-V1-VISUAL':'EP005-SHOT01-GTA-TRAFFIC-SHOCK-V1-VISUAL'):undefined;
   // Every SHOT without a historical dedicated panel uses the one general hand-written scene path.
-  const authoredShot=!!activeShot&&!!episode&&!target&&!['EP001','EP002','EP003'].includes(episode.episodeKey)
-    &&!(ep006Shot01||ep007Shot01||ep007Shot02||ep007Shot03||ep007Shot04||ep007Shot05||ep007Shot06||ep0072Shot01||ep0072Shot02||ep0072Shot03||ep0072Shot04);
+  const authoredShot=!!activeShot&&!!episode&&!target&&!['EP001','EP002','EP003'].includes(episode.episodeKey);
   const renderMatches=!!voice?.approvedCurrentRevision&&!!readiness?.ready
     &&readiness.episodeKey===episode?.episodeKey&&readiness.shotKey===activeShot
     &&readiness.selectedTakeId===voice.selectedTakeId
@@ -437,7 +410,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   const locked=film?.locks.find(s=>s.shotKey===activeShot);
   const fullUrl=film?.videoUrl??null;
   const exportReady=film?.state==='READY'&&!!film.filmId&&!!fullUrl&&!film.preferOriginalPlayback
-    &&!!episode&&!film.firstPassProduction&&episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
+    &&!!episode&&!film.firstPassProduction&&film.shotCount===episode.shots.length&&film.locks.length===episode.shots.length;
   const exportUrl=(kind:string)=>root+'/film/'+kind+'?v='+encodeURIComponent(film?.filmId??'');
   async function exportText(kind:'transcript'|'subtitles'){
     if(!exportReady||!episode||exporting)return;
@@ -454,8 +427,8 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
     }catch(cause){setExportError(errorText(cause));}
     finally{setExporting('');}
   }
-  const fallbackClips=episode?.episodeKey==='EP0072'?(film?.locks??[]):(film?.renderIds??[]).map(id=>film?.locks.find(lock=>lock.renderId===id));
-  const canPlayOriginals=(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005'||episode?.episodeKey==='EP0072')&&fallbackClips.length>0&&
+  const fallbackClips=(film?.renderIds??[]).map(id=>film?.locks.find(lock=>lock.renderId===id));
+  const canPlayOriginals=(episode?.episodeKey==='EP004'||episode?.episodeKey==='EP005')&&fallbackClips.length>0&&
     fallbackClips.every(Boolean);
   const fallbackClip=fallbackIndex===null?undefined:fallbackClips[fallbackIndex];
   useEffect(()=>{
@@ -652,13 +625,11 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
                   }}><RefreshCw size={16}/></button>}
               </div>
               {DIRECTOR_CHAT_VISIBLE&&<DirectorShotChat key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot}
-                locked={!!locked} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} onSelection={(id,legacy,graph)=>setCodingSelection({scope:codingScope,id,legacy,graph})} onRevision={ep0072Shot04?id=>setShot04Selection({packageId,id}):undefined} disabled={editing||!!busy}/>}
+                locked={!!locked} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} onSelection={id=>setCodingSelection({scope:codingScope,id})} disabled={editing||!!busy}/>}
               {!filmChecked?<p role="status" className="director-minimal-muted">Loading video…</p>:locked&&!target?<video key={locked.renderId} controls playsInline preload="metadata"
                 className="director-minimal-video" src={lockedVideoUrl(locked.renderId)} aria-label={activeShot+' locked video'}/>:<>
-              {!selectedUnadmitted&&ep007Shot06&&<PackageShotSceneHistory key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} disabled={editing||!!busy}/>}
               {authoredShot&&<AuthoredSceneRenderPanel key={packageId+':'+activeShot} packageId={packageId} shotKey={activeShot} refreshVersion={(voice?.revision??0)+':'+(voice?.selectedTakeId??'')+':'+(locked?.renderId??'')} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}/>}
-              {selectedUnadmitted||DIRECTOR_CHAT_VISIBLE&&ep0072Shot04&&codingSelection?.scope!==codingScope?null:ep006Shot01?<Ep006Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0}
-                directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep0072Shot01?<Ep0072Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot02?<Ep0072Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot03?<Ep0072Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep0072Shot04?<Ep0072Shot04RenderPanel key={packageId+':'+activeShot+':'+(graphSelection?.versionId??sourceRevisionId??'original')} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} lockedVideoUrl={locked?lockedVideoUrl(locked.renderId):undefined} sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId} universalVersionId={graphSelection?.versionId} disabled={editing||!!busy||!!graphSelection?.busy} onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))} quiet/>:ep007Shot01?<Ep007Shot01RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot02?<Ep007Shot02RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot03?<Ep007Shot03RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot04?<Ep007Shot04RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot05?<Ep007Shot05RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:ep007Shot06?<Ep007Shot06RenderPanel key={packageId+':'+activeShot} packageId={packageId} refreshVersion={voice?.revision??0} directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?null:<>
+              {selectedUnadmitted||!target?null:<>
                 {checkingSaved&&<p className="director-minimal-muted" role="status">Looking for saved videos…</p>}
                 {shotVideoUrl&&<div className="director-minimal-render">
                   <video key={shotVideoUrl} controls playsInline preload="metadata"

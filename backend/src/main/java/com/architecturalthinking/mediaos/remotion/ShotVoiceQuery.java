@@ -44,7 +44,6 @@ final class ShotVoiceQuery {
                 .equal("p.source_sha256", shot.sourceSha())
                 .requireAll(APPROVED_CURRENT_TAKE);
         approvedAudio();
-        if (Ep0072MediaProof.appliesTo(shot)) ep0072Evidence();
     }
 
     String sql() {
@@ -56,72 +55,9 @@ final class ShotVoiceQuery {
     }
 
     private void approvedAudio() {
-        if (shot.narrationSha() != null) {
-            pinnedNarration();
-            return;
-        }
         where.equal("t.generated_alignment->>'mediaos_delivery_mode'", SlowNaturalVoicePrompt.DELIVERY_MODE);
         if ("EP004".equals(shot.episode()) && shot.number() >= FIRST_EP004_SHOT_WITH_AUDIO_PIN)
             where.require("t.audio_sha256=render.input_props->>'voiceAudioSha256'")
                     .require("t.audio_size_bytes::text=render.input_props->>'voiceAudioBytes'");
-    }
-
-    private void pinnedNarration() {
-        String offset = Ep0072MediaProof.hasAudioOffset(shot) ? "+54" : "";
-        where.equal("t.generated_alignment->>'mediaos_spoken_script_sha256'", shot.narrationSha())
-                .require("t.audio_sha256=render.input_props->>'audioSha256'")
-                .require("ceil(t.duration_seconds*30)" + offset + "=render.duration_in_frames");
-    }
-
-    private void ep0072Evidence() {
-        Ep0072MediaProof.approvedRender(where, "render", shot);
-        where.require("""
-                ((t.content_type='audio/wav' and t.output_format like 'wav%')
-                  or (t.content_type='audio/mpeg' and t.output_format like 'mp3%'))""")
-                .require("""
-                not exists(select 1 from episode_package_voice_request q
-                            where q.shot_id=shot.id and q.status in ('IN_FLIGHT','UNCERTAIN'))""");
-        if (shot.previous() != null) lockedPredecessor();
-    }
-
-    private void lockedPredecessor() {
-        PinnedPredecessor pin = PinnedPredecessor.of(shot);
-        where.property("render", "previousRenderId", pin.renderId().toString())
-                .property("render", "previousSourceCommit", pin.sourceCommit())
-                .property("render", "previousFrameCount", String.valueOf(pin.frames()))
-                .property("render", "previousLastEncodedFrame", String.valueOf(pin.frames() - 1))
-                .require("render.input_props->>'previousVideoSha256' ~ '^[a-f0-9]{64}$'");
-        Ep0072MediaProof.recordedPredecessor(where, "render", shot);
-        where.require("""
-                exists(select 1 from episode_director_shot_lock l
-                         join remotion_render prior on prior.id=l.render_id
-                        where l.package_id=p.id and l.shot_key='%s'
-                          and prior.project_id=render.project_id and prior.episode_id is null
-                          and prior.composition_id='%s' and prior.profile='REVIEW' and prior.status='SUCCEEDED'
-                          and prior.width=1920 and prior.height=1080 and prior.fps=30
-                          and prior.input_props->>'packageId'=l.package_id::text
-                          and prior.input_props->>'sourceSha256'=p.source_sha256
-                          and prior.input_props->>'episodeKey'=p.episode_key
-                          and prior.input_props->>'shotKey'=l.shot_key
-                          and prior.id::text=render.input_props->>'previousRenderId'
-                          and prior.input_props->>'expectedSourceCommit'=render.input_props->>'previousSourceCommit'
-                          and prior.duration_in_frames::text=render.input_props->>'previousFrameCount'
-                          and prior.video_sha256=render.input_props->>'previousVideoSha256'
-                          and prior.video_object_key='%s' and prior.video_object_bytes %s%s)"""
-                .formatted(shot.previous().key(), shot.previous().composition(),
-                        Ep0072MediaProof.videoKey(pin), bytes(pin), priorContract(pin)));
-    }
-
-    private String priorContract(PinnedPredecessor pin) {
-        if (pin.videoSha() == null) return "";
-        return """
-
-                          and prior.input_props->>'visualContract'='%s'
-                          and prior.input_props->>'narrationSha256'='%s'"""
-                .formatted(Ep0072MediaProof.visualValue(shot.previous()), shot.previous().narrationSha());
-    }
-
-    private static String bytes(PinnedPredecessor pin) {
-        return pin.bytes() == null ? "between 1024 and 33554432" : "=" + pin.bytes();
     }
 }

@@ -26,7 +26,7 @@ class EngineeringLedgerPostgresTest {
                 insert into ai_gateway_reservation(id,principal_id,episode_id,task_id,approval_id,provider,held_micros,state)
                 values(:id,'ci','ENGINEERING','CONTROL_ENGINEERING',:approval,'deepseek',307200,'UNCERTAIN')
                 """).param("id", trial).param("approval", trial.toString()).update();
-            var engineering=new JdbcAiBudget(source,true,trial,0,true);
+            var engineering=new JdbcAiBudget(source,true,trial,true);
             UUID engineeringCall=UUID.randomUUID();
             ids.add(engineeringCall);
             var eng=new UniversalAiGateway.Scope("ci","ENGINEERING","CONTROL_ENGINEERING",engineeringCall.toString());

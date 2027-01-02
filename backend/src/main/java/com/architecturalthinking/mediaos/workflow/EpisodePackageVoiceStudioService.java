@@ -1,6 +1,7 @@
 package com.architecturalthinking.mediaos.workflow;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -321,6 +322,8 @@ public class EpisodePackageVoiceStudioService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "ElevenLabs TTS is not configured.");
         Shot shot=shot(packageId,key,actor);
+        if(RetiredEpisodes.contains(shot.episodeKey()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This episode is retired. No voice is generated.");
         if(requiresLegacyEp001VoiceIdentity(shot.episodeKey()))
             voiceIdentity.requireVerified("EP002");
         requireEp003SlowFirst(shot.episodeKey(),selectedMode,false);

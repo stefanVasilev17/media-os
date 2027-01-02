@@ -1,5 +1,6 @@
 package com.architecturalthinking.mediaos.control;
 
+import com.architecturalthinking.mediaos.workflow.SceneHistory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -162,58 +163,6 @@ final class UniversalSceneVersionStore {
             advance(stream,v.id());return v;
         });
     }
-    boolean packageCapability(String root){
-        return jdbc.sql("""
-            select exists(select 1 from episode_factory_worker_capability where source_commit=:root and build_checked
-              and reviewed_release_protocol and reviewed_baseline and universal_scene_build_checked and package_v8_build_checked
-              and bundled_scenes @> '["EP0072-SHOT04"]'::jsonb and last_heartbeat_at>now()-interval '120 seconds')
-            """).param("root",root).query(Boolean.class).single();
-    }
-    Optional<PackageV8Origin.Receipt> packageOrigin(UUID shot,String actor){
-        return jdbc.sql("""
-            select render_id,release_id,source_root,scene_commit,runtime_commit,candidate_json,candidate_sha,snapshot::text,manifest::text,frames
-            from universal_scene_package_origin_candidate where shot_id=:shot and actor_id=:actor
-            """).param("shot",shot).param("actor",actor).query((r,i)->new PackageV8Origin.Receipt(r.getObject(1,UUID.class),
-                r.getObject(2,UUID.class),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7),
-                r.getString(8),r.getString(9),r.getInt(10))).optional();
-    }
-    boolean canInitializePackage(UUID shot,String actor,String root){
-        return shot!=null&&packageCapability(root)&&packageOrigin(shot,actor).isPresent()
-            &&!jdbc.sql("select exists(select 1 from universal_scene_stream where shot_id=:shot)")
-                .param("shot",shot).query(Boolean.class).single();
-    }
-    Version seedPackage(UUID revision,String actor,Map<String,Object> inputs,
-            com.architecturalthinking.mediaos.workflow.Ep0072Shot04Timing.Timeline timeline,
-            PackageV8Origin.Receipt verified,com.fasterxml.jackson.databind.JsonNode plan){
-        return tx.execute(status->{
-            lock();Source s=source(revision,actor);
-            if(s.shot()==null||s.run()!=null||!s.root().equals(s.base())
-                ||!canInitializePackage(s.shot(),actor,s.root())
-                ||!verified.equals(packageOrigin(s.shot(),actor).orElseThrow(UniversalSceneVersionStore::blocked))
-                ||!verified.snapshot().equals(s.snapshot())||!Objects.equals(s.take(),inputs.get("voiceTakeId"))
-                ||!Objects.equals(s.audio(),inputs.get("audioSha256"))
-                ||!Objects.equals(s.root(),inputs.get("expectedSourceCommit"))
-                ||plan.path("version").asInt()!=8||plan.path("resultWidth").asInt()!=360)throw blocked();
-            PackageV8Origin.requireTiming(verified,inputs,timeline);
-            var cueData=PackageV8SceneAdapter.cueManifest(timeline);
-            var raw=ControlAutonomousPolicy.json(cueData);var planRaw=ControlAutonomousPolicy.json(plan);
-            Stream stream=stream(s,actor,true);
-            if(stream.head()!=null)throw blocked();
-            jdbc.sql("""
-                insert into universal_scene_package_origin(stream_id,seed_source_revision_id,origin_render_id,origin_release_id,
-                    voice_take_id,voice_sha256,frames,cue_frames,cues_json,cues_sha256,plan_json,plan_sha256,input_snapshot)
-                values(:stream,:revision,:render,:release,:take,:voice,:frames,cast(:cueFrames as jsonb),:raw,:digest,
-                    :plan,:planDigest,cast(:snapshot as jsonb))
-                """).param("stream",stream.id()).param("revision",revision).param("render",verified.render()).param("release",verified.release())
-                .param("take",s.take()).param("voice",s.audio()).param("frames",timeline.durationInFrames())
-                .param("cueFrames",ControlAutonomousPolicy.json(timeline.cueFrames())).param("raw",raw)
-                .param("digest",UniversalSceneGraphJson.digest(raw)).param("plan",planRaw)
-                .param("planDigest",UniversalSceneGraphJson.digest(planRaw)).param("snapshot",s.snapshot()).update();
-            Scene graph=PackageV8SceneAdapter.seed(UUID.randomUUID(),stream.id(),s.audio(),timeline,360);
-            Version v=insert(s,stream,graph,null,Set.of(),UniversalSceneAssetCatalog::approved);
-            advance(stream,v.id());return v;
-        });
-    }
     boolean firstPassCapability(String root){
         return jdbc.sql("""
             select exists(select 1 from episode_factory_worker_capability where source_commit=:root and build_checked
@@ -288,12 +237,8 @@ final class UniversalSceneVersionStore {
     }
     private void supported(Source s,Scene graph,UniversalSceneTiming timing){
         if(s.shot()==null){UniversalSceneEditPolicy.requireSupported(graph,timing);return;}
-        if(firstPassOrigin(graph.shot())){
-            if(!firstPassCapability(s.root()))throw blocked();
-            UniversalSceneEditPolicy.requireSupported(graph,timing);return;
-        }
-        if(!packageCapability(s.root()))throw blocked();
-        PackageV8SceneAdapter.requireSupported(graph,timing,360);
+        if(!firstPassOrigin(graph.shot())||!firstPassCapability(s.root()))throw blocked();
+        UniversalSceneEditPolicy.requireSupported(graph,timing);
     }
     private UniversalSceneTiming timing(Source s,Stream stream){
         if(s.shot()!=null&&firstPassOrigin(stream.id()))return jdbc.sql("""
@@ -434,7 +379,7 @@ final class UniversalSceneVersionStore {
         });
     }
     /** Read-only owner-scoped summary. Never expose raw graph/voice JSON in mobile history. */
-    com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead head(
+    SceneHistory.UniversalSceneHead head(
             UUID episode,String shot,String actor,String runtimeRoot,boolean allowEdit){
         if(episode==null)return null;
         var head=jdbc.sql("""
@@ -442,18 +387,18 @@ final class UniversalSceneVersionStore {
             from universal_scene_stream s join universal_scene_version v on v.stream_id=s.id and v.id=s.head_version
             where s.native_episode_id=:episode and s.native_shot_key=:shot and s.actor_id=:actor
             """).param("episode",episode).param("shot",shot).param("actor",actor)
-            .query((row,i)->new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+            .query((row,i)->new SceneHistory.UniversalSceneHead(
                 row.getObject(1,UUID.class),row.getObject(2,UUID.class),row.getObject(3,UUID.class),row.getString(4),
                 row.getString(5),row.getObject(6,UUID.class),false)).optional().orElse(null);
         if(head==null||!allowEdit||!head.rootCommit().equals(runtimeRoot))return head;
         try{
             editContext(head.sourceRevisionId(),actor,head.versionId());
-            return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+            return new SceneHistory.UniversalSceneHead(
                 head.versionId(),head.parentVersionId(),head.sourceRevisionId(),head.rootCommit(),
                 head.graphSha256(),head.reviewRunId(),true);
         }catch(IllegalArgumentException ex){return head;}
     }
-    com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead packageHead(
+    SceneHistory.UniversalSceneHead packageHead(
             UUID shot,String actor,String root,boolean allowEdit){
         if(shot==null)return null;
         var head=jdbc.sql("""
@@ -461,13 +406,13 @@ final class UniversalSceneVersionStore {
             from universal_scene_stream s join universal_scene_version v on v.stream_id=s.id and v.id=s.head_version
             where s.shot_id=:shot and s.actor_id=:actor
             """).param("shot",shot).param("actor",actor).query((row,i)->
-                new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+                new SceneHistory.UniversalSceneHead(
                     row.getObject(1,UUID.class),row.getObject(2,UUID.class),row.getObject(3,UUID.class),row.getString(4),
                     row.getString(5),row.getObject(6,UUID.class),false)).optional().orElse(null);
         if(head==null||!allowEdit||!root.equals(head.rootCommit()))return head;
         try{
             editContext(head.sourceRevisionId(),actor,head.versionId());
-            return new com.architecturalthinking.mediaos.workflow.Ep0072Shot04DirectorRenderService.UniversalSceneHead(
+            return new SceneHistory.UniversalSceneHead(
                 head.versionId(),head.parentVersionId(),head.sourceRevisionId(),head.rootCommit(),head.graphSha256(),head.reviewRunId(),true);
         }catch(IllegalArgumentException ex){return head;}
     }

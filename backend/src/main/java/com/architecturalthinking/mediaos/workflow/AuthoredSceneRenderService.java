@@ -3,6 +3,7 @@ package com.architecturalthinking.mediaos.workflow;
 import com.architecturalthinking.mediaos.control.PackageFirstPassTiming;
 import com.architecturalthinking.mediaos.remotion.StorageHealthService;
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
@@ -57,7 +58,8 @@ public class AuthoredSceneRenderService {
         return jdbc.sql("""
             select s.id from episode_package_shot s join episode_package_import p on p.id=s.package_id
             where p.id=:package and s.shot_key=:shot and p.director_issuer=:issuer and p.director_subject=:subject
-            """).param("package", packageId).param("shot", shotKey).param("issuer", actor.issuer())
+              and p.episode_key not in\s""" + RetiredEpisodes.SQL_LIST)
+            .param("package", packageId).param("shot", shotKey).param("issuer", actor.issuer())
             .param("subject", actor.subject()).query(UUID.class).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Director-owned SHOT was not found."));
     }

@@ -11,9 +11,6 @@ describe('MediaOS minimal Director surface is built from exact native operations
     expect(nativeShot).toContain('{DIRECTOR_CHAT_VISIBLE && <div id="native-director-shot-chat"');
     expect(page.match(/<DirectorShotChat\b/g)).toHaveLength(1);
     expect(page).toMatch(/<DirectorShotChat[^>]*shotKey=\{activeShot\}/);
-    expect(page).toContain("activeShot==='SHOT04'");
-    expect(page).toContain("sourceRevisionId??'original')");
-    expect(page).toContain('sourceRevisionId={graphSelection?.versionId?null:sourceRevisionId}');
   });
   it('preserves episode selector and sends imported packages to one quiet screen',()=>{
     expect(app).toContain('EpisodeSelectorPage');
@@ -145,114 +142,10 @@ describe('Full Video publishing downloads',()=>{
   });
 });
 
-const ep006Panel=readFileSync(new URL('../components/Ep006Shot01RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP006 exact SHOT01 is reachable in the normal quiet Director Video section',()=>{
- it('mounts the dedicated owner-scoped panel instead of the unconfigured fallback only for EP006 SHOT01',()=>{
-  expect(page).toContain("const ep006Shot01=episode?.episodeKey==='EP006'&&activeShot==='SHOT01';");
-  expect(page).toContain(':ep006Shot01?<Ep006Shot01RenderPanel');
-  expect(page).toContain('directorVoice={voice?.shotKey===activeShot?voice:null} disabled={editing||!!busy} quiet/>:!target?');
- });
- it('uses the dedicated readiness/status endpoints and current selected voice with audited explicit CPU consent',()=>{
-  expect(ep006Panel).toContain("base+'/ep006-render-readiness'");
-  expect(ep006Panel).toContain("base+'/ep006-render-status'");
-  expect(ep006Panel).toContain("directorMutation(base+'/ep006-render'");
-  expect(ep006Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
-  expect(ep006Panel).toContain('directorVoice.narrationSha256===ready?.narrationSha256');
-  expect(ep006Panel).toContain('confirmCpuRender:true');
-  expect(ep006Panel).toContain('!eligible||!ready||!consent||inFlight.current||occupied');
-  expect(ep006Panel).toContain('setChecking(true);setReady(null);setConsent(false)');
-  expect(ep006Panel).toContain("job?.status==='READY'");
-  expect(ep006Panel).toContain('controls playsInline');
-  expect(ep006Panel).not.toContain('/film/locks/');
- });
-});
-
-const ep0072Panel=readFileSync(new URL('../components/Ep0072Shot01RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP0072 approved V10 historical asset lock integration',()=>{
- it('loads the owner-scoped exact saved candidate independently of current application SHA',()=>{
-  expect(ep0072Panel).toContain('f8faf0a9-3eac-42ea-9e2d-72b4c6d414b4');
-  expect(ep0072Panel).toContain('8c17ae141f970610c1299475aab00ca82458b91e');
-  expect(ep0072Panel).toContain("base+'/candidates/SHOT01'");
-  expect(ep0072Panel).toContain('exact.sourceCommit!==APPROVED_COMMIT');
-  expect(ep0072Panel).toContain('exact.renderId!==APPROVED_RENDER');
-  expect(ep0072Panel).toContain('exact.durationInFrames!==929');
-  expect(ep0072Panel).not.toContain("base+'/ep0072-render'");
- });
- it('requires explicit audited confirmation, exact receipt and no automatic write retry',()=>{
-  expect(ep0072Panel).toContain('Lock SHOT & add to Full Video');
-  expect(ep0072Panel).toContain('window.confirm');
-  expect(ep0072Panel).toContain("directorMutation(base+'/locks/SHOT01'");
-  expect(ep0072Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
-  expect(ep0072Panel).toContain('film.locks[0].renderId!==APPROVED_RENDER');
-  expect(ep0072Panel).toContain('locked:true,canLock:false');
-  expect(ep0072Panel).toContain('inFlight.current');
-  expect(ep0072Panel).toContain('Refresh the saved status before any retry');
-  expect(ep0072Panel).not.toContain('confirmCpuRender:true');
- });
- it('updates the shared Full Video and locked shot count while keeping export disabled',()=>{
-  expect(page).toContain('onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}');
-  expect(page).toContain("episode.episodeKey!=='EP0072'&&film.shotCount===episode.shots.length");
- });
-});
-
-const ep0072Shot02Panel=readFileSync(new URL('../components/Ep0072Shot02RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP0072 SHOT02 immutable V3 approval integration',()=>{
- it('exposes an exact historical SHOT02 lock, never a new render',()=>{
-  expect(page).toContain("episode?.episodeKey==='EP0072'&&activeShot==='SHOT02'");
-  expect(page).toContain('ep0072Shot02?<Ep0072Shot02RenderPanel');
-  expect(page).toContain('ep0072Shot01?<Ep0072Shot01RenderPanel');
-  expect(ep0072Shot02Panel).toContain('2c67e4b3-45e2-4fc5-a479-a233ba4005ec');
-  expect(ep0072Shot02Panel).toContain('6d05981aba95d94a7a4d7468763fdc578f796a04');
-  expect(ep0072Shot02Panel).toContain("base+'/candidates/SHOT02'");
-  expect(ep0072Shot02Panel).toContain('exact.durationInFrames!==1594');
-  expect(ep0072Shot02Panel).not.toContain('confirmCpuRender:true');
- });
- it('requires explicit audited confirmation, exact two-lock receipt and no assembly',()=>{
-  expect(ep0072Shot02Panel).toContain('window.confirm');
-  expect(ep0072Shot02Panel).toContain("directorMutation(base+'/locks/SHOT02'");
-  expect(ep0072Shot02Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
-  expect(ep0072Shot02Panel).toContain("film.state!=='ASSEMBLY_REQUIRED'");
-  expect(ep0072Shot02Panel).toContain('film.locks[0].renderId!==PREVIOUS_RENDER');
-  expect(ep0072Shot02Panel).toContain('film.locks[1].renderId!==APPROVED_RENDER');
-  expect(ep0072Shot02Panel).toContain('film.videoUrl!==null');
-  expect(page).toContain('SHOTs locked. Full Video appears when they are ready to join.');
- });
-});
-
-const ep0072Shot03Panel=readFileSync(new URL('../components/Ep0072Shot03RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP0072 SHOT03 exact V5 historical approval',()=>{
- it('retrieves only the existing exact V5 MP4, independent of the current application SHA',()=>{
-  expect(page).toContain('ep0072Shot03?<Ep0072Shot03RenderPanel');
-  expect(ep0072Shot03Panel).toContain('78328b4d-6d3f-48e9-8ea9-5dc4beb86500');
-  expect(ep0072Shot03Panel).toContain('201ae58d7c65018858e13118af43aa2956e3be0f');
-  expect(ep0072Shot03Panel).toContain("base+'/candidates/SHOT03'");
-  expect(ep0072Shot03Panel).toContain('exact.durationInFrames!==846');
-  expect(ep0072Shot03Panel).not.toContain('confirmCpuRender:true');
- });
- it('requires explicit audited manual lock and the exact three-lock receipt without assembly',()=>{
-  expect(ep0072Shot03Panel).toContain('window.confirm');
-  expect(ep0072Shot03Panel).toContain("directorMutation(base+'/locks/SHOT03'");
-  expect(ep0072Shot03Panel).toContain('renderId:APPROVED_RENDER,confirmLock:true');
-  expect(ep0072Shot03Panel).toContain('film.locks.length!==3');
-  expect(ep0072Shot03Panel).toContain('film.locks[1].renderId!==SECOND_RENDER');
-  expect(ep0072Shot03Panel).toContain('film.locks[2].renderId!==APPROVED_RENDER');
-  expect(ep0072Shot03Panel).toContain('film.videoUrl!==null');
-  expect(ep0072Shot03Panel).toContain('locked:true,canLock:false');
-  expect(ep0072Shot03Panel).toContain('Lock SHOT03 V5');
- });
-});
-
-const ep0072Shot04Panel=readFileSync(new URL('../components/Ep0072Shot04RenderPanel.tsx',import.meta.url),'utf8');
-describe('EP0072 SHOT04 protected Director render',()=>{
- it('exposes dedicated render panel and requires current voice and explicit consent',()=>{
-  expect(page).toContain('ep0072Shot04?<Ep0072Shot04RenderPanel');
-  expect(ep0072Shot04Panel).toContain('EP0072-SHOT04-CHALLENGE-PROOF-V1-VISUAL');
-  expect(ep0072Shot04Panel).toContain("'/shots/SHOT04'");
-  expect(ep0072Shot04Panel).toContain('directorVoice.selectedTakeId===ready?.selectedTakeId');
-  expect(ep0072Shot04Panel).toContain('window.confirm');
-  expect(ep0072Shot04Panel).toContain('confirmCpuRender:true');
-  expect(ep0072Shot04Panel).toContain('maximumFrames:ready.durationInFrames');
-  expect(ep0072Shot04Panel).toContain('Render SHOT04');
-  expect(ep0072Shot04Panel).not.toContain('/voice/generate');
- });
+describe('Retired episodes leave no trace on the Director screen',()=>{
+  it('keeps the shared scene panel as the only path next to EP004 and EP005',()=>{
+    expect(page).not.toMatch(/EP00(?:6|7|72)\b|Ep00(?:6|7|72)Shot/);
+    expect(page).toContain('{authoredShot&&<AuthoredSceneRenderPanel');
+    expect(page).toContain("!['EP001','EP002','EP003'].includes(episode.episodeKey)");
+  });
 });

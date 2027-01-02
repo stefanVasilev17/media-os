@@ -42,7 +42,7 @@ public class NativeDirectorSceneChatController {
     }
 
     @GetMapping
-    public Ep0072Shot04DirectorRenderService.SceneState history(@PathVariable UUID episodeId,@PathVariable String shotKey) {
+    public SceneHistory history(@PathVariable UUID episodeId,@PathVariable String shotKey) {
         return coding.nativeSceneRevisions(episodeId,shotKey,canFork(requireShot(episodeId,shotKey)));
     }
 

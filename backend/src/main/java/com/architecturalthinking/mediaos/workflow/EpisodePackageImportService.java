@@ -1,6 +1,7 @@
 package com.architecturalthinking.mediaos.workflow;
 
 import com.architecturalthinking.mediaos.system.DirectorIdentity;
+import com.architecturalthinking.mediaos.system.RetiredEpisodes;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -54,10 +54,10 @@ public class EpisodePackageImportService {
         return jdbc.sql("""
                 select id,episode_key,title,status,shot_count,beat_count,source_sha256,imported_at::text
                   from episode_package_import
-                 where director_issuer=:issuer and director_subject=:subject
+                 where director_issuer=:issuer and director_subject=:subject and episode_key not in %s
                  order by imported_at desc,id desc
                  limit 50
-                """).param("issuer",director.issuer()).param("subject",director.subject())
+                """.formatted(RetiredEpisodes.SQL_LIST)).param("issuer",director.issuer()).param("subject",director.subject())
                 .query((rs,n)->Map.<String,Object>of(
                         "packageId",rs.getObject("id",UUID.class).toString(),
                         "episodeKey",rs.getString("episode_key"),
@@ -113,6 +113,9 @@ public class EpisodePackageImportService {
                 .query(UUID.class).optional().orElse(null);
         if(prior!=null)
             return verifiedReplay(prior,validated,director);
+
+        if(RetiredEpisodes.contains(validated.episodeKey()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This episode key is retired. Use a new one.");
 
         boolean claimed=jdbc.sql("""
                 select exists(select 1 from episode

@@ -1,3 +1,9 @@
+# 2027-01-02 — EP006, EP007 and EP0072 retired (branch only)
+
+On the Director's request the three unfinished episodes are hidden and can no longer be rendered, voiced or locked; their dedicated Java services, React panels and tests are removed (last version with them: `3577c1e`). Database rows, MP4s and voices are kept. EP005 is finished and on YouTube per the Director. No migration, no worker change, not deployed. Details: `docs/claude/STATE.md`.
+
+---
+
 # 2027-01-02 — Backend, page and memory cleanup, live
 
 Director request: lower complexity, clean code, faster and cheaper operation, smaller database. Branch `claude/busy-clarke-h03srz`, based on `9fc0d9b`. 107 copied controllers became two, ten EP004 services share one base class, render admission is a table. Pages load on demand, hashed assets are cached, hidden tabs stop polling, the JVM uses SerialGC. No migration, scene, LOCK, voice, MP4, API address or paid step changed. Old and new code were compared on identical inputs. The database is 463 MB, 328 MB of it the three final masters; moving them needs separate Director approval. First deployment attempt `2c409b95` failed in the build (lock file without Alpine binaries, now fixed). Director-approved backend deployment `637e4769-21af-4eb9-be5c-c2276a487947` SUCCESS from `ff036f5fcf9d82bc1894e47039e577887859ca0d`, schema V192, idle check PASS, health UP. Worker untouched. Rollback `545edb9bbbedc1f70ca4a84c4fcf84a5515b7b6a` with both pre-deploy SHAs. Details: `docs/claude/STATE.md`.
