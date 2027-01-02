@@ -3,6 +3,7 @@ import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {directorMutation} from '../auth/localSession';
 import {approval, finished, missing, names, type RenderAllState} from '../lib/renderAll';
 import {clock} from '../lib/shotProgress';
+import { usePolling } from '../lib/usePolling';
 
 /** One approval renders every remaining SHOT in order. The Director watches the whole film and gives one LOCK. */
 type Props = {packageId: string; current: string | null; onCurrent: (shotKey: string) => void;
@@ -43,11 +44,7 @@ export function RenderAllPanel({packageId, current, onCurrent, onState, onLocked
 
   const working = state?.shots.find(shot => shot.state === 'RENDERING' || shot.state === 'QUEUED');
   const active = state?.run?.state === 'RUNNING' || !!working;
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(timer);
-  }, [active, refresh]);
+  usePolling(active, () => void refresh(), 5000);
 
   const run = state?.run;
   const playable = (run ? state?.shots : [])?.filter(shot => shot.videoUrl) ?? [];

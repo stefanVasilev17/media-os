@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const film=read('./ThreeFinishedEpisodes.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const selector=read('./EpisodeSelectorPage.tsx');
 const packages=read('./EpisodePackageImportPage.tsx');
 describe('Three finished episodes only — erase standalone SHOT and voice media',()=>{
@@ -23,10 +23,10 @@ describe('Three finished episodes only — erase standalone SHOT and voice media
   expect(film).not.toContain('Ep003Shot01DirectorReview');
  });
  it('routes EP001 EP002 and EP003 library pages only to full film UI',()=>{
-  expect(app).toContain("import {ThreeFinishedEpisodes} from './pages/ThreeFinishedEpisodes';");
-  expect(app).toContain("hash === '#/library/EP001' || hash === '#/library/EP002' || hash === '#/library/EP003'");
-  expect(app).toContain("page = <ThreeFinishedEpisodes episode=");
-  expect(app).not.toContain("page = <EpisodeProductionLibraryPage");
+  expect(app).toContain("import('../pages/ThreeFinishedEpisodes')");
+  expect(app).toContain('/^#\\/library\\/(EP00[1-3])$/');
+  expect(app).toContain("<Page.ThreeFinishedEpisodes episode={library}");
+  expect(app).not.toContain("EpisodeProductionLibraryPage");
   expect(selector).toContain("href: '#/library/EP003'");
  });
  it('EP003 source import page shows only full film, never old voice or SHOT widgets',()=>{

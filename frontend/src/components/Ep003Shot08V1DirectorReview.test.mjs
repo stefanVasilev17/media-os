@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const scene=read('./Ep003Shot08V1DirectorReview.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const page=read('../pages/EpisodePackageImportPage.tsx');
 describe('SHOT08 V1 protected Director review',()=>{
  it('only displays exact saved selected-vocal sharding source',()=>{
@@ -19,8 +19,8 @@ describe('SHOT08 V1 protected Director review',()=>{
   expect(scene).not.toContain('target="_blank"');
  });
  it('shows one separate preview and one official seven-shot master',()=>{
-  expect(app).toContain("hash === '#/ep003/shot08/v1'");
-  expect(app).toContain("hash === '#/ep003/full'");
+  expect(app).toContain("'#/ep003/shot08/v1'");
+  expect(app).toContain("'#/ep003/full'");
   expect(page).toContain('<Ep003Shot08V1DirectorReview/>');
   expect(page).toContain('<Ep003CumulativeFullVideo/>');
  });

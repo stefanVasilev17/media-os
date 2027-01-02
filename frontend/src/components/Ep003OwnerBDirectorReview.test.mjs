@@ -6,7 +6,7 @@ const film=read('./Ep003CorrectedTenShotFullWip.tsx');
 const shot9=read('./Ep003Shot09V3DirectorReview.tsx');
 const locked8=read('./Ep003Shot08V3DirectorReview.tsx');
 const locked9=read('./Ep003Shot09V2DirectorReview.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const page=read('../pages/EpisodePackageImportPage.tsx');
 describe('EP003 Owner B center correction strict video review',()=>{
  it('SHOT08 V4 displays only exact saved qualified H264 selected-source MP4',()=>{
@@ -41,15 +41,15 @@ describe('EP003 Owner B center correction strict video review',()=>{
   expect(film).not.toContain("method:'POST'");
   expect(film).toContain('setTimeout(()=>setRevision(n=>n+1),30000)');
   expect(film).toContain('window.clearTimeout(timer)');
-  expect(app).toContain("hash === '#/ep003/corrected/full'");
+  expect(app).toContain("'#/ep003/corrected/full'");
   expect(page).not.toContain('<Ep003CorrectedTenShotFullWip/>');
   expect(page).toContain('<Ep003CumulativeFullVideo/>');
  });
  it('Original approved versions remain present and locked, candidate routes first',()=>{
   expect(locked8).toContain('data.directorLocked!==true');
   expect(locked9).toContain('data.directorLocked!==true');
-  expect(app).toContain("hash === '#/ep003/shot08/v4'");
-  expect(app).toContain("hash === '#/ep003/shot09/v3'");
+  expect(app).toContain("'#/ep003/shot08/v4'");
+  expect(app).toContain("'#/ep003/shot09/v3'");
   expect(page).toContain('<Ep003Shot08V4DirectorReview/>');
   expect(page).toContain('<Ep003Shot09V3DirectorReview/>');
   expect(page).toContain('<Ep003CumulativeFullVideo/>');

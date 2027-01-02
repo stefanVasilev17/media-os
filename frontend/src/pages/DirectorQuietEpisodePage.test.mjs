@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const page=readFileSync(new URL('./DirectorQuietEpisodePage.tsx',import.meta.url),'utf8');
-const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+const app=readFileSync(new URL('../routes/resolvePage.tsx',import.meta.url),'utf8');
 const chatSwitch=readFileSync(new URL('../lib/directorChat.ts',import.meta.url),'utf8');
 const nativeShot=readFileSync(new URL('./EpisodeShotWorkspacePage.tsx',import.meta.url),'utf8');
 describe('MediaOS minimal Director surface is built from exact native operations',()=>{
@@ -18,7 +18,7 @@ describe('MediaOS minimal Director surface is built from exact native operations
   it('preserves episode selector and sends imported packages to one quiet screen',()=>{
     expect(app).toContain('EpisodeSelectorPage');
     expect(app).toContain('DirectorQuietEpisodePage');
-    expect(app).toContain("hash === '#/'");
+    expect(app).toContain("?? <EpisodeSelectorPage />");
   });
   it('shows only a script editor, ElevenLabs, render and full film without factory panels',()=>{
     expect(page).toContain('aria-label="SHOT narration"');

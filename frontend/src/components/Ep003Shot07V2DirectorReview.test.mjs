@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const source=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const player=source('./Ep003Shot07V2DirectorReview.tsx');
 const page=source('../pages/EpisodePackageImportPage.tsx');
-const app=source('../App.tsx');
+const app=source('../App.tsx')+source('../routes/ep003Reviews.tsx')+source('../routes/resolvePage.tsx')+source('../routes/lazyPages.tsx');
 describe('SHOT07 V2 protected Director player',()=>{
  it('pins the REAL saved MP4 with no public bypass, no paid calls or LOCK',()=>{
   expect(player).toContain("RENDER_ID='4b8e414f-a74f-4e38-b78c-bd8a3101062a'");
@@ -22,7 +22,7 @@ describe('SHOT07 V2 protected Director player',()=>{
   expect(page).toContain('<Ep003Shot07V2DirectorReview/>');
   expect(page.indexOf('<Ep003Shot07V2DirectorReview/>')).toBeLessThan(
     page.indexOf('<Ep003Shot07V1DirectorReview/>'));
-  expect(app).toContain("hash === '#/ep003/shot07/v2'");
-  expect(app).toContain('<Ep003Shot07V2DirectorReview/>');
+  expect(app).toContain("'#/ep003/shot07/v2'");
+  expect(app).toContain('.Ep003Shot07V2DirectorReview)');
  });
 });

@@ -3,6 +3,7 @@ import {Check,Download,Film,Play,Plus,RefreshCw,Scissors,X} from 'lucide-react';
 import '../styles/episodeReelsStudio.css';
 import {VerticalReelsPanel} from './VerticalReelsPanel';
 import {ShortsPublishingPanel} from './ShortsPublishingPanel';
+import { usePolling } from '../lib/usePolling';
 
 type Master={filmId:string;sha256:string;frames:number;videoUrl:string};
 type Candidate={shotKey:string;title:string;startFrame:number;endFrame:number;recommended:boolean};
@@ -52,11 +53,7 @@ export function EpisodeReelsStudio({packageId}:{packageId:string}){
   }
   useEffect(()=>{void refresh();return()=>{requestId.current++;};},[root]);
   const active=!!data?.reels.some(r=>r.state==='QUEUED'||r.state==='RUNNING');
-  useEffect(()=>{
-    if(!active||busy)return;
-    const interval=window.setInterval(()=>void refresh(),5000);
-    return()=>window.clearInterval(interval);
-  },[active,busy,root]);
+  usePolling(active&&!busy,()=>void refresh(),5000);
   async function post(url:string,body:unknown,success:string){
     setBusy(true);setError('');setNotice('');requestId.current++;
     try{const view=await json<View>(await fetch(root+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));

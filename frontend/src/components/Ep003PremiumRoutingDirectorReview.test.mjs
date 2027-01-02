@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const a=read('./Ep003Shot08V3DirectorReview.tsx');
 const b=read('./Ep003Shot09V2DirectorReview.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const page=read('../pages/EpisodePackageImportPage.tsx');
 describe('EP003 premium routing Director review candidates',()=>{
  it('SHOT08 V3 only shows its exact saved immutable-source candidate',()=>{
@@ -23,8 +23,8 @@ describe('EP003 premium routing Director review candidates',()=>{
   expect(b).not.toContain('target="_blank"');
  });
  it('preserves all historical and locked screens with candidates shown first',()=>{
-  for(const x of ["hash === '#/ep003/shot08/v3'","hash === '#/ep003/shot09/v2'",
-   "hash === '#/ep003/shot08/v2'","hash === '#/ep003/shot09/v1'"])
+  for(const x of ["'#/ep003/shot08/v3'","'#/ep003/shot09/v2'",
+   "'#/ep003/shot08/v2'","'#/ep003/shot09/v1'"])
    expect(app).toContain(x);
   expect(page).toContain('<Ep003Shot08V3DirectorReview/>');
   expect(page).toContain('<Ep003Shot09V2DirectorReview/>');

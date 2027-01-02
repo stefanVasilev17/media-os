@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const player=read('./Ep003Shot11V1DirectorReview.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const workspace=read('../pages/EpisodePackageImportPage.tsx');
 describe('EP003 SHOT11 V1 Director review protected real saved MP4',()=>{
  it('requires exact source commit, original voice and actual stored 3104-frame shot 11',()=>{
@@ -20,7 +20,7 @@ describe('EP003 SHOT11 V1 Director review protected real saved MP4',()=>{
   expect(player).not.toContain("method:'POST'");
  });
  it('one exact approved standalone shot 11 and one official 11-SHOT master preserved',()=>{
-  expect(app).toContain("hash === '#/ep003/shot11/v1'");
+  expect(app).toContain("'#/ep003/shot11/v1'");
   expect(workspace).toContain('<Ep003Shot11V1DirectorReview/>');
   expect(workspace).toContain('<Ep003CumulativeFullVideo/>');
   expect(player).toContain('View official 11-SHOT Director LOCK');

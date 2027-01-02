@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Check,Download,Film,Play,RefreshCw} from 'lucide-react';
 import {directorMutation} from '../auth/localSession';
+import { usePolling } from '../lib/usePolling';
 type Source={id:string;title:string;sha256:string|null;state:string};
 type Vertical={reelId:string;title:string;state:string;templateVersion:string;sourceSha256:string;sha256:string|null;byteCount:number|null;issue:string|null;videoUrl:string|null;focusStartFrame:number|null};
 const VERSION="AT_VERTICAL_V2";
@@ -19,7 +20,7 @@ export function VerticalReelsPanel({root,sources}:{root:string;sources:Source[]}
   }
   useEffect(()=>{void refresh();return()=>{seq.current++;};},[root]);
   const active=rows.some(r=>r.state==='QUEUED'||r.state==='RUNNING');
-  useEffect(()=>{if(!active||busy)return;const id=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(id);},[active,busy,root]);
+  usePolling(active&&!busy,()=>void refresh(),5000);
   async function mutate(source:Source,action:'package'|'lock',sha:string){
     const message=action==='package'?'Create a separate AT Vertical V2 1080 × 1920 MP4 using bounded FFmpeg CPU and private storage? The locked original and its audio remain unchanged. Only a verified compact scene may be enlarged; all other frames keep the full picture.':'Confirm you watched the actual vertical MP4 on a phone-sized screen and verified legibility, narration and safe placement. Lock this exact artifact?';
     if(busy||!window.confirm(message))return;

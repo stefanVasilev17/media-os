@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const review=read('./Ep003Shot08V2DirectorReview.tsx');
 const page=read('../pages/EpisodePackageImportPage.tsx');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 describe('EP003 SHOT08 V2 protected review preserves historical V1',()=>{
  it('only accepts exact pinned successful V2 MP4 with no fallback',()=>{
   for(const s of [
@@ -21,8 +21,8 @@ describe('EP003 SHOT08 V2 protected review preserves historical V1',()=>{
   expect(review).not.toContain('target="_blank"');
  });
  it('opens newest V2 first, keeps old V1 separately and six-seven shot master safe',()=>{
-  expect(app).toContain("hash === '#/ep003/shot08/v2'");
-  expect(app).toContain("hash === '#/ep003/shot08/v1'");
+  expect(app).toContain("'#/ep003/shot08/v2'");
+  expect(app).toContain("'#/ep003/shot08/v1'");
   expect(page).toContain('<Ep003Shot08V2DirectorReview/>');
   expect(page).toContain('<Ep003Shot08V1DirectorReview/>');
   expect(page.indexOf('<Ep003Shot08V2DirectorReview/>')).toBeLessThan(page.indexOf('<Ep003Shot08V1DirectorReview/>'));

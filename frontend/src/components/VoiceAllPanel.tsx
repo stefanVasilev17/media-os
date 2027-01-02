@@ -4,6 +4,7 @@ import {directorMutation} from '../auth/localSession';
 import {names} from '../lib/renderAll';
 import {clock} from '../lib/shotProgress';
 import {hearing, playable, running, shown, voiceApproval, voicesOpen, warnings, type VoiceAllState} from '../lib/voiceAll';
+import { usePolling } from '../lib/usePolling';
 
 /** One approval generates every missing voice. The Director hears them in a row and approves them together. */
 type Props = {packageId: string; current: string | null; onCurrent: (shotKey: string) => void;
@@ -44,11 +45,7 @@ export function VoiceAllPanel({packageId, current, onCurrent, onState, onApprove
   useEffect(() => {void refresh(); return () => {version.current++; onState(null);};}, [refresh, onState]);
 
   const active = !!state && running(state);
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => void refresh(), 4000);
-    return () => window.clearInterval(timer);
-  }, [active, refresh]);
+  usePolling(active, () => void refresh(), 4000);
 
   const list = state?.shots.filter(playable) ?? [];
   const index = Math.max(0, list.findIndex(shot => shot.shotKey === current));

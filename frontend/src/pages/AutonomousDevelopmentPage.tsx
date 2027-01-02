@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ChevronRight,RefreshCw,Send} from 'lucide-react';
 import type {GitHubFeedback} from '../api/controlCenterApi';
+import { usePolling } from '../lib/usePolling';
 import '../styles/controlCenter.css';
 
 type Input={id:string;instruction:string;maxCalls:number;maxMicros:number};
@@ -36,7 +37,8 @@ export function AutonomousDevelopmentPage(){
   const [feedbackFor,setFeedbackFor]=useState<string>();
   const [confirm,setConfirm]=useState<{id:string;sha:string}>();
   async function refresh(){try{setView(await req<View>());}catch(e){setError((e as Error).message);}}
-  useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),5000);return()=>window.clearInterval(timer);},[]);
+  useEffect(()=>{void refresh();},[]);
+  usePolling(true,()=>void refresh(),5000);
   const current=view?.runs.find(r=>r.id===selected)||view?.runs[0];
   const cap=Number(dollars)*1000000;
   async function preview(){

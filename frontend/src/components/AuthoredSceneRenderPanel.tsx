@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {directorMutation} from '../auth/localSession';
+import { usePolling } from '../lib/usePolling';
 
 /** One render panel for hand-written scenes of every episode and SHOT. Do not clone it per SHOT. */
 type Render = {renderId: string; status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'; progress: number; error?: string;
@@ -46,11 +47,7 @@ export function AuthoredSceneRenderPanel({packageId, shotKey, refreshVersion, di
 
   const render = state?.render;
   const running = render?.status === 'QUEUED' || render?.status === 'RUNNING';
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(timer);
-  }, [running, refresh]);
+  usePolling(running, () => void refresh(), 5000);
 
   const current = render?.status === 'SUCCEEDED' && render.sourceCommit === state?.sourceCommit;
   const canRender = !!state?.ready && !running && !current && !disabled && !busy;

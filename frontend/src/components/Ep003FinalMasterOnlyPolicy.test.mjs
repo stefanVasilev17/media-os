@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
-const app=read('../App.tsx');
+const app=read('../App.tsx')+read('../routes/ep003Reviews.tsx')+read('../routes/resolvePage.tsx')+read('../routes/lazyPages.tsx');
 const page=read('../pages/EpisodePackageImportPage.tsx');
 const film=read('./Ep003CumulativeFullVideo.tsx');
 describe('Director policy: EP003 completed episode shows only one full-film player',()=>{
@@ -25,7 +25,7 @@ describe('Director policy: EP003 completed episode shows only one full-film play
   expect(app).toContain("if (/^#\\/ep003\\/shot\\d{2}(?:\\/|$)/.test(hash)");
   expect(app).toContain("hash.startsWith('#/ep003/corrected/full')");
   expect(app).toContain("return '#/ep003/full';");
-  expect(app).toContain("hash === '#/ep003/full'");
+  expect(app).toContain("'#/ep003/full'");
  });
  it('Only the latest verified Director locked master is playable',()=>{
   expect(film).toContain("ENDPOINT='/api/v1/remotion/renders/ep003/cumulative/latest-successful'");
