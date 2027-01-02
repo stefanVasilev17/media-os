@@ -20,6 +20,9 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Unified entry preflight for all state-changing MediaOS API requests.
@@ -32,10 +35,34 @@ import java.util.UUID;
 public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private static final UUID RENDER_PROJECT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
-    private static final java.util.regex.Pattern FINAL_REMOTION_CALLBACK = java.util.regex.Pattern.compile(
+    private static final Pattern FINAL_REMOTION_CALLBACK = Pattern.compile(
             "^/api/v1/remotion/(?:renders/worker|gpu-renders)/([0-9a-fA-F-]{36})/(complete|fail|start)$");
-    private static final java.util.regex.Pattern LEGACY_SPLINE_GPU_CALLBACK = java.util.regex.Pattern.compile(
+    private static final Pattern LEGACY_SPLINE_GPU_CALLBACK = Pattern.compile(
             "^/api/v1/spline/gpu-renders/([0-9a-fA-F-]{36})/(start|complete|fail)$");
+    private static final Pattern EPISODE_WORKSPACE = Pattern.compile("^/api/v1/episodes/([^/]+)(?:/.*)?$");
+    private static final Pattern PROJECT_REVIEW_PATTERN = Pattern.compile(
+            "/api/v1/verification/runs/[0-9a-fA-F-]{36}/cancel"
+                    + "|/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])");
+    private static final Set<String> PROJECT_REVIEW_PATHS = Set.of(
+            "/api/v1/verification/automation/arm",
+            "/api/v1/verification/automation/pause",
+            "/api/v1/verification/runs",
+            "/api/v1/creative/episodes/EP002/shots/SHOT02/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT03/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT04/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT05/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT06/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT07/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT08/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT09/render-preview",
+            "/api/v1/creative/episodes/EP002/shots/SHOT10/render-preview",
+            "/api/v1/creative/episodes/EP002/master/render",
+            "/api/v1/creative/episodes/EP002/shots/SHOT11/render-preview",
+            "/api/v1/creative/episodes/EP002/visual-feedback",
+            "/api/v1/creative/episodes/EP002/visual-approvals",
+            "/api/v1/creative/episodes/EP002/codex-automation/arm",
+            "/api/v1/creative/episodes/EP002/codex-automation/pause",
+            "/api/v1/creative/episodes/EP002/codex-automation/resume");
     private final ProductionMemoryService memory;
     private final ObjectMapper mapper;
     private final JdbcClient jdbc;
@@ -78,41 +105,9 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = apiPath(request);
-        // EP002 creative preview jobs have an immutable, Director-created SHOT lineage,
-        // but do not yet have an episode row. Their authenticated worker completion is a
-        // continuation of the original approved creation, not a new episode creation.
-        // Do not invent EP001 episode identity or skip preflight for unlinked jobs.
-        if (isVerifiedEp002WorkerContinuation(request)) {
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
-                    Map.of("continuation", "EP002_VERIFIED_SHOT_RENDER"));
-            chain.doFilter(request, response);
-            return;
-        }
-        if (isVerifiedEp002MasterWorkerContinuation(request)) {
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
-                    Map.of("continuation", "EP002_DIRECTOR_AUTHORIZED_FULL_MASTER"));
-            chain.doFilter(request, response);
-            return;
-        }
-        if(isVerifiedEp006WorkerContinuation(request)){
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP006_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
-            chain.doFilter(request,response);return;
-        }
-        if(isVerifiedEp0072WorkerContinuation(request)||isVerifiedEp0072Shot02WorkerContinuation(request)||isVerifiedEp0072Shot03WorkerContinuation(request)||isVerifiedEp0072Shot04WorkerContinuation(request)){
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP0072_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
-            chain.doFilter(request,response);return;
-        }
-        if(isVerifiedEp007WorkerContinuation(request)||isVerifiedEp007Shot02WorkerContinuation(request)||isVerifiedEp007Shot03WorkerContinuation(request)||isVerifiedEp007Shot04WorkerContinuation(request)||isVerifiedEp007Shot05WorkerContinuation(request)||isVerifiedEp007Shot06WorkerContinuation(request)){
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP007_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
-            chain.doFilter(request,response);return;
-        }
-        if (isVerifiedEp005Shot12WorkerContinuation(request) || isVerifiedEp005Shot11WorkerContinuation(request) || isVerifiedEp005Shot10WorkerContinuation(request) || isVerifiedEp005Shot09WorkerContinuation(request) || isVerifiedEp005Shot08WorkerContinuation(request) || isVerifiedEp005Shot07WorkerContinuation(request) || isVerifiedEp005Shot06WorkerContinuation(request) || isVerifiedEp005Shot05WorkerContinuation(request) || isVerifiedEp005Shot04WorkerContinuation(request) || isVerifiedEp005Shot03WorkerContinuation(request) || isVerifiedEp005Shot02WorkerContinuation(request) || isVerifiedEp005WorkerContinuation(request)) {
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",Map.of("continuation","EP005_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
-            chain.doFilter(request,response);return;
-        }
-        if (isVerifiedEp004WorkerContinuation(request)) {
-            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT",
-                    Map.of("continuation", "EP004_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER"));
+        String continuation = verifiedWorkerContinuation(request);
+        if (continuation != null) {
+            request.setAttribute("MEDIA_OS_CREATION_PREFLIGHT", Map.of("continuation", continuation));
             chain.doFilter(request, response);
             return;
         }
@@ -187,11 +182,58 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
+    /**
+     * A worker finishing a render the Director already approved continues that creation, it does not start a new one.
+     * Returns the audited name of the verified lineage, or null: then no episode identity is invented and the
+     * normal preflight applies.
+     */
+    private String verifiedWorkerContinuation(HttpServletRequest request) {
+        if (isVerifiedEp002WorkerContinuation(request)) return "EP002_VERIFIED_SHOT_RENDER";
+        if (isVerifiedEp002MasterWorkerContinuation(request)) return "EP002_DIRECTOR_AUTHORIZED_FULL_MASTER";
+        if (isVerifiedEp006WorkerContinuation(request)) return "EP006_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER";
+        if (anyEp0072Continuation(request)) return "EP0072_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER";
+        if (anyEp007Continuation(request)) return "EP007_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER";
+        if (anyEp005Continuation(request)) return "EP005_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER";
+        if (isVerifiedEp004WorkerContinuation(request)) return "EP004_DIRECTOR_APPROVED_SOURCE_PINNED_SHOT_RENDER";
+        return null;
+    }
+
+    private boolean anyEp0072Continuation(HttpServletRequest request) {
+        return isVerifiedEp0072WorkerContinuation(request)
+                || isVerifiedEp0072Shot02WorkerContinuation(request)
+                || isVerifiedEp0072Shot03WorkerContinuation(request)
+                || isVerifiedEp0072Shot04WorkerContinuation(request);
+    }
+
+    private boolean anyEp007Continuation(HttpServletRequest request) {
+        return isVerifiedEp007WorkerContinuation(request)
+                || isVerifiedEp007Shot02WorkerContinuation(request)
+                || isVerifiedEp007Shot03WorkerContinuation(request)
+                || isVerifiedEp007Shot04WorkerContinuation(request)
+                || isVerifiedEp007Shot05WorkerContinuation(request)
+                || isVerifiedEp007Shot06WorkerContinuation(request);
+    }
+
+    private boolean anyEp005Continuation(HttpServletRequest request) {
+        return isVerifiedEp005Shot12WorkerContinuation(request)
+                || isVerifiedEp005Shot11WorkerContinuation(request)
+                || isVerifiedEp005Shot10WorkerContinuation(request)
+                || isVerifiedEp005Shot09WorkerContinuation(request)
+                || isVerifiedEp005Shot08WorkerContinuation(request)
+                || isVerifiedEp005Shot07WorkerContinuation(request)
+                || isVerifiedEp005Shot06WorkerContinuation(request)
+                || isVerifiedEp005Shot05WorkerContinuation(request)
+                || isVerifiedEp005Shot04WorkerContinuation(request)
+                || isVerifiedEp005Shot03WorkerContinuation(request)
+                || isVerifiedEp005Shot02WorkerContinuation(request)
+                || isVerifiedEp005WorkerContinuation(request);
+    }
+
     private boolean isVerifiedEp002WorkerContinuation(HttpServletRequest request) {
         if (jdbc == null) return false;
         String path = apiPath(request);
         if (!path.startsWith("/api/v1/remotion/renders/worker/")) return false;
-        java.util.regex.Matcher callback = FINAL_REMOTION_CALLBACK.matcher(path);
+        Matcher callback = FINAL_REMOTION_CALLBACK.matcher(path);
         if (!callback.matches()) return false;
         String operation = callback.group(2);
         if (!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -318,7 +360,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp002MasterWorkerContinuation(HttpServletRequest request) {
         if (jdbc == null) return false;
-        java.util.regex.Matcher callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if (!callback.matches()) return false;
         String operation = callback.group(2);
         if (!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -363,7 +405,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot12WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -410,7 +452,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot11WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -457,7 +499,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot10WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -504,7 +546,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot09WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -551,7 +593,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot08WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -593,7 +635,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot07WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -635,7 +677,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot06WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -677,7 +719,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot05WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -719,7 +761,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot04WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -761,7 +803,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot03WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -803,7 +845,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005Shot02WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -845,7 +887,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp006WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -879,7 +921,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp0072WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -929,7 +971,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp0072Shot02WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -998,7 +1040,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp0072Shot03WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1068,7 +1110,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp0072Shot04WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1138,7 +1180,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1172,7 +1214,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007Shot02WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1208,7 +1250,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007Shot03WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1245,7 +1287,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007Shot04WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1283,7 +1325,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007Shot05WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1322,7 +1364,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp007Shot06WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1362,7 +1404,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp005WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1395,7 +1437,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedEp004WorkerContinuation(HttpServletRequest request) {
         if(jdbc==null)return false;
-        java.util.regex.Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback=FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if(!callback.matches())return false;
         String operation=callback.group(2);
         if(!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1937,7 +1979,7 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private boolean isVerifiedFactoryWorkerContinuation(HttpServletRequest request) {
         if (jdbc == null) return false;
-        java.util.regex.Matcher callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
+        Matcher callback = FINAL_REMOTION_CALLBACK.matcher(apiPath(request));
         if (!callback.matches()) return false;
         String operation = callback.group(2);
         if (!(("complete".equals(operation) && "PUT".equals(request.getMethod()))
@@ -1993,147 +2035,139 @@ public class GlobalCreationPreflightFilter extends OncePerRequestFilter {
 
     private UUID episodeFor(HttpServletRequest request) {
         String path = apiPath(request);
+        UUID headerId = headerEpisode(request);
+        if (path.equals("/api/v1/system/ai-billing/reconcile")) return billingEpisode(request, headerId);
+        Matcher finalCpu = FINAL_REMOTION_CALLBACK.matcher(path);
+        if (finalCpu.matches()) return workerRenderEpisode(finalCpu, headerId);
+        Matcher splineGpu = LEGACY_SPLINE_GPU_CALLBACK.matcher(path);
+        if (splineGpu.matches()) return legacySplineEpisode(splineGpu, headerId);
+        Matcher workspace = EPISODE_WORKSPACE.matcher(path);
+        if (workspace.matches()) return workspaceEpisode(workspace, headerId);
+        if (isProjectCatalogPath(path)) return projectAnchor(headerId, "Episode catalog creation is project-scoped.");
+        if (isProjectReviewPath(path))
+            return projectAnchor(headerId,
+                    "EP002 creative feedback uses the project audit identity, not another episode UUID.");
+        return legacyEpisode(headerId);
+    }
+
+    private static UUID headerEpisode(HttpServletRequest request) {
         String raw = request.getHeader("X-MediaOS-Episode-Id");
-        UUID headerId = null;
-        if (raw != null && !raw.isBlank()) {
-            try {
-                headerId = UUID.fromString(raw.trim());
-            } catch (IllegalArgumentException ex) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid episode ID.");
-            }
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid episode ID.");
         }
+    }
 
-        // Billing is not a legacy EP001 write. Resolve the persisted reservation scope
-        // before preflight; the controller also requires the signed receipt to match it.
-        if(path.equals("/api/v1/system/ai-billing/reconcile")) {
-            UUID reservation;
-            try {reservation=UUID.fromString(request.getHeader("X-MediaOS-Reservation-Id"));}
-            catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Billing reservation ID required.");}
-            if(jdbc==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Billing reservation lookup unavailable.");
-            String stored=jdbc.sql("select episode_id from ai_gateway_reservation where id=:id")
-                .param("id",reservation).query(String.class).optional()
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation unavailable."));
-            UUID episode;
-            try {episode=UUID.fromString(stored);}
-            catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation scope invalid.");}
-            if(headerId!=null&&!headerId.equals(episode)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing episode scope mismatch.");
-            request.setAttribute("MEDIA_OS_BILLING_RESERVATION",reservation);
-            return episode;
+    // Billing is not a legacy EP001 write. Resolve the persisted reservation scope
+    // before preflight; the controller also requires the signed receipt to match it.
+    private UUID billingEpisode(HttpServletRequest request, UUID headerId) {
+        UUID reservation;
+        try {reservation=UUID.fromString(request.getHeader("X-MediaOS-Reservation-Id"));}
+        catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Billing reservation ID required.");}
+        if(jdbc==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Billing reservation lookup unavailable.");
+        String stored=jdbc.sql("select episode_id from ai_gateway_reservation where id=:id")
+            .param("id",reservation).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation unavailable."));
+        UUID episode;
+        try {episode=UUID.fromString(stored);}
+        catch(RuntimeException invalid) {throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing reservation scope invalid.");}
+        if(headerId!=null&&!headerId.equals(episode)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Billing episode scope mismatch.");
+        request.setAttribute("MEDIA_OS_BILLING_RESERVATION",reservation);
+        return episode;
+    }
+
+    // Worker final callbacks must use their persisted render's episode, not the
+    // old single-episode fallback. A forged episode header cannot override it.
+    private UUID workerRenderEpisode(Matcher finalCpu, UUID headerId) {
+        if (jdbc == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Worker render episode lookup is unavailable.");
         }
-
-        // Worker final callbacks must use their persisted render's episode, not the
-        // old single-episode fallback. A forged episode header cannot override it.
-        java.util.regex.Matcher finalCpu = FINAL_REMOTION_CALLBACK.matcher(path);
-        if (finalCpu.matches()) {
-            if (jdbc == null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Worker render episode lookup is unavailable.");
-            }
-            UUID renderId = UUID.fromString(finalCpu.group(1));
-            UUID episodeId = jdbc.sql("""
-                    select episode_id from remotion_render
-                    where id=:render and project_id=:project
-                    """)
-                    .param("render", renderId)
-                    .param("project", RENDER_PROJECT_ID)
-                    .query(UUID.class)
-                    .optional()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
-                            "Remotion worker callback requires a stored episode-scoped render."));
-            if (headerId != null && !headerId.equals(episodeId)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Worker render episode and header disagree.");
-            }
-            return episodeId;
+        UUID renderId = UUID.fromString(finalCpu.group(1));
+        UUID episodeId = jdbc.sql("""
+                select episode_id from remotion_render
+                where id=:render and project_id=:project
+                """)
+                .param("render", renderId)
+                .param("project", RENDER_PROJECT_ID)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Remotion worker callback requires a stored episode-scoped render."));
+        if (headerId != null && !headerId.equals(episodeId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Worker render episode and header disagree.");
         }
+        return episodeId;
+    }
 
-        java.util.regex.Matcher splineGpu = LEGACY_SPLINE_GPU_CALLBACK.matcher(path);
-        if (splineGpu.matches()) {
-            if (jdbc == null) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Spline GPU episode lookup is unavailable.");
-            }
-            UUID renderId = UUID.fromString(splineGpu.group(1));
-            boolean legacyShot = jdbc.sql("""
-                    select exists (
-                      select 1 from spline_shot_render r
-                      join production_job p on p.id=r.shot_id and p.project_id=r.project_id
-                      where r.id=:render and r.project_id=:project
-                        and p.task_type='CREATE_RUNTIME_SHOT_V1'
-                    )
-                    """)
-                    .param("render", renderId)
-                    .param("project", RENDER_PROJECT_ID)
-                    .query(Boolean.class).single();
-            if (!legacyShot) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Spline GPU callback is not linked to a verified legacy EP001 render.");
-            }
-            if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Legacy Spline GPU callback cannot target another episode.");
-            }
-            return ProductionOverviewService.EPISODE_ID;
+    private UUID legacySplineEpisode(Matcher splineGpu, UUID headerId) {
+        if (jdbc == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Spline GPU episode lookup is unavailable.");
         }
-
-        // New episode workspace URLs are the source of identity. Never trust a
-        // conflicting header and never let a missing header fall back to EP001.
-        java.util.regex.Matcher match = java.util.regex.Pattern
-                .compile("^/api/v1/episodes/([^/]+)(?:/.*)?$")
-                .matcher(path);
-        if (match.matches()) {
-            UUID pathId;
-            try {
-                pathId = UUID.fromString(match.group(1));
-            } catch (IllegalArgumentException ex) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid episode ID in URL.");
-            }
-            if (headerId != null && !headerId.equals(pathId)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Episode ID header and URL disagree.");
-            }
-            return pathId;
+        UUID renderId = UUID.fromString(splineGpu.group(1));
+        boolean legacyShot = jdbc.sql("""
+                select exists (
+                  select 1 from spline_shot_render r
+                  join production_job p on p.id=r.shot_id and p.project_id=r.project_id
+                  where r.id=:render and r.project_id=:project
+                    and p.task_type='CREATE_RUNTIME_SHOT_V1'
+                )
+                """)
+                .param("render", renderId)
+                .param("project", RENDER_PROJECT_ID)
+                .query(Boolean.class).single();
+        if (!legacyShot) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Spline GPU callback is not linked to a verified legacy EP001 render.");
         }
+        if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Legacy Spline GPU callback cannot target another episode.");
+        }
+        return ProductionOverviewService.EPISODE_ID;
+    }
 
-        // Creating a new episode is a project-level creation event. EP001 is
-        // only the audit anchor; the new episode is not present in the DB yet.
-        if (path.equals("/api/v1/episodes")
+    // New episode workspace URLs are the source of identity. Never trust a
+    // conflicting header and never let a missing header fall back to EP001.
+    private static UUID workspaceEpisode(Matcher match, UUID headerId) {
+        UUID pathId;
+        try {
+            pathId = UUID.fromString(match.group(1));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid episode ID in URL.");
+        }
+        if (headerId != null && !headerId.equals(pathId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Episode ID header and URL disagree.");
+        }
+        return pathId;
+    }
+
+    // Creating a new episode is a project-level creation event. EP001 is
+    // only the audit anchor; the new episode is not present in the DB yet.
+    private static boolean isProjectCatalogPath(String path) {
+        return path.equals("/api/v1/episodes")
                 || path.startsWith("/api/v1/episode-packages/")
-                || path.startsWith("/api/v1/publishing/")) {
-            if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Episode catalog creation is project-scoped.");
-            return ProductionOverviewService.EPISODE_ID;
-        }
+                || path.startsWith("/api/v1/publishing/");
+    }
 
-        // EP002 fixed-source creative feedback is a project-scoped Director review,
-        // not an EP001 episode edit. The existing project audit anchor is used
-        // only for global production-memory preflight; the stored feedback remains EP002.
-        if (path.matches("^/api/v1/verification/runs/[0-9a-fA-F-]{36}/cancel$")
-                || path.equals("/api/v1/verification/automation/arm")
-                || path.equals("/api/v1/verification/automation/pause")
-                || path.equals("/api/v1/verification/runs")
-                || path.matches("^/api/v1/creative/episodes/EP002/voice-cue-review/SHOT(0[1-9]|1[01])$")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT02/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT03/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT04/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT05/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT06/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT07/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT08/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT09/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT10/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/master/render")
-                || path.equals("/api/v1/creative/episodes/EP002/shots/SHOT11/render-preview")
-                || path.equals("/api/v1/creative/episodes/EP002/visual-feedback")
-                || path.equals("/api/v1/creative/episodes/EP002/visual-approvals")
-                || path.equals("/api/v1/creative/episodes/EP002/codex-automation/arm")
-                || path.equals("/api/v1/creative/episodes/EP002/codex-automation/pause")
-                || path.equals("/api/v1/creative/episodes/EP002/codex-automation/resume")) {
-            if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "EP002 creative feedback uses the project audit identity, not another episode UUID.");
-            return ProductionOverviewService.EPISODE_ID;
-        }
+    // EP002 fixed-source creative feedback is a project-scoped Director review,
+    // not an EP001 episode edit. The existing project audit anchor is used
+    // only for global production-memory preflight; the stored feedback remains EP002.
+    private static boolean isProjectReviewPath(String path) {
+        return PROJECT_REVIEW_PATHS.contains(path) || PROJECT_REVIEW_PATTERN.matcher(path).matches();
+    }
 
+    private static UUID projectAnchor(UUID headerId, String refusal) {
+        if (headerId != null && !headerId.equals(ProductionOverviewService.EPISODE_ID))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, refusal);
+        return ProductionOverviewService.EPISODE_ID;
+    }
+
+    private UUID legacyEpisode(UUID headerId) {
         // Legacy routes still write EP001. Explicitly deny alternate IDs.
         if (headerId != null) {
             if (!ProductionOverviewService.EPISODE_ID.equals(headerId))
