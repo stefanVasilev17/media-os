@@ -1,6 +1,21 @@
 # 2027-01-02 — Backend, page and memory cleanup, not deployed
 
 Director request: lower complexity, clean code, faster and cheaper operation, smaller database. Branch `claude/busy-clarke-h03srz`, based on `9fc0d9b`. 107 copied controllers became two, ten EP004 services share one base class, render admission is a table. Pages load on demand, hashed assets are cached, hidden tabs stop polling, the JVM uses SerialGC. No migration, scene, LOCK, voice, MP4, API address or paid step changed. Old and new code were compared on identical inputs. The database is 463 MB, 328 MB of it the three final masters; moving them needs separate Director approval. Details: `docs/claude/STATE.md`.
+# 2027-01-02 — EP009 LOCKED, publishing package drafted
+
+Director locked the whole film (13:24:52 UTC, 12 SHOTs). Full Video assembled, MediaOS sequence QA PASS, 18,143 frames. Publishing package, two thumbnails, caption text and Medium/DEV drafts are in `docs/publishing/` and await Director approval. Nothing uploaded or scheduled. Open: SRT export uses the wrong voice offset for new episodes, so its button stays hidden.
+
+---
+
+# 2027-01-02 — EP009 rendered by "Render all"
+
+First real run of the queue: 12/12 SHOTs succeeded on the first attempt, 12:22–13:19 UTC, 18,143 frames, READY FOR REVIEW. Facts re-checked against iVerify and Apple; no change needed. No LOCK yet: awaiting the Director's review of the whole film.
+
+---
+
+# 2027-01-02 — EP009 scenes live on the worker
+
+Director approved the frames and the deployment. Worker `8f2d766d-d794-4eb3-9cd6-ff8c19fa9e6c` SUCCESS from `9fc0d9b4e56bef7d9c1135376f0390b8754888ea`, capability confirmed with 63 scenes (12 new). Rollback `7b798888f3d706acb00955e466885296f0069e2c` (also reset `MEDIA_OS_REVIEWED_SCENE_SOURCE_SHA`). Backend untouched. No render started. Awaiting the Director's "Render all".
 
 ---
 
