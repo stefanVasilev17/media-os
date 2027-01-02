@@ -1,231 +1,127 @@
 package com.architecturalthinking.mediaos.system;
 
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+/** Exact worker routes and the credential scope that each one needs. Unknown routes have no scope. */
 public record WorkloadRoute(String scope, UUID jobId) {
+    private static final String CONTROL_CODE = "/api/v1/worker/control-code/";
+    private static final String VERIFICATION = "/api/v1/worker/verification/";
+    private static final String CPU_RENDERS = "/api/v1/remotion/renders/worker/";
+    private static final String REMOTION_GPU = "/api/v1/remotion/gpu-renders/";
+    private static final String SPLINE_GPU = "/api/v1/spline/gpu-renders/";
+
+    private static final Set<String> CPU_QUEUE_OPERATIONS = Set.of("claim", "factory-capability");
+    private static final Map<String, String> CPU_RENDER_METHODS = cpuRenderMethods();
+    private static final Map<String, String> GPU_METHODS =
+            Map.of("/work", "GET", "/start", "POST", "/fail", "POST", "/complete", "PUT");
+
+    /** Resolves the scope of a path without checking the HTTP method. */
     public static WorkloadRoute resolve(String path) {
-        if(path!=null&&path.startsWith("/api/v1/worker/control-code/"))return controlCodeRoute(null,path);
-        if (path.startsWith("/api/v1/worker/verification/"))
-            return verificationRoute(null,path);
-        if (path.startsWith("/api/v1/worker/spline/snapshot/"))
-            return new WorkloadRoute("SPLINE_SNAPSHOT", null);
-        if (path.startsWith("/api/v1/worker/spline-shot/"))
-            return new WorkloadRoute("SPLINE_SHOT", null);
-        if (path.startsWith("/api/v1/worker/spline/"))
-            return new WorkloadRoute("SPLINE", null);
-        if (path.equals("/api/v1/worker/runner/heartbeat"))
-            return new WorkloadRoute("RUNNER", null);
-        if (path.startsWith("/api/v1/remotion/renders/worker/"))
-            return remotionCpuRoute(path);
-        if (path.startsWith("/api/v1/remotion/gpu-renders/"))
-            return gpu(path, "/api/v1/remotion/gpu-renders/", "REMOTION_GPU");
-        if (path.startsWith("/api/v1/spline/gpu-renders/"))
-            return gpu(path, "/api/v1/spline/gpu-renders/", "SPLINE_GPU");
-        return null;
+        return path == null ? null : route(null, path);
     }
 
     public static WorkloadRoute resolve(String method, String path) {
-        if (method == null || path == null) return null;
-        if(path.startsWith("/api/v1/worker/control-code/"))return controlCodeRoute(method,path);
-
-        if (path.startsWith("/api/v1/worker/verification/"))
-            return verificationRoute(method,path);
-
-        if (path.startsWith("/api/v1/remotion/renders/worker/")) {
-            String part = path.substring("/api/v1/remotion/renders/worker/".length());
-            if (part.equals("claim") || part.equals("factory-capability"))
-                return "POST".equals(method) ? new WorkloadRoute("REMOTION_CPU", null) : null;
-            int separator = part.indexOf('/');
-            if (separator < 1) return null;
-            try {
-                UUID.fromString(part.substring(0, separator));
-            } catch (IllegalArgumentException invalid) {
-                return null;
-            }
-            String operation = part.substring(separator);
-            boolean allowed = ("POST".equals(method) && (operation.equals("/progress") || operation.equals("/fail")))
-                    || ("PUT".equals(method) && operation.equals("/complete"))
-                    || ("GET".equals(method) && (operation.equals("/ep002-selected-voice")
-                        || operation.equals("/factory-selected-voice")
-                        || operation.equals("/ep005-shot12-selected-voice")
-                         || operation.equals("/ep005-shot12-previous-video")
-                        || operation.equals("/ep005-shot11-selected-voice")
-                         || operation.equals("/ep005-shot11-previous-video")
-                        || operation.equals("/ep005-shot10-selected-voice")
-                         || operation.equals("/ep005-shot10-previous-video")
-                        || operation.equals("/ep005-shot09-selected-voice")
-                         || operation.equals("/ep005-shot09-previous-video")
-                        || operation.equals("/ep005-shot08-selected-voice")
-                         || operation.equals("/ep005-shot08-previous-video")
-                        || operation.equals("/ep005-shot07-selected-voice")
-                         || operation.equals("/ep005-shot07-previous-video")
-                        || operation.equals("/ep005-shot06-selected-voice")
-                         || operation.equals("/ep005-shot06-previous-video")
-                        || operation.equals("/ep005-shot05-selected-voice")
-                         || operation.equals("/ep005-shot05-previous-video")
-                        || operation.equals("/ep005-shot04-selected-voice")
-                         || operation.equals("/ep005-shot04-previous-video")
-                        || operation.equals("/ep005-shot03-selected-voice")
-                         || operation.equals("/ep005-shot03-previous-video")
-                         || operation.equals("/ep005-shot02-selected-voice")
-                        || operation.equals("/ep005-shot02-previous-video")
-                        || operation.equals("/ep006-shot01-selected-voice")
-                        || operation.equals("/ep007-shot01-selected-voice")
-                    || operation.equals("/ep0072-shot01-selected-voice")
-                    || operation.equals("/ep0072-shot02-selected-voice")
-                    || operation.equals("/ep0072-shot02-previous-video")
-                    || operation.equals("/ep0072-shot03-selected-voice")
-                    || operation.equals("/ep0072-shot03-previous-video")
-                    || operation.equals("/ep0072-shot04-selected-voice")
-                    || operation.equals("/ep0072-shot04-previous-video")
-                         || operation.equals("/ep007-shot02-selected-voice")
-                         || operation.equals("/ep007-shot02-previous-video")
-                         || operation.equals("/ep007-shot03-selected-voice")
-                         || operation.equals("/ep007-shot03-previous-video")
-                          || operation.equals("/ep007-shot04-selected-voice")
-                          || operation.equals("/ep007-shot04-previous-video")
-                          || operation.equals("/ep007-shot05-selected-voice")
-                          || operation.equals("/ep007-shot05-previous-video")
-                          || operation.equals("/ep007-shot06-selected-voice")
-                          || operation.equals("/ep007-shot06-previous-video")
-                        || operation.equals("/ep005-shot01-selected-voice")
-                        || operation.equals("/ep004-shot01-selected-voice")
-                        || operation.equals("/ep004-shot02-selected-voice")
-                         || operation.equals("/ep004-shot03-selected-voice")
-                         || operation.equals("/ep004-shot03-previous-video")
-                         || operation.equals("/ep004-shot04-selected-voice")
-                         || operation.equals("/ep004-shot04-previous-video")
-                         || operation.equals("/ep004-shot05-selected-voice")
-                         || operation.equals("/ep004-shot05-previous-video")
-                         || operation.equals("/ep004-shot06-selected-voice")
-                         || operation.equals("/ep004-shot06-previous-video")
-                         || operation.equals("/ep004-shot07-selected-voice")
-                         || operation.equals("/ep004-shot07-previous-video")
-                         || operation.equals("/ep004-shot08-selected-voice")
-                         || operation.equals("/ep004-shot08-previous-video")
-                         || operation.equals("/ep004-shot09-selected-voice")
-                         || operation.equals("/ep004-shot09-previous-video")
-                         || operation.equals("/ep004-shot10-selected-voice")
-                         || operation.equals("/ep004-shot10-previous-video")
-                          || operation.equals("/ep004-shot11-selected-voice")
-                          || operation.equals("/ep004-shot11-previous-video")
-                          || operation.equals("/ep004-shot12-selected-voice")
-                          || operation.equals("/ep004-shot12-previous-video")
-                          || operation.equals("/ep004-shot13-selected-voice")
-                          || operation.equals("/ep004-shot13-previous-video")
-                          || operation.equals("/ep004-shot14-selected-voice")
-                          || operation.equals("/ep004-shot14-previous-video")
-                          || operation.equals("/ep004-shot15-selected-voice")
-                          || operation.equals("/ep004-shot15-previous-video")
-                        || factorySourceOperation(operation)
-                        || ep002MasterSourceOperation(operation)));
-            return allowed ? new WorkloadRoute("REMOTION_CPU", null) : null;
-        }
-
-        WorkloadRoute route = resolve(path);
-        if (route == null) return null;
-        if ("REMOTION_GPU".equals(route.scope()) || "SPLINE_GPU".equals(route.scope())) {
-            String operation = path.substring(path.lastIndexOf('/'));
-            if ("/work".equals(operation) && "GET".equals(method))
-                return route;
-            if (("/start".equals(operation) || "/fail".equals(operation)) && "POST".equals(method))
-                return route;
-            if ("/complete".equals(operation) && "PUT".equals(method))
-                return route;
-            return null;
-        }
-        return route;
+        return method == null || path == null ? null : route(method, path);
     }
 
-    private static WorkloadRoute controlCodeRoute(String method,String path){
-        if(method!=null&&!"POST".equals(method))return null;
-        if(path.equals("/api/v1/worker/control-code/claim"))return new WorkloadRoute("CONTROL_CODE",null);
-        if(path.matches("^/api/v1/worker/control-code/[0-9a-fA-F-]{36}/complete$")){
-            String id=path.substring("/api/v1/worker/control-code/".length(),path.length()-"/complete".length());
-            try{if(UUID.fromString(id).toString().equalsIgnoreCase(id))return new WorkloadRoute("CONTROL_CODE",null);}catch(IllegalArgumentException ignored){}
-        }
-        return null;
+    private static WorkloadRoute route(String method, String path) {
+        if (path.startsWith(CONTROL_CODE))
+            return claimOrComplete(method, path.substring(CONTROL_CODE.length()), "CONTROL_CODE");
+        if (path.startsWith(VERIFICATION))
+            return claimOrComplete(method, path.substring(VERIFICATION.length()), "VERIFICATION");
+        if (path.startsWith(CPU_RENDERS))
+            return cpuRender(method, path.substring(CPU_RENDERS.length()));
+        if (path.startsWith(REMOTION_GPU))
+            return gpu(method, path.substring(REMOTION_GPU.length()), "REMOTION_GPU");
+        if (path.startsWith(SPLINE_GPU))
+            return gpu(method, path.substring(SPLINE_GPU.length()), "SPLINE_GPU");
+        return plainWorker(path);
     }
 
-    private static WorkloadRoute verificationRoute(String method,String path) {
-        String prefix="/api/v1/worker/verification/";
-        if (!path.startsWith(prefix))return null;
-        String remaining=path.substring(prefix.length());
-        if ("claim".equals(remaining))
-            return method==null||"POST".equals(method)
-                    ?new WorkloadRoute("VERIFICATION",null):null;
-        int end=remaining.indexOf('/');
-        if(end<1 || !remaining.substring(end).equals("/complete"))
-            return null;
-        String run=remaining.substring(0,end);
-        try {
-            if(!UUID.fromString(run).toString().equalsIgnoreCase(run))return null;
-        }catch(IllegalArgumentException invalid) {return null;}
-        return method==null||"POST".equals(method)
-                ?new WorkloadRoute("VERIFICATION",null):null;
+    private static WorkloadRoute plainWorker(String path) {
+        if (path.startsWith("/api/v1/worker/spline/snapshot/")) return new WorkloadRoute("SPLINE_SNAPSHOT", null);
+        if (path.startsWith("/api/v1/worker/spline-shot/")) return new WorkloadRoute("SPLINE_SHOT", null);
+        if (path.startsWith("/api/v1/worker/spline/")) return new WorkloadRoute("SPLINE", null);
+        return path.equals("/api/v1/worker/runner/heartbeat") ? new WorkloadRoute("RUNNER", null) : null;
     }
 
-    private static WorkloadRoute remotionCpuRoute(String path) {
-        String remainder = path.substring("/api/v1/remotion/renders/worker/".length());
-        if ("claim".equals(remainder) || "factory-capability".equals(remainder))
-            return new WorkloadRoute("REMOTION_CPU", null);
+    /** {@code POST claim} or {@code POST {runId}/complete}. */
+    private static WorkloadRoute claimOrComplete(String method, String operation, String scope) {
+        int separator = operation.indexOf('/');
+        boolean known = operation.equals("claim")
+                || separator > 0 && operation.substring(separator).equals("/complete")
+                && isCanonicalUuid(operation.substring(0, separator));
+        return known && allows(method, "POST") ? new WorkloadRoute(scope, null) : null;
+    }
+
+    private static WorkloadRoute cpuRender(String method, String remainder) {
+        WorkloadRoute cpu = new WorkloadRoute("REMOTION_CPU", null);
+        if (CPU_QUEUE_OPERATIONS.contains(remainder)) return allows(method, "POST") ? cpu : null;
+        int separator = remainder.indexOf('/');
+        if (separator < 1 || uuid(remainder.substring(0, separator)) == null) return null;
+        String requiredMethod = cpuRenderMethod(remainder.substring(separator));
+        return requiredMethod != null && allows(method, requiredMethod) ? cpu : null;
+    }
+
+    private static String cpuRenderMethod(String operation) {
+        boolean approvedSource = isSource(operation, "/factory-source/")
+                || isSource(operation, "/ep002-master-source/");
+        return approvedSource ? "GET" : CPU_RENDER_METHODS.get(operation);
+    }
+
+    private static WorkloadRoute gpu(String method, String remainder, String scope) {
         int separator = remainder.indexOf('/');
         if (separator < 1) return null;
-        try {
-            UUID.fromString(remainder.substring(0, separator));
-        } catch (IllegalArgumentException invalid) {
-            return null;
-        }
-        String operation = remainder.substring(separator);
-        if (!List.of("/progress", "/complete", "/fail", "/ep002-selected-voice",
-                "/factory-selected-voice", "/ep005-shot12-selected-voice", "/ep005-shot12-previous-video", "/ep005-shot11-selected-voice", "/ep005-shot11-previous-video", "/ep005-shot10-selected-voice", "/ep005-shot10-previous-video", "/ep005-shot09-selected-voice", "/ep005-shot09-previous-video", "/ep005-shot08-selected-voice", "/ep005-shot08-previous-video", "/ep005-shot07-selected-voice", "/ep005-shot07-previous-video", "/ep005-shot06-selected-voice", "/ep005-shot06-previous-video", "/ep005-shot05-selected-voice", "/ep005-shot05-previous-video", "/ep005-shot04-selected-voice", "/ep005-shot04-previous-video", "/ep005-shot03-selected-voice", "/ep005-shot03-previous-video", "/ep005-shot02-selected-voice", "/ep005-shot02-previous-video", "/ep006-shot01-selected-voice", "/ep007-shot01-selected-voice", "/ep0072-shot01-selected-voice", "/ep0072-shot02-selected-voice", "/ep0072-shot02-previous-video", "/ep0072-shot03-selected-voice", "/ep0072-shot03-previous-video", "/ep0072-shot04-selected-voice", "/ep0072-shot04-previous-video", "/ep007-shot02-selected-voice", "/ep007-shot02-previous-video", "/ep007-shot03-selected-voice", "/ep007-shot03-previous-video", "/ep007-shot04-selected-voice", "/ep007-shot04-previous-video", "/ep007-shot05-selected-voice", "/ep007-shot05-previous-video", "/ep007-shot06-selected-voice", "/ep007-shot06-previous-video", "/ep005-shot01-selected-voice", "/ep004-shot01-selected-voice",
-                "/ep004-shot02-selected-voice", "/ep004-shot03-selected-voice",
-                 "/ep004-shot03-previous-video",
-                 "/ep004-shot04-selected-voice", "/ep004-shot04-previous-video",
-                 "/ep004-shot05-selected-voice", "/ep004-shot05-previous-video",
-                 "/ep004-shot06-selected-voice", "/ep004-shot06-previous-video",
-                 "/ep004-shot07-selected-voice", "/ep004-shot07-previous-video",
-                 "/ep004-shot08-selected-voice", "/ep004-shot08-previous-video",
-                 "/ep004-shot09-selected-voice", "/ep004-shot09-previous-video",
-                 "/ep004-shot10-selected-voice", "/ep004-shot10-previous-video",
-                  "/ep004-shot11-selected-voice", "/ep004-shot11-previous-video",
-                  "/ep004-shot12-selected-voice", "/ep004-shot12-previous-video",
-                  "/ep004-shot13-selected-voice", "/ep004-shot13-previous-video",
-                  "/ep004-shot14-selected-voice", "/ep004-shot14-previous-video",
-                  "/ep004-shot15-selected-voice", "/ep004-shot15-previous-video").contains(operation) && !factorySourceOperation(operation)
-                && !ep002MasterSourceOperation(operation))
-            return null;
-        return new WorkloadRoute("REMOTION_CPU", null);
+        String requiredMethod = GPU_METHODS.get(remainder.substring(separator));
+        UUID job = uuid(remainder.substring(0, separator));
+        return job != null && requiredMethod != null && allows(method, requiredMethod)
+                ? new WorkloadRoute(scope, job) : null;
     }
 
-    private static boolean factorySourceOperation(String operation) {
-        if (!operation.startsWith("/factory-source/")) return false;
-        String sourceId = operation.substring("/factory-source/".length());
-        try {
-            return UUID.fromString(sourceId).toString().equalsIgnoreCase(sourceId);
-        } catch (IllegalArgumentException invalid) {
-            return false;
-        }
+    /**
+     * Every readable media operation is listed by episode and SHOT range. New SHOTs use the shared
+     * {@code factory-selected-voice} and {@code factory-source} operations and need no entry here.
+     */
+    private static Map<String, String> cpuRenderMethods() {
+        Map<String, String> methods = new HashMap<>(Map.of(
+                "/progress", "POST", "/fail", "POST", "/complete", "PUT",
+                "/ep002-selected-voice", "GET", "/factory-selected-voice", "GET"));
+        readable(methods, "ep004", 1, 15, "selected-voice");
+        readable(methods, "ep004", 3, 15, "previous-video");
+        readable(methods, "ep005", 1, 12, "selected-voice");
+        readable(methods, "ep005", 2, 12, "previous-video");
+        readable(methods, "ep006", 1, 1, "selected-voice");
+        readable(methods, "ep007", 1, 6, "selected-voice");
+        readable(methods, "ep007", 2, 6, "previous-video");
+        readable(methods, "ep0072", 1, 4, "selected-voice");
+        readable(methods, "ep0072", 2, 4, "previous-video");
+        return Map.copyOf(methods);
     }
 
-    private static boolean ep002MasterSourceOperation(String operation) {
-        if (!operation.startsWith("/ep002-master-source/")) return false;
-        String sourceId = operation.substring("/ep002-master-source/".length());
-        try {
-            return UUID.fromString(sourceId).toString().equalsIgnoreCase(sourceId);
-        } catch (IllegalArgumentException invalid) {
-            return false;
-        }
+    private static void readable(Map<String, String> methods, String episode, int first, int last, String media) {
+        for (int shot = first; shot <= last; shot++)
+            methods.put("/%s-shot%02d-%s".formatted(episode, shot, media), "GET");
     }
 
-    private static WorkloadRoute gpu(String path, String prefix, String scope) {
-        String remainder = path.substring(prefix.length());
-        int separator = remainder.indexOf('/');
-        if (separator <= 0 || !List.of("/work", "/start", "/complete", "/fail")
-                .contains(remainder.substring(separator))) return null;
+    private static boolean allows(String method, String required) {
+        return method == null || required.equals(method);
+    }
+
+    private static boolean isSource(String operation, String prefix) {
+        return operation.startsWith(prefix) && isCanonicalUuid(operation.substring(prefix.length()));
+    }
+
+    private static boolean isCanonicalUuid(String value) {
+        UUID parsed = uuid(value);
+        return parsed != null && parsed.toString().equalsIgnoreCase(value);
+    }
+
+    private static UUID uuid(String value) {
         try {
-            return new WorkloadRoute(scope, UUID.fromString(remainder.substring(0, separator)));
+            return UUID.fromString(value);
         } catch (IllegalArgumentException invalid) {
             return null;
         }
