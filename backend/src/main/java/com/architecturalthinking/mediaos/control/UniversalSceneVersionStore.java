@@ -262,7 +262,7 @@ final class UniversalSceneVersionStore {
             packageMedia.downloadVerified(in.audioKey(),in.voice(),in.audioBytes());
             if(in.shotIndex()>1){
                 if(in.previous()==null)throw blocked();
-                packageMedia.downloadVideoVerified(in.previousKey(),in.previousSha(),in.previousBytes());
+                packageMedia.verifyVideoContent(in.previousKey(),in.previousSha(),in.previousBytes());
             }
             var timing=UniversalSceneTiming.fromPackage(timeline.durationInFrames(),timeline.factoryCues());
             String raw=ControlAutonomousPolicy.json(timeline.factoryCues());

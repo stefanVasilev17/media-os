@@ -57,7 +57,7 @@ public class EpisodeRevisionVideoReviewController {
         var existing = jdbc.sql("select render_id from episode_revision_video_lock where episode_id=:episode and shot_key=:shot")
                 .param("episode",episodeId).param("shot",shotKey).query(UUID.class).optional();
         if (existing.isPresent() && !existing.get().equals(asset.render())) throw conflict("Existing Video LOCK is immutable.");
-        objects.downloadVideoVerified(asset.key(),asset.hash(),asset.bytes());
+        objects.verifyVideoContent(asset.key(),asset.hash(),asset.bytes());
         if (existing.isEmpty()) jdbc.sql("""
                 insert into episode_revision_video_lock(episode_id,shot_key,shot_revision,script_revision,
                   render_id,artifact_sha256,voice_take_id,inputs,director_note,actor_issuer,actor_subject)

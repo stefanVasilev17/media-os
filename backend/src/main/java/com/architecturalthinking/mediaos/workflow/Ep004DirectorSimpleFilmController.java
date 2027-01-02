@@ -361,7 +361,7 @@ public class Ep004DirectorSimpleFilmController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid SHOT04 cue receipt.");
         }
         store.downloadVerified(e.audioKey(),e.audioSha(),e.audioBytes());
-        store.downloadVideoVerified(e.video().objectKey(),e.video().sha256(),e.video().bytes());
+        store.verifyVideoContent(e.video().objectKey(),e.video().sha256(),e.video().bytes());
         return e.video();
     }
 
@@ -547,7 +547,7 @@ public class Ep004DirectorSimpleFilmController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"SHOT03 original cue timeline mismatch.");
         store.downloadVerified(e.audioKey(),e.audioSha(),e.audioBytes());
         VideoSource result=e.video();
-        store.downloadVideoVerified(result.objectKey(),result.sha256(),result.bytes());
+        store.verifyVideoContent(result.objectKey(),result.sha256(),result.bytes());
         return result;
     }
 
@@ -785,7 +785,7 @@ public class Ep004DirectorSimpleFilmController {
             if(jdbc.sql("select exists(select 1 from render_all_run where package_id=:package and state in ('RUNNING','STOPPED','REVIEW'))")
                 .param("package",packageId).query(Boolean.class).single())
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Render all is open. Use its common LOCK in Full Video.");
-            store.downloadVideoVerified(source.objectKey(),source.sha256(),source.bytes());
+            store.verifyVideoContent(source.objectKey(),source.sha256(),source.bytes());
             if(!source.equals(firstPassLockCandidate(packageId,shotKey,request.renderId())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Reviewed first-pass receipt changed.");
             jdbc.sql("""

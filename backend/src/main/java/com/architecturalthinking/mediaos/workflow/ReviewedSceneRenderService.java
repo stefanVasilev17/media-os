@@ -145,7 +145,7 @@ public class ReviewedSceneRenderService {
                 ||!jdbc.sql("select exists(select 1 from ai_control_engineering_audit where id=:audit and actor_id=:actor)").param("audit",audit).param("actor",actor).query(Boolean.class).single())throw denied("Audited exact visual revision LOCK required.");
         jdbc.sql("select pg_advisory_xact_lock(172031)").query((r,n)->true).single();
         var artifact=lockArtifact(run,revision,render,commit,hash,actor);
-        objects.downloadVideoVerified(artifact.key(),artifact.sha(),artifact.bytes());
+        objects.verifyVideoContent(artifact.key(),artifact.sha(),artifact.bytes());
         if(!artifact.equals(lockArtifact(run,revision,render,commit,hash,actor)))throw denied("Reviewed artifact or approved inputs changed.");
         jdbc.sql("""
             insert into director_scene_review_lock(render_id,revision_id,actor_id,audit_id,artifact_sha256,receipt_kind)

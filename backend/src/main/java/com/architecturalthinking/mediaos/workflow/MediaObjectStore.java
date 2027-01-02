@@ -427,6 +427,25 @@ public final class MediaObjectStore implements AutoCloseable {
         }
     }
 
+    /** Reads the whole MP4 and proves its SHA-256 without holding it in memory. */
+    public void verifyVideoContent(String key,String expectedHash,long expectedBytes) {
+        verifyVideoManifest(key,expectedHash,expectedBytes);
+        try(InputStream input=client.getObject(GetObjectRequest.builder().bucket(bucket).key(key).build())){
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            byte[] buffer=new byte[64*1024];
+            long total=0;
+            for(int n;(n=input.read(buffer))!=-1;total+=n)digest.update(buffer,0,n);
+            if(total!=expectedBytes||!HexFormat.of().formatHex(digest.digest()).equals(expectedHash))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Private MP4 SHA-256 validation failed.");
+        }catch(S3Exception|IOException ex){
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Private video object unavailable.",ex);
+        }catch(NoSuchAlgorithmException impossible){
+            throw new IllegalStateException("SHA-256 unavailable.",impossible);
+        }
+    }
+
     public byte[] downloadVideoVerified(String key,String expectedHash,long expectedBytes) {
         verifyVideoManifest(key,expectedHash,expectedBytes);
         if(expectedBytes>MAX_VIDEO_BYTES)throw new IllegalArgumentException(

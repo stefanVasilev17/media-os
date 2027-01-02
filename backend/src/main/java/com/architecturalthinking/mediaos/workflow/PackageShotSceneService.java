@@ -251,7 +251,7 @@ public class PackageShotSceneService {
                 .param("engine",ENGINE).param("fingerprint",input.fingerprint()).param("hash",hash)
                 .query((r,n)->new Object[]{r.getString(1),r.getString(2),r.getLong(3)}).optional()
                 .orElseThrow(()->conflict("Verified current MP4 required."));
-        storage.downloadVideoVerified((String)artifact[0],(String)artifact[1],(Long)artifact[2]);
+        storage.verifyVideoContent((String)artifact[0],(String)artifact[1],(Long)artifact[2]);
         jdbc.sql("insert into episode_director_shot_lock(package_id,shot_key,render_id) values(:package,:shot,:render)")
                 .param("package",packageId).param("shot",shotKey).param("render",renderId).update();
     }

@@ -79,15 +79,16 @@ public class RemotionRenderRetentionService {
     )
     public void logStorageFootprint() {
         try {
-            jdbc.sql("""
-                    select pg_database_size(current_database()) / 1048576 as database_mb,
-                           pg_total_relation_size('remotion_render') / 1048576 as remotion_mb
-                    """)
-                    .query((rs, index) -> {
-                        log.info("MediaOS storage: postgres={} MB; Remotion={} MB. These are allocated database sizes, not remaining volume space.",
-                                rs.getLong("database_mb"), rs.getLong("remotion_mb"));
-                        return 1;
-                    }).single();
+            long database = jdbc.sql("select pg_database_size(current_database()) / 1048576")
+                    .query(Long.class).single();
+            List<String> largest = jdbc.sql("""
+                    select relname || '=' || pg_total_relation_size(relid) / 1048576 || ' MB'
+                    from pg_statio_user_tables
+                    order by pg_total_relation_size(relid) desc, relname
+                    limit 8
+                    """).query(String.class).list();
+            log.info("MediaOS storage: postgres={} MB; largest tables: {}. These are allocated database sizes, not remaining volume space.",
+                    database, String.join(", ", largest));
         } catch (Exception error) {
             log.warn("MediaOS storage metrics unavailable: {}", error.getMessage());
         }
