@@ -1,6 +1,8 @@
-# 2027-01-02 — Generate all voices, in Git, not deployed
+# 2027-01-02 — Generate all voices, live
 
-Director-approved development: one paid approval generates every missing voice in order, then the Director hears them in a row and approves them together. Nothing approves a voice by itself. A provider refusal (HTTP 4xx) is `REJECTED` and can be approved again; an unknown outcome stays `UNCERTAIN` and is never sent twice. `V192`, `VoiceAllService`, `VoiceSoundCheck`, `VoiceAllPanel`. Details: `docs/production/AT_VOICE_ALL_V1.md`. Backend deployment needs separate Director consent.
+Director-approved backend deployment `2e4ff9df-5daf-4553-94ce-8c7b6699bd0d` SUCCESS from `545edb9bbbedc1f70ca4a84c4fcf84a5515b7b6a`, schema V192, idle check PASS, health UP. Worker untouched. Rollback `5a7f709a88ca095ef6238ea8e3f3aaaaaf98cdc1` with both pre-deploy SHAs.
+
+Director-approved development: one paid approval generates every missing voice in order, then the Director hears them in a row and approves them together. Nothing approves a voice by itself. A provider refusal (HTTP 4xx) is `REJECTED` and can be approved again; an unknown outcome stays `UNCERTAIN` and is never sent twice. `V192`, `VoiceAllService`, `VoiceSoundCheck`, `VoiceAllPanel`. Details: `docs/production/AT_VOICE_ALL_V1.md`.
 
 ---
 
