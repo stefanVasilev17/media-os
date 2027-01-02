@@ -1,3 +1,9 @@
+# 2027-01-02 — EP009 scenes written, waiting for the Director's review
+
+All 12 voices are approved by the Director. All 12 scenes exist in `remotion-engine/src/episodes/ep009/` and pass local checks through the real render composition, including the 11 encoded handoffs (PSNR 39.2 to 43.5). Real voice timing was not available locally; the preview uses estimated timing and has no sound. No paid render, no deployment.
+
+---
+
 # 2027-01-02 — Generate all voices, live
 
 Director-approved backend deployment `2e4ff9df-5daf-4553-94ce-8c7b6699bd0d` SUCCESS from `545edb9bbbedc1f70ca4a84c4fcf84a5515b7b6a`, schema V192, idle check PASS, health UP. Worker untouched. Rollback `5a7f709a88ca095ef6238ea8e3f3aaaaaf98cdc1` with both pre-deploy SHAs.
