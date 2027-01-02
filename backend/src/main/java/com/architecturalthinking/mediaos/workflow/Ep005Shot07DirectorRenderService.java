@@ -43,10 +43,6 @@ public class Ep005Shot07DirectorRenderService {
     private final MediaObjectStore storage;
     private final EpisodePackageCueTimingVerifier verifier;
     private final String approvedCommit,assetSha;
-    private static final UUID AUDIT_PACKAGE=UUID.fromString("b6a83708-8549-4ff9-8091-ffabccfc2f4a");
-    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(Ep005Shot07DirectorRenderService.class);
-    private final java.util.concurrent.atomic.AtomicBoolean auditDone=new java.util.concurrent.atomic.AtomicBoolean();
-    private final java.util.concurrent.atomic.AtomicInteger auditAttempts=new java.util.concurrent.atomic.AtomicInteger();
 
     public Ep005Shot07DirectorRenderService(JdbcClient jdbc,ObjectMapper mapper,
             RemotionRenderController renders,MediaObjectStore storage,EpisodePackageCueTimingVerifier verifier,
@@ -238,32 +234,6 @@ public class Ep005Shot07DirectorRenderService {
 
     // Read-only, bounded runtime diagnostic. No manufactured Director identity,
     // no new public route, no render, no voice creation or media mutation.
-    @org.springframework.scheduling.annotation.Scheduled(initialDelay=15000,fixedDelay=20000)
-    public void verifyDeployedShot07Inputs() {
-        String sha=System.getenv("RAILWAY_GIT_COMMIT_SHA");
-        if(sha==null||!sha.matches("[a-f0-9]{40}")||!sha.equals(approvedCommit)
-                ||auditDone.get()||auditAttempts.incrementAndGet()>12)return;
-        try {
-            record Owner(String issuer,String subject) {}
-            Owner owner=jdbc.sql("""
-                select director_issuer,director_subject from episode_package_import
-                where id=:id and episode_key='EP005' and source_sha256=:source
-                """).param("id",AUDIT_PACKAGE).param("source",SOURCE_SHA)
-                .query((rs,n)->new Owner(rs.getString("director_issuer"),rs.getString("director_subject")))
-                .optional().orElseThrow();
-            Readiness checked=readinessOwned(AUDIT_PACKAGE,owner.issuer(),owner.subject());
-            if(!checked.ready()){
-                LOG.warn("EP005_SHOT07_DEPLOYMENT_READINESS_BLOCKED source={} blockers={} frames={} events={} chunkFrame={} manifestFrame={} manifestCardFrame={} percentFrame={} dropFrame={} verifiedFrame={}",sha,checked.blockers(),checked.durationInFrames(),checked.cueFrames(),checked.termStartFrame(),checked.manifestStartFrame(),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN),checked.percentFrame(),checked.dropFrame(),checked.verifiedStartFrame());
-                return;
-            }
-            LOG.info("EP005_SHOT07_DEPLOYMENT_READINESS_PASS source={} frames={} cues={} termFrame={} manifestFrame={} percentFrame={} dropFrame={} verifiedFrame={} blockers=[]",
-                sha,checked.durationInFrames(),checked.cueFrames().size(),checked.termStartFrame(),checked.manifestStartFrame(),checked.percentFrame(),checked.dropFrame(),checked.verifiedStartFrame());
-            LOG.info("EP005_SHOT07_REAL_EVENT_CLOCK_PASS events={} manifestCardFrame={} chunkReadFrames={} manifestReadFrames={}",checked.cueFrames(),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN)-checked.termStartFrame(),Math.min(checked.cueFrames().get("SHOT07_B06"),Math.max(checked.cueFrames().get("SHOT07_B05"),Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN)+MANIFEST_MIN))-Math.max(checked.manifestStartFrame(),checked.termStartFrame()+CHUNK_MIN));
-            auditDone.set(true);
-        } catch(Exception failure) {
-            LOG.warn("EP005_SHOT07_DEPLOYMENT_READINESS_ERROR type={}",failure.getClass().getSimpleName());
-        }
-    }
 
     @org.springframework.transaction.annotation.Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> queue(UUID packageId,CpuRequest request,UUID auditId){

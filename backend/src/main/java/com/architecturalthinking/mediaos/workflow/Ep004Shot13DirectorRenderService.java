@@ -31,8 +31,6 @@ public final class Ep004Shot13DirectorRenderService {
     private static final List<String> BEAT_IDS=List.of("SHOT13_P01_B01","SHOT13_P01_B02","SHOT13_P02_B01","SHOT13_P02_B02","SHOT13_P02_B03");
 
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(Ep004Shot13DirectorRenderService.class);
-    private static final UUID AUDIT_PACKAGE=UUID.fromString("d11d02a2-b649-44c9-a022-4405149f675e");
-    private final java.util.concurrent.atomic.AtomicBoolean deploymentAuditDone=new java.util.concurrent.atomic.AtomicBoolean();
     private static final List<Map.Entry<String,String>> EVENTS=List.of(Map.entry("QUESTION","Should engineers stop using failover?"),
         Map.entry("NO","No."),
         Map.entry("SYSTEM","The solution is to design it for the whole system"),
@@ -298,39 +296,6 @@ public final class Ep004Shot13DirectorRenderService {
     // Read-only deployment verification; no Director identity is fabricated,
     // no HTTP route is exposed, and no render or voice generation is authorized.
     // Execute once on this exact backend/worker source, reporting only status.
-    @org.springframework.scheduling.annotation.Scheduled(initialDelay=15000,fixedDelay=15000)
-    public void verifyDeployedShot13Inputs() {
-        String sha=System.getenv("RAILWAY_GIT_COMMIT_SHA");
-        if(sha==null||!sha.matches("[a-f0-9]{40}")||deploymentAuditDone.get())return;
-        try {
-            boolean worker=jdbc.sql("""
-                select exists(select 1 from episode_factory_worker_capability
-                  where source_commit=:sha and build_checked=true
-                    and last_heartbeat_at>now()-interval '120 seconds'
-                    and bundled_scenes::text like '%EP004-SHOT13%')
-                """).param("sha",sha).query(Boolean.class).single();
-            if(!worker||!deploymentAuditDone.compareAndSet(false,true))return;
-            record Owner(String issuer,String subject) {}
-            Owner owner=jdbc.sql("""
-                select director_issuer,director_subject from episode_package_import
-                where id=:id and episode_key='EP004' and source_sha256=:source
-                """).param("id",AUDIT_PACKAGE).param("source",SOURCE_SHA)
-                .query((rs,n)->new Owner(rs.getString("director_issuer"),rs.getString("director_subject")))
-                .optional().orElseThrow();
-            Readiness checked=readinessOwned(AUDIT_PACKAGE,sha,owner.issuer(),owner.subject());
-            if(!checked.ready()){
-                LOG.warn("EP004_SHOT13_DEPLOYMENT_READINESS_BLOCKED source={} blockers={}",sha,checked.blockers());
-                return;
-            }
-            Previous previous=lockedShot12(AUDIT_PACKAGE);
-            storage.downloadVideoVerified(previous.objectKey(),previous.sha256(),previous.bytes());
-            LOG.info("EP004_SHOT13_DEPLOYMENT_READINESS_PASS source={} frames={} cues={} originalVoiceShaVerified=true lockedShot12VideoShaVerified=true",
-                    sha,checked.durationInFrames(),checked.verifiedCues().size());
-            LOG.info("EP004_SHOT13_REAL_EVENT_CLOCK_PASS events={}",checked.eventFrames());
-        } catch(Exception failure) {
-            LOG.warn("EP004_SHOT13_DEPLOYMENT_READINESS_ERROR type={}",failure.getClass().getSimpleName());
-        }
-    }
 
     public Map<String,Object> queue(UUID packageId,CpuRequest request,UUID auditId) {
         DirectorIdentity.requireDirector();

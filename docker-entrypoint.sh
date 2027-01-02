@@ -18,4 +18,7 @@ if [ "${RAILWAY_SERVICE_NAME:-}" = "media-os-render-worker" ] || [ "${MEDIA_OS_P
   exec node /app/remotion-engine/cpu-worker.mjs
 fi
 
-exec java -jar /app/app.jar
+# One Director uses the backend at a time: the serial collector keeps less memory resident than G1.
+# The maximum heap stays at the JVM default. Override with MEDIA_OS_JAVA_OPTS.
+# shellcheck disable=SC2086
+exec java ${MEDIA_OS_JAVA_OPTS:--XX:+UseSerialGC} -jar /app/app.jar

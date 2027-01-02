@@ -1171,7 +1171,7 @@ public class Ep004DirectorSimpleFilmController {
     }
 
     @Scheduled(initialDelayString="${MEDIAOS_FULL_FILM_DIAG_START_MS:25000}",
-               fixedDelayString="${MEDIAOS_FULL_FILM_DIAG_POLL_MS:30000}")
+               fixedDelayString="${MEDIAOS_FULL_FILM_DIAG_POLL_MS:300000}")
     public void logPendingAssemblyStatus(){
         try{
             jdbc.sql("""
