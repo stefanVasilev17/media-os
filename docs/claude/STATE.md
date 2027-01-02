@@ -13,7 +13,9 @@
 - **База**: 463 MB от 5000 MB, от тях 328 MB са трите финални филма EP001–EP003 в `remotion_render.video_data`. Местенето им в bucket иска съгласие от Director. След deploy дневният лог изброява осемте най-големи таблици.
 - Проверено: старият и новият код са сравнени с еднакви входове (заявки, права, допускане, готовност на SHOT, поемане от worker) без разлика; 24 екрана стар/нов изглеждат еднакво с примерни данни.
 - Не е проверено: Docker build в Railway, истински render и екраните с данните от production.
-- Следва: съгласие от Director за backend deploy. Worker-ът не е нужен.
+- **Първи опит за deploy, 02.01.2027** (`2c409b95-954b-482e-b96e-b150cc5c249f` от `aca8f295`, по съгласие на Director): FAILED в build-а, преди пускане. Production остана на `545edb9`, а pre-deploy командата е върната на същия SHA. Причина: `frontend/package-lock.json` беше създаден при налична `node_modules` и нямаше файловете за Alpine (`musl`). Поправено: същите версии, всички платформи.
+- `package-lock.json` се обновява само в празна папка без `node_modules`: `npm install --package-lock-only`. После провери, че съдържа `@rolldown/binding-linux-x64-musl`.
+- Следва: ново съгласие от Director за backend deploy от поправения commit. Worker-ът не е нужен.
 
 ## „Generate all voices“ (в production от 02.01.2027, по съгласие на Director)
 - **Backend в production: `2e4ff9df-5daf-4553-94ce-8c7b6699bd0d` SUCCESS от `545edb9bbbedc1f70ca4a84c4fcf84a5515b7b6a`** (схема V192). Idle проверка PASS, миграция V192 приложена, health UP, страницата съдържа новия екран, API без вход връща 401. Worker `4253f09c` от `7b798888` не е пипан и се свързва. Връщане назад: `5a7f709a88ca095ef6238ea8e3f3aaaaaf98cdc1`, заедно с двата SHA в pre-deploy командата.
