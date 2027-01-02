@@ -5,8 +5,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +31,12 @@ class RetiredEpisodesTest {
     void otherEpisodesAreUntouched(String episode) {
         assertFalse(RetiredEpisodes.contains(episode));
         assertFalse(RetiredEpisodes.ownsComposition(episode + "-SHOT01-ANY-V1-VISUAL"));
+    }
+
+    @Test
+    void onlyTheExactDeleteAddressIsOpen() {
+        var open = Arrays.stream(EpisodeFactoryDirectorRoutes.POST_PATHS).filter(path -> path.contains("retired-media")).toList();
+        assertEquals(List.of("/api/v1/episode-packages/retired-media/delete"), open);
     }
 
     @Test

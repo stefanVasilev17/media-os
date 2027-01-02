@@ -464,6 +464,41 @@ public final class MediaObjectStore implements AutoCloseable {
         }
     }
 
+    /** False only when the store itself says the object does not exist. */
+    public boolean exists(String key) {
+        if(!readable())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Private media storage is not configured.");
+        try {
+            client.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build());
+            return true;
+        }catch(S3Exception ex){
+            if(ex.statusCode()==404)return false;
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Private media storage is unavailable.",ex);
+        }
+    }
+
+    /**
+     * Permanently deletes one object of a retired episode. The stored hash and size must still match the record the
+     * Director confirmed. Returns false when it was already gone.
+     */
+    public boolean deleteRetired(String key,String expectedHash,long expectedBytes) {
+        requireWritable();
+        if(key==null||!key.startsWith("mediaos/media/"))
+            throw new IllegalArgumentException("Only MediaOS media objects can be deleted.");
+        if(!exists(key))return false;
+        try {
+            var head=client.headObject(HeadObjectRequest.builder().bucket(bucket).key(key).build());
+            if(head.contentLength()!=expectedBytes||!expectedHash.equals(head.metadata().get("sha256")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"A stored file differs from its record. It was not deleted.");
+            client.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest
+                    .builder().bucket(bucket).key(key).build());
+        }catch(S3Exception ex){
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Private media storage is unavailable.",ex);
+        }
+        if(exists(key))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"A file is still readable after deletion.");
+        return true;
+    }
+
     public void discardUncommittedVideo(String key,String hash,long bytes) {
         requireWritable();
         verifyVideoManifest(key,hash,bytes);

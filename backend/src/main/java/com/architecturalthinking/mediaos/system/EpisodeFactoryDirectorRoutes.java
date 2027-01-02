@@ -14,6 +14,7 @@ final class EpisodeFactoryDirectorRoutes {
             "/api/v1/publishing/youtube/connect",
             "/api/v1/publishing/youtube/disconnect",
             "/api/v1/episode-packages/import",
+            "/api/v1/episode-packages/retired-media/delete",
             "/api/v1/episode-packages/{packageId}/publishing/items/{fieldKey}",
             "/api/v1/episode-packages/{packageId}/publishing/thumbnail",
             "/api/v1/episode-packages/{packageId}/distribution/items",

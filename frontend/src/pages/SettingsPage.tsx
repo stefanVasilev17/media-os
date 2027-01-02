@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { loadAiControl, updateAiControl, type AiControlState } from '../api/aiControlApi';
 import { loadSystemVersionInfo, type SystemVersionInfo } from '../api/systemApi';
+import { RetiredMediaPanel } from '../components/RetiredMediaPanel';
 import { hardRefreshApplication } from '../lib/cacheRefresh';
 
 function formatDate(value: string | undefined | null) {
@@ -168,6 +169,8 @@ export function SettingsPage() {
           {system?.commitMessage && <div className="wide"><dt>Last change</dt><dd>{system.commitMessage.split('\n')[0]}</dd></div>}
         </dl>
       </section>
+
+      <RetiredMediaPanel />
 
       <section className="media-os-settings-card policy-card">
         <div>
