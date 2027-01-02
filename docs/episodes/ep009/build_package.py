@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EP008 single source: writes SCRIPT.md for reading. The import file is written only with --approved, after the Director's approval."""
+"""EP009 single source: writes SCRIPT.md for reading. The import file is written only with --approved, after the Director's approval."""
 import json, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).parent
@@ -107,6 +107,36 @@ S = [
  [("First, the update", "The passenger opens Settings."), ("twenty seven point three point one", "The version number is checked."), ("Do not only wait", "A scheduled update is shown still waiting."), ("needed fourteen hours", "Fourteen hours are set against one to four weeks."), ("cancel the wristbands", "Old sessions go dark."), ("sign out of all devices", "One option ends every session."), ("remove every outside script", "A page keeps only the parts it needs."), ("reach through the glass", "The hidden process meets the glass again."), ("this door is closed", "The gap is closed and the attempt stops."), ("the wall is rebuilt", "The repaired place becomes part of the wall."), ("only you can press", "A thumb presses the button; the camera leaves through the glass.")],
  ["IV", "AP"]),
 ]
+# Visuals approved by the Director on 02.01.2027. Concept, idea, camera, one direction per cue (same order as the anchors in S).
+V = [
+("C", "Картата и слоевете заедно: сайтът праща страницата, някой друг праща червен код, телефонът се отваря на слоеве и кодът слиза през тях.", "Follow the request along the map, enter the phone, then hold on the opening layers.",
+ ["A tap on the phone sends a cyan request to the website.", "The page returns along the cyan route and plays a video normally.", "A second red sender appears; its route enters the same page.", "The view returns to the single tap: one action, two routes.", "The red packet is captured again and again, each time with changed code.", "Two identical phones differ only in the iOS version number.", "The phone opens into layers and the red thread stops above the sandbox wall."]),
+("C", "Един ден като кръг около сайта. Горе е една жълта точка: паролата. После десетки зелени точки: записът се показва при всяка заявка.", "Circle slowly around the website at the centre; end close on one green record.",
+ ["The password lock appears and dims: it is not the target.", "A thin ring opens around the website: one day.", "One amber check lights at the top of the ring.", "The amber check becomes a green wristband shaped record.", "The record moves on and each new point only shows itself.", "Password and code appear together at the single amber point.", "The record receives its real name: session cookie.", "Green points appear one after another around the whole ring.", "The camera closes on the record: it carries the check, no face or name."]),
+("B", "Акаунтът на три етажа: вход, отворени входове, акаунт. Новата парола сменя само горния. Копието е на втория.", "Stable layered view; move down one floor at a time.",
+ ["A red twin separates from the green record.", "The red twin reaches the account from a far point on the map.", "It enters on the middle floor; password and code stay untouched above.", "The lock on the top floor changes and an amber wave stays on that floor.", "On the middle floor the red copy keeps working.", "Password and code are shown together, both on the top floor only.", "A green wave crosses the middle floor and every record, copy included, goes dark."]),
+("A", "Страницата е горен слой. Кодът може да рисува, да пуска видео и да говори със сървъри, но отскача от стената над файловете.", "Side view of the layers; the camera follows each packet down and back.",
+ ["A page arrives on the map and is placed alone on the top layer.", "The sandbox wall lights up beneath it.", "Three cyan routes leave the page: draw, play, talk.", "A packet falls toward messages and bounces off the wall.", "The page divides into separate glass rooms, one per website.", "A packet from the video room hits the wall of the email room.", "Both walls, below and between, are seen in one frame.", "Several packets bounce; every wall holds."]),
+("B", "Гмуркане от страницата в паметта на браузъра. Девет клетки са негови, десетата е чужда. Тя светва в червено.", "One continuous dive from the page into the memory grid, ending on a single cell.",
+ ["The page lifts and the engine layer beneath becomes visible.", "The camera dives until single memory cells are readable.", "Nine cells fill and a check stops the next write at the border.", "The check mark at the border flickers and lets one value pass.", "The tenth cell, outside the border, turns red.", "The crossed border is outlined; the term appears once.", "The changed cell redirects an arrow the engine was following.", "The engine follows the new arrow and its layer slowly turns red."]),
+("A", "Горе всеки сайт има заключено чекмедже. Камерата слиза под пода: долу всички записи са в един шкаф.", "One vertical move down through the floor.",
+ ["From the red cell the view pulls back: the browser layer is open, the floor below is closed.", "A second red tool joins the first.", "A route starts toward the floor below.", "The packet tries a drawer upstairs and the lock holds.", "The packet turns down and the camera goes through the floor with it.", "The Safari cookie file appears.", "A short look up: four separate locked drawers.", "A look down: the same four records in one cabinet.", "Both floors are seen together: the rule above, the route below."]),
+("A", "21 писти към една стена. 18 спират, 3 минават. После пистите се превръщат в поток от посетители.", "Locked view on the lanes and the counter; pull back at the end.",
+ ["One test phone stands behind the wall.", "Twenty one lanes run one after another and the counter climbs.", "Three lanes continue through the wall.", "The three lanes end at one plain system file.", "The route toward cookies fades before it arrives; no result.", "In a separate lab frame one small part is swapped.", "The lab route reaches the cookie file; the live route stays short of it.", "The lanes multiply into a stream of visitors.", "In the stream a few red lanes keep getting through."]),
+("A", "Две изтегляния към един телефон. Поправката тръгва първа, но чака да я пуснеш. Атаката идва за 14 часа.", "One map, two routes, one clock; travel with the faster packet.",
+ ["The green fix already stands on the map.", "Dec 14 lights at the start of the green route.", "Dec 17: the code change becomes visible to everyone.", "Dec 27: the red route starts.", "The clock counts to 14 while the red packet travels.", "The red route reaches pages with visitors.", "The green packet waits at a closed gate marked waiting for you.", "Both routes end at the same phone."]),
+("A", "Един поправен ред код в средата. Наляво го чете човек, който затваря врата. Надясно го чете друг, който я търси.", "Start on the one repaired line, then widen to both readers.",
+ ["Many small cursors read the same open code.", "A test mark is attached to the repaired line.", "The test turns green.", "The same line is mirrored and its light turns toward the weakness.", "A tiny hidden frame on a page carries the test to a phone.", "Phones answer yes or no.", "Two routes leave the same line, left and right.", "On the left a phone locks.", "On the right a searching lens finds an open phone."]),
+("B", "Кръг: пусни, измери, поправи. Прилича на нормален екип, докато не видиш, че в средата стоят истински хора.", "Ride the loop, then turn toward its centre.",
+ ["A steady pulse captures the kit.", "A counter climbs to 449.", "Forty changes light up together inside one hour.", "A version arrives with a new route for cookies.", "A broken segment of the loop is repaired.", "The loop keeps turning while the night clock runs.", "The three stations light in the spoken order.", "The camera turns to the centre: ordinary phones, unaware."]),
+("A", "Един скрипт в средата и 178 сайта около него. Скриптът се сменя и вълната стига до всички.", "Start inside one page, pull out until all 178 sites are visible.",
+ ["Only a few points on the map are red.", "One page separates into its parts.", "The parts show that they come from different companies.", "One outside part has the same access as the page.", "The shared script changes colour at its source.", "The wave reaches 178 website nodes.", "One of three phones in a row carries a targeted version.", "Some of those phones turn green.", "The chain is frozen before the last link closes."]),
+("A", "Слоевете от началото. Дупката се затваря, старите входове угасват и телефонът се сглобява обратно.", "Reverse of the opening: from the layers back out to a whole phone.",
+ ["The layers from the opening return, with the gap still open.", "The version number is checked against 27.3.1.", "An automatic update is still waiting in line.", "Fourteen hours are set beside one to four weeks on one scale.", "The records on the middle floor are selected.", "One action switches them all off.", "Outside parts leave a page one by one.", "The red packet meets the wall again.", "The gap is closed and the packet bounces.", "New cells complete the wall.", "The layers fold into one phone and a single button waits for a tap."]),
+]
+assert len(V) == len(S) and all(len(v[3]) == len(s[7]) for v, s in zip(V, S))
+S = [s[:4] + (v[1], v[2], s[6], [(a, d) for (a, _), d in zip(s[7], v[3])], s[8]) for s, v in zip(S, V)]
+
 SHORTS = [("Why a new password may not save you", ["SHOT03"], "Someone can be inside your account after you change the password."),
           ("The attack that went underneath the rule", ["SHOT06"], "One website cannot read another website's cookies. So the attackers tried a different floor."),
           ("The fix is also a map", ["SHOT09"], "Every security update has two readers."),
@@ -140,12 +170,12 @@ for n, s in enumerate(S, 1):
 def script():
     t, out = 0, []
     total = sum(secs(s[3]) for s in S)
-    out.append(f"# EP008: {TITLE}\n\n**Сценарият и заглавието са одобрени от Director на 01.01.2027.** Визуалните идеи под всеки SHOT са отхвърлени: идват нови, high-tech и анимирани. Гласът е на английски. "
+    out.append(f"# EP009: {TITLE}\n\n**Одобрено от Director:** сценарий и заглавие на 01.01.2027, визуални концепции на 02.01.2027. Гласът е на английски. Фактите са сверени отново на 02.01.2027. "
                f"{len(S)} SHOT-а, {sum(words(s[3]) for s in S)} думи, около {clock(total)} по темпото на EP00722. Точното време идва от гласа.\n")
     out.append("**Обещание към зрителя:** ще разбереш как една страница може да стигне до входовете ти, защо новата парола не стига и кое наистина те пази.\n")
     for n, s in enumerate(S, 1):
         out.append(f"## SHOT{n:02d} · {s[0]}\n\n`{clock(t)}–{clock(t + secs(s[3]))}` · {s[1]}\n\n" + "\n".join("> " + p if p else ">" for p in s[3].split("\n")) +
-                   f"\n\n**Ново за зрителя:** {s[2]}\n\n**Какво виждаме:** {s[4]}\n\n**Източник:** {', '.join(s[8])}\n")
+                   f"\n\n**Ново за зрителя:** {s[2]}\n\n**Какво виждаме (концепция {V[n - 1][0]}):** {s[4]}\n\n**Източник:** {', '.join(s[8])}\n")
         t += secs(s[3])
     out.append("""## Карта на стойността
 
@@ -159,22 +189,20 @@ def script():
 
 def package():
     return {"schemaVersion": "mediaos.episode-package.v1",
-        "episode": {"episodeKey": "EP008", "title": TITLE, "language": "en",
+        "episode": {"episodeKey": "EP009", "title": TITLE, "language": "en",
             "audience": "English-speaking iPhone owners, software engineers and technical professionals interested in security and system architecture.",
             "targetDurationSeconds": sum(secs(s[3]) for s in S), "subjectCluster": "Browser security and session architecture"},
         "sourceApproval": {"script": "DIRECTOR_APPROVED", "visualStoryline": "DIRECTOR_APPROVED",
             "approvalNotes": "Facts checked against iVerify, Report URI and Apple. No confirmed victims. No exploit instructions."},
-        "visualIdentity": {"styleReference": "Architectural Thinking TIER++ / matte cinematic world",
-            "continuityRules": "One continuous world with depth of field and one flying camera. Real places and real objects, no toys, no flat slides, no gloss. Objects show what the mechanism does. Never show exploit code, real domains, real victims or invented Apple internals. 1920x1080, 30 fps. HEAR then SEE from approved voice alignment."},
+        "visualIdentity": {"styleReference": "Layers and live map: animated technical graphics",
+            "continuityRules": "One dark navy world. A live map of requests leads to the phone; the phone opens into layers. Red = attack, green = your record and repaired parts, cyan = normal request, amber = control. Every movement shows a step of the mechanism; a new event every 2 to 4 seconds. Restrained glow, no slides, no toys, no real places. Never show exploit code, real domains or real victims; cookie theft from a real person is always shown as an attempt. 1920x1080, 30 fps. HEAR then SEE from approved voice alignment."},
         "shots": [{"shotKey": f"SHOT{n:02d}", "title": s[0], "editorialDurationSeconds": secs(s[3]), "narration": s[3], "voiceDirection": VOICE + s[6],
-            "visualGoal": s[2] + " " + s[4], "startingFrame": "Night train, phone in hand." if n == 1 else f"Exact last frame of SHOT{n - 1:02d}.",
+            "visualGoal": s[2] + " " + s[4], "startingFrame": "One phone on a dark map, before the tap." if n == 1 else f"Exact last frame of SHOT{n - 1:02d}.",
             "cameraDirection": s[5], "visualBeats": [{"beatId": f"SHOT{n:02d}-B{i:02d}", "cueAnchor": a, "direction": d} for i, (a, d) in enumerate(s[7], 1)],
-            "transition": "Return through the glass to the passenger." if n == len(S) else "Live match cut in the same world."} for n, s in enumerate(S, 1)],
+            "transition": "End on the whole, updated phone." if n == len(S) else "Live match cut in the same world."} for n, s in enumerate(S, 1)],
         "shortsCandidates": [{"title": a, "shotKeys": k, "hook": h} for a, k, h in SHORTS]}
 
 (HERE / "SCRIPT.md").write_text(script(), encoding="utf-8")
-VISUALS_APPROVED = False  # Director, 01.01.2027: the script is approved, the visual ideas are not
 if "--approved" in sys.argv:
-    assert VISUALS_APPROVED, "Rewrite the visual ideas from the chosen concepts first"
-    (HERE / "EP008_package.json").write_text(json.dumps(package(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (HERE / "EP009_package.json").write_text(json.dumps(package(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print([(words(s[3]), secs(s[3]), len(s[7])) for s in S], sum(words(s[3]) for s in S), clock(sum(secs(s[3]) for s in S)))

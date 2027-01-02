@@ -1,0 +1,718 @@
+{
+ "schemaVersion": "mediaos.episode-package.v1",
+ "episode": {
+  "episodeKey": "EP009",
+  "title": "How One Website Visit Can Hack an iPhone",
+  "language": "en",
+  "audience": "English-speaking iPhone owners, software engineers and technical professionals interested in security and system architecture.",
+  "targetDurationSeconds": 671,
+  "subjectCluster": "Browser security and session architecture"
+ },
+ "sourceApproval": {
+  "script": "DIRECTOR_APPROVED",
+  "visualStoryline": "DIRECTOR_APPROVED",
+  "approvalNotes": "Facts checked against iVerify, Report URI and Apple. No confirmed victims. No exploit instructions."
+ },
+ "visualIdentity": {
+  "styleReference": "Layers and live map: animated technical graphics",
+  "continuityRules": "One dark navy world. A live map of requests leads to the phone; the phone opens into layers. Red = attack, green = your record and repaired parts, cyan = normal request, amber = control. Every movement shows a step of the mechanism; a new event every 2 to 4 seconds. Restrained glow, no slides, no toys, no real places. Never show exploit code, real domains or real victims; cookie theft from a real person is always shown as an attempt. 1920x1080, 30 fps. HEAR then SEE from approved voice alignment."
+ },
+ "shots": [
+  {
+   "shotKey": "SHOT01",
+   "title": "One tap, and nothing looks wrong",
+   "editorialDurationSeconds": 47,
+   "narration": "You open a website on your iPhone. The page loads. The video plays. Nothing looks wrong. But behind the page, hidden code is trying to copy the one thing that keeps you logged in. You did not download anything. You did not approve anything. You only opened a page. In the last days of December, researchers watched attackers build this tool on live websites, almost hour by hour. It is unfinished, and they have not seen it steal a real account. But it targets iPhones that are missing one update. So how does a web page reach through the glass? And would your phone stop it?",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Quiet and concrete. Hold after: you only opened a page.",
+   "visualGoal": "Атаката започва само с отваряне на страница. Картата и слоевете заедно: сайтът праща страницата, някой друг праща червен код, телефонът се отваря на слоеве и кодът слиза през тях.",
+   "startingFrame": "One phone on a dark map, before the tap.",
+   "cameraDirection": "Follow the request along the map, enter the phone, then hold on the opening layers.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT01-B01",
+     "cueAnchor": "You open a website",
+     "direction": "A tap on the phone sends a cyan request to the website."
+    },
+    {
+     "beatId": "SHOT01-B02",
+     "cueAnchor": "Nothing looks wrong",
+     "direction": "The page returns along the cyan route and plays a video normally."
+    },
+    {
+     "beatId": "SHOT01-B03",
+     "cueAnchor": "hidden code",
+     "direction": "A second red sender appears; its route enters the same page."
+    },
+    {
+     "beatId": "SHOT01-B04",
+     "cueAnchor": "You only opened a page",
+     "direction": "The view returns to the single tap: one action, two routes."
+    },
+    {
+     "beatId": "SHOT01-B05",
+     "cueAnchor": "almost hour by hour",
+     "direction": "The red packet is captured again and again, each time with changed code."
+    },
+    {
+     "beatId": "SHOT01-B06",
+     "cueAnchor": "missing one update",
+     "direction": "Two identical phones differ only in the iOS version number."
+    },
+    {
+     "beatId": "SHOT01-B07",
+     "cueAnchor": "reach through the glass",
+     "direction": "The phone opens into layers and the red thread stops above the sandbox wall."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT02",
+   "title": "The wristband",
+   "editorialDurationSeconds": 50,
+   "narration": "First, what are they after? Not your password. Think of a concert. At the entrance, someone checks your ticket and your identity, once. Then you get a wristband. After that, nobody asks who you are. They only look at your wrist. Websites work the same way. You enter your password, and perhaps a code from your phone. Then the website gives your browser a small piece of data, called a session cookie. Your browser shows it with every request. That is why you are still logged in tomorrow. But notice what the wristband really proves. It does not prove who you are. It proves that somebody was checked at the door.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Warm, everyday tone.",
+   "visualGoal": "Сайтът познава гривната, не теб. Един ден като кръг около сайта. Горе е една жълта точка: паролата. После десетки зелени точки: записът се показва при всяка заявка.",
+   "startingFrame": "Exact last frame of SHOT01.",
+   "cameraDirection": "Circle slowly around the website at the centre; end close on one green record.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT02-B01",
+     "cueAnchor": "Not your password",
+     "direction": "The password lock appears and dims: it is not the target."
+    },
+    {
+     "beatId": "SHOT02-B02",
+     "cueAnchor": "Think of a concert",
+     "direction": "A thin ring opens around the website: one day."
+    },
+    {
+     "beatId": "SHOT02-B03",
+     "cueAnchor": "checks your ticket",
+     "direction": "One amber check lights at the top of the ring."
+    },
+    {
+     "beatId": "SHOT02-B04",
+     "cueAnchor": "you get a wristband",
+     "direction": "The amber check becomes a green wristband shaped record."
+    },
+    {
+     "beatId": "SHOT02-B05",
+     "cueAnchor": "only look at your wrist",
+     "direction": "The record moves on and each new point only shows itself."
+    },
+    {
+     "beatId": "SHOT02-B06",
+     "cueAnchor": "a code from your phone",
+     "direction": "Password and code appear together at the single amber point."
+    },
+    {
+     "beatId": "SHOT02-B07",
+     "cueAnchor": "session cookie",
+     "direction": "The record receives its real name: session cookie."
+    },
+    {
+     "beatId": "SHOT02-B08",
+     "cueAnchor": "with every request",
+     "direction": "Green points appear one after another around the whole ring."
+    },
+    {
+     "beatId": "SHOT02-B09",
+     "cueAnchor": "somebody was checked at the door",
+     "direction": "The camera closes on the record: it carries the check, no face or name."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT03",
+   "title": "Why a new password may not save you",
+   "editorialDurationSeconds": 50,
+   "narration": "Now imagine someone copies your wristband. They put the copy in their own browser, on another continent. The website does not ask for a password. It does not send a code to your phone. It sees a valid wristband, and opens the door. So you change your password. That changes what is checked at the entrance. But the copy is already inside. That is why the researchers warn that a new password and two factor authentication do not stop a stolen session cookie. The cure is different. The website has to cancel every wristband it has given out, and check everyone again. Remember that. You will need it at the end.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Pause before: the copy is already inside.",
+   "visualGoal": "Aha 1: лекарството не е нова парола, а анулиране на старите входове. Акаунтът на три етажа: вход, отворени входове, акаунт. Новата парола сменя само горния. Копието е на втория.",
+   "startingFrame": "Exact last frame of SHOT02.",
+   "cameraDirection": "Stable layered view; move down one floor at a time.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT03-B01",
+     "cueAnchor": "copies your wristband",
+     "direction": "A red twin separates from the green record."
+    },
+    {
+     "beatId": "SHOT03-B02",
+     "cueAnchor": "on another continent",
+     "direction": "The red twin reaches the account from a far point on the map."
+    },
+    {
+     "beatId": "SHOT03-B03",
+     "cueAnchor": "opens the door",
+     "direction": "It enters on the middle floor; password and code stay untouched above."
+    },
+    {
+     "beatId": "SHOT03-B04",
+     "cueAnchor": "you change your password",
+     "direction": "The lock on the top floor changes and an amber wave stays on that floor."
+    },
+    {
+     "beatId": "SHOT03-B05",
+     "cueAnchor": "the copy is already inside",
+     "direction": "On the middle floor the red copy keeps working."
+    },
+    {
+     "beatId": "SHOT03-B06",
+     "cueAnchor": "two factor authentication",
+     "direction": "Password and code are shown together, both on the top floor only."
+    },
+    {
+     "beatId": "SHOT03-B07",
+     "cueAnchor": "cancel every wristband",
+     "direction": "A green wave crosses the middle floor and every record, copy included, goes dark."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT04",
+   "title": "Every page is a stranger",
+   "editorialDurationSeconds": 51,
+   "narration": "But a website cannot simply take your cookies. Safari is built on one assumption: every page is a stranger. So the code of a page runs inside a closed room, called a sandbox. It can draw, play video, and talk to servers. It cannot open your messages on its own. It cannot search through your files. And there is a second rule. One website is not allowed to read the cookies of another. The video page cannot ask for the cookie of your email. So two walls protect you. The room keeps the page away from the phone. And the browser keeps the websites away from each other. For ordinary code, both walls hold.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Precise, reassuring.",
+   "visualGoal": "Две стени пазят телефона в нормалния случай. Страницата е горен слой. Кодът може да рисува, да пуска видео и да говори със сървъри, но отскача от стената над файловете.",
+   "startingFrame": "Exact last frame of SHOT03.",
+   "cameraDirection": "Side view of the layers; the camera follows each packet down and back.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT04-B01",
+     "cueAnchor": "every page is a stranger",
+     "direction": "A page arrives on the map and is placed alone on the top layer."
+    },
+    {
+     "beatId": "SHOT04-B02",
+     "cueAnchor": "called a sandbox",
+     "direction": "The sandbox wall lights up beneath it."
+    },
+    {
+     "beatId": "SHOT04-B03",
+     "cueAnchor": "play video",
+     "direction": "Three cyan routes leave the page: draw, play, talk."
+    },
+    {
+     "beatId": "SHOT04-B04",
+     "cueAnchor": "open your messages",
+     "direction": "A packet falls toward messages and bounces off the wall."
+    },
+    {
+     "beatId": "SHOT04-B05",
+     "cueAnchor": "a second rule",
+     "direction": "The page divides into separate glass rooms, one per website."
+    },
+    {
+     "beatId": "SHOT04-B06",
+     "cueAnchor": "the cookie of your email",
+     "direction": "A packet from the video room hits the wall of the email room."
+    },
+    {
+     "beatId": "SHOT04-B07",
+     "cueAnchor": "two walls protect you",
+     "direction": "Both walls, below and between, are seen in one frame."
+    },
+    {
+     "beatId": "SHOT04-B08",
+     "cueAnchor": "both walls hold",
+     "direction": "Several packets bounce; every wall holds."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT05",
+   "title": "One step past the edge",
+   "editorialDurationSeconds": 60,
+   "narration": "So how does anyone get out? Every page is handled by an engine called WebKit. Its job is to take code from strangers, and turn it into something you can see. To do that quickly, it keeps many small objects in memory, side by side, like boxes on a shelf. Every box has a size, and the engine must check that nothing is written past the edge. In December, Apple fixed a place where that check was not good enough. Code from a page could write beyond its own box, into the memory beside it. Engineers call this an out of bounds write. Change the right value next door, and the engine starts to trust something the attacker wrote. The page is no longer just being displayed. It is beginning to take control.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Slow down at: beyond its own box.",
+   "visualGoal": "Какво всъщност е „дупка“ в браузъра, обяснено с кутии на рафт. Гмуркане от страницата в паметта на браузъра. Девет клетки са негови, десетата е чужда. Тя светва в червено.",
+   "startingFrame": "Exact last frame of SHOT04.",
+   "cameraDirection": "One continuous dive from the page into the memory grid, ending on a single cell.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT05-B01",
+     "cueAnchor": "an engine called WebKit",
+     "direction": "The page lifts and the engine layer beneath becomes visible."
+    },
+    {
+     "beatId": "SHOT05-B02",
+     "cueAnchor": "boxes on a shelf",
+     "direction": "The camera dives until single memory cells are readable."
+    },
+    {
+     "beatId": "SHOT05-B03",
+     "cueAnchor": "past the edge",
+     "direction": "Nine cells fill and a check stops the next write at the border."
+    },
+    {
+     "beatId": "SHOT05-B04",
+     "cueAnchor": "was not good enough",
+     "direction": "The check mark at the border flickers and lets one value pass."
+    },
+    {
+     "beatId": "SHOT05-B05",
+     "cueAnchor": "beyond its own box",
+     "direction": "The tenth cell, outside the border, turns red."
+    },
+    {
+     "beatId": "SHOT05-B06",
+     "cueAnchor": "out of bounds write",
+     "direction": "The crossed border is outlined; the term appears once."
+    },
+    {
+     "beatId": "SHOT05-B07",
+     "cueAnchor": "starts to trust",
+     "direction": "The changed cell redirects an arrow the engine was following."
+    },
+    {
+     "beatId": "SHOT05-B08",
+     "cueAnchor": "beginning to take control",
+     "direction": "The engine follows the new arrow and its layer slowly turns red."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT06",
+   "title": "Underneath the rule",
+   "editorialDurationSeconds": 52,
+   "narration": "That is only the first wall. The attacker has a foothold inside Safari, but not in the rest of the phone. So the kit adds a second flaw. It tries to get the system to hand over files from outside the room. And now comes the part that matters most. Remember the rule: one website cannot read the cookies of another. The kit does not argue with that rule. It tries to go underneath it, straight to the file where Safari stores its cookies. Inside the browser, every website has its own locked drawer. Seen from below, they are all in the same cabinet. The rule was never broken. It was simply standing on a different floor.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Let the last sentence land.",
+   "visualGoal": "Aha 2: правилото е заобиколено отдолу, не е счупено. Горе всеки сайт има заключено чекмедже. Камерата слиза под пода: долу всички записи са в един шкаф.",
+   "startingFrame": "Exact last frame of SHOT05.",
+   "cameraDirection": "One vertical move down through the floor.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT06-B01",
+     "cueAnchor": "only the first wall",
+     "direction": "From the red cell the view pulls back: the browser layer is open, the floor below is closed."
+    },
+    {
+     "beatId": "SHOT06-B02",
+     "cueAnchor": "adds a second flaw",
+     "direction": "A second red tool joins the first."
+    },
+    {
+     "beatId": "SHOT06-B03",
+     "cueAnchor": "files from outside the room",
+     "direction": "A route starts toward the floor below."
+    },
+    {
+     "beatId": "SHOT06-B04",
+     "cueAnchor": "does not argue with that rule",
+     "direction": "The packet tries a drawer upstairs and the lock holds."
+    },
+    {
+     "beatId": "SHOT06-B05",
+     "cueAnchor": "go underneath it",
+     "direction": "The packet turns down and the camera goes through the floor with it."
+    },
+    {
+     "beatId": "SHOT06-B06",
+     "cueAnchor": "straight to the file",
+     "direction": "The Safari cookie file appears."
+    },
+    {
+     "beatId": "SHOT06-B07",
+     "cueAnchor": "its own locked drawer",
+     "direction": "A short look up: four separate locked drawers."
+    },
+    {
+     "beatId": "SHOT06-B08",
+     "cueAnchor": "in the same cabinet",
+     "direction": "A look down: the same four records in one cabinet."
+    },
+    {
+     "beatId": "SHOT06-B09",
+     "cueAnchor": "on a different floor",
+     "direction": "Both floors are seen together: the rule above, the route below."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT07",
+   "title": "Three out of twenty one",
+   "editorialDurationSeconds": 57,
+   "narration": "Does it work? Researchers at iVerify tested the kit on a virtual iPhone, running iOS twenty seven point zero point one. In twenty one attempts, it succeeded three times. What it read was a harmless system file. It did the same on a real iPhone seventeen Pro. The code also tries to take cookies, but the researchers have not seen the attackers succeed. Then, in their own lab, they changed the kit slightly. And it read the cookies. So the attackers are close. Three out of twenty one may sound like a weak attack. But a website does not attack one person, once. It tries with every visitor who has the right version. An attack like this does not have to be reliable. It only needs traffic.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Neutral and factual; do not dramatize the numbers.",
+   "visualGoal": "Ненадеждна атака пак е опасна, когато посетителите са много. 21 писти към една стена. 18 спират, 3 минават. После пистите се превръщат в поток от посетители.",
+   "startingFrame": "Exact last frame of SHOT06.",
+   "cameraDirection": "Locked view on the lanes and the counter; pull back at the end.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT07-B01",
+     "cueAnchor": "a virtual iPhone",
+     "direction": "One test phone stands behind the wall."
+    },
+    {
+     "beatId": "SHOT07-B02",
+     "cueAnchor": "twenty one attempts",
+     "direction": "Twenty one lanes run one after another and the counter climbs."
+    },
+    {
+     "beatId": "SHOT07-B03",
+     "cueAnchor": "succeeded three times",
+     "direction": "Three lanes continue through the wall."
+    },
+    {
+     "beatId": "SHOT07-B04",
+     "cueAnchor": "harmless system file",
+     "direction": "The three lanes end at one plain system file."
+    },
+    {
+     "beatId": "SHOT07-B05",
+     "cueAnchor": "have not seen the attackers succeed",
+     "direction": "The route toward cookies fades before it arrives; no result."
+    },
+    {
+     "beatId": "SHOT07-B06",
+     "cueAnchor": "changed the kit slightly",
+     "direction": "In a separate lab frame one small part is swapped."
+    },
+    {
+     "beatId": "SHOT07-B07",
+     "cueAnchor": "the attackers are close",
+     "direction": "The lab route reaches the cookie file; the live route stays short of it."
+    },
+    {
+     "beatId": "SHOT07-B08",
+     "cueAnchor": "every visitor",
+     "direction": "The lanes multiply into a stream of visitors."
+    },
+    {
+     "beatId": "SHOT07-B09",
+     "cueAnchor": "It only needs traffic",
+     "direction": "In the stream a few red lanes keep getting through."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT08",
+   "title": "Fourteen hours",
+   "editorialDurationSeconds": 47,
+   "narration": "The strangest part is that the fix already existed. On December fourteenth, Apple released it, in iOS twenty seven point three. Three days later, the matching change in the WebKit code became public. On December twenty seventh, a researcher published a working exploit. And about fourteen hours after that, it was running on live websites. Not in a laboratory. On pages with real visitors. So this was never a race against an unknown flaw. The flaw was known, and the repair was ready. It was a race between two downloads. The attackers were downloading the exploit. And your phone still had to download the fix.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Steady build; clear dates.",
+   "visualGoal": "Aha 3: надпревара между две изтегляния. Две изтегляния към един телефон. Поправката тръгва първа, но чака да я пуснеш. Атаката идва за 14 часа.",
+   "startingFrame": "Exact last frame of SHOT07.",
+   "cameraDirection": "One map, two routes, one clock; travel with the faster packet.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT08-B01",
+     "cueAnchor": "the fix already existed",
+     "direction": "The green fix already stands on the map."
+    },
+    {
+     "beatId": "SHOT08-B02",
+     "cueAnchor": "On December fourteenth",
+     "direction": "Dec 14 lights at the start of the green route."
+    },
+    {
+     "beatId": "SHOT08-B03",
+     "cueAnchor": "Three days later",
+     "direction": "Dec 17: the code change becomes visible to everyone."
+    },
+    {
+     "beatId": "SHOT08-B04",
+     "cueAnchor": "December twenty seventh",
+     "direction": "Dec 27: the red route starts."
+    },
+    {
+     "beatId": "SHOT08-B05",
+     "cueAnchor": "about fourteen hours",
+     "direction": "The clock counts to 14 while the red packet travels."
+    },
+    {
+     "beatId": "SHOT08-B06",
+     "cueAnchor": "pages with real visitors",
+     "direction": "The red route reaches pages with visitors."
+    },
+    {
+     "beatId": "SHOT08-B07",
+     "cueAnchor": "the repair was ready",
+     "direction": "The green packet waits at a closed gate marked waiting for you."
+    },
+    {
+     "beatId": "SHOT08-B08",
+     "cueAnchor": "between two downloads",
+     "direction": "Both routes end at the same phone."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT09",
+   "title": "The fix is also a map",
+   "editorialDurationSeconds": 59,
+   "narration": "Why would anyone make the repair public? Because WebKit is open source. Many people can study it, test it, and improve it. And when engineers repair a bug, they often add a test, to make sure it never comes back. That is good engineering. But read the test in the other direction, and it tells you what used to be broken. Researchers saw the attackers adapt several of these public tests, and run them on visitors' phones, inside a hidden frame. A test like that can answer one question. Has this phone been updated yet? The researchers saw no sign that these tests succeeded. But the lesson remains. Each security update has two readers. One uses it to close the door. The other uses it to find out where the door is.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Thoughtful. No blame toward open source.",
+   "visualGoal": "Всеки ъпдейт има двама читатели. Един поправен ред код в средата. Наляво го чете човек, който затваря врата. Надясно го чете друг, който я търси.",
+   "startingFrame": "Exact last frame of SHOT08.",
+   "cameraDirection": "Start on the one repaired line, then widen to both readers.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT09-B01",
+     "cueAnchor": "WebKit is open source",
+     "direction": "Many small cursors read the same open code."
+    },
+    {
+     "beatId": "SHOT09-B02",
+     "cueAnchor": "they often add a test",
+     "direction": "A test mark is attached to the repaired line."
+    },
+    {
+     "beatId": "SHOT09-B03",
+     "cueAnchor": "That is good engineering",
+     "direction": "The test turns green."
+    },
+    {
+     "beatId": "SHOT09-B04",
+     "cueAnchor": "in the other direction",
+     "direction": "The same line is mirrored and its light turns toward the weakness."
+    },
+    {
+     "beatId": "SHOT09-B05",
+     "cueAnchor": "inside a hidden frame",
+     "direction": "A tiny hidden frame on a page carries the test to a phone."
+    },
+    {
+     "beatId": "SHOT09-B06",
+     "cueAnchor": "Has this phone been updated yet",
+     "direction": "Phones answer yes or no."
+    },
+    {
+     "beatId": "SHOT09-B07",
+     "cueAnchor": "two readers",
+     "direction": "Two routes leave the same line, left and right."
+    },
+    {
+     "beatId": "SHOT09-B08",
+     "cueAnchor": "close the door",
+     "direction": "On the left a phone locks."
+    },
+    {
+     "beatId": "SHOT09-B09",
+     "cueAnchor": "where the door is",
+     "direction": "On the right a searching lens finds an open phone."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT10",
+   "title": "Tested on strangers",
+   "editorialDurationSeconds": 49,
+   "narration": "And the attackers did not wait until it was finished. Researchers at Report URI kept capturing the kit, at first every five minutes. Over three days, they counted at least four hundred and forty nine changes. Forty of them came in a single hour. One version added cookie upload. Another repaired the attackers' own mistake. Then, for almost eleven hours, the hidden frame tried one bug after another, on people who had simply opened a page. Look at it from a distance, and it resembles any modern software team. Release. Measure. Correct. Release again. There is only one difference. These test users never agreed to be part of the test.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Controlled pace; short pauses in Release, Measure, Correct.",
+   "visualGoal": "Нападателите работят като софтуерен екип, но върху чужди телефони. Кръг: пусни, измери, поправи. Прилича на нормален екип, докато не видиш, че в средата стоят истински хора.",
+   "startingFrame": "Exact last frame of SHOT09.",
+   "cameraDirection": "Ride the loop, then turn toward its centre.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT10-B01",
+     "cueAnchor": "every five minutes",
+     "direction": "A steady pulse captures the kit."
+    },
+    {
+     "beatId": "SHOT10-B02",
+     "cueAnchor": "four hundred and forty nine changes",
+     "direction": "A counter climbs to 449."
+    },
+    {
+     "beatId": "SHOT10-B03",
+     "cueAnchor": "in a single hour",
+     "direction": "Forty changes light up together inside one hour."
+    },
+    {
+     "beatId": "SHOT10-B04",
+     "cueAnchor": "added cookie upload",
+     "direction": "A version arrives with a new route for cookies."
+    },
+    {
+     "beatId": "SHOT10-B05",
+     "cueAnchor": "the attackers' own mistake",
+     "direction": "A broken segment of the loop is repaired."
+    },
+    {
+     "beatId": "SHOT10-B06",
+     "cueAnchor": "almost eleven hours",
+     "direction": "The loop keeps turning while the night clock runs."
+    },
+    {
+     "beatId": "SHOT10-B07",
+     "cueAnchor": "Release. Measure. Correct",
+     "direction": "The three stations light in the spoken order."
+    },
+    {
+     "beatId": "SHOT10-B08",
+     "cueAnchor": "never agreed",
+     "direction": "The camera turns to the centre: ordinary phones, unaware."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT11",
+   "title": "One supplier, many websites",
+   "editorialDurationSeconds": 62,
+   "narration": "So far, the kit has been seen on a small number of websites. The bigger danger is delivery. A modern web page is rarely one program. It often loads scripts from other companies, for statistics, for advertising, for experiments. And such a script can act with the same trust as the page itself. In November, according to the researchers, attackers compromised one supplier like that. In a single day, visitors to the websites of one hundred and seventy eight organizations were exposed to older iPhone attack kits. In the same month, by their estimate, about one in three iPhones ran the versions that this new kit targets. Many have been updated since. But put those two facts together. One trusted supplier, and millions of phones. That is why the researchers raised the alarm before the attack was finished.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Measured concern, no panic.",
+   "visualGoal": "Опасността не е в самия код, а в начина, по който стига до хората. Един скрипт в средата и 178 сайта около него. Скриптът се сменя и вълната стига до всички.",
+   "startingFrame": "Exact last frame of SHOT10.",
+   "cameraDirection": "Start inside one page, pull out until all 178 sites are visible.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT11-B01",
+     "cueAnchor": "a small number of websites",
+     "direction": "Only a few points on the map are red."
+    },
+    {
+     "beatId": "SHOT11-B02",
+     "cueAnchor": "rarely one program",
+     "direction": "One page separates into its parts."
+    },
+    {
+     "beatId": "SHOT11-B03",
+     "cueAnchor": "scripts from other companies",
+     "direction": "The parts show that they come from different companies."
+    },
+    {
+     "beatId": "SHOT11-B04",
+     "cueAnchor": "the same trust as the page",
+     "direction": "One outside part has the same access as the page."
+    },
+    {
+     "beatId": "SHOT11-B05",
+     "cueAnchor": "compromised one supplier",
+     "direction": "The shared script changes colour at its source."
+    },
+    {
+     "beatId": "SHOT11-B06",
+     "cueAnchor": "one hundred and seventy eight organizations",
+     "direction": "The wave reaches 178 website nodes."
+    },
+    {
+     "beatId": "SHOT11-B07",
+     "cueAnchor": "one in three iPhones",
+     "direction": "One of three phones in a row carries a targeted version."
+    },
+    {
+     "beatId": "SHOT11-B08",
+     "cueAnchor": "Many have been updated since",
+     "direction": "Some of those phones turn green."
+    },
+    {
+     "beatId": "SHOT11-B09",
+     "cueAnchor": "raised the alarm",
+     "direction": "The chain is frozen before the last link closes."
+    }
+   ],
+   "transition": "Live match cut in the same world."
+  },
+  {
+   "shotKey": "SHOT12",
+   "title": "Close the door, cancel the wristbands",
+   "editorialDurationSeconds": 87,
+   "narration": "So what really protects you? First, the update. The kit targets iOS twenty seven point zero through twenty seven point two point one. The main flaw is fixed in iOS twenty seven point three. The researchers recommend twenty seven point three point one, or later. Open Settings, General, Software Update, and look at the number yourself. Do not only wait for it to happen. Apple's software chief once said that automatic updates start rolling out one to four weeks after a release. Here, the attackers needed fourteen hours. Second, if you think you visited the wrong page, cancel the wristbands. In your important accounts, find the option to sign out of all devices. And if you build websites, remove every outside script you do not need.\n\nSo, can a web page reach through the glass? On an old version, it can try, and sometimes it may succeed. On an updated phone, this door is closed. Your iPhone has strong walls. But walls age. A security update is not a new feature. It is the moment the wall is rebuilt. And on this wall, the last brick is a button that only you can press.",
+   "voiceDirection": "Existing creator clone in ElevenLabs, subject to verified profile and spend authorization. Calm senior architect, natural documentary authority, story-first delivery, natural pauses. Slow Natural Take; no artificial speed-up. Say iOS as letters. Practical first, then calm and final.",
+   "visualGoal": "Зрителят знае какво да направи още днес. Слоевете от началото. Дупката се затваря, старите входове угасват и телефонът се сглобява обратно.",
+   "startingFrame": "Exact last frame of SHOT11.",
+   "cameraDirection": "Reverse of the opening: from the layers back out to a whole phone.",
+   "visualBeats": [
+    {
+     "beatId": "SHOT12-B01",
+     "cueAnchor": "First, the update",
+     "direction": "The layers from the opening return, with the gap still open."
+    },
+    {
+     "beatId": "SHOT12-B02",
+     "cueAnchor": "twenty seven point three point one",
+     "direction": "The version number is checked against 27.3.1."
+    },
+    {
+     "beatId": "SHOT12-B03",
+     "cueAnchor": "Do not only wait",
+     "direction": "An automatic update is still waiting in line."
+    },
+    {
+     "beatId": "SHOT12-B04",
+     "cueAnchor": "needed fourteen hours",
+     "direction": "Fourteen hours are set beside one to four weeks on one scale."
+    },
+    {
+     "beatId": "SHOT12-B05",
+     "cueAnchor": "cancel the wristbands",
+     "direction": "The records on the middle floor are selected."
+    },
+    {
+     "beatId": "SHOT12-B06",
+     "cueAnchor": "sign out of all devices",
+     "direction": "One action switches them all off."
+    },
+    {
+     "beatId": "SHOT12-B07",
+     "cueAnchor": "remove every outside script",
+     "direction": "Outside parts leave a page one by one."
+    },
+    {
+     "beatId": "SHOT12-B08",
+     "cueAnchor": "reach through the glass",
+     "direction": "The red packet meets the wall again."
+    },
+    {
+     "beatId": "SHOT12-B09",
+     "cueAnchor": "this door is closed",
+     "direction": "The gap is closed and the packet bounces."
+    },
+    {
+     "beatId": "SHOT12-B10",
+     "cueAnchor": "the wall is rebuilt",
+     "direction": "New cells complete the wall."
+    },
+    {
+     "beatId": "SHOT12-B11",
+     "cueAnchor": "only you can press",
+     "direction": "The layers fold into one phone and a single button waits for a tap."
+    }
+   ],
+   "transition": "End on the whole, updated phone."
+  }
+ ],
+ "shortsCandidates": [
+  {
+   "title": "Why a new password may not save you",
+   "shotKeys": [
+    "SHOT03"
+   ],
+   "hook": "Someone can be inside your account after you change the password."
+  },
+  {
+   "title": "The attack that went underneath the rule",
+   "shotKeys": [
+    "SHOT06"
+   ],
+   "hook": "One website cannot read another website's cookies. So the attackers tried a different floor."
+  },
+  {
+   "title": "The fix is also a map",
+   "shotKeys": [
+    "SHOT09"
+   ],
+   "hook": "Every security update has two readers."
+  },
+  {
+   "title": "A race between two downloads",
+   "shotKeys": [
+    "SHOT08"
+   ],
+   "hook": "The repair was ready for two weeks. The attackers needed about fourteen hours."
+  }
+ ]
+}

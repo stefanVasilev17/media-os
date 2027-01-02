@@ -4,8 +4,8 @@ import '@fontsource-variable/manrope';
 import {backdrop, bloom, Concept, G, H, kinetic, W} from './lib';
 import {c1} from './c1';
 import {c2} from './c2';
-import {layers} from '../ep008-style/layers';
-import {map} from '../ep008-style/map';
+import {layers} from '../ep009-style/layers';
+import {map} from '../ep009-style/map';
 const D: Record<string, Concept> = {...c1, ...c2}, LEN = 150;
 const OLD: Record<string, (g: G, f: number, t: HTMLCanvasElement) => void> = {'01A': layers, '01B': map};
 /** One film with every concept, 150 frames each; split into clips afterwards. */

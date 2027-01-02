@@ -1,3 +1,9 @@
+# 2027-01-02 — EP009 package approved, ready for import
+
+Director approved the script, title and one concept per SHOT for "How One Website Visit Can Hack an iPhone" (layers plus live map, no matte 3D world). Import file: `docs/episodes/ep009/EP009_package.json`. No voice, render or deployment yet.
+
+---
+
 # 2027-01-01 — Render all, live
 
 Director-approved backend deployment `bf79b6ed-e35c-4e93-afa3-d1e61c30113b` SUCCESS from `5a7f709a88ca095ef6238ea8e3f3aaaaaf98cdc1`, schema V191, idle check PASS, health UP. Worker untouched. Rollback `4d2db1ed9a8580e7856cc68c84ef71b6c515eda5` with both pre-deploy SHAs.

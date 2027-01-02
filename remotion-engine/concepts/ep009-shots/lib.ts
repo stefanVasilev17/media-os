@@ -1,6 +1,6 @@
-import {along, cl, comet, cookie, curve, dot, G, glass, io, K, mix, P, page, path, pop, rgba, ring, rnd, rr, shell, ss, text} from '../ep008-style/kit';
-export * from '../ep008-style/kit';
-export {gate, server} from '../ep008-style/map';
+import {along, cl, comet, cookie, curve, dot, G, glass, io, K, mix, P, page, path, pop, rgba, ring, rnd, rr, shell, ss, text} from '../ep009-style/kit';
+export * from '../ep009-style/kit';
+export {gate, server} from '../ep009-style/map';
 export const AM = '#FFC24B';
 export type Cap = [string, number, number, Record<number, string>?];
 export type Concept = {cap: Cap[]; draw: (g: G, f: number) => void};

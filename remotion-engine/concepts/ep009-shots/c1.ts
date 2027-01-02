@@ -1,6 +1,6 @@
 import {AM, card, cl, comet, Concept, cookie, cross, curve, dot, flat, flow, G, gate, glass, hex, io, K, lab, lock, mini, mix, mk, P, page, path, phone, plate, pop, rgba, ring, rr, server, shell, ss, text, tick} from './lib';
-import {layers} from '../ep008-style/layers';
-import {map} from '../ep008-style/map';
+import {layers} from '../ep009-style/layers';
+import {map} from '../ep009-style/map';
 const R = K.red, L = K.lime, C = K.cy, V = K.vi;
 void [layers, map, mini, dot, shell];
 export const c1: Record<string, Concept> = {
