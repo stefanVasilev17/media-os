@@ -6,7 +6,9 @@ import {clock} from '../lib/shotProgress';
 
 /** One approval renders every remaining SHOT in order. The Director watches the whole film and gives one LOCK. */
 type Props = {packageId: string; current: string | null; onCurrent: (shotKey: string) => void;
-  onState: (state: RenderAllState | null) => void; onLocked: () => void};
+  onState: (state: RenderAllState | null) => void; onLocked: () => void;
+  /** Voices come first: nothing is offered here until every voice is approved. */
+  voicesOpen?: boolean};
 
 async function checked(response: Response): Promise<RenderAllState> {
   if (response.ok) return response.json() as Promise<RenderAllState>;
@@ -16,7 +18,7 @@ async function checked(response: Response): Promise<RenderAllState> {
   throw Error(message || 'MediaOS ' + response.status);
 }
 
-export function RenderAllPanel({packageId, current, onCurrent, onState, onLocked}: Props) {
+export function RenderAllPanel({packageId, current, onCurrent, onState, onLocked, voicesOpen}: Props) {
   const url = '/api/v1/episode-packages/' + encodeURIComponent(packageId) + '/render-all';
   const [state, setState] = useState<RenderAllState | null>(null);
   const [fixes, setFixes] = useState<string[]>([]);
@@ -64,7 +66,7 @@ export function RenderAllPanel({packageId, current, onCurrent, onState, onLocked
 
   if (!state) return error ? <div role="alert" className="director-minimal-error"><p>Render all could not be loaded: {error}</p>
     <button type="button" className="director-minimal-subtle" onClick={() => void refresh()}>Try again</button></div> : null;
-  if (!state.available) return null;
+  if (!state.available || voicesOpen && !state.run) return null;
 
   const plan = approval(state.shots, fixes);
   const time = clock(plan.frames / 30);

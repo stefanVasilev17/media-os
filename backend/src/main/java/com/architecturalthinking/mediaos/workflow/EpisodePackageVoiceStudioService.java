@@ -47,6 +47,7 @@ public class EpisodePackageVoiceStudioService {
     private final ElevenLabsTextToSpeechService elevenLabs;
     private final Ep002VoiceIdentityGuard voiceIdentity;
     private final EpisodePackageAudioDurationProbe durationProbe;
+    private final VoiceSoundCheck soundCheck;
     private final MediaObjectStore mediaObjects;
     private final ObjectMapper mapper;
     private final TransactionTemplate transaction;
@@ -55,12 +56,14 @@ public class EpisodePackageVoiceStudioService {
     public EpisodePackageVoiceStudioService(
             JdbcClient jdbc,ElevenLabsTextToSpeechService elevenLabs,
             Ep002VoiceIdentityGuard voiceIdentity,EpisodePackageAudioDurationProbe durationProbe,
+            VoiceSoundCheck soundCheck,
             MediaObjectStore mediaObjects,ObjectMapper mapper,PlatformTransactionManager transactionManager,
             @Value("${mediaos.episode-packages.voice.writes-enabled:false}") boolean paidGateEnabled) {
         this.jdbc=jdbc;
         this.elevenLabs=elevenLabs;
         this.voiceIdentity=voiceIdentity;
         this.durationProbe=durationProbe;
+        this.soundCheck=soundCheck;
         this.mediaObjects=mediaObjects;
         this.mapper=mapper;
         this.transaction=new TransactionTemplate(transactionManager);
@@ -284,12 +287,32 @@ public class EpisodePackageVoiceStudioService {
     public VoiceState generate(UUID packageId,String key,int expectedRevision,
                                String expectedHash,UUID requestId,Boolean confirmPaid,
                                String deliveryMode) {
-        String selectedMode=deliveryMode==null?"STANDARD":deliveryMode;
-        if(!"STANDARD".equals(selectedMode)&&!"SLOW_NATURAL".equals(selectedMode))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported voice delivery mode.");
-        boolean slow="SLOW_NATURAL".equals(selectedMode);
+        supportedMode(deliveryMode);
         DirectorIdentity.Actor actor=DirectorIdentity.requireDirector();
         requireDirectorPaidConfirmation(confirmPaid,requestId,expectedHash);
+        generateApproved(actor,packageId,key,expectedRevision,expectedHash,requestId,deliveryMode,()->{});
+        return state(packageId,key);
+    }
+
+    private static String supportedMode(String deliveryMode) {
+        String mode=deliveryMode==null?"STANDARD":deliveryMode;
+        if(!"STANDARD".equals(mode)&&!"SLOW_NATURAL".equals(mode))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported voice delivery mode.");
+        return mode;
+    }
+
+    /** Characters ElevenLabs receives for one Slow Natural Take, including the delivery and pause tags. */
+    int slowCharacters(String narration) {
+        return SlowNaturalVoicePrompt.plan(narration,elevenLabs.modelId()).text().length()
+                +ElevenLabsTextToSpeechService.EP001_LOCKED_DELIVERY_TAG.length()+3;
+    }
+
+    /** One paid Take under an approval the Director already gave. admission runs inside the reservation
+     * and may still refuse; after the reservation the request is never sent a second time. */
+    void generateApproved(DirectorIdentity.Actor actor,UUID packageId,String key,int expectedRevision,
+                          String expectedHash,UUID requestId,String deliveryMode,Runnable admission) {
+        String selectedMode=supportedMode(deliveryMode);
+        boolean slow="SLOW_NATURAL".equals(selectedMode);
         if(!paidGateEnabled)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "New episode ElevenLabs paid generation is disabled by the server gate.");
@@ -303,6 +326,7 @@ public class EpisodePackageVoiceStudioService {
         requireEp003SlowFirst(shot.episodeKey(),selectedMode,false);
         Request reserved=transaction.execute(status->{
             lockShot(shot.id());
+            admission.run();
             Revision active=current(shot.id());
             if(active.revision()!=expectedRevision
                     || !EpisodePackageValidator.sha256(active.narration()).equals(expectedHash))
@@ -395,14 +419,39 @@ public class EpisodePackageVoiceStudioService {
             });
             transaction.executeWithoutResult(status->saveTake(
                     reserved,requestId,takeId,stored,audio,duration,persistedMode));
+            saveSoundCheck(takeId,audio,duration);
         } catch(RuntimeException failure) {
             transaction.executeWithoutResult(status->jdbc.sql("""
-                    update episode_package_voice_request set status='UNCERTAIN'
+                    update episode_package_voice_request set status=:status
                     where request_id=:id and status='IN_FLIGHT'
-                    """).param("id",requestId).update());
+                    """).param("id",requestId)
+                    .param("status",refusedByProvider(failure)?"REJECTED":"UNCERTAIN").update());
             throw failure;
         }
-        return state(packageId,key);
+    }
+
+    /** An HTTP 4xx answer means the provider refused the request before making any audio. */
+    static boolean refusedByProvider(Throwable failure) {
+        for(Throwable cause=failure;cause!=null;cause=cause.getCause())
+            if(cause instanceof org.springframework.web.client.HttpClientErrorException refused)
+                return refused.getStatusCode().value()!=408;
+        return false;
+    }
+
+    /** Advice only: whatever happens here, the paid Take is already saved. */
+    private void saveSoundCheck(UUID takeId,ElevenLabsTextToSpeechService.GenerationResult audio,
+                                BigDecimal duration) {
+        try {
+            VoiceSoundCheck.Result sound=soundCheck.check(audio.audio(),audio.contentType(),duration);
+            if(sound!=null)jdbc.sql("""
+                    insert into episode_package_voice_sound_check(take_id,warnings,longest_pause_seconds)
+                    values(:take,:warnings,:pause)
+                    """).param("take",takeId).param("warnings",String.join(",",sound.warnings()))
+                    .param("pause",sound.longestPauseSeconds()).update();
+        } catch(RuntimeException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(EpisodePackageVoiceStudioService.class)
+                    .warn("The saved voice Take {} could not be measured",takeId,unavailable);
+        }
     }
 
     private void saveTake(Request request,UUID id,UUID takeId,MediaObjectStore.Stored stored,

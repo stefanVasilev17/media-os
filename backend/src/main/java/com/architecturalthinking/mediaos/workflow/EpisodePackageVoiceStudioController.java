@@ -1,6 +1,8 @@
 package com.architecturalthinking.mediaos.workflow;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -70,13 +72,14 @@ public class EpisodePackageVoiceStudioController {
     }
 
     @GetMapping("/takes/{takeId}/audio")
-    public ResponseEntity<byte[]> audio(
+    public ResponseEntity<Resource> audio(
             @PathVariable UUID packageId,@PathVariable String shotKey,
             @PathVariable UUID takeId) {
         String content=voices.audioContentType(packageId,shotKey,takeId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .contentType(MediaType.parseMediaType(content))
-                .body(voices.audio(packageId,shotKey,takeId));
+                // A Resource answers byte ranges, so the Director can jump to the end and phones can play it.
+                .body(new ByteArrayResource(voices.audio(packageId,shotKey,takeId)));
     }
 
     private static void requirePreflight(HttpServletRequest request) {

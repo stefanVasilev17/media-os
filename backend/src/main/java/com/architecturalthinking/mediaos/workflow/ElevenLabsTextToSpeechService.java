@@ -40,7 +40,11 @@ public class ElevenLabsTextToSpeechService {
 
     public ElevenLabsTextToSpeechService(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
-        this.restClient = RestClient.builder().build();
+        // Without a limit a lost connection would leave a paid request "in flight" for ever.
+        var requests = new org.springframework.http.client.JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(15)).build());
+        requests.setReadTimeout(java.time.Duration.ofMinutes(5));
+        this.restClient = RestClient.builder().requestFactory(requests).build();
         this.apiKey = System.getenv().getOrDefault("ELEVENLABS_API_KEY", "").trim();
         this.voiceId = System.getenv().getOrDefault("ELEVENLABS_VOICE_ID", "").trim();
         this.modelId = System.getenv().getOrDefault("ELEVENLABS_MODEL_ID", "eleven_v4").trim();

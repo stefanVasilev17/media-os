@@ -26,6 +26,8 @@ import {Ep007Shot05RenderPanel} from '../components/Ep007Shot05RenderPanel';
 import {Ep007Shot06RenderPanel} from '../components/Ep007Shot06RenderPanel';
 import {AuthoredSceneRenderPanel} from '../components/AuthoredSceneRenderPanel';
 import {RenderAllPanel} from '../components/RenderAllPanel';
+import {VoiceAllPanel} from '../components/VoiceAllPanel';
+import {shown,voicesOpen,type VoiceAllState} from '../lib/voiceAll';
 import type {RenderAllState} from '../lib/renderAll';
 
 type Shot={shotKey:string;title:string};
@@ -100,6 +102,8 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   const [filmError,setFilmError]=useState('');
   const [renderAll,setRenderAll]=useState<RenderAllState|null>(null);
   const [reviewShot,setReviewShot]=useState<string|null>(null);
+  const [voiceAll,setVoiceAll]=useState<VoiceAllState|null>(null);
+  const [voicesVersion,setVoicesVersion]=useState(0);
   const [exportError,setExportError]=useState('');
   const [exporting,setExporting]=useState('');
   const [fullPlaybackError,setFullPlaybackError]=useState('');
@@ -286,7 +290,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
     void fetch(root+'/voice-readiness',{cache:'no-store'}).then(result<{shots:ShotVoice[]}>)
       .then(value=>{if(active)setVoices(value.shots);}).catch(()=>undefined);
     return()=>{active=false;};
-  },[root,episode?.episodeKey,voice?.revision,voice?.selectedTakeId,voice?.approvedCurrentRevision]);
+  },[root,episode?.episodeKey,voice?.revision,voice?.selectedTakeId,voice?.approvedCurrentRevision,voicesVersion]);
 
   useEffect(()=>{if(episode)seen.set(packageId,{episode,film,voices});},[packageId,episode,film,voices]);
 
@@ -468,6 +472,7 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
   // The general scene path only: historical episodes keep their own panels, and a complete film has nothing left to render.
   const renderAllPossible=!!episode&&!archived&&filmChecked&&!filmError&&lockedCount<episode.shots.length
     &&!['EP001','EP002','EP003','EP004','EP005'].includes(episode.episodeKey);
+  const voicing=tab==='FULL'&&!renderAll?.run&&voicesOpen(voiceAll);
   const runtime=progress.every(s=>s.seconds!==null)?progress.reduce((sum,s)=>sum+(s.seconds??0),0):null;
   const position=progress.findIndex(s=>s.shotKey===activeShot);
   const currentTakes=voice?.takes.filter(t=>t.revision===voice.revision)??[];
@@ -512,6 +517,8 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
       onClick={()=>void generateVoice()}>
       {busy==='voice'?'Generating…':'Generate voice'}
     </button>
+    {renderAllPossible&&voices&&voices.filter(item=>!item.approvedCurrentRevision).length>1&&
+      <button type="button" className="director-minimal-subtle" disabled={!!busy} onClick={()=>openTab('FULL')}>Generate all voices at once</button>}
     {voice?.blockedReason&&!voice.canGenerateSlow&&<p className="director-minimal-muted">{voice.blockedReason}</p>}
   </div>;
   return <main className="director-minimal">
@@ -533,17 +540,22 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
             {progress.map((shot,index)=>{
               // While Render all is open, the strip shows the run and chooses what the player shows.
               const made=tab==='FULL'&&renderAll?.run?renderAll.shots.find(item=>item.shotKey===shot.shotKey):undefined;
-              const watching=!!made?.videoUrl&&(reviewShot??renderAll?.shots.find(item=>item.videoUrl)?.shotKey)===shot.shotKey;
+              // While voices are missing or unheard, it shows them and chooses what is heard.
+              const spoken=voicing?voiceAll?.shots.find(item=>item.shotKey===shot.shotKey&&item.state!=='LOCKED'):undefined;
+              const audible=!!spoken?.takes.length;
+              const seconds=spoken&&audible?shown(spoken,{}).seconds:shot.seconds;
+              const watching=!!made?.videoUrl&&(reviewShot??renderAll?.shots.find(item=>item.videoUrl)?.shotKey)===shot.shotKey
+                ||audible&&(reviewShot??voiceAll?.shots.find(item=>item.takes.length&&item.state!=='LOCKED')?.shotKey)===shot.shotKey;
               const rendering=made?.state==='RENDERING'||made?.state==='QUEUED';
-              const state=made?rendering?'next':made.state==='READY'||made.state==='LOCKED'?'locked':made.state==='FAILED'?'failed':'voiced':shot.stage==='LOCKED'?'locked':shot.shotKey===upcoming?.shotKey?'next':voices&&shot.stage==='VIDEO'?'voiced':undefined;
-              const words=made?rendering?'rendering':made.state==='READY'?'rendered':made.state.toLowerCase():state==='locked'?'locked':state==='next'?'next':state==='voiced'?'voice approved':'not started';
+              const state=spoken?spoken.state==='GENERATING'?'next':audible?shown(spoken,{}).warnings.length&&spoken.state!=='APPROVED'?'failed':spoken.state==='APPROVED'?'locked':'voiced':undefined:made?rendering?'next':made.state==='READY'||made.state==='LOCKED'?'locked':made.state==='FAILED'?'failed':'voiced':shot.stage==='LOCKED'?'locked':shot.shotKey===upcoming?.shotKey?'next':voices&&shot.stage==='VIDEO'?'voiced':undefined;
+              const words=spoken?spoken.state==='GENERATING'?'generating voice':spoken.state==='APPROVED'?'voice approved':audible?'voice ready to hear':'no voice yet':made?rendering?'rendering':made.state==='READY'?'rendered':made.state.toLowerCase():state==='locked'?'locked':state==='next'?'next':state==='voiced'?'voice approved':'not started';
               return <button type="button" key={shot.shotKey} data-state={state}
-                style={{flexGrow:shot.seconds??30}} title={shot.title}
+                style={{flexGrow:seconds??30}} title={shot.title}
                 aria-label={shot.shotKey+', '+shot.title+', '+words}
                 aria-current={watching||activeShot===shot.shotKey&&tab==='SHOT'?'page':undefined}
-                onClick={()=>made?.videoUrl?setReviewShot(shot.shotKey):openShot(shot.shotKey)}>
+                onClick={()=>made?.videoUrl||audible?setReviewShot(shot.shotKey):openShot(shot.shotKey)}>
                 <b>{String(index+1).padStart(2,'0')}</b>
-                <small>{shot.seconds===null?'–':clock(shot.seconds)}</small>
+                <small>{seconds===null?'–':clock(seconds)}</small>
               </button>;
             })}
           </div>
@@ -585,13 +597,16 @@ export function DirectorQuietEpisodePage({packageId,requestedShot,requestedTab}:
               {!film?.preferOriginalPlayback&&<button type="button" className="director-minimal-subtle"
                 onClick={()=>{setFallbackIndex(null);setFullPlaybackError('');}}>Return to Full Video</button>}
             </div>}
-            {renderAllPossible&&<RenderAllPanel key={packageId} packageId={packageId} current={reviewShot} onCurrent={setReviewShot} onState={setRenderAll}
+            {renderAllPossible&&<VoiceAllPanel key={'voices:'+packageId} packageId={packageId} current={reviewShot} onCurrent={setReviewShot} onState={setVoiceAll}
+              onApproved={()=>{setReviewShot(null);setVoicesVersion(value=>value+1);void refreshVoice().catch(e=>setError(errorText(e)));}}/>}
+            {renderAllPossible&&<RenderAllPanel key={packageId+':'+voicesVersion} voicesOpen={voicesOpen(voiceAll)} packageId={packageId} current={reviewShot} onCurrent={setReviewShot} onState={setRenderAll}
               onLocked={()=>void refreshFilm().catch(e=>setFilmError(errorText(e)))}/>}
-            {(!fullUrl||film?.assemblyAvailable)&&filmChecked&&!filmError&&!(renderAllPossible&&renderAll?.available)&&<div className="director-minimal-empty">
+            {(!fullUrl||film?.assemblyAvailable)&&filmChecked&&!filmError&&!(renderAllPossible&&(renderAll?.available||voicesOpen(voiceAll)))&&<div className="director-minimal-empty">
               {film?.assemblyAvailable?<>
                 <p>All {film.locks.length} SHOTs are locked.</p>
                 <button type="button" className="director-minimal-primary" disabled={!!busy} onClick={()=>void assembleFirstPass()}>Assemble Full Video, {clock((film.assemblyFrames??0)/30)}</button>
               </>:film?.state==='ASSEMBLY_FAILED'?null:film?.state==='ASSEMBLING'?<p role="status">Joining the locked SHOTs. The video appears here by itself.</p>
+                :voiceAll?.shots.length&&voiceAll.shots.every(item=>item.state==='APPROVED')?<p>Every voice is approved. The scenes are the next step.</p>
                 :!film?<p>Full Video is not set up for this episode.</p>
                 :<p>{lockedCount} of {episode.shots.length} SHOTs locked. Full Video appears when they are ready to join.</p>}
             </div>}

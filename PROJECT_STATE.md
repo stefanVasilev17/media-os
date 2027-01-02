@@ -1,3 +1,9 @@
+# 2027-01-02 — Generate all voices, in Git, not deployed
+
+Director-approved development: one paid approval generates every missing voice in order, then the Director hears them in a row and approves them together. Nothing approves a voice by itself. A provider refusal (HTTP 4xx) is `REJECTED` and can be approved again; an unknown outcome stays `UNCERTAIN` and is never sent twice. `V192`, `VoiceAllService`, `VoiceSoundCheck`, `VoiceAllPanel`. Details: `docs/production/AT_VOICE_ALL_V1.md`. Backend deployment needs separate Director consent.
+
+---
+
 # 2027-01-02 — EP009 package approved, ready for import
 
 Director approved the script, title and one concept per SHOT for "How One Website Visit Can Hack an iPhone" (layers plus live map, no matte 3D world). Import file: `docs/episodes/ep009/EP009_package.json`. No voice, render or deployment yet.
