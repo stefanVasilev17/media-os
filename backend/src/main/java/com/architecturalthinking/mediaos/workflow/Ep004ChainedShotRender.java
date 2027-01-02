@@ -79,7 +79,7 @@ abstract class Ep004ChainedShotRender implements DedicatedShotRender {
     private final MediaObjectStore storage;
     private final EpisodePackageVoiceReadinessService voices;
     private final EpisodePackageCueTimingVerifier timing;
-    final RemotionRenderController renders;
+    private final RemotionRenderController renders;
 
     Ep004ChainedShotRender(Shot shot, JdbcClient jdbc, ObjectMapper mapper, RemotionRenderController renders,
                            MediaObjectStore storage, EpisodePackageVoiceReadinessService voices,
@@ -92,9 +92,6 @@ abstract class Ep004ChainedShotRender implements DedicatedShotRender {
         this.voices = voices;
         this.timing = timing;
     }
-
-    /** Hands the verified properties to the exact preview method of this SHOT. */
-    abstract Map<String, Object> ensurePreview(Map<String, Object> props);
 
     @Override
     public final String composition() {
@@ -152,7 +149,7 @@ abstract class Ep004ChainedShotRender implements DedicatedShotRender {
         if (previous == null || !Objects.equals(previous.sha256(), ready.previousVideoSha256()))
             throw conflict("Locked " + shot.predecessor().shotKey() + " changed after readiness; no CPU spend.");
         storage.verifyVideoManifest(previous.objectKey(), previous.sha256(), previous.bytes());
-        return ensurePreview(renderProps(packageId, request, ready, selected, previous));
+        return renders.ensureReviewedPreview(shot.composition(), renderProps(packageId, request, ready, selected, previous));
     }
 
     private void checkTake(Selected selected, EpisodePackageVoiceReadinessService.ShotReadiness voice, List<String> blockers) {

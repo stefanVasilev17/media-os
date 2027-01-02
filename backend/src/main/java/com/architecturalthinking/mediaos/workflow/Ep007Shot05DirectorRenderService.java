@@ -299,7 +299,7 @@ public class Ep007Shot05DirectorRenderService implements DedicatedShotRender {
         props.put("previousVideoSha256",predecessor.sha());
         props.put("previousFrameCount",predecessor.frames());
         props.put("previousLastEncodedFrame",predecessor.frames()-1);
-        return renders.ensureVerifiedEp007Shot05Preview(props);
+        return renders.ensureReviewedPreview(COMPOSITION,props);
     }
 
 }

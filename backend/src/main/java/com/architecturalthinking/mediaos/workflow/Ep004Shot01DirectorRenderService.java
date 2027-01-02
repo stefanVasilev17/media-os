@@ -203,7 +203,7 @@ public final class Ep004Shot01DirectorRenderService implements DedicatedShotRend
         props.put("packageId",packageId.toString());
         props.put("directorCpuApproved",true);
         props.put("renderRequestId",request.requestId().toString());
-        return renders.ensureVerifiedEp004Shot01Preview(props);
+        return renders.ensureReviewedPreview(COMPOSITION,props);
     }
 
     static Map<String,Integer> actualCueFrames(JsonNode story,JsonNode alignment,int durationFrames) {

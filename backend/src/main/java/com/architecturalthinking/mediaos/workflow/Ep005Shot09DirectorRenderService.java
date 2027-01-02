@@ -352,7 +352,7 @@ public class Ep005Shot09DirectorRenderService implements DedicatedShotRender {
         props.put("previousFrameCount",predecessor.frames());
         props.put("previousLastEncodedFrame",predecessor.frames()-1);
         props.put("previousReceipt",predecessorReceipt(packageId,predecessor));
-        return renders.ensureVerifiedEp005Shot09Preview(props);
+        return renders.ensureReviewedPreview(COMPOSITION,props);
     }
 
 }

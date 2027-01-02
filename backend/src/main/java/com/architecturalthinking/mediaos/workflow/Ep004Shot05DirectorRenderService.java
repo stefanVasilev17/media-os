@@ -306,6 +306,6 @@ public final class Ep004Shot05DirectorRenderService implements DedicatedShotRend
         props.put("expectedSourceCommit",request.expectedSourceCommit());
         props.put("packageId",packageId.toString());
         props.put("renderRequestId",request.requestId().toString());
-        return renders.ensureVerifiedEp004Shot05Preview(props);
+        return renders.ensureReviewedPreview(COMPOSITION,props);
     }
 }

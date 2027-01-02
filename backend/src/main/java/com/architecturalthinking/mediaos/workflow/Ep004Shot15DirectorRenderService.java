@@ -59,9 +59,4 @@ public final class Ep004Shot15DirectorRenderService extends Ep004ChainedShotRend
                                          EpisodePackageCueTimingVerifier timing) {
         super(SHOT, jdbc, mapper, renders, storage, voices, timing);
     }
-
-    @Override
-    Map<String, Object> ensurePreview(Map<String, Object> props) {
-        return renders.ensureVerifiedEp004Shot15Preview(props);
-    }
 }

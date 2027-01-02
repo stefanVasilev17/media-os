@@ -249,7 +249,7 @@ public class Ep007Shot01DirectorRenderService implements DedicatedShotRender {
         props.put("packageId",packageId.toString());
         props.put("directorCpuApproved",true);
         props.put("renderRequestId",request.requestId().toString());
-        return renders.ensureVerifiedEp007Shot01Preview(props);
+        return renders.ensureReviewedPreview(COMPOSITION,props);
     }
 
 }
